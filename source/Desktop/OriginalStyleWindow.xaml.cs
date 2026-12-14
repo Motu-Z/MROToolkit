@@ -13192,7 +13192,7 @@ return;
             MROToolkit.Desktop.Services.WpfBackend.NotifyLightingUserIntent();
             if (HidStreamerEffects.IsFirmware(mode))
             {
-                if (!await Task.Run(() => rgb.RestartMode(mode)))
+                if (!await Task.Run(() => rgb.RestartMode(mode, persist: true)))
                 {
                     if (showStatus) StatusText.Text = "键盘未接受固件灯效";
                     return false;

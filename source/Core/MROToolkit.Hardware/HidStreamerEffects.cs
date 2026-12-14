@@ -69,7 +69,8 @@ internal static class HidStreamerEffects
     internal static bool IsFirmware(int mode) => Array.Exists(Firmware, item => FirmwareBase + item.Code == mode);
     internal static bool HasFirmwareDirection(int mode) => mode - FirmwareBase is 3 or 9 or 163 or 165;
 
-    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse, bool? supportsExtendedWaves = null)
+    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse,
+        bool? supportsExtendedWaves = null, bool persist = false)
     {
         if (!IsFirmware(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         int effect = ResolveSavedMode(mode, supportsExtendedWaves) - FirmwareBase;
@@ -90,7 +91,7 @@ internal static class HidStreamerEffects
         }
         if (effect is 163 or 164 or 165) effect = 3;
         return new byte[] { 0, 8, 2, (byte)effect, (byte)(11 - Math.Clamp(speed, 1, 10)),
-            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, 0 };
+            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, (byte)(persist ? 1 : 0) };
     }
 
     internal static bool HasColor(int localMode) => IsFirmware(localMode)

@@ -277,12 +277,12 @@ public class KeyboardRgb : IDisposable
 		catch (Exception ex) { Logger.WriteLine("[hid-fx] " + ex.Message); }
 	}
 
-	private bool PlayFirmware(int mode)
+	private bool PlayFirmware(int mode, bool persist = false)
 	{
 		if (_stream == null || _reconnecting || !LightingFirmware.HasValue) return false;
 		try
 		{
-			byte[] frame = HidStreamerEffects.FirmwareFrame(mode, LightingFirmware, Brightness, FirmwareSpeed, FirmwareReverse);
+			byte[] frame = HidStreamerEffects.FirmwareFrame(mode, LightingFirmware, Brightness, FirmwareSpeed, FirmwareReverse, persist: persist);
 			// firmware_native_waves=1 时原样发 163/164/165，用于判定固件是否自带三种扩展波浪。
 			byte raw = (byte)(mode - HidStreamerEffects.FirmwareBase);
 			if (raw is 163 or 164 or 165 && AppConfig.Get("firmware_native_waves", 0) == 1)
@@ -297,17 +297,17 @@ public class KeyboardRgb : IDisposable
 				for (int slot = 0; slot < FirmwarePalette.Length; slot++)
 				{
 					Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwarePalette[slot], LightingFirmware);
-					if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, 0 })) return false;
+					if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, (byte)(persist ? 1 : 0) })) return false;
 				}
 			}
 			else if (HidStreamerEffects.HasColor(mode))
 			{
 				Color c = KeyboardWelcomeProtocol.DeviceColor(StaticColor, LightingFirmware);
-				if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, 0 })) return false;
+				if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, (byte)(persist ? 1 : 0) })) return false;
 			}
 			if (!_stream.SetFeature(frame)) return false;
 			byte[]? applied = KeyboardWelcomeProtocol.ReadLighting(_stream, Logger.WriteError, "固件效果");
-			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 回读={(applied == null ? "无效" : applied[3].ToString())}");
+			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 保存={(persist ? 1 : 0)} 回读={(applied == null ? "无效" : applied[3].ToString())}");
 			_firmwarePlayback = true;
 			return true;
 		}
@@ -1211,7 +1211,7 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	public void StartMode(int mode)
+	public void StartMode(int mode, bool persist = false)
 	{
 		lock (_startLock)
 		{
@@ -1235,7 +1235,7 @@ public class KeyboardRgb : IDisposable
 				StopEffectInternal(sendOffFrame: false);
 				lock (_lock)
 				{
-					if (PlayFirmware(mode)) _activeMode = mode;
+					if (PlayFirmware(mode, persist)) _activeMode = mode;
 					else Logger.WriteError("[hid-fx] 固件灯效下发失败 mode=" + mode);
 				}
 				return;
@@ -1278,7 +1278,7 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	public bool RestartMode(int mode)
+	public bool RestartMode(int mode, bool persist = false)
 	{
 		lock (_startLock)
 		{
@@ -1290,7 +1290,7 @@ public class KeyboardRgb : IDisposable
 				return true;
 			}
 			StopEffectInternal(sendOffFrame: false);
-			StartMode(mode);
+			StartMode(mode, persist);
 			return _activeMode == mode;
 		}
 	}

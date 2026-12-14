@@ -70,6 +70,18 @@ internal static class KeyboardWelcomeService
                     Log($"开始同步 · {change.VariableName} · 效果 {change.Effect:X2} · 速度 {change.Speed} · 亮度 {change.Light}\n{operation.Summary}\n{change.Preview}");
                     var snapshot = operation.Apply(stream, () => FirmwareReader.Read(Log),
                         () => FirmwareReader.Apply(change, backup, Log), null, null, Log, backup);
+                    // 变量回读一致不代表键盘会播：厂商/Linux 的欢迎模式走 HID 帧（含保存位）。
+                    if (settings.Enabled)
+                    {
+                        (byte R, byte G, byte B)[] slots = settings.Colors
+                            .Take(settings.SevenColors ? 7 : 1)
+                            .Select(c => KeyboardWelcomeProtocol.DeviceColor(c, firmware))
+                            .Select(c => ((byte)c.R, (byte)c.G, (byte)c.B)).ToArray();
+                        byte[][] frames = KeyboardWelcomeProtocol.FirmwareWelcomeFrames(settings.Effect, settings.Speed,
+                            settings.Light, settings.Direction, slots);
+                        int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature, m => Log("[welcome-hid] " + m));
+                        Log($"[welcome-hid] 欢迎模式 HID 帧 {written}/{frames.Length}");
+                    }
                     string status = $"{change.VariableName} 参数已回读核对。请完全关机后验证实际欢迎模式效果。{operation.LightingStatus}";
                     Log(status);
                     return (snapshot, status);

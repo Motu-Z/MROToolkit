@@ -593,7 +593,7 @@ public partial class HidKeyboardWindow : Window
             }
             if (HidStreamerEffects.IsFirmware(localMode))
             {
-                if (!await Task.Run(() => _rgb.RestartMode(localMode)))
+                if (!await Task.Run(() => _rgb.RestartMode(localMode, persist: true)))
                 {
                     StatusText.Text = "键盘未接受固件灯效";
                     return;

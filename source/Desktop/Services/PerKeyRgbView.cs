@@ -77,7 +77,7 @@ public sealed class PerKeyRgbView
         set => _rgb.FirmwareReverse = value;
     }
 
-    public bool RestartMode(int mode) => _rgb.RestartMode(mode);
+    public bool RestartMode(int mode, bool persist = false) => _rgb.RestartMode(mode, persist);
 
     public int WaveSpeed
     {
@@ -267,7 +267,7 @@ public sealed class PerKeyRgbView
 
     public void SaveConfig() => _rgb.SaveConfig();
 
-    public void StartMode(int mode) => _rgb.StartMode(mode);
+    public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
 
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();
 
