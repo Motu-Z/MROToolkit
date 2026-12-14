@@ -1164,7 +1164,7 @@
     <value>斜向</value>
   </data>
   <data name="EffectRippleO" xml:space="preserve">
-    <value>中心</value>
+    <value>涟漪 O</value>
   </data>
   <data name="EffectThinking" xml:space="preserve">
     <value>思维</value>
@@ -1176,10 +1176,10 @@
     <value>曙光</value>
   </data>
 <data name="EffectRandomDot" xml:space="preserve">
-    <value>随机单点</value>
+    <value>单点</value>
   </data>
 <data name="EffectRippleContinuous" xml:space="preserve">
-    <value>连续</value>
+    <value>涟漪</value>
   </data>
 <data name="EffectMeteor" xml:space="preserve">
     
@@ -1219,7 +1219,7 @@
 <data name="EffectReactive" xml:space="preserve">
     
     
-    <value>单点</value>
+    <value>单键</value>
     
   
   </data>

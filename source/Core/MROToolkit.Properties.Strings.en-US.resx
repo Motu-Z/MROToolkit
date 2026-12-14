@@ -1102,7 +1102,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
   
   </data>
 <data name="EffectColorfulRipple" xml:space="preserve">
-    <value>Ripple</value>
+    <value>Key ripple</value>
   </data>
   <data name="EffectSmoothSine" xml:space="preserve">
     <value>Sine</value>
@@ -1114,7 +1114,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
     <value>Diagonal</value>
   </data>
   <data name="EffectRippleO" xml:space="preserve">
-    <value>Center</value>
+    <value>Ripple O</value>
   </data>
   <data name="EffectThinking" xml:space="preserve">
     <value>Thinking</value>
@@ -1126,10 +1126,10 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
     <value>Dawn</value>
   </data>
 <data name="EffectRandomDot" xml:space="preserve">
-    <value>Random dot</value>
+    <value>Dot</value>
   </data>
 <data name="EffectRippleContinuous" xml:space="preserve">
-    <value>Continuous</value>
+    <value>Ripple</value>
   </data>
 <data name="EffectMeteor" xml:space="preserve">
     
@@ -1169,7 +1169,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectReactive" xml:space="preserve">
     
     
-    <value>Tap</value>
+    <value>Keypress</value>
     
   
   </data>
