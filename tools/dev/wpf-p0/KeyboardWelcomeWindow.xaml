@@ -1,0 +1,59 @@
+<Window x:Class="MROToolkit.WpfP0.KeyboardWelcomeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="固件迎宾设置" Width="440" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{DynamicResource AppFontFamily}" Icon="{DynamicResource AppIcon}">
+    <StackPanel Margin="18">
+        <CheckBox x:Name="EnabledSwitch" Content="启用固件迎宾" Style="{DynamicResource HeaderSwitch}"
+                  HorizontalAlignment="Left" IsEnabled="False" Margin="0,0,0,12" />
+        <StackPanel x:Name="Options" IsEnabled="False">
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="效果" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="EffectChoice" Style="{DynamicResource RoundCombo}" MaxDropDownHeight="320"
+                          AutomationProperties.Name="效果" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="速度" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="SpeedChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="速度" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="开机亮度" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="LightChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="开机亮度" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="方向" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="DirectionChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="方向" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="配色模式" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="ColorModeChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="配色模式">
+                    <ComboBoxItem Content="单色" />
+                    <ComboBoxItem Content="七色循环" />
+                </ComboBox>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8" MinHeight="26">
+                <TextBlock Text="颜色" Width="86" VerticalAlignment="Center" />
+                <StackPanel x:Name="ColorRow" Orientation="Horizontal" />
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+                <TextBlock Text="写入方式" Width="86" VerticalAlignment="Center" />
+                <ComboBox x:Name="ModeChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="写入方式">
+                    <ComboBoxItem Content="常规写入" />
+                    <ComboBoxItem Content="初始化保存（实验）" />
+                    <ComboBoxItem Content="冷启动对照（实验）" />
+                </ComboBox>
+            </DockPanel>
+        </StackPanel>
+        <TextBlock x:Name="WelcomeStatus" Margin="0,2,0,10" Style="{DynamicResource MutedText}"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <DockPanel LastChildFill="False">
+            <Button x:Name="ReadButton" Content="重新读取" Style="{DynamicResource FlatButton}"
+                    Click="Read_Click" Margin="0,0,6,0" />
+            <Button Content="查看日志" Style="{DynamicResource FlatButton}" Click="Log_Click" />
+            <Button x:Name="WriteButton" DockPanel.Dock="Right" Content="写入迎宾" Style="{DynamicResource FlatButton}"
+                    Click="Write_Click" IsEnabled="False" />
+        </DockPanel>
+    </StackPanel>
+</Window>
