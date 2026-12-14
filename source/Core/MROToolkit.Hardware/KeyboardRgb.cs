@@ -2041,22 +2041,29 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>跑马：一段亮块沿横向循环扫过，其余键保留微光。</summary>
+	/// <summary>跑马：彩色彗尾从 Esc 起按键序（行优先）推进，带外留淡彩虹底色。</summary>
 	private void EffectMarquee(int gen)
 	{
+		int count = Keymap.Length;
+		// 色相沿键序绕 3 圈：102 键正好 1080°，走完一轮回到 Esc 时不跳色。
+		const double TurnsPerSweep = 1080.0;
+		double hueStep = TurnsPerSweep / count;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			Color color = StaticColor;
-			foreach (KeyEntry key in Keymap)
+			double phase = MarqueeState % count;
+			if (phase < 0.0) phase += count;
+			for (int i = 0; i < count; i++)
 			{
-				double span = (GetKeyX(key) - MarqueeState) % 26.0;
-				if (span < 0) span += 26.0;
-				double level = span < 3.0 ? 1.0 : span < 6.0 ? (6.0 - span) / 3.0 : 0.06;
-				SetKey(buf, key.Offset, color, level);
+				KeyEntry key = Keymap[i];
+				double behind = i - phase;
+				if (behind < 0.0) behind += count;
+				double level = behind < 3.0 ? 1.0 : 0.14 + 0.9 * Math.Exp(-(behind - 3.0) / 4.5);
+				HsvToRgb((i - phase) * hueStep, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), Math.Clamp(level, 0.0, 1.0));
 			}
 		}, () =>
 		{
-			MarqueeState += 0.35 + (WaveSpeed - 4) * 0.05;
+			MarqueeState += 0.6 + (WaveSpeed - 4) * 0.08;
 			return 0.0;
 		});
 	}
