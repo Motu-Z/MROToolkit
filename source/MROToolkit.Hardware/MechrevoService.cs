@@ -559,11 +559,11 @@ public class MechrevoService
 				{
 					await _hw.RepairPathologicalTurboFanCurveAsync().ConfigureAwait(continueOnCapturedContext: false);
 				}
-				return ModeSwitchResult.Ok;
 				if (ShouldApplyTurboGpuOverclockDefaultsOnModeSwitch(mode, _hw.Capabilities.SilentTurboAvailability == FeatureAvailability.Supported))
 				{
 					await ApplyTurboGpuOverclockDefaults().ConfigureAwait(continueOnCapturedContext: false);
 				}
+				return ModeSwitchResult.Ok;
 			}
 			// 声明了「静音=节能 / 平衡=标准 / 狂暴=渲染」的机型：平衡与静音都下发办公档（差别只在预设参数），
 			// 狂暴下发渲染档；并把本次选中的预设记下来 —— 工作档在硬件上"标准/节能"同值，只能靠这条记忆区分。
@@ -659,11 +659,11 @@ public class MechrevoService
 			{
 				await _hw.RepairPathologicalTurboFanCurveAsync().ConfigureAwait(continueOnCapturedContext: false);
 			}
-			return ModeSwitchResult.Ok;
 			if (ShouldApplyTurboGpuOverclockDefaultsOnModeSwitch(mode, _hw.Capabilities.SilentTurboAvailability == FeatureAvailability.Supported))
 			{
 				await ApplyTurboGpuOverclockDefaults().ConfigureAwait(continueOnCapturedContext: false);
 			}
+			return ModeSwitchResult.Ok;
 		}
 		catch (OperationCanceledException)
 		{
