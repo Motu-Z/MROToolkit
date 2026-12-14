@@ -172,6 +172,14 @@ public class KeyboardRgb : IDisposable
 
 	public const int ModeAudioReactive = 11;
 
+	public const int ModeLocalWave = 18;
+
+	public const int ModeLocalRipple = 19;
+
+	public const int ModeMarquee = 20;
+
+	public const int ModeAurora = 21;
+
 	private HidDeviceWin? _stream;
 
 	private readonly object _lock = new object();
@@ -509,6 +517,10 @@ public class KeyboardRgb : IDisposable
 	private double RippleState;
 	private double ThinkState;
 
+	private double MarqueeState;
+
+	private double AuroraState;
+
 	private const int MaxStrikes = 4;
 
 	private const int MaxRainDrops = 20;
@@ -605,6 +617,28 @@ public class KeyboardRgb : IDisposable
 	{
 		_pacer.Pace(fps);
 	}
+
+	/// <summary>只枚举不打开：存在可用的逐键 HID 接口就说明本地渲染能下发。</summary>
+	private static readonly Lazy<bool> _perKeyHidPresent = new(() =>
+	{
+		try
+		{
+			foreach (HidDeviceWin item in HidDeviceWin.Enumerate(1165))
+			{
+				if (ScoreCandidate(item.ProductID, item.UsagePage, item.InterfaceNumber,
+					item.OutputReportLength, item.FeatureReportLength) > 0)
+				{
+					return true;
+				}
+			}
+		}
+		catch
+		{
+		}
+		return false;
+	});
+
+	internal static bool HasPerKeyHidDevice() => _perKeyHidPresent.Value;
 
 	private HidDeviceWin? ResolveDevice()
 	{
@@ -1551,6 +1585,18 @@ public class KeyboardRgb : IDisposable
 			case 14:
 				EffectThinking(generation);
 				break;
+			case 18:
+				EffectLocalWave(generation);
+				break;
+			case 19:
+				EffectLocalRipple(generation);
+				break;
+			case 20:
+				EffectMarquee(generation);
+				break;
+			case 21:
+				EffectAurora(generation);
+				break;
 			}
 		}
 		finally
@@ -1788,6 +1834,107 @@ public class KeyboardRgb : IDisposable
 		}, () =>
 		{
 			ThinkState += 1.2 + (ThinkSpeed - 4) * 0.2;
+			return 0.0;
+		});
+	}
+
+	private (double X, double Row) GetKeyboardCenter()
+	{
+		double x = 0.0;
+		double row = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			x += GetKeyX(key);
+			row += key.Row;
+		}
+		int count = Math.Max(1, Keymap.Length);
+		return (x / count, row / count);
+	}
+
+	/// <summary>波浪：单色波峰沿 Angle 方向扫过，亮度起伏。</summary>
+	private void EffectLocalWave(int gen)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double angle = (double)WaveAngle * Math.PI / 180.0;
+			double along = Math.Cos(angle);
+			double across = Math.Sin(angle);
+			Color color = StaticColor;
+			foreach (KeyEntry key in Keymap)
+			{
+				double phase = (GetKeyX(key) * along + (double)key.Row * across) * 0.5 - WaveState;
+				double level = 0.3 + 0.7 * (Math.Sin(phase) + 1.0) / 2.0;
+				SetKey(buf, key.Offset, color, level);
+			}
+		}, () =>
+		{
+			WaveState += WaveSpeed * 0.2;
+			return 0.0;
+		});
+	}
+
+	/// <summary>涟漪：单环从键盘中心持续外扩，到边缘后重新开始。</summary>
+	private void EffectLocalRipple(int gen)
+	{
+		(double centerX, double centerRow) = GetKeyboardCenter();
+		RippleState = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double radius = RippleState % 26.0;
+			Color color = StaticColor;
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = (GetKeyX(key) - centerX) * 0.62;
+				double dy = (double)key.Row - centerRow;
+				double delta = Math.Sqrt(dx * dx + dy * dy) - radius;
+				double level = Math.Exp(-delta * delta / 6.0);
+				if (level <= 0.02) continue;
+				SetKey(buf, key.Offset, color, level);
+			}
+		}, () =>
+		{
+			RippleState += 0.3 + (RippleOSpeed - 4) * 0.06;
+			return 0.0;
+		});
+	}
+
+	/// <summary>跑马：一段亮块沿横向循环扫过，其余键保留微光。</summary>
+	private void EffectMarquee(int gen)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			Color color = StaticColor;
+			foreach (KeyEntry key in Keymap)
+			{
+				double span = (GetKeyX(key) - MarqueeState) % 26.0;
+				if (span < 0) span += 26.0;
+				double level = span < 3.0 ? 1.0 : span < 6.0 ? (6.0 - span) / 3.0 : 0.06;
+				SetKey(buf, key.Offset, color, level);
+			}
+		}, () =>
+		{
+			MarqueeState += 0.35 + (WaveSpeed - 4) * 0.05;
+			return 0.0;
+		});
+	}
+
+	/// <summary>极光：青绿到蓝紫的宽色带沿对角缓慢漂移。</summary>
+	private void EffectAurora(int gen)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double row = (double)key.Row;
+				double band = Math.Sin(x * 0.18 + row * 0.35 - AuroraState);
+				double drift = Math.Sin(x * 0.07 - row * 0.22 + AuroraState * 0.6);
+				HsvToRgb(150.0 + band * 30.0 + drift * 25.0, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), 0.35 + 0.45 * (drift * 0.5 + 0.5));
+			}
+		}, () =>
+		{
+			AuroraState += 0.025 + (WaveSpeed - 4) * 0.004;
 			return 0.0;
 		});
 	}
@@ -3276,7 +3423,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 17);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 21);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);

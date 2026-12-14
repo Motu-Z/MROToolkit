@@ -72,7 +72,7 @@ internal static class HidStreamerEffects
         {
             if (Array.IndexOf(FirmwareMenu, item.Code) < 0) continue;
             if (!KeyboardFirmwareEffects.AllowsEffect(item.Code)) continue;
-            yield return (FirmwareBase + item.Code, Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label);
+            yield return (FirmwareBase + item.Code, Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label + "（固件）");
         }
     }
 
@@ -107,12 +107,13 @@ internal static class HidStreamerEffects
     }
 
     internal static bool HasColor(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52 or 163 or 164 or 165) : localMode is 0 or 3 or 9 or 13;
+        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52 or 163 or 164 or 165) : localMode is 0 or 3 or 9 or 13 or 18 or 19 or 20;
 
     /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
     internal static bool IsPalette(int localMode) => IsFirmware(localMode)
         && localMode - FirmwareBase is 14 or 21;
 
     internal static bool HasSpeed(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (1 or 4 or 21) : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17;
+        ? localMode - FirmwareBase is not (1 or 4 or 21)
+        : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21;
 }

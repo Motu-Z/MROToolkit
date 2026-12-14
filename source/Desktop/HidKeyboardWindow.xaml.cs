@@ -63,9 +63,6 @@ public partial class HidKeyboardWindow : Window
         });
     }
 
-    private static bool HasColor(int mode) => mode is 0 or 3 or 9 or 13;
-    private static bool HasSpeed(int mode) => mode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17;
-
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
     {
         RefreshParams();
@@ -79,7 +76,7 @@ public partial class HidKeyboardWindow : Window
         bool firmware = HidStreamerEffects.IsFirmware(mode);
         FpsRow.Visibility = firmware ? Visibility.Collapsed : Visibility.Visible;
         InputSourceRow.Visibility = mode == 3 ? Visibility.Visible : Visibility.Collapsed;
-        bool wave = mode == 1;
+        bool wave = mode is 1 or 18;
         DirectionRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         AngleRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         if (wave)
@@ -473,8 +470,18 @@ public partial class HidKeyboardWindow : Window
             case 15:
             case 16:
             case 17:
+            case 18:
+            case 20:
+            case 21:
                 _rgb.WaveSpeed = speed;
                 break;
+            case 19:
+                _rgb.RippleOSpeed = speed;
+                break;
+        }
+        if (mode is 18 or 19 or 20)
+        {
+            _rgb.StaticColor = _color;
         }
         ApplyExtras(mode);
     }

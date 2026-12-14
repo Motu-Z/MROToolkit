@@ -85,19 +85,23 @@ internal static class LightingCatalog
         (0, Strings.EffectBreathing),
         (3, Strings.EffectReactive),
         (10, Strings.EffectColorfulRipple),
+        (18, Strings.EffectWave),
         (1, Strings.EffectFlowRainbow),
         (15, Strings.EffectSmoothSine),
         (16, Strings.EffectSmoothInterlace),
         (17, Strings.EffectSmoothDiagonal),
         (12, Strings.EffectMix),
-        (13, Strings.EffectRippleO),
         (14, Strings.EffectThinking),
+        (4, Strings.EffectRainbowWheel),
+        (19, Strings.EffectRipple),
+        (13, Strings.EffectRippleO),
+        (20, Strings.EffectMarquee),
         (7, Strings.EffectRaindrop),
+        (21, Strings.EffectAurora),
         (2, Strings.EffectBlink),
         (5, Strings.EffectLightning),
         (6, Strings.EffectFlame),
         (8, Strings.EffectMatrix),
-        (4, Strings.EffectRainbowWheel),
         (11, Strings.EffectAudioReactive)
     };
 
@@ -163,8 +167,10 @@ internal static class LightingCatalog
 
     internal static (int Mode, string Name)[] VisibleHidEffects(MechrevoHw? hw)
     {
-        // GM6IX8B 的 GCU 能力报文可能将独立单键 HID 标为单分区。
-        bool singleZone = !KeyboardChannelPolicy.IsIndependentHidKeyboard(hw)
+        // 能力位可能把独立单键 HID 报成单分区（GM6IX8B、耀世一类机型）：只要真能打开逐键 HID
+        // 接口就照常给全部本机效果，否则真单区/2 区/4 区键盘仍只给能用的两项。
+        bool perKeyHardware = KeyboardChannelPolicy.IsIndependentHidKeyboard(hw) || KeyboardRgb.HasPerKeyHidDevice();
+        bool singleZone = !perKeyHardware
             && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
         var options = new System.Collections.Generic.List<(int Mode, string Name)>();
         // 单区/2 区/4 区键盘吃不了单键 RGB 帧，只能给固定几项软件效果，其余靠固件。
