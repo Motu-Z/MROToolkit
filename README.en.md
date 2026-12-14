@@ -6,6 +6,10 @@ MROToolkit (MRT) is an open-source control center for Mechrevo laptops (Mechrevo
 
 ## Interface overview
 
+![MROToolkit compact dashboard](docs/images/dashboard-mini.png)
+
+![MROToolkit wide dashboard](docs/images/dashboard-wide.png)
+
 The main window comes in two layouts, **compact** and **wide**, with the same controls and different information density:
 
 - Compact: a small vertical window for everyday tray use.
@@ -60,6 +64,8 @@ The tray right-click menu can switch modes too, with entries "Silent (Office)", 
 
 ### Custom performance mode (multiple slots)
 
+![Custom performance configuration](docs/images/custom-performance.png)
+
 Tap "Custom" on the dashboard to open a separate window. The dropdown at the top lets you create and manage multiple slots (Custom 1, 2, 3...); each slot stores a complete parameter set and selecting a slot applies it. The active slot shows "Custom N active".
 
 
@@ -79,10 +85,14 @@ The bottom of the window reads "Parameters are saved to the selected custom slot
 
 #### Fan curve
 
+![Wide fan curve editor](docs/images/fan-curve.png)
+
 Tap "Fan curve" in the custom mode window to open the editor. CPU and GPU each get a curve: temperature (°C) on the X axis, fan duty (%) on the Y axis, 16 fixed temperature points. Drag a point and it saves in real time. A "Independent fan control" toggle sits in the window: off = both fans follow the GPU curve (default), on = CPU and GPU fans run their own curves. Tap "Save" when done.
 
 
 ### Lighting
+
+![Wide lighting settings](docs/images/lighting.png)
 
 The lighting section lists one row per channel: keyboard, lightbar, logo. Each row has a power switch, an effect dropdown, and an "Edit" button. The dropdown switches effects directly; "Edit" opens a window with that effect's parameters. The lightbar and logo rows only appear when the machine has that hardware. The section header shows a live summary such as "3 channels · 1 on".
 
@@ -110,6 +120,8 @@ When disconnected the section shows "Not connected" and can retry; if the GCU ch
 
 ### Display
 
+![Wide display settings](docs/images/display-settings.png)
+
 The display section gathers screen controls:
 
 - **Refresh rate**: segmented buttons built from the model's supported list (for example 240 / 60); tap to switch.
@@ -134,6 +146,8 @@ The battery section shows the battery's cycle count and provides:
 
 ### Extra switches
 
+![Wide extra switches](docs/images/more-switches.png)
+
 The extra switches section holds 22 toggles in three subgroups; the header shows "N/22 on":
 
 - **Input devices**: touchpad, touchpad toggle key, WiFi, Bluetooth, camera, numpad lock.
@@ -146,6 +160,8 @@ The extra switches section holds 22 toggles in three subgroups; the header shows
 Every toggle sends its command on tap and disables briefly until the command is confirmed. Deep sleep needs a reboot to take effect and the app says so in a dialog. All switches are gated by model capability: items the service doesn't report hide entirely, and when a whole subgroup has nothing to show its heading collapses too.
 
 ### More
+
+![Sensor overlay](docs/images/sensor-overlay.png)
 
 - **Live telemetry**: a row under the performance section shows CPU / GPU temperature, power draw, fan speed, and duty cycle.
 - **Hardware overlay**: a desktop overlay with four layouts you can click through and drag anywhere (footer "Overlay" toggle).
