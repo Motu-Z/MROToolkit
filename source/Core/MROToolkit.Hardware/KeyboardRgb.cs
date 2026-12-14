@@ -518,7 +518,6 @@ public class KeyboardRgb : IDisposable
 
 	private double WheelState;
 	private double MixState;
-	private double RippleState;
 	private double ThinkState;
 
 	private double MarqueeState;
@@ -625,12 +624,21 @@ public class KeyboardRgb : IDisposable
 	}
 
 	/// <summary>只枚举不打开：存在可用的逐键 HID 接口就说明本地渲染能下发。</summary>
-	/// <remarks>命中后一直为真；没命中则每 3 秒重探一次 —— EC 可能到上电后才放出逐键接口，
-	/// 一次探不到就永久判死会让这类机型一直只剩两项（耀世那类老 bug）。</remarks>
+	/// <remarks>命中后一直为真；没命中最少隔 30 秒才重探（不是轮询 —— 只在界面取值时顺带查一次），
+	/// 另外每次 HID 连接成功会主动失效重探：EC 可能到上电/连上后才放出逐键接口，
+	/// 一次性判死会让这类机型一直只剩两项（耀世那类老 bug）。</remarks>
 	private static readonly object _perKeyHidGate = new();
 	private static bool _perKeyHidPresent;
-	private static long _perKeyHidCheckedAt = -6000;
-	private const int PerKeyHidRetryMs = 3000;
+	private static long _perKeyHidCheckedAt = -60000;
+	private const int PerKeyHidRetryMs = 30000;
+
+	internal static void InvalidatePerKeyHidProbe()
+	{
+		lock (_perKeyHidGate)
+		{
+			_perKeyHidCheckedAt = -PerKeyHidRetryMs;
+		}
+	}
 
 	internal static bool HasPerKeyHidDevice()
 	{
@@ -799,6 +807,8 @@ public class KeyboardRgb : IDisposable
 			return ConnectOutcome.Failed;
 		}
 		LastError = "";
+		// 连上就重探一次逐键接口：EC 可能到这一步才把 048D iface=1 放出来。
+		InvalidatePerKeyHidProbe();
 		Logger.WriteLine("RGB connect OK: " + DeviceInfo);
 		return ConnectOutcome.Success;
 	}
@@ -1622,9 +1632,6 @@ public class KeyboardRgb : IDisposable
 			case 12:
 				EffectMix(generation);
 				break;
-			case 13:
-				EffectRippleOut(generation);
-				break;
 			case 14:
 				EffectThinking(generation);
 				break;
@@ -1829,30 +1836,6 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>涟漪 O：只有一个环从键盘中心外扩，扩出边缘后重新从中心开始（固件 22 的形态）。</summary>
-	private void EffectRippleOut(int gen)
-	{
-		(double centerX, double centerRow) = GetKeyboardCenter();
-		RippleState = 0.0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double radius = RippleState % 30.0;
-			foreach (KeyEntry key in Keymap)
-			{
-				double dx = (GetKeyX(key) - centerX) * 0.62;
-				double dy = (double)key.Row - centerRow;
-				double delta = Math.Sqrt(dx * dx + dy * dy) - radius;
-				double level = Math.Exp(-delta * delta / 6.0) * (1.0 - radius / 34.0);
-				if (level <= 0.02) continue;
-				SetKey(buf, key.Offset, StaticColor, level);
-			}
-		}, () =>
-		{
-			RippleState += 0.5 * (1.0 + (RippleOSpeed - 4) * 0.12);
-			return 0.0;
-		});
-	}
-
 	/// <summary>思维：低饱和的缓慢色相漂移，沿对角线缓慢流动。</summary>
 	private void EffectThinking(int gen)
 	{
@@ -1962,26 +1945,39 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>涟漪：中心连续涌出多环，场上同时有 4 圈错开扩散（固件 6 的形态，不是单环）。</summary>
+	/// <summary>涟漪：左右两侧各连续涌出多环、向中间扩散（固件 6 的形态；不是从中心起环）。</summary>
 	private void EffectLocalRipple(int gen)
 	{
-		(double centerX, double centerRow) = GetKeyboardCenter();
-		const int Rings = 4;
-		const double Span = 30.0;
-		double start = 0.0;
+		const int Rings = 3;
+		const double Span = 18.0;
+		double leftX = double.MaxValue;
+		double rightX = double.MinValue;
+		double midRow = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			double x = GetKeyX(key);
+			leftX = Math.Min(leftX, x);
+			rightX = Math.Max(rightX, x);
+			midRow += key.Row;
+		}
+		midRow /= Math.Max(1, Keymap.Length);
+		double phase = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
 			foreach (KeyEntry key in Keymap)
 			{
-				double dx = (GetKeyX(key) - centerX) * 0.62;
-				double dy = (double)key.Row - centerRow;
-				double distance = Math.Sqrt(dx * dx + dy * dy);
+				double dx = GetKeyX(key) * 0.62;
+				double dy = (double)key.Row - midRow;
+				double fromLeft = Math.Sqrt((dx - leftX * 0.62) * (dx - leftX * 0.62) + dy * dy);
+				double fromRight = Math.Sqrt((dx - rightX * 0.62) * (dx - rightX * 0.62) + dy * dy);
 				double best = 0.0;
 				for (int ring = 0; ring < Rings; ring++)
 				{
-					double radius = (start + ring * (Span / Rings)) % Span;
-					double delta = distance - radius;
-					double level = Math.Exp(-delta * delta / 7.0) * (1.0 - radius / 34.0);
+					double radius = (phase + ring * (Span / Rings)) % Span;
+					double fade = 1.0 - radius / (Span * 1.15);
+					double levelLeft = Math.Exp(-(fromLeft - radius) * (fromLeft - radius) / 6.0) * fade;
+					double levelRight = Math.Exp(-(fromRight - radius) * (fromRight - radius) / 6.0) * fade;
+					double level = Math.Max(levelLeft, levelRight);
 					if (level > best) best = level;
 				}
 				if (best <= 0.02) continue;
@@ -1989,8 +1985,8 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			start += 0.4 * (1.0 + (RippleOSpeed - 4) * 0.12);
-			if (start >= Span) start -= Span;
+			phase += 0.4 * (1.0 + (RippleOSpeed - 4) * 0.12);
+			if (phase >= Span) phase -= Span;
 			return 0.0;
 		});
 	}
@@ -3520,7 +3516,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 23);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : (Math.Clamp(result, 0, 23) == 13 ? ModeLocalRipple : Math.Clamp(result, 0, 23));
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
