@@ -63,8 +63,8 @@ public partial class HidKeyboardWindow : Window
         });
     }
 
-    private static bool HasColor(int mode) => mode is 0 or 3 or 9;
-    private static bool HasSpeed(int mode) => mode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8;
+    private static bool HasColor(int mode) => mode is 0 or 3 or 9 or 13;
+    private static bool HasSpeed(int mode) => mode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17;
 
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -110,6 +110,10 @@ public partial class HidKeyboardWindow : Window
             6 => _rgb.FlameSpeed,
             7 => _rgb.RainSpeed,
             8 => _rgb.MatrixSpeed,
+            12 => _rgb.MixSpeed,
+            13 => _rgb.RippleOSpeed,
+            14 => _rgb.ThinkSpeed,
+            15 or 16 or 17 => _rgb.WaveSpeed,
             _ => 5
         };
         (double speedMin, double speedMax) = mode switch
@@ -122,7 +126,7 @@ public partial class HidKeyboardWindow : Window
             5 => (1, 20),
             6 => (1, 20),
             7 => (1, 20),
-            8 => (1, 20),
+            8 or 12 or 13 or 14 or 15 or 16 or 17 => (1, 20),
             _ => (1, 10)
         };
         SpeedSlider.Minimum = speedMin;
@@ -412,7 +416,8 @@ public partial class HidKeyboardWindow : Window
 
     private void ApplyEffectParams(int mode)
     {
-        int speed = Math.Clamp((int)Math.Round(SpeedSlider.Value), 1, 10);
+        int max = HidStreamerEffects.IsFirmware(mode) ? 10 : Math.Max(1, (int)SpeedSlider.Maximum);
+        int speed = Math.Clamp((int)Math.Round(SpeedSlider.Value), 1, max);
         if (HidStreamerEffects.IsFirmware(mode))
         {
             if (HidStreamerEffects.HasColor(mode)) _rgb.StaticColor = _color;
@@ -454,6 +459,21 @@ public partial class HidKeyboardWindow : Window
                 break;
             case 9:
                 _rgb.StaticColor = _color;
+                break;
+            case 12:
+                _rgb.MixSpeed = speed;
+                break;
+            case 13:
+                _rgb.StaticColor = _color;
+                _rgb.RippleOSpeed = speed;
+                break;
+            case 14:
+                _rgb.ThinkSpeed = speed;
+                break;
+            case 15:
+            case 16:
+            case 17:
+                _rgb.WaveSpeed = speed;
                 break;
         }
         ApplyExtras(mode);

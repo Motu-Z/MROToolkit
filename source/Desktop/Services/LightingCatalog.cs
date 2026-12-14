@@ -78,26 +78,27 @@ internal static class LightingCatalog
         ("Dawn", Strings.LightEffectDawn)
     };
 
+    // 顺序即下拉顺序：基础 → 按键 → 波浪 → 流动 → 动感 → 氛围。
     internal static readonly (int Mode, string Name)[] HidEffects =
     {
-        (1, Strings.EffectFlowRainbow),
         (9, Strings.EffectStatic),
         (0, Strings.EffectBreathing),
-        (2, Strings.EffectBlink),
         (3, Strings.EffectReactive),
-        (4, Strings.EffectRainbowWheel),
-        (5, Strings.EffectLightning),
-        (6, Strings.EffectFlame),
-        (7, Strings.EffectRaindrop),
-        (8, Strings.EffectMatrix),
         (10, Strings.EffectColorfulRipple),
-        (11, Strings.EffectAudioReactive),
-        (HidStreamerEffects.FirmwareBase + 163, Strings.EffectSmoothSine),
-        (HidStreamerEffects.FirmwareBase + 164, Strings.EffectSmoothInterlace),
-        (HidStreamerEffects.FirmwareBase + 165, Strings.EffectSmoothDiagonal),
+        (1, Strings.EffectFlowRainbow),
+        (15, Strings.EffectSmoothSine),
+        (16, Strings.EffectSmoothInterlace),
+        (17, Strings.EffectSmoothDiagonal),
         (12, Strings.EffectMix),
         (13, Strings.EffectRippleO),
-        (14, Strings.EffectThinking)
+        (14, Strings.EffectThinking),
+        (7, Strings.EffectRaindrop),
+        (2, Strings.EffectBlink),
+        (5, Strings.EffectLightning),
+        (6, Strings.EffectFlame),
+        (8, Strings.EffectMatrix),
+        (4, Strings.EffectRainbowWheel),
+        (11, Strings.EffectAudioReactive)
     };
 
     internal static readonly (int Mode, string Name)[] HidSingleZoneEffects =
@@ -166,10 +167,11 @@ internal static class LightingCatalog
         bool singleZone = !KeyboardChannelPolicy.IsIndependentHidKeyboard(hw)
             && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
         var options = new System.Collections.Generic.List<(int Mode, string Name)>();
-        if (!singleZone && WpfBackend.rgb is { IsConnected: true, LightingFirmware: byte version })
-            options.AddRange(HidStreamerEffects.FirmwareOptions(version));
         foreach (var item in singleZone ? HidSingleZoneEffects : HidEffects)
             options.Add((item.Mode, item.Name + " *"));
+        // 固件效果排在最后：只在需要「关掉程序还自己动」时才用。
+        if (!singleZone && WpfBackend.rgb is { IsConnected: true, LightingFirmware: byte version })
+            options.AddRange(HidStreamerEffects.FirmwareOptions(version));
         return options.ToArray();
     }
 

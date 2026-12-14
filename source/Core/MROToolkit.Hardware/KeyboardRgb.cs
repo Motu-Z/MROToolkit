@@ -380,6 +380,12 @@ public class KeyboardRgb : IDisposable
 
 	public volatile int WaveSpeed = 4;
 
+	public volatile int MixSpeed = 4;
+
+	public volatile int RippleOSpeed = 4;
+
+	public volatile int ThinkSpeed = 4;
+
 	public volatile int SparkleSpeed = 5;
 
 	public volatile int SparkleDensity = 8;
@@ -1138,7 +1144,7 @@ public class KeyboardRgb : IDisposable
 			}
 			// 帧线程还在跑：只登记目标效果，由它自己在当前帧结束后切换。
 			// 不再「停止 → 刷单色常亮 → 重建线程」：那一步会把灯刷成单色，看起来像换效果没反应。
-			if (HidStreamerEffects.IsFirmware(mode) && !SoftwareWave(mode))
+			if (HidStreamerEffects.IsFirmware(mode))
 			{
 				StopEffectInternal(sendOffFrame: false);
 				lock (_lock)
@@ -1223,7 +1229,7 @@ public class KeyboardRgb : IDisposable
 			{
 				return false;
 			}
-			if (_firmwarePlayback && HidStreamerEffects.IsFirmware(_activeMode) && !SoftwareWave(_activeMode)) return PlayFirmware(_activeMode);
+			if (_firmwarePlayback && HidStreamerEffects.IsFirmware(_activeMode)) return PlayFirmware(_activeMode);
 			return _stream.SetFeature(Step3);
 		}
 	}
@@ -1272,7 +1278,7 @@ public class KeyboardRgb : IDisposable
 				return false;
 			}
 			int num = _activeMode;
-			if (num < 0 || num == 9 || (HidStreamerEffects.IsFirmware(num) && !SoftwareWave(num)))
+			if (num < 0 || num == 9 || HidStreamerEffects.IsFirmware(num))
 			{
 				return false;
 			}
@@ -1527,13 +1533,13 @@ public class KeyboardRgb : IDisposable
 				EffectAudioReactive(generation);
 				break;
 			// 固件对 163/164/165 与普通波浪渲染相同，可改走本地渲染（config: firmware_wave_render=1）。
-			case HidStreamerEffects.FirmwareBase + 163:
+			case 15:
 				EffectWaveVariant(generation, 163);
 				break;
-			case HidStreamerEffects.FirmwareBase + 164:
+			case 16:
 				EffectWaveVariant(generation, 164);
 				break;
-			case HidStreamerEffects.FirmwareBase + 165:
+			case 17:
 				EffectWaveVariant(generation, 165);
 				break;
 			case 12:
@@ -1682,11 +1688,6 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>config firmware_wave_render=1 时 163/164/165 走本地渲染（固件把三者都画成普通波浪）。</summary>
-	private static bool SoftwareWave(int mode) =>
-		AppConfig.Get("firmware_wave_render", 1) == 1
-		&& mode - HidStreamerEffects.FirmwareBase is 163 or 164 or 165;
-
 	/// <summary>本地渲染的正弦/交织/斜向：163 正弦、164 交织、165 斜向。</summary>
 	private void EffectWaveVariant(int gen, int style)
 	{
@@ -1728,7 +1729,7 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			MixState += 2.5 + (WaveSpeed - 4) * 0.5;
+			MixState += 2.5 + (MixSpeed - 4) * 0.5;
 			return 0.0;
 		});
 	}
@@ -1749,7 +1750,7 @@ public class KeyboardRgb : IDisposable
 		RippleState = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double step = 0.55 * (1.0 + (WaveSpeed - 4) * 0.12);
+			double step = 0.55 * (1.0 + (RippleOSpeed - 4) * 0.12);
 			RippleState += step;
 			foreach (KeyEntry key in Keymap)
 			{
@@ -1786,7 +1787,7 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			ThinkState += 1.2 + (WaveSpeed - 4) * 0.2;
+			ThinkState += 1.2 + (ThinkSpeed - 4) * 0.2;
 			return 0.0;
 		});
 	}
@@ -2881,6 +2882,24 @@ public class KeyboardRgb : IDisposable
 		handler.AppendFormatted(WaveSpeed);
 		stringBuilder10.AppendLine(ref handler);
 		stringBuilder2 = stringBuilder;
+		StringBuilder stringBuilderMix = stringBuilder2;
+		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
+		handler.AppendLiteral("mixSpeed=");
+		handler.AppendFormatted(MixSpeed);
+		stringBuilderMix.AppendLine(ref handler);
+		stringBuilder2 = stringBuilder;
+		StringBuilder stringBuilderRippleO = stringBuilder2;
+		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
+		handler.AppendLiteral("rippleOSpeed=");
+		handler.AppendFormatted(RippleOSpeed);
+		stringBuilderRippleO.AppendLine(ref handler);
+		stringBuilder2 = stringBuilder;
+		StringBuilder stringBuilderThink = stringBuilder2;
+		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
+		handler.AppendLiteral("thinkSpeed=");
+		handler.AppendFormatted(ThinkSpeed);
+		stringBuilderThink.AppendLine(ref handler);
+		stringBuilder2 = stringBuilder;
 		StringBuilder stringBuilder11 = stringBuilder2;
 		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
 		handler.AppendLiteral("sparkleSpeed=");
@@ -3175,6 +3194,15 @@ public class KeyboardRgb : IDisposable
 				case "waveSpeed":
 					WaveSpeed = Math.Clamp(result, 1, 20);
 					break;
+				case "mixSpeed":
+					MixSpeed = Math.Clamp(result, 1, 20);
+					break;
+				case "rippleOSpeed":
+					RippleOSpeed = Math.Clamp(result, 1, 20);
+					break;
+				case "thinkSpeed":
+					ThinkSpeed = Math.Clamp(result, 1, 20);
+					break;
 				case "sparkleSpeed":
 					SparkleSpeed = Math.Clamp(result, 1, 20);
 					break;
@@ -3248,7 +3276,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 14);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 17);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);

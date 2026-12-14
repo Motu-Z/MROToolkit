@@ -85,6 +85,24 @@ public sealed class PerKeyRgbView
         set => _rgb.WaveSpeed = value;
     }
 
+    public int MixSpeed
+    {
+        get => _rgb.MixSpeed;
+        set => _rgb.MixSpeed = value;
+    }
+
+    public int RippleOSpeed
+    {
+        get => _rgb.RippleOSpeed;
+        set => _rgb.RippleOSpeed = value;
+    }
+
+    public int ThinkSpeed
+    {
+        get => _rgb.ThinkSpeed;
+        set => _rgb.ThinkSpeed = value;
+    }
+
     public System.Drawing.Color BreathColor
     {
         get => _rgb.BreathColor;
