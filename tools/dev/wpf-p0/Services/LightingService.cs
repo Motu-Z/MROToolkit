@@ -733,7 +733,7 @@ internal sealed class LightingService : ILightingService
                 Logger.WriteError("[umi-lightbar] apply topic=" + intent.Topic + " effect=" + intent.Effect + " light=" + intent.Light + " raw=" + rawOk);
                 return rawOk ? ServiceResult.Success(WpfStrings.SentSuffix) : ServiceResult.Fail(WpfStrings.ApplyFailedSuffix);
             }
-            bool ok = await service.SetLightEffect(intent.Topic, intent.Effect, intent.Light,
+            bool ok = await service!.SetLightEffect(intent.Topic, intent.Effect, intent.Light,
                 intent.Speed, "None", color, true).ConfigureAwait(false);
             return ok ? ServiceResult.Success(WpfStrings.SentSuffix) : ServiceResult.Fail(WpfStrings.ApplyFailedSuffix);
         }

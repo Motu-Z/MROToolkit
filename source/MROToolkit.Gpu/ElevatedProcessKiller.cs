@@ -1,14 +1,14 @@
 using System;
-using MROToolkit.Properties;using System.Collections.Generic;
-using MROToolkit.Properties;using System.ComponentModel;
-using MROToolkit.Properties;using System.Diagnostics;
-using MROToolkit.Properties;using System.IO;
-using MROToolkit.Properties;using System.Linq;
-using MROToolkit.Properties;using System.Text.Json;
-using MROToolkit.Properties;using System.Threading.Tasks;
-using MROToolkit.Properties;using System.Windows.Forms;
-using MROToolkit.Properties;using MROToolkit.Helpers;
 using MROToolkit.Properties;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MROToolkit.Helpers;
 namespace MROToolkit.Gpu;
 
 internal static class ElevatedProcessKiller

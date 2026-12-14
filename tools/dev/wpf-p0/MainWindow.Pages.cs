@@ -308,7 +308,7 @@ public partial class MainWindow
             : _wideConfigurationId ?? _owner?.WideCustomModeId;
         return modes.FirstOrDefault(mode => mode.Id == preferred)?.Id
             ?? modes.FirstOrDefault(mode => mode.IsCustom)?.Id
-            ?? MROToolkit.Mode.ModeSettings.ActiveModeId;
+            ?? MROToolkit.Mode.ModeSettings.ActiveModeId!;
     }
 
     private void EnsureFanView()

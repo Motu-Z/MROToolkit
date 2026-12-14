@@ -63,7 +63,6 @@ internal sealed class WujieFanEcController : IDisposable
 	private int _tableLatchBase;
 	private int _tableIsolateBase;
 	private bool _tableActive;
-	private int _tableLastRaw1 = -1;
 
 	private int _tableSignature;
 
@@ -74,7 +73,6 @@ internal sealed class WujieFanEcController : IDisposable
 	private byte[] _tableCpuDuty = Array.Empty<byte>();
 
 	private byte[] _tableGpuDuty = Array.Empty<byte>();
-	private int _tableLastRaw2 = -1;
 	private long _tableTempSampleTick;
 	private long _tableLastWriteTick;
 	private int _tableHeartbeatMs = WujieFanEc.TableHeartbeatMs;
@@ -83,7 +81,6 @@ internal sealed class WujieFanEcController : IDisposable
 
 	/// <summary>写表失败后的下一次重试时刻（TickCount64；0 = 立即可试）。</summary>
 	private long _tableRetryNotBeforeTick;
-	private bool _lowTempHandoff;
 
 	/// <summary>低温交还后重新接管的温度（℃，= 45 + 3）✅</summary>
 	internal const int HandoffResumeTemperatureC = WujieFanEc.HandoffResumeTemperatureC;
@@ -270,14 +267,11 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 			_tableLatchBase = latchBase;
 			_tableIsolateBase = isolateBase;
 			_tableActive = false;
-			_tableLastRaw1 = -1;
-			_tableLastRaw2 = -1;
 			_tableTempSampleTick = Environment.TickCount64;
 			_tableLastWriteTick = Environment.TickCount64;
 			_tableHeartbeatMs = WujieFanEc.TableHeartbeatMs;
 			_tableContentionCount = 0;
 			_tableWriteFailCount = 0;
-			_lowTempHandoff = false;
 			_running = true;
 			_active = this;
 			_timer.Change(WriteIntervalMs, WriteIntervalMs);
@@ -1044,8 +1038,6 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 			ok = EcIo.TryWriteSequence(steps, verify, out detail);
 		}
 		_tableActive = false;
-		_tableLastRaw1 = -1;
-		_tableLastRaw2 = -1;
 		if (ok)
 		{
 			Logger.WriteLine("[fan] 无界 table：已清锁存+隔离并交还 EC（" + reason + "）");

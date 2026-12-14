@@ -6615,8 +6615,6 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				rpm = (highByte << 8) | lowByte;
 				if (rpm > 0 && rpm < 8000) return true;
 			}
-			int high = -1;
-			int low = -1;
 			if (EcPortIo.TryReadByte(highAddress, out int highValue)
 				&& EcPortIo.TryReadByte(highAddress + lowOffset, out int lowValue))
 			{
@@ -6850,7 +6848,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// 曲线通道 <c>ch0</c> 跟 GPU 温度、<c>ch1</c> 跟 CPU 温度（见 <see cref="ApplyBaolongdaFanCurveStep" />）。
 	/// <para>唯一开关点：改回 <c>false</c> 即停止闭环下发（只记日志）。</para>
 	/// </summary>
-	internal const bool FanChannelMappingConfirmed = true;
+	internal static readonly bool FanChannelMappingConfirmed = true;
 
 	/// <summary>风扇通道 0（大扇）对应协议的 FanType 值。</summary>
 	internal const int BaolongdaFanTypeLarge = BaolongdaProfile.FanTypeLarge;
@@ -8649,7 +8647,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 					if (!_disposed)
 					{
 						_reconnect.MarkDisconnectRequested();
-						ReconnectLoopAsync();
+						_ = ReconnectLoopAsync();
 					}
 					return Task.CompletedTask;
 				};
@@ -8683,7 +8681,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 					TryFallbackClientId("首连未就绪: " + mqttClientConnectResult.ResultCode);
 					if (!_disposed)
 					{
-						ReconnectLoopAsync();
+						_ = ReconnectLoopAsync();
 					}
 					return false;
 				}
@@ -8694,7 +8692,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				MarkReconnectReason("无 CONNACK(连接阶段抛错): " + ex.Message);
 				if (!_disposed)
 				{
-					ReconnectLoopAsync();
+					_ = ReconnectLoopAsync();
 				}
 				return false;
 			}
@@ -8833,7 +8831,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				}
 				if (!_disposed)
 				{
-					ReconnectLoopAsync();
+					_ = ReconnectLoopAsync();
 				}
 				return false;
 			}
@@ -9096,7 +9094,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			Volatile.Write(ref _reconnecting, 0);
 			if (_reconnect.ExitLoop() && !_disposed)
 			{
-				ReconnectLoopAsync();
+				_ = ReconnectLoopAsync();
 			}
 		}
 	}
@@ -9259,7 +9257,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		}
 		if (!_disposed)
 		{
-			ReconnectLoopAsync();
+			_ = ReconnectLoopAsync();
 		}
 	}
 
@@ -10259,7 +10257,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		Interlocked.Increment(ref _fanTableVersion);
 		if (OperatingMode == 2 && TurboFanCurveIsPathological)
 		{
-			RepairPathologicalTurboFanCurveAsync();
+			_ = RepairPathologicalTurboFanCurveAsync();
 		}
 	}
 

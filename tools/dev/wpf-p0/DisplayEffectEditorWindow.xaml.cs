@@ -108,7 +108,7 @@ public partial class DisplayEffectEditorWindow : Window
         {
             profile = found;
         }
-        profile ??= MROToolkit.WpfP0.Services.WpfBackend.DefaultColorEffectProfile(_mode);
+        profile ??= MROToolkit.WpfP0.Services.WpfBackend.DefaultColorEffectProfile(_mode)!;
         _syncing = true;
         try
         {

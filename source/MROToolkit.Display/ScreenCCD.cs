@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
+#pragma warning disable CS0649 // DisplayConfig P/Invoke 结构体字段由原生调用填充，C# 侧只读
+
 namespace MROToolkit.Display;
 
 public class ScreenCCD

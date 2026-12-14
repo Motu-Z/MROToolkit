@@ -1638,7 +1638,6 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>特征名 → FeatureId（界面只传字符串名，不引用硬件层类型）。</summary>
     private static MROToolkit.Hardware.Architecture.FeatureId? MapFeature(string feature)
     {
-        const string N = "MROToolkit.Hardware.Architecture.FeatureId.";
         return feature switch
         {
             "LogoLight" => MROToolkit.Hardware.Architecture.FeatureId.LogoLight,

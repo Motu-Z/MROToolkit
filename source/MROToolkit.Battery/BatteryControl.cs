@@ -1,9 +1,9 @@
 using System;
-using MROToolkit.Properties;using System.Diagnostics;
-using MROToolkit.Properties;using System.Threading.Tasks;
-using MROToolkit.Properties;using MROToolkit.Hardware;
-using MROToolkit.Properties;using MROToolkit.Helpers;
 using MROToolkit.Properties;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using MROToolkit.Hardware;
+using MROToolkit.Helpers;
 namespace MROToolkit.Battery;
 
 public static class BatteryControl

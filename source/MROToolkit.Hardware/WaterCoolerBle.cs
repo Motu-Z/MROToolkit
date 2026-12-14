@@ -1,18 +1,18 @@
 using System;
 using Microsoft.Win32;
-using MROToolkit.Properties;using System.Collections.Generic;
-using MROToolkit.Properties;using System.Drawing;
-using MROToolkit.Properties;using System.Globalization;
-using MROToolkit.Properties;using System.Linq;
-using MROToolkit.Properties;using System.Text;
-using MROToolkit.Properties;using System.Threading;
-using MROToolkit.Properties;using System.Threading.Tasks;
-using MROToolkit.Properties;using Windows.Devices.Bluetooth;
-using MROToolkit.Properties;using Windows.Devices.Bluetooth.Advertisement;
-using MROToolkit.Properties;using Windows.Devices.Bluetooth.GenericAttributeProfile;
-using MROToolkit.Properties;using Windows.Devices.Enumeration;
-using MROToolkit.Properties;using Windows.Storage.Streams;
 using MROToolkit.Properties;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Devices.Enumeration;
+using Windows.Storage.Streams;
 namespace MROToolkit.Hardware;
 
 public class WaterCoolerBle : IDisposable

@@ -114,7 +114,7 @@ internal sealed class BrightnessCommitQueue : IDisposable
 			}
 		}
 		requestCts?.Cancel();
-		CommitAsync(value, delay, cancellationTokenSource);
+		_ = CommitAsync(value, delay, cancellationTokenSource);
 	}
 
 	private async Task CommitAsync(int value, TimeSpan delay, CancellationTokenSource request)

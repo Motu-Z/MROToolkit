@@ -915,7 +915,7 @@ public partial class LightEditorWindow : Window
         if (_keyboard)
         {
             _light = Math.Clamp((int)Math.Round(e.NewValue), (int)LightSlider.Minimum, _lightMax);
-            if ((_wujieWhite || _wmiWhite || _whiteBacklightOnly) && PowerCheck.IsChecked != true)
+            if ((_wujieWhite || _wmiWhite || _whiteBacklightOnly) && PowerCheck!.IsChecked != true)
             {
                 // 拉亮度视为开灯，避免只更新数值但下发时仍按 power=false 处理。
                 PowerCheck.IsChecked = true;
@@ -1217,7 +1217,7 @@ public partial class LightEditorWindow : Window
                 }
                 if (power)
                 {
-                    await MROToolkit.WpfP0.Services.WpfBackend.Service.SetKeyboardPower(true);
+                    await MROToolkit.WpfP0.Services.WpfBackend.Service!.SetKeyboardPower(true);
                     if (!powerWasOn)
                     {
                         await Task.Delay(300);
@@ -1253,7 +1253,7 @@ public partial class LightEditorWindow : Window
                 }
                 else
                 {
-                    ok = await MROToolkit.WpfP0.Services.WpfBackend.Service.SetKeyboardPower(false);
+                    ok = await MROToolkit.WpfP0.Services.WpfBackend.Service!.SetKeyboardPower(false);
                 }
             }
             else if (power)
@@ -1274,7 +1274,7 @@ public partial class LightEditorWindow : Window
                 }
                 else
                 {
-                    await MROToolkit.WpfP0.Services.WpfBackend.Service.SetLightPower(_topic, true);
+                    await MROToolkit.WpfP0.Services.WpfBackend.Service!.SetLightPower(_topic, true);
                     if (!powerWasOn)
                     {
                         await Task.Delay(600);
@@ -1291,7 +1291,7 @@ public partial class LightEditorWindow : Window
                     && WpfBackend.MachineIsNucUmiFamily;
                 ok = nucLightbarOff
                     ? MROToolkit.WpfP0.Services.WpfBackend.NucLightbarSetPower(false)
-                    : await MROToolkit.WpfP0.Services.WpfBackend.Service.SetLightPower(_topic, false);
+                    : await MROToolkit.WpfP0.Services.WpfBackend.Service!.SetLightPower(_topic, false);
             }
             if (ok)
             {

@@ -208,7 +208,7 @@ public partial class App : Application
             }
         });
         // 空闲时预热一次摄像头设备探测（只读枚举），避免首次打开开关列表才现探测。
-        Dispatcher.BeginInvoke(new Action(() =>
+        _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             try
             {
@@ -382,7 +382,7 @@ public partial class App : Application
         {
             // ⭐ task-23：旧 startMinimized 语义——启动任务仅驻留托盘，不显示主界面。
             // 在 SystemIdle 执行，确保 OriginalStyleWindow 的 wide 页也已按 last_window_mode 打开后再隐藏。
-            Dispatcher.BeginInvoke(new Action(() =>
+            _ = Dispatcher.BeginInvoke(new Action(() =>
             {
                 try
                 {

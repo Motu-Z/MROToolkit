@@ -49,7 +49,7 @@ internal sealed class HotkeySettingsWindow : Window
             HotkeyService.Current?.Reload();
             _capturingId = 0;
             RefreshValues();
-            _status.Text = _enabled.IsChecked == true ? WpfStrings.L("全局热键已启用", "Global hotkeys enabled") : WpfStrings.L("全局热键已停用", "Global hotkeys disabled");
+            _status!.Text = _enabled.IsChecked == true ? WpfStrings.L("全局热键已启用", "Global hotkeys enabled") : WpfStrings.L("全局热键已停用", "Global hotkeys disabled");
         };
         header.Children.Add(_enabled);
         _status = new TextBlock

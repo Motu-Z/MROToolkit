@@ -2695,7 +2695,7 @@ internal sealed class PerfModeService
 		Invalidate();
 		if (flag)
 		{
-			ActivateAsync(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced), "active custom mode removed");
+			_ = ActivateAsync(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced), "active custom mode removed");
 		}
 		else
 		{

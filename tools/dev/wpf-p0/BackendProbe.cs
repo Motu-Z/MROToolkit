@@ -478,7 +478,7 @@ internal sealed class BackendProbe : IDisposable
                 // 40 系等部分 GCU 不上报 ProfileNameList；此时用本地 gamma/矩阵色彩增强，
                 // 保证档位按钮实际有可见效果，而不是返回失败。
                 Logger.WriteLine("[display-effect] GCU 无档位表，改用本地软件色彩增强 mode=" + mode
-                    + " · GCU 档位名=" + (_hw.DisplayEffectProfiles.Count == 0
+                    + " · GCU 档位名=" + (_hw!.DisplayEffectProfiles.Count == 0
                         ? "（空）"
                         : string.Join("/", _hw.DisplayEffectProfiles.Keys)));
                 return SoftwareColorEnhancement.Apply(mode);
@@ -1930,7 +1930,7 @@ internal sealed class BackendProbe : IDisposable
         if (string.Equals(key, "touchpad", StringComparison.OrdinalIgnoreCase))
         {
             // 宝龙达：状态以硬件功能号 12 回读为准（Windows 的 PTP 状态不随厂商通道变化）。
-            if (_hw.UsesBaolongda && _hw.QuickSwitches.TryGetValue("touchpad", out bool hwTouchpad))
+            if (_hw!.UsesBaolongda && _hw.QuickSwitches.TryGetValue("touchpad", out bool hwTouchpad))
             {
                 return hwTouchpad;
             }
@@ -1979,14 +1979,14 @@ internal sealed class BackendProbe : IDisposable
             return xingyaoQuick;
         }
         if (string.Equals(key, "logolight", StringComparison.OrdinalIgnoreCase)
-            && _hw.UsesBaolongda && _hw.TryReadLogoLightViaBackend(out bool logoOn))
+            && _hw!.UsesBaolongda && _hw.TryReadLogoLightViaBackend(out bool logoOn))
         {
             // 0.293.5.1：宝龙达 Logo 灯状态以硬件功能号 15 直读为准，不读 3 秒镜像。
             return logoOn;
         }
         if (string.Equals(key, "fanboost", StringComparison.OrdinalIgnoreCase))
         {
-            if (_hw.UsesBaolongda) return MechrevoHw.FanBoostActive;
+            if (_hw!.UsesBaolongda) return MechrevoHw.FanBoostActive;
             if (_hw.IsNucUmiFamily)
             {
                 // NUC/UMI 强冷状态来自 EC 0x751，由 TongfangEcQuickSwitches.Sync 回填。
@@ -2057,7 +2057,7 @@ internal sealed class BackendProbe : IDisposable
         {
             return MROToolkit.Mode.PerfModeService.Instance?.ApuAntiDegradeEnabled == true;
         }
-        return _hw.QuickSwitches.TryGetValue(key, out bool value) && value;
+        return _hw!.QuickSwitches.TryGetValue(key, out bool value) && value;
     }
 
     private static bool? ReadSystemQuick(string key)

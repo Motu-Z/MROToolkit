@@ -173,7 +173,7 @@ public partial class CalibrationSettingsWindow : Window
     private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = IccCombo.SelectedItem as string;
-        string? file = name != null && _iccLabelToFile.TryGetValue(name, out string mapped) ? mapped : name;
+        string? file = name != null && _iccLabelToFile.TryGetValue(name, out string? mapped) ? mapped : name;
         if (_localIccProfiles.Count <= 1
             && (string.Equals(name, "自定义校色", StringComparison.Ordinal)
                 || string.Equals(name, "原厂校色", StringComparison.Ordinal)
@@ -220,7 +220,7 @@ public partial class CalibrationSettingsWindow : Window
         AppConfig.Set("calib_custom_on", on ? 1 : 0);
         // 开关必须绑定当前下拉选中的 ICC，否则只改开关不会关联文件。
         if (on && IccCombo.SelectedItem is string selected
-            && _iccLabelToFile.TryGetValue(selected, out string selectedFile))
+            && _iccLabelToFile.TryGetValue(selected, out string? selectedFile))
         {
             AppConfig.Set("calib_custom_icc", selectedFile);
         }
@@ -285,7 +285,7 @@ public partial class CalibrationSettingsWindow : Window
         {
             return;
         }
-        string? selectedFile = _iccLabelToFile.TryGetValue(name, out string mappedFile) ? mappedFile : name;
+        string? selectedFile = _iccLabelToFile.TryGetValue(name, out string? mappedFile) ? mappedFile : name;
         if (string.Equals(name, "默认校色", StringComparison.Ordinal))
         {
             if (!string.IsNullOrWhiteSpace(_defaultIccFile))

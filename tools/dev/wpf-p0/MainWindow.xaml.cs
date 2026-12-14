@@ -81,7 +81,6 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, TextBlock> _effectValues = new();
     private DispatcherTimer? _effectCommitTimer;
     private bool _syncingCalibrationUi;
-    private bool _syncingScreenEffect;
     private bool? _screenBackendConnected;
     private string _currentEffectMode = "";
     private readonly List<(ToggleButton Button, Func<bool> Get, Action<bool> Set)> _screenFeatures = new();
@@ -2515,7 +2514,7 @@ public partial class MainWindow : Window
             int index = CalibrationIccCombo.Items.IndexOf(imported);
             if (index >= 0) CalibrationIccCombo.SelectedIndex = index;
             // 导入后把「自定义」档位补进档位列表，并立刻刷新两个窗口的档位按钮。
-            _owner.NotifyCustomCalibrationChanged();
+            _owner!.NotifyCustomCalibrationChanged();
         }
         finally
         {
@@ -2536,7 +2535,7 @@ public partial class MainWindow : Window
         {
             profile = found;
         }
-        profile ??= MROToolkit.WpfP0.Services.WpfBackend.DefaultColorEffectProfile(_currentEffectMode);
+        profile ??= MROToolkit.WpfP0.Services.WpfBackend.DefaultColorEffectProfile(_currentEffectMode)!;
         AddEffectRow("brightness", WpfStrings.L("亮度", "Brightness"), 0, 100, profile.Brightness, v => v + "%");
         AddEffectRow("colortemp", WpfStrings.L("色温", "Color temp"), 30, 100, profile.ColorTemp / 100, v => (v * 100) + "K");
         AddEffectRow("saturation", WpfStrings.L("饱和度", "Saturation"), 5, 25, (int)Math.Round(profile.VibrantValue * 10), v => (v * 0.1).ToString("0.0"));
@@ -2579,7 +2578,7 @@ public partial class MainWindow : Window
         slider.ValueChanged += (_, e) =>
         {
             valueText.Text = format((int)Math.Round(e.NewValue));
-            if (_syncingScreenEffect || _effectCommitTimer == null) return;
+            if (_effectCommitTimer == null) return;
             _effectCommitTimer.Stop();
             _effectCommitTimer.Start();
         };

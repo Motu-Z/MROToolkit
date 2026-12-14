@@ -6,6 +6,8 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- UseWindowsForms 只为托盘 NotifyIcon，DPI 由 app.manifest 的 PerMonitorV2 声明 ⇒ WFO0003 不适用。 -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MROToolkit</AssemblyName>

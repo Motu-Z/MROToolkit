@@ -2133,12 +2133,12 @@ public partial class CustomModeWindow : Window
                 MROToolkit.Mode.PerfModeService? systemSettingsService = MROToolkit.Mode.PerfModeService.Instance;
                 MROToolkit.Mode.PerfApplyOutcome? systemOutcome = systemSettingsService == null
                     ? null
-                    : await systemSettingsService.ApplySystemSettingsAsync(_current.Id, edited, "EC 自定义配置");
+                    : await systemSettingsService.ApplySystemSettingsAsync(_current!.Id, edited, "EC 自定义配置");
                 systemOk = systemOutcome != null && !systemOutcome.AnyFailed;
                 systemSummary = systemOutcome == null
                     ? "Windows 系统设置服务未就绪"
                     : MROToolkit.Mode.PerfModeText.Summary(systemOutcome);
-                Logger.WriteLine("[ec-custom-system] mode=" + _current.Id + " success=" + systemOk
+                Logger.WriteLine("[ec-custom-system] mode=" + _current!.Id + " success=" + systemOk
                     + " · " + (systemOutcome?.Describe() ?? systemSummary));
             }
             // 不显示的项：不下发、也不参与成功/失败判定。
@@ -2391,7 +2391,7 @@ public partial class CustomModeWindow : Window
                 if (_current?.Id != null) MROToolkit.Mode.ModeSettings.Save(_current.Id, edited);
                 (bool ok, string detail) = MROToolkit.WpfP0.Services.NucPerfApplyService
                     .ApplyCustom(MROToolkit.WpfP0.Services.WpfBackend.HwOrProgram, edited);
-                _settings = MROToolkit.Mode.ModeSettings.Load(_current.Id);
+                _settings = MROToolkit.Mode.ModeSettings.Load(_current!.Id);
                 StatusText.Text = ok
                     ? WpfStrings.L("自定义功耗墙已应用：", "Custom power limits applied: ") + detail
                     : WpfStrings.L("自定义功耗墙应用失败：", "Failed to apply custom power limits: ") + detail;
@@ -2429,7 +2429,7 @@ public partial class CustomModeWindow : Window
                 Logger.WriteError("[xingyao-msr] 自定义应用 " + (xyOk ? "成功" : "失败") + "：" + string.Join(",", fields.Select(kv => kv.Key + "=" + kv.Value)));
                 return;
             }
-            MROToolkit.Mode.PerfApplyOutcome? outcome = await perf.UpdateAsync(_current.Id, _ => edited, "wpf-editor");
+            MROToolkit.Mode.PerfApplyOutcome? outcome = await perf.UpdateAsync(_current!.Id, _ => edited, "wpf-editor");
             if (outcome == null)
             {
                 // 上一次激活还没收尾时 UpdateAsync 会直接返回 null（不是失败）；等收尾后重试一次。

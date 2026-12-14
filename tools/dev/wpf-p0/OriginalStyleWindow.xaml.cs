@@ -294,8 +294,6 @@ public partial class OriginalStyleWindow : Window
     private bool _xingyaoChargeLoaded;
     private bool _xingyaoChargeBusy;
     private bool _xingyaoChargeDownloadAttempted;
-    private bool? _chargeLimitChannelProbe;
-    private long _chargeLimitChannelProbeTick;
     private BackendProbe? _backendProbe;
     private IDisposable? _performanceKey;
     // 托盘/后台默认 2s；悬浮窗打开时临时提到 1s。
@@ -576,7 +574,6 @@ public partial class OriginalStyleWindow : Window
         };
         _trayIcon = new TrayIconService(_dark);
         _trayIcon.ShowRequested += ShowFromTray;
-        _trayIcon.SettingsRequested += ShowSettings;
         _trayIcon.OverlayRequested += ToggleTrayOverlay;
         _trayIcon.OverlayLockRequested += ToggleTrayOverlayLock;
         _trayIcon.ExitRequested += ExitApplication;
@@ -3271,7 +3268,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             _ = Task.Run(async () =>
             {
                 await Task.Delay(1500).ConfigureAwait(false);
-                Dispatcher.BeginInvoke(new Action(async () =>
+                _ = Dispatcher.BeginInvoke(new Action(async () =>
                 {
                     await RestoreLightingOnStartupAsync();
                     await RestoreKeyboardLightAfterWakeAsync();
@@ -3282,7 +3279,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 // 显卡驱动在唤醒后会重新初始化，等稳定后再恢复采样/超频。
                 await Task.Delay(8000).ConfigureAwait(false);
-                Dispatcher.BeginInvoke(new Action(async () =>
+                _ = Dispatcher.BeginInvoke(new Action(async () =>
                 {
                     try { MROToolkit.HardwareControl.ResumeLocalSamplingAfterDisplayOn(); } catch { }
                     // 分区控光/OD 的固件状态是易失的：唤醒后按记忆重放一次（与开机同一条路径）。
@@ -4634,7 +4631,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             }
             else if (nucDirect)
             {
-                int previousMode = ResolveDisplayMode(_backendProbe);
+                int previousMode = ResolveDisplayMode(_backendProbe!);
                 bool applied = MROToolkit.WpfP0.Services.WpfBackend.NucApplyMode(mode, out string detail);
                 if (mode != NucExtremeVisualMode
                     && applied && MROToolkit.WpfP0.Services.WpfBackend.NucReadMode(out int reportedMode))
@@ -5658,7 +5655,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         // 自定义档在大多数 GCU 上不会回读成一个独立视觉档；以 PerfModeService
         // 的当前显示档为准，避免切到自定义后主界面又回落到内置档高亮。
-        string displayedId = MROToolkit.Mode.PerfModeService.Instance?.DisplayedModeId
+        string? displayedId = MROToolkit.Mode.PerfModeService.Instance?.DisplayedModeId
             ?? MROToolkit.Mode.ModeSettings.ActiveModeId;
         bool customDisplayed = displayedId?.StartsWith("custom", StringComparison.OrdinalIgnoreCase) == true;
         var hw = probe.Hw;
@@ -5751,7 +5748,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// <para>启动时只问一次；用户自己把控制模式切到 GCU 但本机没有 GCU 服务时也会问。</para>
     /// </summary>
     /// <param name="askOnce">启动时传 true：问过一次就不再问；用户手动切档时传 false：每次都问。</param>
-    private bool _gcuChoiceAskedThisRun;
     private bool _gcuOfflineAsked;
 
     internal async Task AskGcuOrEcOnStartupAsync(bool askOnce)
@@ -5766,7 +5762,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 return;
             }
-            _gcuChoiceAskedThisRun = true;
             using GcuOwnerWindow owner = new(this);
             System.Windows.Forms.DialogResult answer = System.Windows.Forms.MessageBox.Show(owner,
                 MROToolkit.Properties.Strings.GcuImportAsk,
@@ -6250,7 +6245,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         finally
         {
-            Dispatcher.BeginInvoke(new Action(RefreshFromBackend));
+            _ = Dispatcher.BeginInvoke(new Action(RefreshFromBackend));
         }
     }
 
@@ -6919,7 +6914,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             VisualiseIgpuSaving();
             if (ok)
             {
-                StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_33 + IgpuSavingPreviewStatus.Text;
+                StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_33 + IgpuSavingPreviewStatus!.Text;
                 return;
             }
             bool forced = await TryForceIgpuSavingAsync(mode, occupancyConfirmed);
@@ -8730,7 +8725,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         }
         var hw = MROToolkit.WpfP0.Services.WpfBackend.HwOrProgram;
         int? duty;
-        int rpmFullPercent = hw.FanRpmPercentDisplayMax;
+        int rpmFullPercent = hw!.FanRpmPercentDisplayMax;
         if (rpmFullPercent > 0)
         {
             // 折算要用转速 ⇒ 转速必须是新读数，否则会拿旧转速算出跳动的百分比。
@@ -8947,7 +8942,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             MROToolkit.Update.UpdateInfo? info = await MROToolkit.Update.UpdateChecker.CheckSourcesAsync();
             if (info?.UpdateAvailable == true)
             {
-                Dispatcher.BeginInvoke(() => ToastService.Show(WpfStrings.UpdateAvailablePrefix + (info.LatestVersion ?? "") + WpfStrings.UpdateAvailableSuffix));
+                _ = Dispatcher.BeginInvoke(() => ToastService.Show(WpfStrings.UpdateAvailablePrefix + (info.LatestVersion ?? "") + WpfStrings.UpdateAvailableSuffix));
             }
         }
         catch
@@ -9688,7 +9683,7 @@ hasKeyboard = false;
             // 动态插入/显示第 5 个模式按钮后，重新按当前窗口宽度分配各 section，
             // 否则 WrapPanel 子项会按内容宽度撑开，右侧被窗口裁掉。
             UpdateContentWidth();
-            BackendProbe probe = _backendProbe;
+            BackendProbe probe = _backendProbe!;
             FanTile.Visibility = probe.SupportsQuick("fanboost") ? Visibility.Visible : Visibility.Collapsed;
             CameraTile.Visibility = probe.SupportsQuick("webcam") ? Visibility.Visible : Visibility.Collapsed;
             MicTile.Visibility = probe.SupportsQuick("micmute") ? Visibility.Visible : Visibility.Collapsed;
@@ -10525,7 +10520,7 @@ hasKeyboard = false;
                 }
             }
         }
-        return MROToolkit.Mode.ModeSettings.ActiveModeId;
+        return MROToolkit.Mode.ModeSettings.ActiveModeId!;
     }
 
     internal async Task<string?> GetSharedModeEditorSelectionAsync(int visualMode)
@@ -12187,7 +12182,6 @@ return;
 
     private int _lightingKeepAliveTicks;
     private bool? _lightingKeepAliveLastOn;
-    private bool _lightingKeepAliveHidLogged;
 
     /// <summary>
     /// 自动关灯=关闭时的保活：只读检查可读通道，发现“原本是开、现在灭了”就重新点亮。
@@ -12349,7 +12343,7 @@ return;
             foreach (int delaySeconds in delays)
             {
                 await Task.Delay(TimeSpan.FromSeconds(delaySeconds));
-                Dispatcher.BeginInvoke(new Action(() =>
+                _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (generation != _capabilityWarmupGeneration || _backendProbe == null)
                     {
@@ -12379,7 +12373,7 @@ return;
             foreach (int delaySeconds in new[] { 20, 45 })
             {
                 await Task.Delay(TimeSpan.FromSeconds(delaySeconds));
-                Dispatcher.BeginInvoke(new Action(async () =>
+                _ = Dispatcher.BeginInvoke(new Action(async () =>
                 {
                     if (generation == _lightingReassertGeneration)
                     {
@@ -12414,7 +12408,7 @@ return;
                     _ = Task.Run(async () =>
                     {
                         await Task.Delay((int)(gcuStartupDelayMs - elapsed));
-                        Dispatcher.BeginInvoke(new Action(() => _ = RestoreLightingOnStartupAsync()));
+                        _ = Dispatcher.BeginInvoke(new Action(() => _ = RestoreLightingOnStartupAsync()));
                     });
                 }
                 return;
@@ -13995,7 +13989,7 @@ return;
         {
             if (AppConfig.Is("ui_theme_follow_system"))
             {
-                using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                     @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
                 object? value = key?.GetValue("AppsUseLightTheme");
                 return value is int number ? number == 0 : true;

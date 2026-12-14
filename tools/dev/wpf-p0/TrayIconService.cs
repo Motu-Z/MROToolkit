@@ -95,7 +95,6 @@ internal sealed class TrayIconService : IDisposable
     internal Func<TrayMenuState>? StateProvider { get; set; }
 
     internal event Action? ShowRequested;
-    internal event Action? SettingsRequested;
     internal event Action? OverlayRequested;
     internal event Action? OverlayLockRequested;
     internal event Action? ExitRequested;
