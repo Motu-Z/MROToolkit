@@ -1697,81 +1697,58 @@ public class KeyboardRgb : IDisposable
 
 	private void EffectReactive(int gen)
 	{
-		bool[] wasDown = new bool[Keymap.Length];
-		int[] fadeLife = new int[Keymap.Length];
-		byte[] rr = new byte[Keymap.Length];
-		byte[] gg = new byte[Keymap.Length];
-		byte[] bb = new byte[Keymap.Length];
-		List<int> vkList = new List<int>();
-		for (int i = 65; i <= 90; i++)
+		var wasDown = new bool[Keymap.Length];
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++)
 		{
-			vkList.Add(i);
+			vk[i] = VirtualKeyFor(Keymap[i].Name);
 		}
-		for (int j = 48; j <= 57; j++)
-		{
-			vkList.Add(j);
-		}
-		int[] collection = new int[61]
-		{
-			32, 13, 8, 9, 160, 161, 20, 162, 164, 165,
-			37, 39, 38, 40, 226, 91, 219, 221, 186, 222,
-			220, 188, 190, 191, 189, 187, 192, 27, 112, 113,
-			114, 115, 116, 117, 118, 119, 120, 121, 122, 123,
-			44, 46, 36, 33, 34, 35, 96, 97, 98, 99,
-			100, 101, 102, 103, 104, 105, 110, 107, 109, 106,
-			111
-		};
-		vkList.AddRange(collection);
+		var life = new double[Keymap.Length];
+		var colors = new Color[Keymap.Length];
+		// 按帧线性衰减：默认 ReactiveDuration 帧走完，帧率波动由 progress 归一。
+		double decay = 1.0 / Math.Max(5, ReactiveDuration);
+		_reactiveTick = 0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			for (int k = 0; k < vkList.Count; k++)
+			double progress = ReactiveProgress();
+			for (int i = 0; i < Keymap.Length; i++)
 			{
-				int num = VkToKeymapIndex(vkList[k]);
-				if (num >= 0)
+				if (vk[i] <= 0) continue;
+				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (keyDown)
 				{
-					bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
-						? (GetAsyncKeyState(vkList[k]) & 0x8000) != 0
-						: BuiltInKeyDownProvider(vkList[k]);
-					if (keyDown)
-					{
-						if (!wasDown[num])
-						{
-							if (ReactiveRandom)
-							{
-								rr[num] = (byte)Random.Shared.Next(256);
-								gg[num] = (byte)Random.Shared.Next(256);
-								bb[num] = (byte)Random.Shared.Next(256);
-							}
-							else
-							{
-								rr[num] = ReactiveColor.R;
-								gg[num] = ReactiveColor.G;
-								bb[num] = ReactiveColor.B;
-							}
-						}
-						wasDown[num] = true;
-						fadeLife[num] = ReactiveDuration;
-					}
-					else
-					{
-						wasDown[num] = false;
-					}
+					if (!wasDown[i]) colors[i] = HueToColor(Random.Shared.NextDouble() * 360.0);
+					wasDown[i] = true;
+					life[i] = 1.0;
 				}
-			}
-			for (int l = 0; l < Keymap.Length; l++)
-			{
-				if (wasDown[l])
+				else
 				{
-					SetKey(buf, Keymap[l].Offset, rr[l], gg[l], bb[l]);
+					wasDown[i] = false;
+					if (life[i] > 0.0) life[i] = Math.Max(0.0, life[i] - decay * progress);
 				}
-				else if (fadeLife[l] > 0)
+				if (life[i] > 0.02)
 				{
-					double num2 = (double)fadeLife[l] / (double)Math.Max(1, ReactiveDuration);
-					SetKey(buf, Keymap[l].Offset, (byte)((double)(int)rr[l] * num2), (byte)((double)(int)gg[l] * num2), (byte)((double)(int)bb[l] * num2));
-					fadeLife[l]--;
+					SetKey(buf, Keymap[i].Offset, ReactiveRandom ? colors[i] : ReactiveColor, life[i]);
 				}
 			}
 		}, () => 1.0);
+	}
+
+	private long _reactiveTick;
+
+	private double ReactiveProgress()
+	{
+		long now = Stopwatch.GetTimestamp();
+		if (_reactiveTick == 0L)
+		{
+			_reactiveTick = now;
+			return 1.0;
+		}
+		double seconds = (double)(now - _reactiveTick) / Stopwatch.Frequency;
+		_reactiveTick = now;
+		return Math.Clamp(seconds * Math.Max(1, TargetFps), 0.5, 2.0);
 	}
 
 	private void EffectLightning(int gen)
@@ -2351,6 +2328,94 @@ public class KeyboardRgb : IDisposable
 			}
 		}
 		return -1;
+	}
+
+	/// <summary>键名 → Win32 虚拟键；无独立按键返回 0。</summary>
+	internal static int VirtualKeyFor(string name)
+	{
+		if (name.Length == 1 && name[0] is (>= 'A' and <= 'Z') or (>= '0' and <= '9')) return name[0];
+		if (name.Length is 2 or 3 && name[0] == 'F' && int.TryParse(name.AsSpan(1), out int fn) && fn is >= 1 and <= 12)
+			return 111 + fn;
+		return name switch
+		{
+			"Esc" => 27,
+			"Tab" => 9,
+			"CapsLock" => 20,
+			"ShiftL" => 160,
+			"ShiftR" => 161,
+			"CtrlL" => 162,
+			"AltL" => 164,
+			"AltGr" => 165,
+			"Windows" => 91,
+			"Space" => 32,
+			"Enter" => 13,
+			"Backspace" => 8,
+			"Del" => 46,
+			"Home" => 36,
+			"End" => 35,
+			"PgUp" => 33,
+			"PgDn" => 34,
+			"PrtSc" => 44,
+			"ArrowLeft" => 37,
+			"ArrowUp" => 38,
+			"ArrowRight" => 39,
+			"ArrowDown" => 40,
+			"Grave" => 192,
+			"Minus" => 189,
+			"Equals" => 187,
+			"BracketL" => 219,
+			"BracketR" => 221,
+			"Backslash" => 220,
+			"ISO_Backslash" => 226,
+			"Semicolon" => 186,
+			"Quote" => 222,
+			"Comma" => 188,
+			"Period" => 190,
+			"Slash" => 191,
+			"NumLock" => 144,
+			"NumpadEnter" => 232,
+			"CopilotKey" => 233,
+			"Numpad0" => 96,
+			"Numpad1" => 97,
+			"Numpad2" => 98,
+			"Numpad3" => 99,
+			"Numpad4" => 100,
+			"Numpad5" => 101,
+			"Numpad6" => 102,
+			"Numpad7" => 103,
+			"Numpad8" => 104,
+			"Numpad9" => 105,
+			"NumpadDecimal" => 110,
+			"NumpadPlus" => 107,
+			"NumpadMinus" => 109,
+			"NumpadMul" => 106,
+			"NumpadDiv" => 111,
+			_ => 0
+		};
+	}
+
+	/// <summary>HSV 取色：饱和度与明度固定为满，只取色相。</summary>
+	internal static Color HueToColor(double hue)
+	{
+		hue %= 360.0;
+		if (hue < 0.0) hue += 360.0;
+		double x = 1.0 - Math.Abs(hue / 60.0 % 2.0 - 1.0);
+		(double r, double g, double b) = hue switch
+		{
+			< 60.0 => (1.0, x, 0.0),
+			< 120.0 => (x, 1.0, 0.0),
+			< 180.0 => (0.0, 1.0, x),
+			< 240.0 => (0.0, x, 1.0),
+			< 300.0 => (x, 0.0, 1.0),
+			_ => (1.0, 0.0, x)
+		};
+		return Color.FromArgb((int)(r * 255.0), (int)(g * 255.0), (int)(b * 255.0));
+	}
+
+	private static void SetKey(byte[] buf, int offset, Color color, double intensity)
+	{
+		double k = Math.Clamp(intensity, 0.0, 1.0);
+		SetKey(buf, offset, (byte)(color.R * k), (byte)(color.G * k), (byte)(color.B * k));
 	}
 
 	[DllImport("user32.dll")]
