@@ -32,29 +32,29 @@ internal sealed class WelcomeVariable
     internal static WelcomeVariable Validate(byte[] data, uint attributes, int otherVariableError, string name = Name)
     {
         if (name is not (Name or UniWillName))
-            throw new InvalidDataException("迎宾变量名称无效。");
+            throw new InvalidDataException("欢迎模式变量名称无效。");
         if (otherVariableError != 203)
-            throw new InvalidDataException("需确认仅有一个可用的迎宾变量，另一变量返回未找到。");
+            throw new InvalidDataException("需确认仅有一个可用的欢迎模式变量，另一变量返回未找到。");
         if (data.Length != Size || attributes != Attributes)
             throw new InvalidDataException($"需要 180 B、属性 0x07。当前 {data.Length} B、属性 0x{attributes:X2}。");
         if (data[0x0F] != 0x1A || !ValidTimerEffect(data[0x10]) || data[0x11] > 1 || data[0x12] != data[0x11] * 4
             || data.Skip(0x13).Take(4).Any(b => b != 0))
-            throw new InvalidDataException("键盘迎宾计时字段与已验证布局不符。");
+            throw new InvalidDataException("键盘欢迎模式计时字段与已验证布局不符。");
         if (data[0x17] == 0xFF)
         {
             if (data.Skip(0x17).Take(8).Any(b => b != 0xFF))
-                throw new InvalidDataException("键盘迎宾效果字段不是完整的空槽。");
+                throw new InvalidDataException("键盘欢迎模式效果字段不是完整的空槽。");
         }
         else if (data[0x17] != 8 || data[0x18] != 3 || data[0x1C] is not (8 or 9)
             || !ValidStored(data[0x19], data[0x1A], data[0x1B], data[0x1D]) || data[0x1E] > 100)
-            throw new InvalidDataException("键盘迎宾效果字段或数值超出已验证范围。");
+            throw new InvalidDataException("键盘欢迎模式效果字段或数值超出已验证范围。");
         return new WelcomeVariable(data, name);
     }
 
     private static bool ValidTimerEffect(byte value) => value == 0 || KeyboardWelcomeProtocol.Effects.Contains(value);
 
     // 键盘里已有厂商写入的效果码不一定在本程序的效果表里（例如星光 0x11）。只读校验不做白名单，
-    // 否则整块迎宾设置被判只读、连开关都改不了；写入仍走 ValidSettings 的严格校验。
+    // 否则整块欢迎模式设置被判只读、连开关都改不了；写入仍走 ValidSettings 的严格校验。
     private static bool ValidStored(byte effect, byte speed, byte light, byte direction) =>
         (effect is >= 1 and <= 52 || effect is 0xA3 or 0xA4 or 0xA5)
         && KeyboardWelcomeProtocol.Speeds.Contains(speed) && Lights.Contains(light) && direction <= 4;
@@ -84,7 +84,7 @@ internal sealed class WelcomeVariable
             Effect = effect;
             SourceFirmware = firmware;
             if (!ValidSettings(effect, speed, light, direction) || colorIndex is not (0 or 8 or 9))
-                throw new ArgumentException("请选择有效的迎宾参数。");
+                throw new ArgumentException("请选择有效的欢迎模式参数。");
             var before = source.original;
             proposed = (byte[])before.Clone();
             proposed[0x11] = (byte)(enabled ? 1 : 0);
@@ -112,10 +112,10 @@ internal sealed class WelcomeVariable
                 bool parameter = i is 0x19 or 0x1A or 0x1B or 0x1C or 0x1D;
                 bool initialize = source.Empty && i >= 0x17 && i <= 0x1E;
                 if (!timer && !(enabled && (parameter || initialize)))
-                    throw new InvalidOperationException($"偏移 0x{i:X2} 超出键盘迎宾写入范围。");
+                    throw new InvalidOperationException($"偏移 0x{i:X2} 超出键盘欢迎模式写入范围。");
                 changes.AppendLine($"0x{i:X2}    {before[i]:X2} → {proposed[i]:X2}");
             }
-            if (source.Empty && changes.Length > 0) changes.Insert(0, "首次初始化键盘迎宾效果区\n");
+            if (source.Empty && changes.Length > 0) changes.Insert(0, "首次初始化键盘欢迎模式效果区\n");
             Preview = changes.ToString();
         }
 

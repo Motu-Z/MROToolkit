@@ -106,7 +106,7 @@ internal sealed class KeyboardCache
                     || key.GetValueKind(name) != RegistryValueKind.String) continue;
                 if (match != null)
                 {
-                    log("存在多条匹配的迎宾缓存，跳过缓存同步。");
+                    log("存在多条匹配的欢迎模式缓存，跳过缓存同步。");
                     return null;
                 }
                 try
@@ -115,7 +115,7 @@ internal sealed class KeyboardCache
                 }
                 catch (Exception ex) when (ex is SerializationException or InvalidDataException or FormatException)
                 {
-                    log($"迎宾缓存格式无法确认，跳过缓存同步 · {ex.GetType().Name}");
+                    log($"欢迎模式缓存格式无法确认，跳过缓存同步 · {ex.GetType().Name}");
                     return null;
                 }
                 var daily = key.GetValue($"{id}_LastEffect", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
@@ -148,7 +148,7 @@ internal sealed class KeyboardCache
     internal static string UpdateJson(string json, WelcomeVariable.Change change, Color[] colors, bool circular)
     {
         var settings = Parse(json);
-        if (settings.Mode != 2 || !change.Enabled) throw new InvalidDataException("迎宾缓存模式不匹配。");
+        if (settings.Mode != 2 || !change.Enabled) throw new InvalidDataException("欢迎模式缓存配置不匹配。");
         settings.Effect = change.Effect;
         settings.Light = change.Light;
         settings.Speed = change.Speed;
@@ -173,7 +173,7 @@ internal sealed class KeyboardCache
         if (original == updated)
         {
             Replace(original, updated);
-            log($"迎宾缓存复核一致 · {Label}");
+            log($"欢迎模式缓存复核一致 · {Label}");
             return original;
         }
         using (var file = new FileStream(backup, FileMode.CreateNew, FileAccess.Write))
@@ -182,10 +182,10 @@ internal sealed class KeyboardCache
             file.Write(bytes, 0, bytes.Length);
             file.Flush(true);
         }
-        if (File.ReadAllText(backup) != original) throw new IOException("迎宾缓存备份校验失败。");
-        log($"迎宾缓存备份 · {Path.GetFileName(backup)}");
+        if (File.ReadAllText(backup) != original) throw new IOException("欢迎模式缓存备份校验失败。");
+        log($"欢迎模式缓存备份 · {Path.GetFileName(backup)}");
         Replace(original, updated);
-        log($"迎宾缓存已备份并回读 · {Label} · {Describe(updated)}");
+        log($"欢迎模式缓存已备份并回读 · {Label} · {Describe(updated)}");
         return updated;
     }
 
@@ -193,7 +193,7 @@ internal sealed class KeyboardCache
     {
         if (updated == original) return;
         Replace(updated, original);
-        log("已恢复写入前的迎宾缓存。");
+        log("已恢复写入前的欢迎模式缓存。");
     }
 
     private void Replace(string expected, string value)

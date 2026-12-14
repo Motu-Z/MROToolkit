@@ -3789,7 +3789,7 @@ public partial class MainWindow : Window
         {
             Button welcome = new()
             {
-                Content = "固件迎宾设置",
+                Content = "欢迎模式设置",
                 Style = (Style)FindResource("GhostButton"),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center

@@ -5612,7 +5612,7 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 		}
 	}
 
-	/// <summary>手动触发一次迎宾灯效（Keyboard/Ctrl + SetEffectALL + mode=Welcome）。</summary>
+	/// <summary>手动触发一次欢迎模式灯效（Keyboard/Ctrl + SetEffectALL + mode=Welcome）。</summary>
 	public async Task<bool> TriggerWelcomeAsync(string trigger = "manual")
 	{
 		try
@@ -5646,12 +5646,12 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 				string.Equals(effect, "Manual", StringComparison.Ordinal) ? speed : 10,
 				settings.BreathingIndex, colorBuffer, blocks.BlockCount);
 			await _hw.Publish(KeyboardCtrlPayload.Topic, payload).ConfigureAwait(continueOnCapturedContext: false);
-			Logger.WriteError("[kbd-welcome] 迎宾灯效已发送（" + trigger + "）effect=" + effect + " light=" + light + " speed=" + speed);
+			Logger.WriteError("[kbd-welcome] 欢迎模式灯效已发送（" + trigger + "）effect=" + effect + " light=" + light + " speed=" + speed);
 			return true;
 		}
 		catch (Exception ex)
 		{
-			Logger.WriteError("[kbd-welcome] 迎宾灯效失败（" + trigger + "）：" + ex.Message);
+			Logger.WriteError("[kbd-welcome] 欢迎模式灯效失败（" + trigger + "）：" + ex.Message);
 			return false;
 		}
 	}

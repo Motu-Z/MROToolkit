@@ -33,7 +33,7 @@ internal sealed class WelcomeWrite
         this.change = change;
         this.firmware = firmware;
         this.cache = cache;
-        if (colors.Length != 7 || colorIndex is not (1 or 8)) throw new ArgumentException("迎宾配色无效。");
+        if (colors.Length != 7 || colorIndex is not (1 or 8)) throw new ArgumentException("欢迎模式配色无效。");
         if (!Enum.IsDefined(typeof(WelcomeMode), mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         IsColdBoot = change.Enabled && mode == WelcomeMode.ColdBoot;
         if (IsColdBoot && change.Light == 0) throw new ArgumentException("冷启动对照需要大于 0 的开机亮度。");
@@ -51,13 +51,13 @@ internal sealed class WelcomeWrite
         };
         if (!change.Enabled)
         {
-            Summary = "关闭迎宾计时，保留灯效及配色。";
+            Summary = "关闭欢迎模式计时，保留灯效及配色。";
             return;
         }
 
         string colorInfo = colorCount == 0 ? "内置配色" : string.Join(" ",
             colors.Take(colorCount).Select(c => $"#{c.R:X2}{c.G:X2}{c.B:X2}"));
-        Summary = cache == null ? "无唯一匹配的迎宾缓存，跳过注册表同步。" : $"备份并同步迎宾缓存 {cache.Label}";
+        Summary = cache == null ? "无唯一匹配的欢迎模式缓存，跳过注册表同步。" : $"备份并同步欢迎模式缓存 {cache.Label}";
         if (firmware == 0x12 && change.Effect == 1) Summary += "\n此键盘使用同色波浪表示常亮。";
         if (mode != WelcomeMode.Regular)
         {
@@ -66,8 +66,8 @@ internal sealed class WelcomeWrite
             if (IsColdBoot)
             {
                 Summary += "\n冷启动对照 · 停止灯效 → 唤醒键盘 → 同步配色 → 临时回读";
-                Summary += "\n临时参数匹配后提交迎宾设置，发送计时与保存帧，约 2 秒后恢复日常。";
-                Summary += "\n同步迎宾色槽 9 至 15。";
+                Summary += "\n临时参数匹配后提交欢迎模式设置，发送计时与保存帧，约 2 秒后恢复日常。";
+                Summary += "\n同步欢迎模式色槽 9 至 15。";
             }
             else Summary += "\n初始化 · 计时 → 保存所选灯效 → 等待 2 秒 → 恢复日常";
             Summary += $"\n{colorInfo}";
@@ -77,7 +77,7 @@ internal sealed class WelcomeWrite
         }
         else
         {
-            Summary += $"\n常规 · 迎宾配色 → 迎宾参数 → 计时 → 重发日常灯效\n{colorInfo}";
+            Summary += $"\n常规 · 欢迎模式配色 → 欢迎模式参数 → 计时 → 重发日常灯效\n{colorInfo}";
             Summary += "\n按可用的日常缓存恢复配色，并请求保存日常灯效。";
         }
     }
@@ -93,7 +93,7 @@ internal sealed class WelcomeWrite
     internal WelcomeSnapshot Apply(HidDeviceWin keyboard, Func<WelcomeSnapshot> read, Func<WelcomeSnapshot> commit,
         byte[]? beforePreview, byte[]? lastPreview, Action<string> log, string? backupPath = null)
     {
-        log("迎宾写入前复核设备和变量");
+        log("欢迎模式写入前复核设备和变量");
         change.VerifyOriginal(read());
         var daily = KeyboardWelcomeProtocol.ReadLighting(keyboard, log);
         bool previewActive = daily != null && lastPreview != null && daily.SequenceEqual(lastPreview);
@@ -128,7 +128,7 @@ internal sealed class WelcomeWrite
             if (!IsColdBoot && palette.Length > 0)
             {
                 touched = true;
-                SendColors(keyboard, palette, 9, palette.Length, false, "迎宾", log);
+                SendColors(keyboard, palette, 9, palette.Length, false, "欢迎模式", log);
             }
             if (change.HasChanges)
             {
@@ -158,7 +158,7 @@ internal sealed class WelcomeWrite
             }
             byte enable = change.Enabled ? (byte)1 : (byte)0;
             byte timeout = change.Enabled ? (byte)4 : (byte)0;
-            KeyboardWelcomeProtocol.SendReport(keyboard, new byte[] { 0, 0x1A, 0, enable, timeout, 0, 0, 0, 1 }, "迎宾计时", log);
+            KeyboardWelcomeProtocol.SendReport(keyboard, new byte[] { 0, 0x1A, 0, enable, timeout, 0, 0, 0, 1 }, "欢迎模式计时", log);
             if (initialization != null) ApplyInitialization(keyboard, initialization, log);
             completed = true;
         }
@@ -173,7 +173,7 @@ internal sealed class WelcomeWrite
                 }
                 catch (Exception restoreError) { log($"原值无法复核，缓存恢复中止 · {restoreError.Message}"); }
             }
-            if (touched) log("迎宾流程中断，部分操作可能已生效。请重新读取再同步。");
+            if (touched) log("欢迎模式流程中断，部分操作可能已生效。请重新读取再同步。");
             if (verified) throw new IOException("NVRAM 已核对，键盘同步未完成。" + ex.Message, ex);
             throw;
         }
@@ -197,7 +197,7 @@ internal sealed class WelcomeWrite
         {
             Color color = palette.Length == 1 ? palette[0] : palette[i];
             if (i < colorCount) SendColor(keyboard, color, i + 1, "临时日常", log);
-            SendColor(keyboard, color, i + 9, "临时迎宾", log);
+            SendColor(keyboard, color, i + 9, "临时欢迎模式", log);
         }
 
         var temporary = (byte[])frame.Clone();
@@ -208,7 +208,7 @@ internal sealed class WelcomeWrite
             Thread.Sleep(100);
             var active = KeyboardWelcomeProtocol.ReadLighting(keyboard, log, $"保存前运行参数 {attempt}/3");
             if (active == null || !active.SequenceEqual(temporary)) continue;
-            log("保存前运行参数匹配，准备提交迎宾设置。");
+            log("保存前运行参数匹配，准备提交欢迎模式设置。");
             return;
         }
         throw new IOException("键盘未确认临时参数，已在提交 NVRAM 和发送保存帧之前停止。");
@@ -237,7 +237,7 @@ internal sealed class WelcomeWrite
         if (!IsColdBoot) SendColors(keyboard, palette, 1, colorCount, false, "初始化", log);
         KeyboardWelcomeProtocol.SendReport(keyboard, frame, "键盘初始化保存", log);
         Thread.Sleep(2000);
-        var active = KeyboardWelcomeProtocol.ReadLighting(keyboard, log, "迎宾临时效果");
+        var active = KeyboardWelcomeProtocol.ReadLighting(keyboard, log, "欢迎模式临时效果");
         if (active == null || !active.Take(8).SequenceEqual(frame.Take(8)))
             throw new IOException("初始化保存帧已发送，但运行灯效回读不匹配。");
         EffectStatus = "初始化运行参数匹配，已发送键盘保存帧。";

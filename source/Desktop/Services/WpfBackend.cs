@@ -1756,7 +1756,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     internal static bool NucKbdTryReadBrightness(out int level) => NucKeyboardLighting.TryReadBrightness(out level);
 
-    /// <summary>迎宾默认配色：红、橙、黄、绿、青、蓝、紫。</summary>
+    /// <summary>欢迎模式默认配色：红、橙、黄、绿、青、蓝、紫。</summary>
     private static readonly (byte R, byte G, byte B)[] DefaultWelcomeColors =
     {
         (255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0),

@@ -70,7 +70,7 @@ internal static class KeyboardWelcomeService
                     Log($"开始同步 · {change.VariableName} · 效果 {change.Effect:X2} · 速度 {change.Speed} · 亮度 {change.Light}\n{operation.Summary}\n{change.Preview}");
                     var snapshot = operation.Apply(stream, () => FirmwareReader.Read(Log),
                         () => FirmwareReader.Apply(change, backup, Log), null, null, Log, backup);
-                    string status = $"{change.VariableName} 参数已回读核对。请完全关机后验证实际迎宾效果。{operation.LightingStatus}";
+                    string status = $"{change.VariableName} 参数已回读核对。请完全关机后验证实际欢迎模式效果。{operation.LightingStatus}";
                     Log(status);
                     return (snapshot, status);
                 }
@@ -88,7 +88,7 @@ internal static class KeyboardWelcomeService
                         catch (Exception ex) { failure = ex; return false; }
                     }, resumePreviousMode: true);
                     if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
-                    if (!written) throw new IOException("键盘正在执行其他操作，迎宾同步未完成。");
+                    if (!written) throw new IOException("键盘正在执行其他操作，欢迎模式同步未完成。");
                     return applied;
                 }
                 using var stream = KeyboardWelcomeProtocol.FindKeyboard(Log);
@@ -99,7 +99,7 @@ internal static class KeyboardWelcomeService
         }
         catch (Exception ex)
         {
-            Log($"迎宾同步未完成 · {ex.GetType().Name} · {ex.Message}");
+            Log($"欢迎模式同步未完成 · {ex.GetType().Name} · {ex.Message}");
             throw;
         }
         finally { Gate.Release(); }

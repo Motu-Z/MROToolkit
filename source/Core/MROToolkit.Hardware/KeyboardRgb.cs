@@ -318,7 +318,7 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	/// <summary>多色固件效果（极光/游戏）的七个色槽，与迎宾默认配色一致。</summary>
+	/// <summary>多色固件效果（极光/游戏）的七个色槽，与欢迎模式默认配色一致。</summary>
 	private static readonly Color[] FirmwarePalette =
 	{
 		Color.Red, Color.FromArgb(255, 128, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta
@@ -1438,7 +1438,7 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	/// <summary>将迎宾配色和效果写入键盘闪存，由键盘在上电时播放。</summary>
+	/// <summary>将欢迎模式配色和效果写入键盘闪存，由键盘在上电时播放。</summary>
 	public bool WriteFirmwareWelcome(byte effect, byte speed, byte light, byte direction, (byte R, byte G, byte B)[] slots, bool resumePreviousMode = true)
 	{
 		if (slots.Length == 0) return false;
@@ -1447,12 +1447,12 @@ public class KeyboardRgb : IDisposable
 		{
 			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature,
 				detail => Logger.WriteError("[firmware-welcome] " + detail));
-			Logger.WriteError($"[firmware-welcome] 迎宾帧 {written}/{frames.Length}");
+			Logger.WriteError($"[firmware-welcome] 欢迎模式帧 {written}/{frames.Length}");
 			return written == frames.Length;
 		}, resumePreviousMode);
 	}
 
-	/// <summary>发送固件迎宾清除命令。</summary>
+	/// <summary>发送固件欢迎模式清除命令。</summary>
 	public bool ClearFirmwareWelcome(bool resumePreviousMode = true) => RunFirmwareWelcomeCommand(stream =>
 	{
 		int light = Math.Clamp(Brightness, 1, 100);

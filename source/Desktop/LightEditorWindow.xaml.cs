@@ -68,7 +68,7 @@ public partial class LightEditorWindow : Window
         WelcomeButton.IsEnabled = welcomeSupported;
         if (keyboard)
         {
-            WelcomeButton.Content = "固件迎宾设置";
+            WelcomeButton.Content = "欢迎模式设置";
             WelcomeButton.Visibility = welcomeSupported ? Visibility.Visible : Visibility.Collapsed;
         }
         ManualResetButton.Content = WpfStrings.L("恢复默认六色", "Restore default six colors");
@@ -1004,21 +1004,21 @@ public partial class LightEditorWindow : Window
         }
         if (!MROToolkit.Desktop.Services.WpfBackend.IsHidKeyboardNow())
         {
-            StatusText.Text = "迎宾灯效仅支持 ITE HID 键盘";
+            StatusText.Text = "欢迎模式灯效仅支持 ITE HID 键盘";
             return;
         }
         if (Owner is OriginalStyleWindow owner)
         {
             await owner.TriggerWelcomeEffectAsync("迷你窗");
-            StatusText.Text = "迎宾灯效已触发";
+            StatusText.Text = "欢迎模式灯效已触发";
             return;
         }
         if (!await MROToolkit.Desktop.Services.WpfBackend.TriggerWelcomeAsync("迷你窗"))
         {
-            StatusText.Text = "迎宾灯效仅支持 ITE HID 键盘";
+            StatusText.Text = "欢迎模式灯效仅支持 ITE HID 键盘";
             return;
         }
-        StatusText.Text = "迎宾灯效已触发";
+        StatusText.Text = "欢迎模式灯效已触发";
     }
 
     private void Color_Click(object sender, RoutedEventArgs e)

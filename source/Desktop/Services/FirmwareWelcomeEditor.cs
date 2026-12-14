@@ -35,13 +35,13 @@ internal sealed class FirmwareWelcomeEditor
         Update(snapshot);
         if (_target == null) return snapshot.ReadOnlyReason;
         return Values is { Enabled: true, Effect: < 0 }
-            ? "请选择可编辑的固件灯效，或关闭迎宾。"
+            ? "请选择可编辑的固件灯效，或关闭欢迎模式。"
             : $"已读取 {_target.VariableName}。";
     }
 
     internal async Task<string> WriteAsync(FirmwareWelcomeValues values, int mode)
     {
-        var target = _target ?? throw new InvalidOperationException("请先读取固件迎宾设置。");
+        var target = _target ?? throw new InvalidOperationException("请先读取欢迎模式设置。");
         _target = null;
         var settings = new FirmwareWelcomeSettings(values.Enabled,
             values.Enabled ? EffectIds[values.Effect] : _defaults.Effect,

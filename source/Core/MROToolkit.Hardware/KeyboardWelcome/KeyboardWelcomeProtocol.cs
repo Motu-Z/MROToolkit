@@ -44,7 +44,7 @@ internal static class KeyboardWelcomeProtocol
     internal static byte[] LightingFrame(byte effect, byte speed, byte light, byte direction, int colorCount,
         bool save, bool welcome = false)
     {
-        if (!CanPlayDirectly(effect)) throw new ArgumentException("此效果需要软件渲染，仅可设置迎宾参数。");
+        if (!CanPlayDirectly(effect)) throw new ArgumentException("此效果需要软件渲染，仅可设置欢迎模式参数。");
         byte index = welcome ? WelcomeColorIndex(colorCount) : colorCount == 7 ? (byte)8 : (byte)colorCount;
         (effect, direction) = ResolveExtendedEffect(effect, direction);
         return new byte[] { 0, 8, 2, effect, speed, light, index, direction, (byte)(save ? 1 : 0) };
@@ -59,7 +59,7 @@ internal static class KeyboardWelcomeProtocol
         _ => (effect, direction)
     };
 
-    /// <summary>固件迎宾帧序列：色槽 1–7 → 迎宾效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
+    /// <summary>固件欢迎模式帧序列：色槽 1–7 → 欢迎模式效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
     internal static byte[][] FirmwareWelcomeFrames(byte effect, byte speed, byte light, byte direction,
         (byte R, byte G, byte B)[] slots)
     {

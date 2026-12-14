@@ -105,7 +105,7 @@ public partial class KeyboardWelcomeWindow : Window
         if (_busy) return;
         _busy = true;
         UpdateControls();
-        WelcomeStatus.Text = "正在读取固件迎宾设置…";
+        WelcomeStatus.Text = "正在读取欢迎模式设置…";
         try
         {
             WelcomeStatus.Text = await _editor.ReadAsync();
@@ -135,7 +135,7 @@ public partial class KeyboardWelcomeWindow : Window
         if (_busy || !WriteButton.IsEnabled) return;
         bool enabled = EnabledSwitch.IsChecked == true;
         int mode = enabled ? ModeChoice.SelectedIndex : 0;
-        string action = enabled ? $"将「{SelectedEffect?.Name}」写入 {_editor.VariableName}" : "关闭固件迎宾";
+        string action = enabled ? $"将「{SelectedEffect?.Name}」写入 {_editor.VariableName}" : "关闭固件欢迎模式";
         string prompt = action + "？";
         if (mode != 0)
             prompt += "\n实验写入可能改变键盘保存的默认灯效。";
@@ -146,7 +146,7 @@ public partial class KeyboardWelcomeWindow : Window
             LightChoice.SelectedIndex, DirectionChoice.SelectedIndex, ColorModeChoice.SelectedIndex == 1);
         _busy = true;
         UpdateControls();
-        WelcomeStatus.Text = "正在写入并核对迎宾参数…";
+        WelcomeStatus.Text = "正在写入并核对欢迎模式参数…";
         try
         {
             WelcomeStatus.Text = await _editor.WriteAsync(settings, mode);
@@ -168,7 +168,7 @@ public partial class KeyboardWelcomeWindow : Window
         string path = _editor.LogPath;
         if (!File.Exists(path))
         {
-            WelcomeStatus.Text = "还没有迎宾日志。";
+            WelcomeStatus.Text = "还没有欢迎模式日志。";
             return;
         }
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }

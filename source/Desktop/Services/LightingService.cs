@@ -113,7 +113,7 @@ internal interface ILightingService
 
     bool ResolveChannelSupport(string topic, bool legacySupport, string callSite);
 
-    /// <summary>只补一条通道影子日志（不下发、不求值），用于迎宾等旁路。</summary>
+    /// <summary>只补一条通道影子日志（不下发、不求值），用于欢迎模式等旁路。</summary>
     void LogChannelShadow(string topic, bool legacySupport, string callSite, string kind = "visibility");
     bool ChannelEffectIs(string topic, string effect);
 

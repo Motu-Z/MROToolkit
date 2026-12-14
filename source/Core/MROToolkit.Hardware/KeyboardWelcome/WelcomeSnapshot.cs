@@ -32,7 +32,7 @@ internal sealed class WelcomeSnapshot
     {
         if (length <= FirstOffset || length > buffer.Length)
         {
-            Errors[name] = $"变量长度 {length} B，未覆盖迎宾字段";
+            Errors[name] = $"变量长度 {length} B，未覆盖欢迎模式字段";
             return;
         }
         samples.Add(name, (length, buffer.Skip(FirstOffset).Take(Math.Min(length - FirstOffset, Fields.Length * FieldSize)).ToArray()));
@@ -93,7 +93,7 @@ internal sealed class WelcomeSnapshot
             string state = data[2] == 1 ? "启用" : "关闭";
             return $"{state}  ·  效果 {Effect(data[1], lightbar)}  ·  超时值 {data[3]}";
         }
-        if (data[0] != 0x08 || data[1] != 3) return "迎宾字段格式不匹配，仅显示原始值";
+        if (data[0] != 0x08 || data[1] != 3) return "欢迎模式字段格式不匹配，仅显示原始值";
         string direction = data[6] switch
         {
             0 => "默认", 1 => "左→右", 2 => "右→左", 3 => "下→上", 4 => "上→下", _ => "未知"
@@ -115,7 +115,7 @@ internal sealed class WelcomeSnapshot
     internal string Export(WelcomeSnapshot? baseline)
     {
         var report = new StringBuilder();
-        report.AppendLine("MRT · NVRAM 迎宾读取报告");
+        report.AppendLine("MRT · NVRAM 欢迎模式读取报告");
         report.AppendLine($"变量 GUID  {FirmwareReader.VendorGuid}");
         report.AppendLine("范围  变量绝对偏移 0x0F–0x2E，每变量最多 32 字节");
         report.AppendLine("按 50GCU 候选布局解析。速度、亮度、超时为原始值，方向按写入布局解释，实际播放需观察。");
@@ -133,7 +133,7 @@ internal sealed class WelcomeSnapshot
 
     internal void Save(string path)
     {
-        if (!HasData) throw new InvalidOperationException("当前没有可保存的迎宾字段。");
+        if (!HasData) throw new InvalidOperationException("当前没有可保存的欢迎模式字段。");
         var lines = new List<string> { Captured.ToString("O", CultureInfo.InvariantCulture) };
         foreach (var item in samples)
             lines.Add($"{item.Key}|{item.Value.Length}|{Convert.ToBase64String(item.Value.Data)}");

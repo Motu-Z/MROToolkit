@@ -106,7 +106,7 @@ internal static class FirmwareReader
             if (result.Target != null) break;
         }
         log(result.Target == null ? "只读 · " + result.ReadOnlyReason
-            : $"{result.Target.VariableName} · 键盘迎宾布局校验通过");
+            : $"{result.Target.VariableName} · 键盘欢迎模式布局校验通过");
         return result;
     }
 

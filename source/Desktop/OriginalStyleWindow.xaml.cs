@@ -12514,7 +12514,7 @@ return;
         if (wake ? _welcomeSentForWake : _welcomeSentForBoot) return;
         if (wake) _welcomeSentForWake = true;
         else _welcomeSentForBoot = true;
-        // 等启动/唤醒的灯光恢复和 HID 帧流稳定后再演迎宾。
+        // 等启动/唤醒的灯光恢复和 HID 帧流稳定后再演欢迎模式。
         await Task.Delay(3000);
         if (_backendProbe == null || _welcomeEffectBusy) return;
         await TriggerWelcomeEffectAsync(wake ? "睡眠唤醒" : "启动完成");
@@ -12534,7 +12534,7 @@ return;
             await TriggerWelcomeChannelAsync("HidLightbar_Logo/Ctrl");
             await TriggerWelcomeChannelAsync("HidLightbar_Hinge/Ctrl");
 
-            // 键盘：固件迎宾只有 ITE HID 键盘支持，EC 单分区/白光通道不参与。
+            // 键盘：固件欢迎模式只有 ITE HID 键盘支持，EC 单分区/白光通道不参与。
             if (IsHidKeyboard() && !KeyboardChannelPolicy.IsIndependentHidKeyboard(WpfBackend.HwOrProgram))
             {
                 await SetKeyboardEffectServiceAsync("Rainbow");
@@ -12591,7 +12591,7 @@ return;
                         unchecked((int)0xFFFFFFFF), out string detail) == true;
                 if (ok)
                 {
-                    Logger.WriteLine("[welcome] " + topic + " 本地迎宾已下发");
+                    Logger.WriteLine("[welcome] " + topic + " 本地欢迎模式已下发");
                     return;
                 }
             }
@@ -12605,7 +12605,7 @@ return;
             };
             if (remote)
             {
-                Logger.WriteLine("[welcome] " + topic + " 后端迎宾已下发");
+                Logger.WriteLine("[welcome] " + topic + " 后端欢迎模式已下发");
             }
         }
         catch (Exception ex)
