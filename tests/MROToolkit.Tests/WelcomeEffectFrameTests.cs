@@ -20,6 +20,8 @@ public class WelcomeEffectFrameTests
     }
 
     [Theory]
+    [InlineData(0xA3, 1, 0x10)]
+    [InlineData(0xA3, 2, 0x11)]
     [InlineData(0xA4, 1, 0x13)]
     [InlineData(0xA4, 2, 0x13)]
     [InlineData(0xA5, 1, 0x21)]
@@ -30,6 +32,24 @@ public class WelcomeEffectFrameTests
 
         Assert.Equal((byte)3, frame[3]);
         Assert.Equal(directionByte, frame[7]);
+    }
+
+    [Theory]
+    [InlineData(1, 0x10)]
+    [InlineData(2, 0x11)]
+    public void FirmwareWelcomeFrames_SineUsesDirectionByte(byte direction, byte directionByte)
+    {
+        byte[][] frames = KeyboardWelcomeProtocol.FirmwareWelcomeFrames(0xA3, 5, 36, direction, new (byte, byte, byte)[7]);
+
+        Assert.Equal((byte)3, frames[7][3]);
+        Assert.Equal(directionByte, frames[7][7]);
+    }
+
+    [Fact]
+    public void SelectableEffects_IncludeSine()
+    {
+        Assert.Equal("正弦", KeyboardWelcomeProtocol.Name(0xA3));
+        Assert.Contains((byte)0xA3, KeyboardWelcomeProtocol.SelectableEffects);
     }
 
     [Fact]

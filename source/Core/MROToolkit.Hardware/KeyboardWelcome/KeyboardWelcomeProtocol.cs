@@ -16,17 +16,17 @@ internal static class KeyboardWelcomeProtocol
     {
         [3] = "波浪", [1] = "单色常亮", [2] = "呼吸", [5] = "彩虹", [9] = "跑马灯", [6] = "涟漪",
         [4] = "按键响应", [10] = "雨滴", [13] = "冲击", [14] = "极光", [18] = "闪烁",
-        [19] = "混色", [21] = "游戏", [33] = "思考", [0xA4] = "交错", [0xA5] = "斜向"
+        [19] = "混色", [21] = "游戏", [33] = "思考", [0xA3] = "正弦", [0xA4] = "交错", [0xA5] = "斜向"
     };
     internal static readonly byte[] Effects = EffectNames.Keys.ToArray();
     internal static readonly byte[] SelectableEffects = Effects.Where(CanPlayDirectly).ToArray();
     internal static readonly byte[] Speeds = { 10, 7, 5, 3, 1 };
 
     internal static string? Name(byte effect) => EffectNames.TryGetValue(effect, out var name) ? name : null;
-    internal static bool HasDirection(byte effect) => effect is 3 or 9 or 0xA5;
+    internal static bool HasDirection(byte effect) => effect is 3 or 9 or 0xA3 or 0xA5;
     internal static bool HasSpeed(byte effect) => effect is not (1 or 4 or 21);
     internal static bool HasPalette(byte effect) => effect is not (5 or 14);
-    internal static bool HasColorMode(byte effect) => effect is 2 or 3 or 9 or 13 or 18 or 19 or 33 or 0xA4 or 0xA5;
+    internal static bool HasColorMode(byte effect) => effect is 2 or 3 or 9 or 13 or 18 or 19 or 33 or 0xA3 or 0xA4 or 0xA5;
     internal static bool CanPlayDirectly(byte effect) => EffectNames.ContainsKey(effect) && effect != 13;
 
     internal static int ColorCount(byte effect, byte index, bool welcome = false)
@@ -46,23 +46,24 @@ internal static class KeyboardWelcomeProtocol
     {
         if (!CanPlayDirectly(effect)) throw new ArgumentException("此效果需要软件渲染，仅可设置迎宾参数。");
         byte index = welcome ? WelcomeColorIndex(colorCount) : colorCount == 7 ? (byte)8 : (byte)colorCount;
-        if (effect == 0xA4)
-        {
-            effect = 3;
-            direction = 0x13;
-        }
-        else if (effect == 0xA5)
-        {
-            effect = 3;
-            direction = direction == 2 ? (byte)0x20 : (byte)0x21;
-        }
+        (effect, direction) = ResolveExtendedEffect(effect, direction);
         return new byte[] { 0, 8, 2, effect, speed, light, index, direction, (byte)(save ? 1 : 0) };
     }
+
+    /// <summary>0xA3/0xA4/0xA5 在固件里是波浪 + 方向字节，与 50GCU LM_ITE_RGB 一致。</summary>
+    internal static (byte Effect, byte Direction) ResolveExtendedEffect(byte effect, byte direction) => effect switch
+    {
+        0xA3 => (3, direction == 2 ? (byte)0x11 : (byte)0x10),
+        0xA4 => (3, 0x13),
+        0xA5 => (3, direction == 2 ? (byte)0x20 : (byte)0x21),
+        _ => (effect, direction)
+    };
 
     /// <summary>固件迎宾帧序列：色槽 1–7 → 迎宾效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
     internal static byte[][] FirmwareWelcomeFrames(byte effect, byte speed, byte light, byte direction,
         (byte R, byte G, byte B)[] slots)
     {
+        (effect, direction) = ResolveExtendedEffect(effect, direction);
         int count = Math.Min(slots.Length, 7);
         var frames = new byte[count + 2][];
         for (int i = 0; i < count; i++)
