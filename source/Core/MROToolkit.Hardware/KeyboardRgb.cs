@@ -524,7 +524,6 @@ public class KeyboardRgb : IDisposable
 
 	private double AuroraState;
 
-	private double DawnState;
 
 	private const int MaxStrikes = 4;
 
@@ -630,7 +629,7 @@ public class KeyboardRgb : IDisposable
 	private static readonly object _perKeyHidGate = new();
 	private static bool _perKeyHidPresent;
 	private static long _perKeyHidCheckedAt = -60000;
-	private const int PerKeyHidRetryMs = 2000;
+	private const int PerKeyHidRetryMs = 3000;
 
 	internal static void InvalidatePerKeyHidProbe()
 	{
@@ -1882,32 +1881,72 @@ public class KeyboardRgb : IDisposable
 	}
 
 	/// <summary>曙光：一条暖色横带自下而上逐行升起，整行同时亮起。</summary>
+	private sealed class DawnWave
+	{
+		internal double OriginX { get; init; }
+		internal int Row { get; init; }
+		internal double Age { get; set; }
+	}
+
+	/// <summary>曙光：按键后该键所在行从按键位置向左右依次点亮，暖色，约 1.2 秒淡出。</summary>
 	private void EffectDawn(int gen)
 	{
-		double rows = 1.0;
-		foreach (KeyEntry key in Keymap)
+		var wasDown = new bool[Keymap.Length];
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++)
 		{
-			rows = Math.Max(rows, (double)key.Row + 1.0);
+			vk[i] = VirtualKeyFor(Keymap[i].Name);
 		}
-		double span = rows + 5.0;
-		DawnState = 0.0;
+		var waves = new List<DawnWave>(8);
+		_reactiveTick = 0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double head = DawnState % span;
+			double progress = ReactiveProgress();
+			double seconds = progress / Math.Max(1, TargetFps);
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (down && !wasDown[i])
+				{
+					waves.Add(new DawnWave { OriginX = GetKeyX(Keymap[i]), Row = Keymap[i].Row });
+					if (waves.Count > 8) waves.RemoveAt(0);
+				}
+				wasDown[i] = down;
+			}
+
+			for (int w = waves.Count - 1; w >= 0; w--)
+			{
+				waves[w].Age += seconds;
+				if (waves[w].Age > 1.2) waves.RemoveAt(w);
+			}
+
 			foreach (KeyEntry key in Keymap)
 			{
-				double distance = Math.Abs((double)key.Row - head);
-				double level = distance <= 1.0 ? 1.0 : Math.Max(0.0, 1.0 - (distance - 1.0) / 3.5);
-				if (level <= 0.02) continue;
-				// 越靠上越偏金黄，形成地平线的暖色渐变。
-				HsvToRgb(16.0 + (double)key.Row * 5.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), level);
+				double x = GetKeyX(key);
+				double best = 0.0;
+				double origin = 0.0;
+				foreach (DawnWave wave in waves)
+				{
+					if (wave.Row != key.Row) continue;
+					double front = wave.Age * 22.0;      // 每秒向左右各扩 22 个 x 单位
+					double dx = Math.Abs(x - wave.OriginX);
+					double edge = Math.Clamp((front - dx) / 1.5, 0.0, 1.0);  // 前沿柔化
+					double level = edge * Math.Clamp(1.0 - wave.Age / 1.2, 0.0, 1.0);
+					if (level > best)
+					{
+						best = level;
+						origin = wave.OriginX;
+					}
+				}
+				if (best <= 0.02) continue;
+				// 离按键越远越偏金黄，近处偏暖白。
+				HsvToRgb(26.0 + Math.Abs(x - origin) * 1.1, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), best);
 			}
-		}, () =>
-		{
-			DawnState += 0.1 + (WaveSpeed - 4) * 0.015;
-			return 0.0;
-		});
+		}, () => 1.0);
 	}
 
 	private (double X, double Row) GetKeyboardCenter()
@@ -1940,7 +1979,7 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			WaveState += WaveSpeed * 0.05;
+			WaveState += WaveSpeed * 0.07;
 			return 0.0;
 		});
 	}
