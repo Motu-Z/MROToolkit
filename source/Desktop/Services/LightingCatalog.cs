@@ -108,6 +108,28 @@ internal static class LightingCatalog
         ("Dynamic", 11, 0, Strings.EffectAudioReactive)
     };
 
+    // 固件版：同一效果的固件实现，选中就下发固件帧（关掉程序后键盘仍会亮）。
+    private static readonly (int Code, string Name)[] FirmwareEffectRows =
+    {
+        (1, Strings.EffectStatic),
+        (2, Strings.EffectBreathing),
+        (4, Strings.EffectRandomDot),
+        (7, Strings.EffectDawn),
+        (3, Strings.EffectWave),
+        (5, Strings.EffectFlowRainbow),
+        (163, Strings.EffectSmoothSine),
+        (164, Strings.EffectSmoothInterlace),
+        (165, Strings.EffectSmoothDiagonal),
+        (19, Strings.EffectMix),
+        (33, Strings.EffectThinking),
+        (6, Strings.EffectRipple),
+        (22, Strings.EffectRippleO),
+        (9, Strings.EffectMarquee),
+        (10, Strings.EffectRaindrop),
+        (14, Strings.EffectAurora),
+        (18, Strings.EffectBlink)
+    };
+
     private static string CategoryLabel(string category) => category switch
     {
         "Basic" => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
@@ -140,6 +162,9 @@ internal static class LightingCatalog
         {
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }
+        // 固件组排在最后：选中的是 1000+码，直接下发固件帧。
+        groups.Add((CategoryLabel("Firmware"),
+            FirmwareEffectRows.Select(row => (HidStreamerEffects.FirmwareBase + row.Code, row.Name)).ToArray()));
         return groups.ToArray();
     }
 
