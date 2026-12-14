@@ -271,6 +271,13 @@ public class KeyboardRgb : IDisposable
 		try
 		{
 			byte[] frame = HidStreamerEffects.FirmwareFrame(mode, LightingFirmware, Brightness, FirmwareSpeed, FirmwareReverse);
+			// firmware_native_waves=1 时原样发 163/164/165，用于判定固件是否自带三种扩展波浪。
+			byte raw = (byte)(mode - HidStreamerEffects.FirmwareBase);
+			if (raw is 163 or 164 or 165 && AppConfig.Get("firmware_native_waves", 0) == 1)
+			{
+				frame[3] = raw;
+				frame[7] = 0;
+			}
 			// 厂商流程：先清 08H 通道（Control=5）再下发效果，否则残留的固件状态会让方向字节与部分效果无效。
 			if (!_stream.SetFeature(new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 })) return false;
 			if (HidStreamerEffects.IsPalette(mode))
