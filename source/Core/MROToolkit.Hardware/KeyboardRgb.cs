@@ -630,7 +630,7 @@ public class KeyboardRgb : IDisposable
 	private static readonly object _perKeyHidGate = new();
 	private static bool _perKeyHidPresent;
 	private static long _perKeyHidCheckedAt = -60000;
-	private const int PerKeyHidRetryMs = 30000;
+	private const int PerKeyHidRetryMs = 2000;
 
 	internal static void InvalidatePerKeyHidProbe()
 	{
@@ -1811,7 +1811,7 @@ public class KeyboardRgb : IDisposable
 		}, () =>
 		{
 			double pace = 1.0 + (FirmwareSpeed - 5) * 0.25;
-			WaveState -= WaveSpeed * pace * (style == 165 ? 1.6 : 1.0);
+			WaveState -= WaveSpeed * pace * 0.45 * (style == 165 ? 1.6 : 1.0);
 			return 0.0;
 		});
 	}
@@ -1940,16 +1940,18 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			WaveState += WaveSpeed * 0.2;
+			WaveState += WaveSpeed * 0.05;
 			return 0.0;
 		});
 	}
 
-	/// <summary>涟漪：左右两侧各连续涌出多环、向中间扩散（固件 6 的形态；不是从中心起环）。</summary>
+	/// <summary>涟漪：沿左右方向排开多个环心，每个环心只有一圈在扩，彼此错开（固件 6 的形态）。</summary>
+	/// <remarks>不是从两侧边缘起环，也不是单点叠三环 —— 多个环心横排、各自单环连续外扩，
+	/// 到边缘淡出后从本环心重来，视觉上才是「一片水面多点涟漪」。</remarks>
 	private void EffectLocalRipple(int gen)
 	{
-		const int Rings = 3;
-		const double Span = 18.0;
+		const int Sources = 4;
+		const double MaxRadius = 9.0;
 		double leftX = double.MaxValue;
 		double rightX = double.MinValue;
 		double midRow = 0.0;
@@ -1961,23 +1963,28 @@ public class KeyboardRgb : IDisposable
 			midRow += key.Row;
 		}
 		midRow /= Math.Max(1, Keymap.Length);
-		double phase = 0.0;
+		double[] centers = new double[Sources];
+		double[] radii = new double[Sources];
+		for (int i = 0; i < Sources; i++)
+		{
+			// 环心横排在 x 的 1/8…7/8 处，避开左右边缘（贴边起环会像两条竖线）。
+			centers[i] = (leftX + (rightX - leftX) * (i + 0.5) / Sources) * 0.62;
+			// 初相位错开，避免所有环同时归零造成「一跳一跳」。
+			radii[i] = MaxRadius * i / Sources;
+		}
 		FrameLoop(gen, (byte[] buf) =>
 		{
 			foreach (KeyEntry key in Keymap)
 			{
 				double dx = GetKeyX(key) * 0.62;
 				double dy = (double)key.Row - midRow;
-				double fromLeft = Math.Sqrt((dx - leftX * 0.62) * (dx - leftX * 0.62) + dy * dy);
-				double fromRight = Math.Sqrt((dx - rightX * 0.62) * (dx - rightX * 0.62) + dy * dy);
 				double best = 0.0;
-				for (int ring = 0; ring < Rings; ring++)
+				for (int i = 0; i < Sources; i++)
 				{
-					double radius = (phase + ring * (Span / Rings)) % Span;
-					double fade = 1.0 - radius / (Span * 1.15);
-					double levelLeft = Math.Exp(-(fromLeft - radius) * (fromLeft - radius) / 6.0) * fade;
-					double levelRight = Math.Exp(-(fromRight - radius) * (fromRight - radius) / 6.0) * fade;
-					double level = Math.Max(levelLeft, levelRight);
+					double delta = Math.Sqrt((dx - centers[i]) * (dx - centers[i]) + dy * dy) - radii[i];
+					double fade = 1.0 - radii[i] / MaxRadius;
+					if (fade <= 0.0) continue;
+					double level = Math.Exp(-delta * delta / 4.5) * fade;
 					if (level > best) best = level;
 				}
 				if (best <= 0.02) continue;
@@ -1985,8 +1992,12 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			phase += 0.4 * (1.0 + (RippleOSpeed - 4) * 0.12);
-			if (phase >= Span) phase -= Span;
+			double step = 0.12 * (1.0 + (RippleOSpeed - 4) * 0.12);
+			for (int i = 0; i < Sources; i++)
+			{
+				radii[i] += step;
+				if (radii[i] > MaxRadius) radii[i] -= MaxRadius;
+			}
 			return 0.0;
 		});
 	}
