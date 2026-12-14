@@ -11523,7 +11523,12 @@ hasKeyboard = false;
                 }
                 (int Mode, string Name) fallback = _keyboardEffectGroups.Length > 0 && _keyboardEffectGroups[0].Items.Length > 0
                     ? _keyboardEffectGroups[0].Items[0] : (1, "彩虹");
-                int selectedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? fallback.Mode;
+                int savedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? fallback.Mode;
+                bool firmwareSaved = savedMode >= HidStreamerEffects.FirmwareBase;
+                int selectedMode = firmwareSaved ? LightingCatalog.LocalModeForFirmware(savedMode) : savedMode;
+                if (selectedMode < 0) selectedMode = fallback.Mode;
+                KeyboardFirmwareCheck.Visibility = Visibility.Visible;
+                KeyboardFirmwareCheck.IsChecked = firmwareSaved;
                 int groupIndex = 0;
                 for (int g = 0; g < _keyboardEffectGroups.Length; g++)
                 {
@@ -11544,9 +11549,11 @@ hasKeyboard = false;
                 {
                     KeyboardEffectCombo.SelectedIndex = itemIndex;
                 }
+                UpdateKeyboardFirmwareCheck(selectedMode);
                 return;
             }
             KeyboardCategoryCombo.Visibility = Visibility.Collapsed;
+            KeyboardFirmwareCheck.Visibility = Visibility.Collapsed;
             (string Effect, string Name)[] effects = KeyboardEffectsForCurrent();
             string keyboardDefaultEffect = effects.Length > 0 ? effects[0].Effect : "Single";
             string selected = _services?.Lighting.LoadChannelEffect("Keyboard/Ctrl", keyboardDefaultEffect) ?? keyboardDefaultEffect;
@@ -13032,8 +13039,22 @@ return;
         if (KeyboardEffectCombo.Items.Count > 0)
         {
             KeyboardEffectCombo.SelectedIndex = 0;
+            UpdateKeyboardFirmwareCheck(Items[0].Mode);
         }
     }
+
+    private void UpdateKeyboardFirmwareCheck(int localMode)
+    {
+        bool hasFirmware = LightingCatalog.FirmwareCodeFor(localMode) != 0;
+        KeyboardFirmwareCheck.Visibility = Visibility.Visible;
+        KeyboardFirmwareCheck.IsEnabled = hasFirmware;
+        if (!hasFirmware)
+        {
+            KeyboardFirmwareCheck.IsChecked = false;
+        }
+    }
+
+    private void KeyboardFirmware_Click(object sender, RoutedEventArgs e) => _ = ApplyKeyboardLightAsync();
 
     private async void KeyboardEffectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -13045,6 +13066,11 @@ return;
         if (effect.StartsWith("hid:", StringComparison.Ordinal))
         {
             int hidMode = int.TryParse(effect.AsSpan(4), out int parsedHidMode) ? parsedHidMode : 1;
+            int firmwareCode = LightingCatalog.FirmwareCodeFor(hidMode);
+            if (KeyboardFirmwareCheck.IsChecked == true && firmwareCode != 0)
+            {
+                hidMode = HidStreamerEffects.FirmwareBase + firmwareCode;
+            }
             if (KeyboardLightSwitch.IsChecked != true)
             {
                 if (MROToolkit.Desktop.Services.WpfBackend.rgb != null)
@@ -13296,6 +13322,11 @@ return;
 		int hidFallback = effect.StartsWith("hid:", StringComparison.Ordinal)
 			? (int.TryParse(effect.AsSpan(4), out int parsedFallback) ? parsedFallback : 1)
 			: (MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? 1);
+		int fallbackFirmware = LightingCatalog.FirmwareCodeFor(hidFallback);
+		if (KeyboardFirmwareCheck.IsChecked == true && fallbackFirmware != 0)
+		{
+			hidFallback = HidStreamerEffects.FirmwareBase + fallbackFirmware;
+		}
 		return await ApplyHidKeyboardAsync(hidFallback, on, showStatus: showStatus);
 	}
 

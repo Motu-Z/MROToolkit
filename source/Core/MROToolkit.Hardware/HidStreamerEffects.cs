@@ -63,19 +63,6 @@ internal static class HidStreamerEffects
         ("Thinking", 33), ("Sine", 163), ("Interlace", 164), ("Diagonal", 165), ("ColorfulWave", 52)
     };
 
-    /// <summary>灯效下拉里保留的固件效果：只有关掉程序还想让灯自己动时才用，其余走本机渲染。</summary>
-    private static readonly int[] FirmwareMenu = { 3, 6, 7, 9, 14 };
-
-    internal static System.Collections.Generic.IEnumerable<(int Mode, string Name)> FirmwareOptions(byte? version)
-    {
-        foreach (var item in Firmware)
-        {
-            if (Array.IndexOf(FirmwareMenu, item.Code) < 0) continue;
-            if (!KeyboardFirmwareEffects.AllowsEffect(item.Code)) continue;
-            yield return (FirmwareBase + item.Code, Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label + "（固件）");
-        }
-    }
-
     internal static int ResolveSavedMode(int mode, bool? supportsExtendedWaves = null) =>
         KeyboardFirmwareEffects.AllowsEffect(mode - FirmwareBase, supportsExtendedWaves) ? mode : FirmwareBase + 3;
 

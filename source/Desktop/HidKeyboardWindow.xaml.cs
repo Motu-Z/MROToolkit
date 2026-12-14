@@ -29,6 +29,11 @@ public partial class HidKeyboardWindow : Window
         BrightnessSlider.Value = Math.Clamp(_rgb.Brightness, 0, 100);
         BrightnessText.Text = ((int)BrightnessSlider.Value) + "%";
         BrightnessSlider.ValueChanged += (_, e) => BrightnessText.Text = ((int)e.NewValue) + "%";
+        int savedMode = _rgb.KbHidMode;
+        int savedLocal = savedMode >= HidStreamerEffects.FirmwareBase
+            ? LightingCatalog.LocalModeForFirmware(savedMode)
+            : savedMode;
+        if (savedLocal < 0) savedLocal = _groups[0].Items[0].Mode;
         int selectedGroup = 0;
         int selectedItem = 0;
         for (int g = 0; g < _groups.Length; g++)
@@ -36,11 +41,12 @@ public partial class HidKeyboardWindow : Window
             CategoryCombo.Items.Add(new ComboBoxItem { Content = _groups[g].Category, Tag = g });
             for (int i = 0; i < _groups[g].Items.Length; i++)
             {
-                if (_groups[g].Items[i].Mode != _rgb.KbHidMode) continue;
+                if (_groups[g].Items[i].Mode != savedLocal) continue;
                 selectedGroup = g;
                 selectedItem = i;
             }
         }
+        FirmwareCheck.IsChecked = savedMode >= HidStreamerEffects.FirmwareBase;
         CategoryCombo.SelectedIndex = selectedGroup;
         if (EffectCombo.Items.Count > selectedItem)
         {
@@ -89,8 +95,17 @@ public partial class HidKeyboardWindow : Window
 
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
     {
+        int local = EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : 0;
+        bool hasFirmware = LightingCatalog.FirmwareCodeFor(local) != 0;
+        FirmwareCheck.IsEnabled = hasFirmware;
+        if (!hasFirmware)
+        {
+            FirmwareCheck.IsChecked = false;
+        }
         RefreshParams();
     }
+
+    private void Firmware_Click(object sender, RoutedEventArgs e) => RefreshParams();
 
     private void RefreshParams()
     {
@@ -546,8 +561,15 @@ public partial class HidKeyboardWindow : Window
         }
     }
 
-    private int SelectedMode =>
-        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _groups[0].Items[0].Mode;
+    private int SelectedMode
+    {
+        get
+        {
+            int local = EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _groups[0].Items[0].Mode;
+            int code = LightingCatalog.FirmwareCodeFor(local);
+            return FirmwareCheck.IsChecked == true && code != 0 ? HidStreamerEffects.FirmwareBase + code : local;
+        }
+    }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {

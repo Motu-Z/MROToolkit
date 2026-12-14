@@ -523,6 +523,8 @@ public class KeyboardRgb : IDisposable
 
 	private double AuroraState;
 
+	private double DawnState;
+
 	private const int MaxStrikes = 4;
 
 	private const int MaxRainDrops = 20;
@@ -1843,63 +1845,33 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>曙光：按键位置留下暖色光斑，向外微扩并缓慢淡出。</summary>
+	/// <summary>曙光：一条暖色横带自下而上逐行升起，整行同时亮起。</summary>
 	private void EffectDawn(int gen)
 	{
-		var vk = new int[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
+		double rows = 1.0;
+		foreach (KeyEntry key in Keymap)
 		{
-			vk[i] = VirtualKeyFor(Keymap[i].Name);
+			rows = Math.Max(rows, (double)key.Row + 1.0);
 		}
-		var held = new bool[Keymap.Length];
-		var marks = new List<RippleMark>(10);
-		_reactiveTick = 0;
+		double span = rows + 5.0;
+		DawnState = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double progress = ReactiveProgress();
-			for (int i = 0; i < Keymap.Length; i++)
+			double head = DawnState % span;
+			foreach (KeyEntry key in Keymap)
 			{
-				if (vk[i] <= 0) continue;
-				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
-					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
-					: BuiltInKeyDownProvider(vk[i]);
-				if (!keyDown)
-				{
-					held[i] = false;
-					continue;
-				}
-				if (held[i]) continue;
-				held[i] = true;
-				marks.Add(new RippleMark(GetKeyX(Keymap[i]), Keymap[i].Row, 20.0 + Random.Shared.NextDouble() * 16.0));
-				if (marks.Count > 10) marks.RemoveAt(0);
+				double distance = Math.Abs((double)key.Row - head);
+				double level = distance <= 1.0 ? 1.0 : Math.Max(0.0, 1.0 - (distance - 1.0) / 3.5);
+				if (level <= 0.02) continue;
+				// 越靠上越偏金黄，形成地平线的暖色渐变。
+				HsvToRgb(16.0 + (double)key.Row * 5.0, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), level);
 			}
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				double x = GetKeyX(Keymap[i]);
-				double best = 0.0;
-				Color color = Color.Black;
-				foreach (RippleMark mark in marks)
-				{
-					double dx = x - mark.X;
-					double dy = ((double)Keymap[i].Row - mark.Y) * 2.1;
-					double distance = Math.Sqrt(dx * dx + dy * dy);
-					double lit = Math.Max(0.0, 1.0 - Math.Abs(distance - mark.Radius) / 3.4) * mark.Opacity;
-					if (lit <= best) continue;
-					best = lit;
-					color = HueToColor(mark.Hue);
-				}
-				if (best > 0.01)
-				{
-					SetKey(buf, Keymap[i].Offset, color, best);
-				}
-			}
-			for (int i = marks.Count - 1; i >= 0; i--)
-			{
-				marks[i].Radius += 0.3 * progress;
-				marks[i].Opacity = Math.Max(0.0, marks[i].Opacity - 0.022 * progress);
-				if (marks[i].Opacity <= 0.01) marks.RemoveAt(i);
-			}
-		}, () => 1.0);
+		}, () =>
+		{
+			DawnState += 0.1 + (WaveSpeed - 4) * 0.015;
+			return 0.0;
+		});
 	}
 
 	private (double X, double Row) GetKeyboardCenter()

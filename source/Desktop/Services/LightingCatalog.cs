@@ -78,32 +78,33 @@ internal static class LightingCatalog
         ("Dawn", Strings.LightEffectDawn)
     };
 
-    // 类别 → 变体：下拉按此顺序分组；固件项单列一组，只在关掉程序仍要亮时用。
-    private static readonly (string Category, int Mode, string Name)[] HidEffectRows =
+    // 类别 → 变体；Firmware 是该变体对应的固件码（0 = 只有本机实现）。
+    // 勾「固件」时下发的就是这套码，关掉程序后键盘仍会自己动。
+    private static readonly (string Category, int Mode, int Firmware, string Name)[] HidEffectRows =
     {
-        ("Basic", 9, Strings.EffectStatic),
-        ("Basic", 0, Strings.EffectBreathing),
-        ("Key", 3, Strings.EffectReactive),
-        ("Key", 10, Strings.EffectColorfulRipple),
-        ("Key", 22, Strings.EffectDawn),
-        ("Waves", 18, Strings.EffectWave),
-        ("Waves", 1, Strings.EffectFlowRainbow),
-        ("Waves", 15, Strings.EffectSmoothSine),
-        ("Waves", 16, Strings.EffectSmoothInterlace),
-        ("Waves", 17, Strings.EffectSmoothDiagonal),
-        ("Waves", 12, Strings.EffectMix),
-        ("Waves", 14, Strings.EffectThinking),
-        ("Waves", 4, Strings.EffectRainbowWheel),
-        ("Ripple", 19, Strings.EffectRippleContinuous),
-        ("Ripple", 13, Strings.EffectRippleO),
-        ("Flow", 20, Strings.EffectMarquee),
-        ("Flow", 7, Strings.EffectRaindrop),
-        ("Flow", 21, Strings.EffectAurora),
-        ("Dynamic", 2, Strings.EffectBlink),
-        ("Dynamic", 5, Strings.EffectLightning),
-        ("Dynamic", 6, Strings.EffectFlame),
-        ("Dynamic", 8, Strings.EffectMatrix),
-        ("Dynamic", 11, Strings.EffectAudioReactive)
+        ("Basic", 9, 1, Strings.EffectStatic),
+        ("Basic", 0, 2, Strings.EffectBreathing),
+        ("Key", 3, 4, Strings.EffectReactive),
+        ("Key", 10, 6, Strings.EffectColorfulRipple),
+        ("Key", 22, 7, Strings.EffectDawn),
+        ("Waves", 18, 3, Strings.EffectWave),
+        ("Waves", 1, 5, Strings.EffectFlowRainbow),
+        ("Waves", 15, 163, Strings.EffectSmoothSine),
+        ("Waves", 16, 164, Strings.EffectSmoothInterlace),
+        ("Waves", 17, 165, Strings.EffectSmoothDiagonal),
+        ("Waves", 12, 19, Strings.EffectMix),
+        ("Waves", 14, 33, Strings.EffectThinking),
+        ("Waves", 4, 0, Strings.EffectRainbowWheel),
+        ("Ripple", 19, 6, Strings.EffectRippleContinuous),
+        ("Ripple", 13, 22, Strings.EffectRippleO),
+        ("Flow", 20, 9, Strings.EffectMarquee),
+        ("Flow", 7, 10, Strings.EffectRaindrop),
+        ("Flow", 21, 14, Strings.EffectAurora),
+        ("Dynamic", 2, 18, Strings.EffectBlink),
+        ("Dynamic", 5, 0, Strings.EffectLightning),
+        ("Dynamic", 6, 0, Strings.EffectFlame),
+        ("Dynamic", 8, 0, Strings.EffectMatrix),
+        ("Dynamic", 11, 0, Strings.EffectAudioReactive)
     };
 
     private static string CategoryLabel(string category) => category switch
@@ -138,16 +139,38 @@ internal static class LightingCatalog
         {
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }
-        // 固件效果排在最后：只在这一项要「关掉程序还自己动」时才用。
-        if (WpfBackend.rgb is { IsConnected: true, LightingFirmware: byte version })
+        return groups.ToArray();
+    }
+
+    /// <summary>该本机变体对应的固件码；0 = 只有本机实现。</summary>
+    internal static int FirmwareCodeFor(int localMode)
+    {
+        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
         {
-            (int Mode, string Name)[] firmware = HidStreamerEffects.FirmwareOptions(version).ToArray();
-            if (firmware.Length > 0)
+            if (row.Mode == localMode)
             {
-                groups.Add((CategoryLabel("Firmware"), firmware));
+                return row.Firmware;
             }
         }
-        return groups.ToArray();
+        return 0;
+    }
+
+    /// <summary>固件模式（1000+码）对应的本机变体；找不到返回 -1。</summary>
+    internal static int LocalModeForFirmware(int firmwareMode)
+    {
+        int code = firmwareMode - HidStreamerEffects.FirmwareBase;
+        if (code <= 0)
+        {
+            return -1;
+        }
+        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
+        {
+            if (row.Firmware == code)
+            {
+                return row.Mode;
+            }
+        }
+        return -1;
     }
 
     /// <summary>扁平化（旧界面按单下拉用）。</summary>
