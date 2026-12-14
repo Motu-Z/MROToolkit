@@ -58,7 +58,7 @@ internal static class HidStreamerEffects
     }
 
     // 分离本地帧模式、旧存档别名和直接播放的固件模式。
-    private const int FirmwareBase = 1000;
+    internal const int FirmwareBase = 1000;
     private static readonly (string Id, int Code)[] Firmware =
     {
         ("Single", 1), ("Breathing", 2), ("Wave", 3), ("Reactive", 4), ("Rainbow", 5),

@@ -1392,22 +1392,14 @@ public class KeyboardRgb : IDisposable
 	/// <summary>将迎宾配色和效果写入键盘闪存，由键盘在上电时播放。</summary>
 	public bool WriteFirmwareWelcome(byte effect, byte speed, byte light, byte direction, (byte R, byte G, byte B)[] slots, bool resumePreviousMode = true)
 	{
-		int count = Math.Min(slots.Length, 7);
-		if (count == 0) return false;
+		if (slots.Length == 0) return false;
+		byte[][] frames = KeyboardWelcomeProtocol.FirmwareWelcomeFrames(effect, speed, light, direction, slots);
 		return RunFirmwareWelcomeCommand(stream =>
 		{
-			for (int i = 0; i < count; i++)
-			{
-				if (!stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(i + 1), slots[i].R, slots[i].G, slots[i].B, 0, 1 }))
-				{
-					Logger.WriteError("[firmware-welcome] 色槽写入未完成，停止下发迎宾效果");
-					return false;
-				}
-			}
-			bool ok = stream.SetFeature(new byte[] { 0, 8, 3, effect, speed, light, 1, direction, 1 });
-			bool timeoutOk = ok && stream.SetFeature(new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 });
-			Logger.WriteError("[firmware-welcome] 迎宾帧=" + ok + " · 超时帧=" + timeoutOk);
-			return ok && timeoutOk;
+			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature,
+				detail => Logger.WriteError("[firmware-welcome] " + detail));
+			Logger.WriteError($"[firmware-welcome] 迎宾帧 {written}/{frames.Length}");
+			return written == frames.Length;
 		}, resumePreviousMode);
 	}
 

@@ -59,6 +59,31 @@ internal static class KeyboardWelcomeProtocol
         return new byte[] { 0, 8, 2, effect, speed, light, index, direction, (byte)(save ? 1 : 0) };
     }
 
+    /// <summary>固件迎宾帧序列：色槽 1–7 → 迎宾效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
+    internal static byte[][] FirmwareWelcomeFrames(byte effect, byte speed, byte light, byte direction,
+        (byte R, byte G, byte B)[] slots)
+    {
+        int count = Math.Min(slots.Length, 7);
+        var frames = new byte[count + 2][];
+        for (int i = 0; i < count; i++)
+            frames[i] = new byte[] { 0, 0x14, 0, (byte)(i + 1), slots[i].R, slots[i].G, slots[i].B, 0, 1 };
+        frames[count] = new byte[] { 0, 8, 3, effect, speed, light, 1, direction, 1 };
+        frames[count + 1] = new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 };
+        return frames;
+    }
+
+    /// <summary>按序写出，首次失败即停。返回已成功写出的帧数。</summary>
+    internal static int WriteFrames(byte[][] frames, Func<byte[], bool> write, Action<string> log)
+    {
+        for (int i = 0; i < frames.Length; i++)
+        {
+            if (write(frames[i])) continue;
+            log($"第 {i + 1}/{frames.Length} 帧写入失败 {BitConverter.ToString(frames[i])}");
+            return i;
+        }
+        return frames.Length;
+    }
+
     internal static Color DeviceColor(Color color, byte? firmware)
     {
         if (firmware != 0x20) return color;
