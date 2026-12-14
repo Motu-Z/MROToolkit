@@ -63,14 +63,16 @@ internal static class HidStreamerEffects
         ("Thinking", 33), ("Sine", 163), ("Interlace", 164), ("Diagonal", 165), ("ColorfulWave", 52)
     };
 
+    /// <summary>灯效下拉里保留的固件效果：只有关掉程序还想让灯自己动时才用，其余走本机渲染。</summary>
+    private static readonly int[] FirmwareMenu = { 3, 5, 9, 14 };
+
     internal static System.Collections.Generic.IEnumerable<(int Mode, string Name)> FirmwareOptions(byte? version)
     {
         foreach (var item in Firmware)
         {
+            if (Array.IndexOf(FirmwareMenu, item.Code) < 0) continue;
             if (!KeyboardFirmwareEffects.AllowsEffect(item.Code)) continue;
-            if (item.Code == 52 && version != 0x20) continue;
-            string label = item.Code == 52 ? "多彩波浪" : Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label;
-            yield return (FirmwareBase + item.Code, label);
+            yield return (FirmwareBase + item.Code, Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label);
         }
     }
 
@@ -105,7 +107,7 @@ internal static class HidStreamerEffects
     }
 
     internal static bool HasColor(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52) : localMode is 0 or 3 or 9;
+        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52 or 163 or 164 or 165) : localMode is 0 or 3 or 9;
 
     /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
     internal static bool IsPalette(int localMode) => IsFirmware(localMode)

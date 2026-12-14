@@ -1104,6 +1104,15 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectColorfulRipple" xml:space="preserve">
     <value>Colorful ripple</value>
   </data>
+  <data name="EffectSmoothSine" xml:space="preserve">
+    <value>Smooth sine</value>
+  </data>
+  <data name="EffectSmoothInterlace" xml:space="preserve">
+    <value>Smooth interlace</value>
+  </data>
+  <data name="EffectSmoothDiagonal" xml:space="preserve">
+    <value>Smooth diagonal</value>
+  </data>
 <data name="EffectAudioReactive" xml:space="preserve">
     <value>Audio reactive</value>
   </data>

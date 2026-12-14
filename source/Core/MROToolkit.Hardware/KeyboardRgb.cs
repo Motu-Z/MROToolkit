@@ -1695,7 +1695,8 @@ public class KeyboardRgb : IDisposable
 			}
 		}, () =>
 		{
-			WaveState -= WaveSpeed * (style == 165 ? 1.6 : 1.0);
+			double pace = 1.0 + (FirmwareSpeed - 5) * 0.25;
+			WaveState -= WaveSpeed * pace * (style == 165 ? 1.6 : 1.0);
 			return 0.0;
 		});
 	}
