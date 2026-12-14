@@ -59,6 +59,21 @@ internal static class KeyboardWelcomeProtocol
         _ => (effect, direction)
     };
 
+    /// <summary>厂商 ILM_RGBKB_SetEffectALL(Welcome) 的 HID 顺序：清 08H → 色槽 9–15 → 效果（索引 8、保存位 1）→ 计时。</summary>
+    internal static byte[][] WelcomeStoreFrames(byte effect, byte speed, byte light, byte direction,
+        (byte R, byte G, byte B)[] slots)
+    {
+        (effect, direction) = ResolveExtendedEffect(effect, direction);
+        int count = Math.Min(slots.Length, 7);
+        var frames = new byte[count + 3][];
+        frames[0] = new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 };
+        for (int i = 0; i < count; i++)
+            frames[i + 1] = new byte[] { 0, 0x14, 0, (byte)(i + 9), slots[i].R, slots[i].G, slots[i].B, 0, 0 };
+        frames[count + 1] = new byte[] { 0, 8, 3, effect, speed, light, 8, direction, 1 };
+        frames[count + 2] = new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 };
+        return frames;
+    }
+
     /// <summary>固件欢迎模式帧序列：色槽 1–7 → 欢迎模式效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
     internal static byte[][] FirmwareWelcomeFrames(byte effect, byte speed, byte light, byte direction,
         (byte R, byte G, byte B)[] slots)

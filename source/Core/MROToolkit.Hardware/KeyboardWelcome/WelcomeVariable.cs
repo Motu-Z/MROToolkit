@@ -102,14 +102,18 @@ internal sealed class WelcomeVariable
                 proposed[0x1A] = KeyboardWelcomeProtocol.HasSpeed(effect) ? speed : source.Speed;
                 proposed[0x1B] = light;
                 proposed[0x1D] = KeyboardWelcomeProtocol.HasDirection(effect) ? direction : source.Direction;
-                proposed[0x1C] = colorIndex;
+                // 厂商 Set_Welcome_Effect：0x17 记录固定索引 8（七色槽 9–15），末字节是保存位；
+                // 0x0F 计时记录的第二个字节必须是这个效果码，否则固件开机不认。
+                proposed[0x1C] = 8;
+                proposed[0x1E] = 1;
+                proposed[0x10] = proposed[0x19];
             }
             var changes = new StringBuilder();
             for (int i = 0; i < Size; i++)
             {
                 if (before[i] == proposed[i]) continue;
-                bool timer = i == 0x11 || i == 0x12;
-                bool parameter = i is 0x19 or 0x1A or 0x1B or 0x1C or 0x1D;
+                bool timer = i is 0x10 or 0x11 or 0x12;
+                bool parameter = i is 0x19 or 0x1A or 0x1B or 0x1C or 0x1D or 0x1E;
                 bool initialize = source.Empty && i >= 0x17 && i <= 0x1E;
                 if (!timer && !(enabled && (parameter || initialize)))
                     throw new InvalidOperationException($"偏移 0x{i:X2} 超出键盘欢迎模式写入范围。");
