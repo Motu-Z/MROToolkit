@@ -108,26 +108,29 @@ internal static class LightingCatalog
         ("Dynamic", 11, 0, Strings.EffectAudioReactive)
     };
 
-    // 固件版：同一效果的固件实现，选中就下发固件帧（关掉程序后键盘仍会亮）。
-    private static readonly (int Code, string Name)[] FirmwareEffectRows =
+    // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。
+    private static readonly (int Code, string Zh, string En)[] FirmwareEffectRows =
     {
-        (1, Strings.EffectStatic),
-        (2, Strings.EffectBreathing),
-        (4, Strings.EffectRandomDot),
-        (7, Strings.EffectDawn),
-        (3, Strings.EffectWave),
-        (5, Strings.EffectFlowRainbow),
-        (163, Strings.EffectSmoothSine),
-        (164, Strings.EffectSmoothInterlace),
-        (165, Strings.EffectSmoothDiagonal),
-        (19, Strings.EffectMix),
-        (33, Strings.EffectThinking),
-        (6, Strings.EffectRipple),
-        (22, Strings.EffectRippleO),
-        (9, Strings.EffectMarquee),
-        (10, Strings.EffectRaindrop),
-        (14, Strings.EffectAurora),
-        (18, Strings.EffectBlink)
+        (1, "单色", "Solid"),
+        (2, "呼吸", "Breathing"),
+        (3, "波浪", "Wave"),
+        (4, "按键反应", "Reactive"),
+        (5, "彩虹", "Rainbow"),
+        (6, "涟漪", "Ripple"),
+        (7, "曙光", "Dawn"),
+        (9, "跑马", "Marquee"),
+        (10, "雨滴", "Raindrop"),
+        (14, "极光", "Aurora"),
+        (17, "星光", "Spark"),
+        (18, "闪烁", "Flash"),
+        (19, "混合", "Mix"),
+        (21, "电竞", "Gaming"),
+        (22, "涟漪 O", "Ripple O"),
+        (33, "思维", "Thinking"),
+        (52, "多彩波浪", "Colorful wave"),
+        (163, "正弦", "Sine"),
+        (164, "交织", "Interlace"),
+        (165, "斜向", "Diagonal")
     };
 
     private static string CategoryLabel(string category) => category switch
@@ -162,9 +165,19 @@ internal static class LightingCatalog
         {
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }
-        // 固件组排在最后：选中的是 1000+码，直接下发固件帧。
-        groups.Add((CategoryLabel("Firmware"),
-            FirmwareEffectRows.Select(row => (HidStreamerEffects.FirmwareBase + row.Code, row.Name)).ToArray()));
+        // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
+        byte? version = WpfBackend.rgb?.LightingFirmware;
+        var firmware = new System.Collections.Generic.List<(int Mode, string Name)>();
+        foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
+        {
+            if (!KeyboardFirmwareEffects.AllowsEffect(row.Code)) continue;
+            if (row.Code == 52 && version != 0x20) continue;
+            firmware.Add((HidStreamerEffects.FirmwareBase + row.Code, MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En)));
+        }
+        if (firmware.Count > 0)
+        {
+            groups.Add((CategoryLabel("Firmware"), firmware.ToArray()));
+        }
         return groups.ToArray();
     }
 
