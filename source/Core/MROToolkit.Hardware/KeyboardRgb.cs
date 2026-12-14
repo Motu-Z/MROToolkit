@@ -1135,7 +1135,7 @@ public class KeyboardRgb : IDisposable
 			}
 			// 帧线程还在跑：只登记目标效果，由它自己在当前帧结束后切换。
 			// 不再「停止 → 刷单色常亮 → 重建线程」：那一步会把灯刷成单色，看起来像换效果没反应。
-			if (HidStreamerEffects.IsFirmware(mode))
+			if (HidStreamerEffects.IsFirmware(mode) && !SoftwareWave(mode))
 			{
 				StopEffectInternal(sendOffFrame: false);
 				lock (_lock)
@@ -1220,7 +1220,7 @@ public class KeyboardRgb : IDisposable
 			{
 				return false;
 			}
-			if (_firmwarePlayback && HidStreamerEffects.IsFirmware(_activeMode)) return PlayFirmware(_activeMode);
+			if (_firmwarePlayback && HidStreamerEffects.IsFirmware(_activeMode) && !SoftwareWave(_activeMode)) return PlayFirmware(_activeMode);
 			return _stream.SetFeature(Step3);
 		}
 	}
@@ -1269,7 +1269,7 @@ public class KeyboardRgb : IDisposable
 				return false;
 			}
 			int num = _activeMode;
-			if (num < 0 || num == 9 || HidStreamerEffects.IsFirmware(num))
+			if (num < 0 || num == 9 || (HidStreamerEffects.IsFirmware(num) && !SoftwareWave(num)))
 			{
 				return false;
 			}
@@ -1523,6 +1523,16 @@ public class KeyboardRgb : IDisposable
 			case 11:
 				EffectAudioReactive(generation);
 				break;
+			// 固件对 163/164/165 与普通波浪渲染相同，可改走本地渲染（config: firmware_wave_render=1）。
+			case HidStreamerEffects.FirmwareBase + 163:
+				EffectWaveVariant(generation, 163);
+				break;
+			case HidStreamerEffects.FirmwareBase + 164:
+				EffectWaveVariant(generation, 164);
+				break;
+			case HidStreamerEffects.FirmwareBase + 165:
+				EffectWaveVariant(generation, 165);
+				break;
 			}
 		}
 		finally
@@ -1656,6 +1666,36 @@ public class KeyboardRgb : IDisposable
 		{
 			// 空间相位沿选定方向递增，时间相位递减才能让同一条色带向该方向移动。
 			WaveState -= WaveSpeed;
+			return 0.0;
+		});
+	}
+
+	/// <summary>config firmware_wave_render=1 时 163/164/165 走本地渲染（固件把三者都画成普通波浪）。</summary>
+	private static bool SoftwareWave(int mode) =>
+		AppConfig.Get("firmware_wave_render", 1) == 1
+		&& mode - HidStreamerEffects.FirmwareBase is 163 or 164 or 165;
+
+	/// <summary>本地渲染的正弦/交织/斜向：163 正弦、164 交织、165 斜向。</summary>
+	private void EffectWaveVariant(int gen, int style)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double row = key.Row;
+				double phase = style switch
+				{
+					163 => Math.Sin(x * 0.42 + row * 0.18) * 60.0,
+					164 => (Math.Sin((x + row) * 0.34) + Math.Sin((x - row) * 0.34)) * 42.0,
+					_ => (x + row) * 24.0
+				};
+				HsvToRgb(WaveState + phase, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, r, g, b);
+			}
+		}, () =>
+		{
+			WaveState -= WaveSpeed * (style == 165 ? 1.6 : 1.0);
 			return 0.0;
 		});
 	}
@@ -1893,10 +1933,18 @@ public class KeyboardRgb : IDisposable
 			Logger.WriteError("[audio-fx] 回环不可用：" + ex.Message);
 			spectrum = null;
 		}
-		if (spectrum == null) return;
+		if (spectrum == null)
+		{
+			_stream?.SetFeature(new byte[512]);
+			return;
+		}
 		using (spectrum)
 		{
-			if (!spectrum.IsActive) return;
+			if (!spectrum.IsActive)
+			{
+				_stream?.SetFeature(new byte[512]);
+				return;
+			}
 			double[] columns = Keymap.Select(item => GetKeyX(item)).Distinct().OrderBy(item => item).ToArray();
 			int bandCount = columns.Length;
 			int[] bandOf = new int[Keymap.Length];
