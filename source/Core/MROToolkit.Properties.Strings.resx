@@ -1125,6 +1125,9 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectDawn" xml:space="preserve">
     <value>Dawn</value>
   </data>
+<data name="EffectRandomDot" xml:space="preserve">
+    <value>Random dot</value>
+  </data>
 <data name="EffectRippleContinuous" xml:space="preserve">
     <value>Continuous</value>
   </data>

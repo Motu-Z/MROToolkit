@@ -11517,9 +11517,9 @@ hasKeyboard = false;
                 SoftwareEffectNote.Visibility = Visibility.Visible;
                 KeyboardCategoryCombo.Visibility = Visibility.Visible;
                 KeyboardCategoryCombo.Items.Clear();
-                foreach ((string Category, (int Mode, string Name)[] Items) group in _keyboardEffectGroups)
+                for (int g = 0; g < _keyboardEffectGroups.Length; g++)
                 {
-                    KeyboardCategoryCombo.Items.Add(new ComboBoxItem { Content = group.Category, Tag = group });
+                    KeyboardCategoryCombo.Items.Add(new ComboBoxItem { Content = _keyboardEffectGroups[g].Category, Tag = g });
                 }
                 (int Mode, string Name) fallback = _keyboardEffectGroups.Length > 0 && _keyboardEffectGroups[0].Items.Length > 0
                     ? _keyboardEffectGroups[0].Items[0] : (1, "彩虹");
@@ -13023,23 +13023,21 @@ return;
 
     private void KeyboardCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (KeyboardCategoryCombo.SelectedItem is not ComboBoxItem { Tag: var group })
+        if (KeyboardCategoryCombo.SelectedItem is not ComboBoxItem { Tag: int index }
+            || index < 0 || index >= _keyboardEffectGroups.Length)
         {
             return;
         }
         KeyboardEffectCombo.Items.Clear();
-        if (group is not (string Category, (int Mode, string Name)[] Items))
-        {
-            return;
-        }
-        foreach ((int Mode, string Name) item in Items)
+        (int Mode, string Name)[] items = _keyboardEffectGroups[index].Items;
+        foreach ((int Mode, string Name) item in items)
         {
             KeyboardEffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = "hid:" + item.Mode });
         }
-        if (KeyboardEffectCombo.Items.Count > 0)
+        if (items.Length > 0)
         {
             KeyboardEffectCombo.SelectedIndex = 0;
-            UpdateKeyboardFirmwareCheck(Items[0].Mode);
+            UpdateKeyboardFirmwareCheck(items[0].Mode);
         }
     }
 

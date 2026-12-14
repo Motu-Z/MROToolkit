@@ -552,6 +552,8 @@ internal class Strings
 
 	internal static string EffectDawn => ResourceManager.GetString("EffectDawn", resourceCulture);
 
+	internal static string EffectRandomDot => ResourceManager.GetString("EffectRandomDot", resourceCulture);
+
 	internal static string EffectRippleContinuous => ResourceManager.GetString("EffectRippleContinuous", resourceCulture);
 
 	internal static string EffectMeteor => ResourceManager.GetString("EffectMeteor", resourceCulture);

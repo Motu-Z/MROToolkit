@@ -84,8 +84,9 @@ internal static class LightingCatalog
     {
         ("Basic", 9, 1, Strings.EffectStatic),
         ("Basic", 0, 2, Strings.EffectBreathing),
-        ("Key", 3, 4, Strings.EffectReactive),
-        ("Key", 10, 6, Strings.EffectColorfulRipple),
+        ("Basic", 23, 4, Strings.EffectRandomDot),
+        ("Key", 3, 0, Strings.EffectReactive),
+        ("Key", 10, 0, Strings.EffectColorfulRipple),
         ("Key", 22, 7, Strings.EffectDawn),
         ("Waves", 18, 3, Strings.EffectWave),
         ("Waves", 1, 5, Strings.EffectFlowRainbow),

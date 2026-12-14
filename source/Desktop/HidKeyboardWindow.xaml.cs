@@ -517,6 +517,9 @@ public partial class HidKeyboardWindow : Window
             case 19:
                 _rgb.RippleOSpeed = speed;
                 break;
+            case 23:
+                _rgb.WaveSpeed = speed;
+                break;
         }
         if (mode is 18 or 19 or 20)
         {

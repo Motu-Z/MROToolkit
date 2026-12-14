@@ -182,6 +182,8 @@ public class KeyboardRgb : IDisposable
 
 	public const int ModeDawn = 22;
 
+	public const int ModeRandomDot = 23;
+
 	private HidDeviceWin? _stream;
 
 	private readonly object _lock = new object();
@@ -627,17 +629,26 @@ public class KeyboardRgb : IDisposable
 	{
 		try
 		{
+			int seen = 0;
+			int usable = 0;
 			foreach (HidDeviceWin item in HidDeviceWin.Enumerate(1165))
 			{
-				if (ScoreCandidate(item.ProductID, item.UsagePage, item.InterfaceNumber,
-					item.OutputReportLength, item.FeatureReportLength) > 0)
+				seen++;
+				int score = ScoreCandidate(item.ProductID, item.UsagePage, item.InterfaceNumber,
+					item.OutputReportLength, item.FeatureReportLength);
+				Logger.WriteError($"[kbd-hid] VID 048D 设备：{item.DeviceInfo} out={item.OutputReportLength} " +
+					$"feature={item.FeatureReportLength} score={score}");
+				if (score > 0)
 				{
-					return true;
+					usable++;
 				}
 			}
+			Logger.WriteError($"[kbd-hid] 逐键 HID 探测：设备 {seen} 个，可用 {usable} 个");
+			return usable > 0;
 		}
-		catch
+		catch (Exception ex)
 		{
+			Logger.WriteError("[kbd-hid] 逐键 HID 探测失败：" + ex.Message);
 		}
 		return false;
 	});
@@ -1604,6 +1615,9 @@ public class KeyboardRgb : IDisposable
 			case 22:
 				EffectDawn(generation);
 				break;
+			case 23:
+				EffectRandomDot(generation);
+				break;
 			}
 		}
 		finally
@@ -1843,6 +1857,33 @@ public class KeyboardRgb : IDisposable
 			ThinkState += 1.2 + (ThinkSpeed - 4) * 0.2;
 			return 0.0;
 		});
+	}
+
+	/// <summary>随机单点：整块键盘上同一时刻只亮一个随机键，短促渐灭后换下一个。</summary>
+	private void EffectRandomDot(int gen)
+	{
+		var life = new double[Keymap.Length];
+		var colors = new Color[Keymap.Length];
+		int current = -1;
+		_reactiveTick = 0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double progress = ReactiveProgress();
+			if (current < 0 || life[current] <= 0.05)
+			{
+				if (current >= 0) life[current] = 0.0;
+				current = Random.Shared.Next(Keymap.Length);
+				colors[current] = HueToColor(Random.Shared.NextDouble() * 360.0);
+				life[current] = 1.0;
+			}
+			double decay = (0.03 + (WaveSpeed - 4) * 0.004) * progress;
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (life[i] <= 0.01) continue;
+				SetKey(buf, Keymap[i].Offset, colors[i], life[i]);
+				life[i] = Math.Max(0.0, life[i] - decay);
+			}
+		}, () => 1.0);
 	}
 
 	/// <summary>曙光：一条暖色横带自下而上逐行升起，整行同时亮起。</summary>
@@ -3459,7 +3500,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 22);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 23);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
