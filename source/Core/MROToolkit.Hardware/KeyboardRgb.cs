@@ -499,6 +499,9 @@ public class KeyboardRgb : IDisposable
 	private double WaveState;
 
 	private double WheelState;
+	private double MixState;
+	private double RippleState;
+	private double ThinkState;
 
 	private const int MaxStrikes = 4;
 
@@ -1533,6 +1536,15 @@ public class KeyboardRgb : IDisposable
 			case HidStreamerEffects.FirmwareBase + 165:
 				EffectWaveVariant(generation, 165);
 				break;
+			case 12:
+				EffectMix(generation);
+				break;
+			case 13:
+				EffectRippleOut(generation);
+				break;
+			case 14:
+				EffectThinking(generation);
+				break;
 			}
 		}
 		finally
@@ -1697,6 +1709,84 @@ public class KeyboardRgb : IDisposable
 		{
 			double pace = 1.0 + (FirmwareSpeed - 5) * 0.25;
 			WaveState -= WaveSpeed * pace * (style == 165 ? 1.6 : 1.0);
+			return 0.0;
+		});
+	}
+
+	/// <summary>混合：两色交界随色相缓慢扫过整块键盘。</summary>
+	private void EffectMix(int gen)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double wave = Math.Sin(x * 0.34 + key.Row * 0.55 + MixState * 0.09);
+				double blend = (wave + 1.0) / 2.0;
+				HsvToRgb(MixState + blend * 200.0, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, r, g, b);
+			}
+		}, () =>
+		{
+			MixState += 2.5 + (WaveSpeed - 4) * 0.5;
+			return 0.0;
+		});
+	}
+
+	/// <summary>涟漪 O：中心持续外扩的同心环，三环错相叠加。</summary>
+	private void EffectRippleOut(int gen)
+	{
+		double centerX = 0.0;
+		double centerRow = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			centerX += GetKeyX(key);
+			centerRow += key.Row;
+		}
+		centerX /= Math.Max(1, Keymap.Length);
+		centerRow /= Math.Max(1, Keymap.Length);
+		double hue = StaticColor.GetHue();
+		RippleState = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double step = 0.55 * (1.0 + (WaveSpeed - 4) * 0.12);
+			RippleState += step;
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = (GetKeyX(key) - centerX) * 0.62;
+				double dy = key.Row - centerRow;
+				double distance = Math.Sqrt(dx * dx + dy * dy);
+				double best = 0.0;
+				double ring = 0.0;
+				for (int index = 0; index < 3; index++)
+				{
+					double radius = (RippleState + index * 10.0) % 30.0;
+					double intensity = Math.Exp(-(distance - radius) * (distance - radius) / 7.0);
+					if (intensity <= best) continue;
+					best = intensity;
+					ring = index;
+				}
+				if (best <= 0.02) continue;
+				HsvToRgb(hue + ring * 26.0, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), best);
+			}
+		}, () => 0.0);
+	}
+
+	/// <summary>思维：低饱和的缓慢色相漂移，沿对角线缓慢流动。</summary>
+	private void EffectThinking(int gen)
+	{
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double flow = Math.Sin(GetKeyX(key) * 0.16 - key.Row * 0.1 + ThinkState * 0.045);
+				HsvToRgb(ThinkState * 0.55 + flow * 22.0, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), 0.55 + 0.3 * flow);
+			}
+		}, () =>
+		{
+			ThinkState += 1.2 + (WaveSpeed - 4) * 0.2;
 			return 0.0;
 		});
 	}
@@ -3158,7 +3248,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 9);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 14);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);

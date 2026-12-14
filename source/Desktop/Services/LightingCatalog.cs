@@ -94,7 +94,10 @@ internal static class LightingCatalog
         (11, Strings.EffectAudioReactive),
         (HidStreamerEffects.FirmwareBase + 163, Strings.EffectSmoothSine),
         (HidStreamerEffects.FirmwareBase + 164, Strings.EffectSmoothInterlace),
-        (HidStreamerEffects.FirmwareBase + 165, Strings.EffectSmoothDiagonal)
+        (HidStreamerEffects.FirmwareBase + 165, Strings.EffectSmoothDiagonal),
+        (12, Strings.EffectMix),
+        (13, Strings.EffectRippleO),
+        (14, Strings.EffectThinking)
     };
 
     internal static readonly (int Mode, string Name)[] HidSingleZoneEffects =

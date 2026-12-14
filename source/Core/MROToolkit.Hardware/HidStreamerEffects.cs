@@ -64,7 +64,7 @@ internal static class HidStreamerEffects
     };
 
     /// <summary>灯效下拉里保留的固件效果：只有关掉程序还想让灯自己动时才用，其余走本机渲染。</summary>
-    private static readonly int[] FirmwareMenu = { 3, 5, 9, 14 };
+    private static readonly int[] FirmwareMenu = { 3, 5, 6, 7, 9, 14 };
 
     internal static System.Collections.Generic.IEnumerable<(int Mode, string Name)> FirmwareOptions(byte? version)
     {

@@ -1152,16 +1152,22 @@
   
   </data>
 <data name="EffectColorfulRipple" xml:space="preserve">
-    <value>彩色涟漪</value>
+    <value>按键涟漪</value>
   </data>
   <data name="EffectSmoothSine" xml:space="preserve">
-    <value>流畅正弦</value>
+    <value>正弦</value>
   </data>
   <data name="EffectSmoothInterlace" xml:space="preserve">
-    <value>流畅交织</value>
+    <value>交织</value>
   </data>
   <data name="EffectSmoothDiagonal" xml:space="preserve">
-    <value>流畅斜向</value>
+    <value>斜向</value>
+  </data>
+  <data name="EffectRippleO" xml:space="preserve">
+    <value>涟漪 O</value>
+  </data>
+  <data name="EffectThinking" xml:space="preserve">
+    <value>思维</value>
   </data>
 <data name="EffectAudioReactive" xml:space="preserve">
     <value>音频联动</value>
