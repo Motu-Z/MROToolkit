@@ -92,7 +92,7 @@ internal static class HidStreamerEffects
             3 or 9 => reverse ? 2 : 1,
             _ => 0
         };
-        int index = HasColor(mode) ? 1 : 0;
+        int index = IsPalette(mode) ? 8 : HasColor(mode) ? 1 : 0;
         if (effect == 52)
         {
             if (version != 0x20) throw new InvalidOperationException("当前键盘固件不支持多彩波浪");
@@ -106,6 +106,10 @@ internal static class HidStreamerEffects
 
     internal static bool HasColor(int localMode) => IsFirmware(localMode)
         ? localMode - FirmwareBase is not (5 or 14 or 21 or 52) : localMode is 0 or 3 or 9;
+
+    /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
+    internal static bool IsPalette(int localMode) => IsFirmware(localMode)
+        && localMode - FirmwareBase is 14 or 21;
 
     internal static bool HasSpeed(int localMode) => IsFirmware(localMode)
         ? localMode - FirmwareBase is not (1 or 4 or 21) : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8;

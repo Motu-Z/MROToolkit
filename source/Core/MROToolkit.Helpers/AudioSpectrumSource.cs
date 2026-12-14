@@ -19,6 +19,7 @@ internal sealed class AudioSpectrumSource : IDisposable
     private readonly float[] _window = new float[FftSize];
     private int _ringWrite;
     private int _ringCount;
+    private long _lastSampleTick;
     private bool _disposed;
     private Thread? _capture;
     private IAudioClient? _client;
@@ -78,10 +79,16 @@ internal sealed class AudioSpectrumSource : IDisposable
         ushort blockAlign = (ushort)Marshal.ReadInt16(formatPtr, 12);
         ushort bits = (ushort)Marshal.ReadInt16(formatPtr, 14);
         bytesPerSample = Math.Max(1, (bits + 7) / 8);
-        isFloat = tag == 3;
-        if (tag is not (1 or 3) || blockAlign < bytesPerSample * channels)
+        if (tag == 0xFFFE)
         {
-            throw new NotSupportedException($"回环格式不支持 tag={tag} bits={bits}");
+            // WAVEFORMATEXTENSIBLE：子格式 GUID 前两字节即 1(PCM) / 3(IEEE float)。
+            tag = (ushort)Marshal.ReadInt16(formatPtr, 24);
+        }
+        isFloat = tag == 3 && bytesPerSample == 4;
+        bool supported = isFloat || (tag == 1 && bytesPerSample is 2 or 4);
+        if (!supported || blockAlign < bytesPerSample * channels)
+        {
+            throw new NotSupportedException($"回环格式不支持 tag={tag} bits={bits} align={blockAlign}");
         }
     }
 
@@ -134,19 +141,23 @@ internal sealed class AudioSpectrumSource : IDisposable
                     int offset = baseOffset + channel * _bytesPerSample;
                     sum += _isFloat
                         ? BitConverter.ToSingle(buffer, offset)
-                        : BitConverter.ToInt16(buffer, offset) / 32768.0;
+                        : _bytesPerSample == 4
+                            ? BitConverter.ToInt32(buffer, offset) / 2147483648.0
+                            : BitConverter.ToInt16(buffer, offset) / 32768.0;
                 }
                 _ring[_ringWrite] = (float)(sum / _channels);
                 _ringWrite = (_ringWrite + 1) % RingSize;
                 if (_ringCount < RingSize) _ringCount++;
             }
+            Volatile.Write(ref _lastSampleTick, Environment.TickCount64);
         }
     }
 
-    /// <summary>取一帧频谱：各频段 0..1，按峰值归一。</summary>
+    /// <summary>取一帧频谱：各频段 0..1，按峰值归一。超过 250 毫秒没有新采样即视为无声，返回全零。</summary>
     internal float[] ReadSpectrum(int bands)
     {
         float[] result = new float[Math.Max(1, bands)];
+        if (Environment.TickCount64 - Volatile.Read(ref _lastSampleTick) > 250) return result;
         lock (_ringLock)
         {
             if (_ringCount < FftSize) return result;

@@ -271,12 +271,24 @@ public class KeyboardRgb : IDisposable
 		try
 		{
 			byte[] frame = HidStreamerEffects.FirmwareFrame(mode, LightingFirmware, Brightness, FirmwareSpeed, FirmwareReverse);
-			if (HidStreamerEffects.HasColor(mode))
+			// 厂商流程：先清 08H 通道（Control=5）再下发效果，否则残留的固件状态会让方向字节与部分效果无效。
+			if (!_stream.SetFeature(new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 })) return false;
+			if (HidStreamerEffects.IsPalette(mode))
+			{
+				for (int slot = 0; slot < FirmwarePalette.Length; slot++)
+				{
+					Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwarePalette[slot], LightingFirmware);
+					if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, 0 })) return false;
+				}
+			}
+			else if (HidStreamerEffects.HasColor(mode))
 			{
 				Color c = KeyboardWelcomeProtocol.DeviceColor(StaticColor, LightingFirmware);
 				if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, 0 })) return false;
 			}
 			if (!_stream.SetFeature(frame)) return false;
+			byte[]? applied = KeyboardWelcomeProtocol.ReadLighting(_stream, Logger.WriteError, "固件效果");
+			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 回读={(applied == null ? "无效" : applied[3].ToString())}");
 			_firmwarePlayback = true;
 			return true;
 		}
@@ -286,6 +298,12 @@ public class KeyboardRgb : IDisposable
 			return false;
 		}
 	}
+
+	/// <summary>多色固件效果（极光/游戏）的七个色槽，与迎宾默认配色一致。</summary>
+	private static readonly Color[] FirmwarePalette =
+	{
+		Color.Red, Color.FromArgb(255, 128, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta
+	};
 
 	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。</summary>
 	public volatile bool UseGlobalInput = true;
@@ -1775,9 +1793,11 @@ public class KeyboardRgb : IDisposable
 		var held = new bool[Keymap.Length];
 		var ripples = new List<RippleMark>(8);
 		_reactiveTick = 0;
+		int frames = 0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
 			double progress = ReactiveProgress();
+			int pressed = 0;
 			for (int i = 0; i < Keymap.Length; i++)
 			{
 				if (vk[i] <= 0) continue;
@@ -1789,11 +1809,13 @@ public class KeyboardRgb : IDisposable
 					held[i] = false;
 					continue;
 				}
+				pressed++;
 				if (held[i]) continue;
 				held[i] = true;
 				ripples.Add(new RippleMark(GetKeyX(Keymap[i]), Keymap[i].Row, Random.Shared.NextDouble() * 360.0));
 				if (ripples.Count > 8) ripples.RemoveAt(0);
 			}
+			double frameMax = 0.0;
 			for (int i = 0; i < Keymap.Length; i++)
 			{
 				double x = GetKeyX(Keymap[i]);
@@ -1812,7 +1834,12 @@ public class KeyboardRgb : IDisposable
 				if (best > 0.01)
 				{
 					SetKey(buf, Keymap[i].Offset, color, best);
+					if (best > frameMax) frameMax = best;
 				}
+			}
+			if (++frames <= 3 || pressed > 0)
+			{
+				Logger.WriteError($"[ripple] frame={frames} pressed={pressed} rings={ripples.Count} max={frameMax:0.00}");
 			}
 			double expansion = RippleExpansion(RippleSpeed, progress);
 			for (int i = ripples.Count - 1; i >= 0; i--)
@@ -1874,12 +1901,19 @@ public class KeyboardRgb : IDisposable
 			var previous = new double[bandCount];
 			double peak = 0.0;
 			double average = 0.0;
-			double strength = 0.5;
+			double strength = Math.Clamp(AppConfig.Get("audio_strength", 50) / 100.0, 0.1, 2.0);
+			Color[] palette = AudioPalette();
 			_reactiveTick = 0;
+			int audioFrames = 0;
+			Logger.WriteError($"[audio-fx] start bands={bandCount} active={spectrum.IsActive}");
 			FrameLoop(gen, (byte[] buf) =>
 			{
 				double progress = ReactiveProgress();
 				float[] bands = spectrum.ReadSpectrum(bandCount);
+				if (++audioFrames <= 5 || audioFrames % 300 == 0)
+				{
+					Logger.WriteError($"[audio-fx] frame={audioFrames} max={bands.Max():0.00}");
+				}
 				var target = new double[bandCount];
 				for (int i = 0; i < bandCount; i++)
 				{
@@ -1913,11 +1947,24 @@ public class KeyboardRgb : IDisposable
 					double lit = AudioKeyLit(shown[band], Keymap[i].Row);
 					if (lit > 0.01)
 					{
-						SetKey(buf, Keymap[i].Offset, AudioColumnColors[band % AudioColumnColors.Length], lit);
+						SetKey(buf, Keymap[i].Offset, palette[band % palette.Length], lit);
 					}
 				}
 			}, () => 1.0);
 		}
+	}
+
+	/// <summary>音频列配色：audio_colors = 逗号分隔 RRGGBB，缺省用内置八色。</summary>
+	private static Color[] AudioPalette()
+	{
+		var colors = new List<Color>();
+		foreach (string item in (AppConfig.GetString("audio_colors", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+		{
+			string hex = item.Trim();
+			if (hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out int rgb)) continue;
+			colors.Add(Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255));
+		}
+		return colors.Count > 0 ? colors.ToArray() : AudioColumnColors;
 	}
 
 	private static readonly Color[] AudioColumnColors =
