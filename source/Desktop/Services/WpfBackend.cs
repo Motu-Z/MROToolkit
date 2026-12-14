@@ -1347,10 +1347,15 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool EcKeyboardTryGet(out bool on, out int level) => EcKeyboardLight.TryGet(out on, out level);
 
     /// <summary>键盘是否为单区 RGB（只有轮播有速度概念）。</summary>
+    /// <remarks>能力位/EC 会把单键 HID 键盘报成单区；真枚举到逐键接口时不能再按单区处理。</remarks>
     internal static bool IsSingleZoneRgbKeyboard()
     {
         MechrevoHw? hw = Hw;
-        return hw != null && KeyboardFirmwareEffects.IsSingleZoneRgb(hw.Capabilities.KeyboardType);
+        if (hw == null || !KeyboardFirmwareEffects.IsSingleZoneRgb(hw.Capabilities.KeyboardType))
+        {
+            return false;
+        }
+        return !KeyboardRgb.HasPerKeyHidDevice();
     }
 
     /// <summary>UMI/NUC 灯带走本地 ACPI 通道（与 GCU 服务通道不同）。</summary>

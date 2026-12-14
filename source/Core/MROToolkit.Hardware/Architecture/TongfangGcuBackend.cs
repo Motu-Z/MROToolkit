@@ -23,8 +23,7 @@ internal sealed class TongfangGcuBackend : IBackendModule
 			logo = new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Ec,
 				"用户指定 A 面 EC Logo", new[] { "settings:logo_channel=ec" });
 		}
-		else if (GcuEcExperimental.Enabled
-			&& string.Equals(DeclarationRuntime.ChannelOf("logoLight"), "ec", System.StringComparison.Ordinal)
+		else if (string.Equals(DeclarationRuntime.ChannelOf("logoLight"), "ec", System.StringComparison.Ordinal)
 			&& EcLogoCapability.Supported)
 		{
 

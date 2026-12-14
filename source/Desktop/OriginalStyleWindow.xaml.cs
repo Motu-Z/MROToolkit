@@ -13475,7 +13475,23 @@ return;
         bool available = WpfBackend.LogoLightAvailable(_backendProbe);
         if (!available)
         {
-            Logger.WriteErrorIfChanged("logo-unavailable", "[logo] 本机没有 Logo 灯通道（声明表/能力位=None）⇒ 跳过下发，不提示失败");
+            string route = "";
+            try
+            {
+                if (MROToolkit.Desktop.Services.WpfBackend.Hw is { } hw)
+                {
+                    MROToolkit.Hardware.Architecture.FeatureDecision decision =
+                        MROToolkit.Hardware.Architecture.FeatureGate.Get(
+                            MROToolkit.Hardware.Architecture.FeatureId.LogoLight, hw);
+                    route = " · 路由=" + decision.State + "/" + decision.Channel + "（" + decision.Reason + "）";
+                }
+            }
+            catch
+            {
+            }
+            Logger.WriteErrorIfChanged("logo-unavailable",
+                "[logo] 本机 Logo 灯通道不可用" + route + " · EC 探测=" + MROToolkit.Hardware.EcLogoCapability.Detail
+                + " ⇒ 跳过下发，不提示失败");
         }
         return available;
     }

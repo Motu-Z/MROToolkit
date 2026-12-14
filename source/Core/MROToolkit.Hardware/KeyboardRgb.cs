@@ -625,7 +625,37 @@ public class KeyboardRgb : IDisposable
 	}
 
 	/// <summary>只枚举不打开：存在可用的逐键 HID 接口就说明本地渲染能下发。</summary>
-	private static readonly Lazy<bool> _perKeyHidPresent = new(() =>
+	/// <remarks>命中后一直为真；没命中则每 3 秒重探一次 —— EC 可能到上电后才放出逐键接口，
+	/// 一次探不到就永久判死会让这类机型一直只剩两项（耀世那类老 bug）。</remarks>
+	private static readonly object _perKeyHidGate = new();
+	private static bool _perKeyHidPresent;
+	private static long _perKeyHidCheckedAt = -6000;
+	private const int PerKeyHidRetryMs = 3000;
+
+	internal static bool HasPerKeyHidDevice()
+	{
+		if (_perKeyHidPresent)
+		{
+			return true;
+		}
+		lock (_perKeyHidGate)
+		{
+			if (_perKeyHidPresent)
+			{
+				return true;
+			}
+			long now = Environment.TickCount64;
+			if (now - _perKeyHidCheckedAt < PerKeyHidRetryMs)
+			{
+				return false;
+			}
+			_perKeyHidCheckedAt = now;
+			_perKeyHidPresent = ProbePerKeyHid();
+			return _perKeyHidPresent;
+		}
+	}
+
+	private static bool ProbePerKeyHid()
 	{
 		try
 		{
@@ -651,9 +681,7 @@ public class KeyboardRgb : IDisposable
 			Logger.WriteError("[kbd-hid] 逐键 HID 探测失败：" + ex.Message);
 		}
 		return false;
-	});
-
-	internal static bool HasPerKeyHidDevice() => _perKeyHidPresent.Value;
+	}
 
 	private HidDeviceWin? ResolveDevice()
 	{
@@ -1801,44 +1829,28 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>涟漪 O：中心持续外扩的同心环，三环错相叠加。</summary>
+	/// <summary>涟漪 O：只有一个环从键盘中心外扩，扩出边缘后重新从中心开始（固件 22 的形态）。</summary>
 	private void EffectRippleOut(int gen)
 	{
-		double centerX = 0.0;
-		double centerRow = 0.0;
-		foreach (KeyEntry key in Keymap)
-		{
-			centerX += GetKeyX(key);
-			centerRow += key.Row;
-		}
-		centerX /= Math.Max(1, Keymap.Length);
-		centerRow /= Math.Max(1, Keymap.Length);
-		double hue = StaticColor.GetHue();
+		(double centerX, double centerRow) = GetKeyboardCenter();
 		RippleState = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double step = 0.55 * (1.0 + (RippleOSpeed - 4) * 0.12);
-			RippleState += step;
+			double radius = RippleState % 30.0;
 			foreach (KeyEntry key in Keymap)
 			{
 				double dx = (GetKeyX(key) - centerX) * 0.62;
-				double dy = key.Row - centerRow;
-				double distance = Math.Sqrt(dx * dx + dy * dy);
-				double best = 0.0;
-				double ring = 0.0;
-				for (int index = 0; index < 3; index++)
-				{
-					double radius = (RippleState + index * 10.0) % 30.0;
-					double intensity = Math.Exp(-(distance - radius) * (distance - radius) / 7.0);
-					if (intensity <= best) continue;
-					best = intensity;
-					ring = index;
-				}
-				if (best <= 0.02) continue;
-				HsvToRgb(hue + ring * 26.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), best);
+				double dy = (double)key.Row - centerRow;
+				double delta = Math.Sqrt(dx * dx + dy * dy) - radius;
+				double level = Math.Exp(-delta * delta / 6.0) * (1.0 - radius / 34.0);
+				if (level <= 0.02) continue;
+				SetKey(buf, key.Offset, StaticColor, level);
 			}
-		}, () => 0.0);
+		}, () =>
+		{
+			RippleState += 0.5 * (1.0 + (RippleOSpeed - 4) * 0.12);
+			return 0.0;
+		});
 	}
 
 	/// <summary>思维：低饱和的缓慢色相漂移，沿对角线缓慢流动。</summary>
@@ -1950,27 +1962,35 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>涟漪：单环从键盘中心持续外扩，到边缘后重新开始。</summary>
+	/// <summary>涟漪：中心连续涌出多环，场上同时有 4 圈错开扩散（固件 6 的形态，不是单环）。</summary>
 	private void EffectLocalRipple(int gen)
 	{
 		(double centerX, double centerRow) = GetKeyboardCenter();
-		RippleState = 0.0;
+		const int Rings = 4;
+		const double Span = 30.0;
+		double start = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double radius = RippleState % 26.0;
-			Color color = StaticColor;
 			foreach (KeyEntry key in Keymap)
 			{
 				double dx = (GetKeyX(key) - centerX) * 0.62;
 				double dy = (double)key.Row - centerRow;
-				double delta = Math.Sqrt(dx * dx + dy * dy) - radius;
-				double level = Math.Exp(-delta * delta / 6.0);
-				if (level <= 0.02) continue;
-				SetKey(buf, key.Offset, color, level);
+				double distance = Math.Sqrt(dx * dx + dy * dy);
+				double best = 0.0;
+				for (int ring = 0; ring < Rings; ring++)
+				{
+					double radius = (start + ring * (Span / Rings)) % Span;
+					double delta = distance - radius;
+					double level = Math.Exp(-delta * delta / 7.0) * (1.0 - radius / 34.0);
+					if (level > best) best = level;
+				}
+				if (best <= 0.02) continue;
+				SetKey(buf, key.Offset, StaticColor, best);
 			}
 		}, () =>
 		{
-			RippleState += 0.3 + (RippleOSpeed - 4) * 0.06;
+			start += 0.4 * (1.0 + (RippleOSpeed - 4) * 0.12);
+			if (start >= Span) start -= Span;
 			return 0.0;
 		});
 	}
