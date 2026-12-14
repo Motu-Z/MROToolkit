@@ -89,7 +89,9 @@ internal static class LightingCatalog
         (5, Strings.EffectLightning),
         (6, Strings.EffectFlame),
         (7, Strings.EffectRaindrop),
-        (8, Strings.EffectMatrix)
+        (8, Strings.EffectMatrix),
+        (10, Strings.EffectColorfulRipple),
+        (11, Strings.EffectAudioReactive)
     };
 
     internal static readonly (int Mode, string Name)[] HidSingleZoneEffects =

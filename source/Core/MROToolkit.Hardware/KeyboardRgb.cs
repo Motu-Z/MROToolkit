@@ -1,5 +1,6 @@
 using MROToolkit.Contracts;
 using MROToolkit.Hardware.KeyboardWelcome;
+using MROToolkit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -166,6 +167,10 @@ public class KeyboardRgb : IDisposable
 	public const int ModeMatrix = 8;
 
 	public const int ModeStatic = 9;
+
+	public const int ModeColorfulRipple = 10;
+
+	public const int ModeAudioReactive = 11;
 
 	private HidDeviceWin? _stream;
 
@@ -1487,6 +1492,12 @@ public class KeyboardRgb : IDisposable
 			case 9:
 				EffectStatic(generation);
 				break;
+			case 10:
+				EffectColorfulRipple(generation);
+				break;
+			case 11:
+				EffectAudioReactive(generation);
+				break;
 			}
 		}
 		finally
@@ -1583,12 +1594,13 @@ public class KeyboardRgb : IDisposable
 	{
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double num = (Math.Sin(BreathState) + 1.0) / 2.0;
-			int num2 = Math.Max(2, BreathSmooth);
-			double num3 = Math.Floor(num * (double)num2) / (double)num2;
-			byte r = (byte)((double)(int)BreathColor.R * num3);
-			byte g = (byte)((double)(int)BreathColor.G * num3);
-			byte b = (byte)((double)(int)BreathColor.B * num3);
+			double raw = (Math.Sin(BreathState - Math.PI / 2.0) + 1.0) / 2.0;
+			// BreathSmooth = 量化档位数，1 档为连续正弦。
+			int steps = Math.Max(1, BreathSmooth);
+			double level = steps == 1 ? raw : Math.Floor(raw * (double)steps) / (double)steps;
+			byte r = (byte)((double)(int)BreathColor.R * level);
+			byte g = (byte)((double)(int)BreathColor.G * level);
+			byte b = (byte)((double)(int)BreathColor.B * level);
 			KeyEntry[] keymap = Keymap;
 			foreach (KeyEntry keyEntry in keymap)
 			{
@@ -1749,6 +1761,209 @@ public class KeyboardRgb : IDisposable
 		double seconds = (double)(now - _reactiveTick) / Stopwatch.Frequency;
 		_reactiveTick = now;
 		return Math.Clamp(seconds * Math.Max(1, TargetFps), 0.5, 2.0);
+	}
+
+	/// <summary>按键位置起彩色涟漪：半宽 2.2、全亮半径 20、衰减 6、gamma 0.65。</summary>
+	private void EffectColorfulRipple(int gen)
+	{
+		const int RippleSpeed = 5;
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++)
+		{
+			vk[i] = VirtualKeyFor(Keymap[i].Name);
+		}
+		var held = new bool[Keymap.Length];
+		var ripples = new List<RippleMark>(8);
+		_reactiveTick = 0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double progress = ReactiveProgress();
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (!keyDown)
+				{
+					held[i] = false;
+					continue;
+				}
+				if (held[i]) continue;
+				held[i] = true;
+				ripples.Add(new RippleMark(GetKeyX(Keymap[i]), Keymap[i].Row, Random.Shared.NextDouble() * 360.0));
+				if (ripples.Count > 8) ripples.RemoveAt(0);
+			}
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double x = GetKeyX(Keymap[i]);
+				double best = 0.0;
+				Color color = Color.Black;
+				foreach (RippleMark ripple in ripples)
+				{
+					double dx = x - ripple.X;
+					double dy = ((double)Keymap[i].Row - ripple.Y) * 2.1;
+					double distance = Math.Sqrt(dx * dx + dy * dy);
+					double lit = RippleIntensity(distance, ripple.Radius, ripple.Opacity);
+					if (lit <= best) continue;
+					best = lit;
+					color = HueToColor(ripple.Hue + distance * 18.0 + ripple.Radius * 7.0);
+				}
+				if (best > 0.01)
+				{
+					SetKey(buf, Keymap[i].Offset, color, best);
+				}
+			}
+			double expansion = RippleExpansion(RippleSpeed, progress);
+			for (int i = ripples.Count - 1; i >= 0; i--)
+			{
+				ripples[i].Radius += expansion;
+				ripples[i].Opacity = RippleOpacity(ripples[i].Radius);
+				if (ripples[i].Opacity <= 0.01) ripples.RemoveAt(i);
+			}
+		}, () => 1.0);
+	}
+
+	internal static double RippleExpansion(int speed, double progress) =>
+		(0.09 + Math.Clamp(speed, 1, 20) * 0.045) * progress;
+
+	internal static double RippleOpacity(double radius) =>
+		radius <= 20.0 ? 1.0 : Math.Max(0.0, 1.0 - (radius - 20.0) / 6.0);
+
+	internal static double RippleIntensity(double distance, double radius, double opacity)
+	{
+		double ring = Math.Abs(distance - radius);
+		double falloff = Math.Max(0.0, 1.0 - ring / 2.2) * opacity;
+		return falloff > 0.0 ? Math.Pow(falloff, 0.65) : 0.0;
+	}
+
+	private sealed class RippleMark(double x, double y, double hue)
+	{
+		internal double X { get; } = x;
+		internal double Y { get; } = y;
+		internal double Hue { get; } = hue;
+		internal double Radius { get; set; }
+		internal double Opacity { get; set; } = 1.0;
+	}
+
+	/// <summary>音频联动：输出回环频谱按列映射到键位高度。</summary>
+	private void EffectAudioReactive(int gen)
+	{
+		AudioSpectrumSource? spectrum;
+		try
+		{
+			spectrum = new AudioSpectrumSource();
+		}
+		catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or NotSupportedException)
+		{
+			Logger.WriteError("[audio-fx] 回环不可用：" + ex.Message);
+			spectrum = null;
+		}
+		if (spectrum == null) return;
+		using (spectrum)
+		{
+			if (!spectrum.IsActive) return;
+			double[] columns = Keymap.Select(item => GetKeyX(item)).Distinct().OrderBy(item => item).ToArray();
+			int bandCount = columns.Length;
+			int[] bandOf = new int[Keymap.Length];
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				bandOf[i] = Array.IndexOf(columns, GetKeyX(Keymap[i]));
+			}
+			var shown = new double[bandCount];
+			var previous = new double[bandCount];
+			double peak = 0.0;
+			double average = 0.0;
+			double strength = 0.5;
+			_reactiveTick = 0;
+			FrameLoop(gen, (byte[] buf) =>
+			{
+				double progress = ReactiveProgress();
+				float[] bands = spectrum.ReadSpectrum(bandCount);
+				var target = new double[bandCount];
+				for (int i = 0; i < bandCount; i++)
+				{
+					target[i] = AudioColumnShape(bands, i, strength);
+				}
+				double mean = 0.0;
+				double delta = 0.0;
+				for (int i = 0; i < bandCount; i++)
+				{
+					mean += target[i];
+					delta += Math.Max(0.0, target[i] - previous[i]);
+					previous[i] = target[i];
+				}
+				mean /= Math.Max(1, bandCount);
+				delta /= Math.Max(1, bandCount);
+				double energy = Math.Clamp(delta * 5.0 + Math.Abs(mean - average) * 3.0, 0.0, 1.0);
+				average = mean;
+				peak += (energy - peak) * (1.0 - Math.Pow(energy > peak ? 0.72 : 0.94, progress));
+				double rise = (0.075 + peak * 0.12) * progress * (strength * 1.35);
+				double fall = (0.025 + peak * 0.065) * progress * (strength * 1.35);
+				for (int i = 0; i < bandCount; i++)
+				{
+					shown[i] = target[i] > shown[i]
+						? Math.Min(target[i], shown[i] + rise)
+						: Math.Max(target[i], shown[i] - fall);
+				}
+				for (int i = 0; i < Keymap.Length; i++)
+				{
+					int band = bandOf[i];
+					if (band < 0) continue;
+					double lit = AudioKeyLit(shown[band], Keymap[i].Row);
+					if (lit > 0.01)
+					{
+						SetKey(buf, Keymap[i].Offset, AudioColumnColors[band % AudioColumnColors.Length], lit);
+					}
+				}
+			}, () => 1.0);
+		}
+	}
+
+	private static readonly Color[] AudioColumnColors =
+	{
+		Color.FromArgb(0, 160, 255), Color.FromArgb(0, 220, 220), Color.FromArgb(120, 255, 120),
+		Color.FromArgb(255, 220, 80), Color.FromArgb(255, 140, 60), Color.FromArgb(255, 80, 140),
+		Color.FromArgb(190, 90, 255), Color.FromArgb(80, 150, 255)
+	};
+
+	/// <summary>单列频谱整形：邻带加权、列位渐亮、中段微凸、末端提亮，再按强度压曲线。</summary>
+	internal static double AudioColumnShape(float[] bands, int index, double strength)
+	{
+		int count = bands.Length;
+		double weighted = bands[index] * 0.68;
+		double weight = 0.68;
+		if (index > 0)
+		{
+			weighted += bands[index - 1] * 0.16;
+			weight += 0.16;
+		}
+		if (index + 1 < count)
+		{
+			weighted += bands[index + 1] * 0.16;
+			weight += 0.16;
+		}
+		double position = (double)index / Math.Max(1, count - 1);
+		double ramp = 0.92 + position * 0.08;
+		double centered = (position - 0.52) / 0.24;
+		double bump = 1.0 + 0.07 * Math.Exp(-centered * centered);
+		double edge = index >= count - 2 ? 1.08 : 1.0;
+		double value = Math.Clamp(weighted / weight * ramp * bump * edge, 0.0, 1.0);
+		if (value > 0.0 && value < 1.0)
+		{
+			double gamma = 0.75 + Math.Clamp(strength, 0.1, 2.0) * 0.25;
+			double raised = Math.Pow(value, gamma);
+			double lowered = Math.Pow(1.0 - value, gamma);
+			value = raised / (raised + lowered);
+		}
+		return value;
+	}
+
+	/// <summary>列能量 → 键位亮度：按行高从上往下点亮。</summary>
+	internal static double AudioKeyLit(double level, int row)
+	{
+		double lit = Math.Clamp(level * 8.6 - (6.0 - row), 0.0, 1.0);
+		return lit > 0.01 ? Math.Pow(lit, 0.82) : 0.0;
 	}
 
 	private void EffectLightning(int gen)

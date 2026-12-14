@@ -1151,6 +1151,12 @@
     
   
   </data>
+<data name="EffectColorfulRipple" xml:space="preserve">
+    <value>彩色涟漪</value>
+  </data>
+<data name="EffectAudioReactive" xml:space="preserve">
+    <value>音频联动</value>
+  </data>
 <data name="EffectMeteor" xml:space="preserve">
     
     
