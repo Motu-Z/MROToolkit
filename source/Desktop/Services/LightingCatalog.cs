@@ -167,8 +167,8 @@ internal static class LightingCatalog
         bool singleZone = !KeyboardChannelPolicy.IsIndependentHidKeyboard(hw)
             && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
         var options = new System.Collections.Generic.List<(int Mode, string Name)>();
-        // 本地渲染与键盘类型无关：能力位把单键 HID 报成单分区时也必须全部给出。
-        foreach (var item in HidEffects)
+        // 单区/2 区/4 区键盘吃不了单键 RGB 帧，只能给固定几项软件效果，其余靠固件。
+        foreach (var item in singleZone ? HidSingleZoneEffects : HidEffects)
             options.Add((item.Mode, item.Name + " *"));
         // 固件效果排在最后：只在需要「关掉程序还自己动」时才用。
         if (!singleZone && WpfBackend.rgb is { IsConnected: true, LightingFirmware: byte version })

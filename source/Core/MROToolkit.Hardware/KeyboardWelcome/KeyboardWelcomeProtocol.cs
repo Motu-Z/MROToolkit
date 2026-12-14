@@ -14,8 +14,8 @@ internal static class KeyboardWelcomeProtocol
     internal const ushort Vendor = 0x048D;
     private static readonly Dictionary<byte, string> EffectNames = new()
     {
-        [3] = "波浪", [1] = "单色常亮", [2] = "呼吸", [5] = "彩虹", [9] = "跑马灯", [6] = "涟漪",
-        [4] = "按键响应", [10] = "雨滴", [13] = "冲击", [14] = "极光", [18] = "闪烁",
+        [3] = "波浪", [1] = "单色常亮", [2] = "呼吸", [5] = "彩虹", [9] = "跑马", [6] = "涟漪",
+        [4] = "按键响应", [10] = "雨滴", [13] = "冲击", [14] = "极光", [17] = "星光", [18] = "闪烁",
         [19] = "混色", [21] = "游戏", [33] = "思考", [0xA3] = "正弦", [0xA4] = "交错", [0xA5] = "斜向"
     };
     internal static readonly byte[] Effects = EffectNames.Keys.ToArray();

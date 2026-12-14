@@ -46,12 +46,18 @@ internal sealed class WelcomeVariable
                 throw new InvalidDataException("键盘迎宾效果字段不是完整的空槽。");
         }
         else if (data[0x17] != 8 || data[0x18] != 3 || data[0x1C] is not (8 or 9)
-            || !ValidSettings(data[0x19], data[0x1A], data[0x1B], data[0x1D]) || data[0x1E] > 100)
+            || !ValidStored(data[0x19], data[0x1A], data[0x1B], data[0x1D]) || data[0x1E] > 100)
             throw new InvalidDataException("键盘迎宾效果字段或数值超出已验证范围。");
         return new WelcomeVariable(data, name);
     }
 
     private static bool ValidTimerEffect(byte value) => value == 0 || KeyboardWelcomeProtocol.Effects.Contains(value);
+
+    // 键盘里已有厂商写入的效果码不一定在本程序的效果表里（例如星光 0x11）。只读校验不做白名单，
+    // 否则整块迎宾设置被判只读、连开关都改不了；写入仍走 ValidSettings 的严格校验。
+    private static bool ValidStored(byte effect, byte speed, byte light, byte direction) =>
+        (effect is >= 1 and <= 52 || effect is 0xA3 or 0xA4 or 0xA5)
+        && KeyboardWelcomeProtocol.Speeds.Contains(speed) && Lights.Contains(light) && direction <= 4;
 
     private static bool ValidSettings(byte effect, byte speed, byte light, byte direction) =>
         KeyboardWelcomeProtocol.Effects.Contains(effect) && KeyboardWelcomeProtocol.Speeds.Contains(speed) && Lights.Contains(light) && direction <= 4;
