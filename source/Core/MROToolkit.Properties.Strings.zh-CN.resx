@@ -1152,7 +1152,7 @@
   
   </data>
 <data name="EffectColorfulRipple" xml:space="preserve">
-    <value>按键涟漪</value>
+    <value>涟漪</value>
   </data>
   <data name="EffectSmoothSine" xml:space="preserve">
     <value>正弦</value>
@@ -1164,13 +1164,19 @@
     <value>斜向</value>
   </data>
   <data name="EffectRippleO" xml:space="preserve">
-    <value>涟漪 O</value>
+    <value>中心</value>
   </data>
   <data name="EffectThinking" xml:space="preserve">
     <value>思维</value>
   </data>
 <data name="EffectAudioReactive" xml:space="preserve">
-    <value>音频联动</value>
+    <value>音频律动</value>
+  </data>
+<data name="EffectDawn" xml:space="preserve">
+    <value>曙光</value>
+  </data>
+<data name="EffectRippleContinuous" xml:space="preserve">
+    <value>连续</value>
   </data>
 <data name="EffectMeteor" xml:space="preserve">
     
@@ -1210,7 +1216,7 @@
 <data name="EffectReactive" xml:space="preserve">
     
     
-    <value>按键反应</value>
+    <value>单点</value>
     
   
   </data>
@@ -1238,7 +1244,7 @@
 <data name="EffectStatic" xml:space="preserve">
     
     
-    <value>静态</value>
+    <value>单色</value>
     
   
   </data>

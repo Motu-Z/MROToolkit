@@ -15,30 +15,37 @@ public partial class HidKeyboardWindow : Window
     private bool _powerEditPending;
     private bool _applying;
 
-    private readonly (int Mode, string Name)[] _effects;
+    private readonly (string Category, (int Mode, string Name)[] Items)[] _groups;
     private System.Drawing.Color _color = System.Drawing.Color.FromArgb(0, 120, 255);
 
     public HidKeyboardWindow(MROToolkit.Desktop.Services.PerKeyRgbView rgb)
     {
         InitializeComponent();
         _rgb = rgb;
-        _effects = LightingCatalog.VisibleHidEffects(WpfBackend.HwOrProgram).ToArray();
+        _groups = LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram);
         PowerCheck.IsChecked = _rgb.KbPowerOn;
         PowerCheck.Click += (_, _) => _powerEditPending = true;
         InputSourceCombo.SelectedIndex = _rgb.UseGlobalInput ? 0 : 1;
         BrightnessSlider.Value = Math.Clamp(_rgb.Brightness, 0, 100);
         BrightnessText.Text = ((int)BrightnessSlider.Value) + "%";
         BrightnessSlider.ValueChanged += (_, e) => BrightnessText.Text = ((int)e.NewValue) + "%";
-        int selected = 0;
-        for (int i = 0; i < _effects.Length; i++)
+        int selectedGroup = 0;
+        int selectedItem = 0;
+        for (int g = 0; g < _groups.Length; g++)
         {
-            EffectCombo.Items.Add(new ComboBoxItem { Content = _effects[i].Name, Tag = _effects[i].Mode });
-            if (_effects[i].Mode == _rgb.KbHidMode)
+            CategoryCombo.Items.Add(new ComboBoxItem { Content = _groups[g].Category, Tag = g });
+            for (int i = 0; i < _groups[g].Items.Length; i++)
             {
-                selected = i;
+                if (_groups[g].Items[i].Mode != _rgb.KbHidMode) continue;
+                selectedGroup = g;
+                selectedItem = i;
             }
         }
-        EffectCombo.SelectedIndex = selected;
+        CategoryCombo.SelectedIndex = selectedGroup;
+        if (EffectCombo.Items.Count > selectedItem)
+        {
+            EffectCombo.SelectedIndex = selectedItem;
+        }
         int targetFps = _rgb.TargetFps;
         foreach (ComboBoxItem item in FpsCombo.Items)
         {
@@ -61,6 +68,23 @@ public partial class HidKeyboardWindow : Window
                 PowerCheck.IsChecked = on;
             }
         });
+    }
+
+    private void Category_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (CategoryCombo.SelectedItem is not ComboBoxItem { Tag: int group } || group < 0 || group >= _groups.Length)
+        {
+            return;
+        }
+        EffectCombo.Items.Clear();
+        foreach ((int Mode, string Name) item in _groups[group].Items)
+        {
+            EffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = item.Mode });
+        }
+        if (EffectCombo.Items.Count > 0)
+        {
+            EffectCombo.SelectedIndex = 0;
+        }
     }
 
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
@@ -523,7 +547,7 @@ public partial class HidKeyboardWindow : Window
     }
 
     private int SelectedMode =>
-        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _effects[0].Mode;
+        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _groups[0].Items[0].Mode;
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {

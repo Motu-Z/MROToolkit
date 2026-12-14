@@ -11498,6 +11498,9 @@ hasKeyboard = false;
 
     private byte? _listedKeyboardFirmware;
 
+    private (string Category, (int Mode, string Name)[] Items)[] _keyboardEffectGroups =
+        Array.Empty<(string, (int Mode, string Name)[])>();
+
     private void FillKeyboardEffects()
     {
         _syncingLighting = true;
@@ -11510,28 +11513,40 @@ hasKeyboard = false;
             if (IsHidKeyboard())
             {
                 MROToolkit.Desktop.Services.WpfBackend.EnsurePerKeyRgbConfig();
-                (int Mode, string Name)[] hidEffects = LightingCatalog.VisibleHidEffects(hw);
+                _keyboardEffectGroups = LightingCatalog.VisibleHidEffectGroups(hw);
                 SoftwareEffectNote.Visibility = Visibility.Visible;
-                int selectedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? (hidEffects.Length > 0 ? hidEffects[0].Mode : 1);
-                int hidIndex = 0;
-                for (int i = 0; i < hidEffects.Length; i++)
+                KeyboardCategoryCombo.Visibility = Visibility.Visible;
+                KeyboardCategoryCombo.Items.Clear();
+                foreach ((string Category, (int Mode, string Name)[] Items) group in _keyboardEffectGroups)
                 {
-                    KeyboardEffectCombo.Items.Add(new ComboBoxItem
+                    KeyboardCategoryCombo.Items.Add(new ComboBoxItem { Content = group.Category, Tag = group });
+                }
+                (int Mode, string Name) fallback = _keyboardEffectGroups.Length > 0 && _keyboardEffectGroups[0].Items.Length > 0
+                    ? _keyboardEffectGroups[0].Items[0] : (1, "彩虹");
+                int selectedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? fallback.Mode;
+                int groupIndex = 0;
+                for (int g = 0; g < _keyboardEffectGroups.Length; g++)
+                {
+                    if (Array.Exists(_keyboardEffectGroups[g].Items, item => item.Mode == selectedMode))
                     {
-                        Content = hidEffects[i].Name,
-                        Tag = "hid:" + hidEffects[i].Mode
-                    });
-                    if (hidEffects[i].Mode == selectedMode)
-                    {
-                        hidIndex = i;
+                        groupIndex = g;
                     }
                 }
-                if (KeyboardEffectCombo.Items.Count > 0)
+                KeyboardCategoryCombo.SelectedIndex = groupIndex;
+                int itemIndex = _keyboardEffectGroups.Length > 0
+                    ? Array.FindIndex(_keyboardEffectGroups[groupIndex].Items, item => item.Mode == selectedMode)
+                    : -1;
+                if (itemIndex < 0)
                 {
-                    KeyboardEffectCombo.SelectedIndex = hidIndex;
+                    itemIndex = 0;
+                }
+                if (KeyboardEffectCombo.Items.Count > itemIndex)
+                {
+                    KeyboardEffectCombo.SelectedIndex = itemIndex;
                 }
                 return;
             }
+            KeyboardCategoryCombo.Visibility = Visibility.Collapsed;
             (string Effect, string Name)[] effects = KeyboardEffectsForCurrent();
             string keyboardDefaultEffect = effects.Length > 0 ? effects[0].Effect : "Single";
             string selected = _services?.Lighting.LoadChannelEffect("Keyboard/Ctrl", keyboardDefaultEffect) ?? keyboardDefaultEffect;
@@ -12996,6 +13011,27 @@ return;
         catch (Exception ex)
         {
             Logger.WriteLine("[light-cfg] 记忆灯光开关失败（" + topic + "）：" + ex.GetType().Name);
+        }
+    }
+
+    private void KeyboardCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (KeyboardCategoryCombo.SelectedItem is not ComboBoxItem { Tag: var group })
+        {
+            return;
+        }
+        KeyboardEffectCombo.Items.Clear();
+        if (group is not (string Category, (int Mode, string Name)[] Items))
+        {
+            return;
+        }
+        foreach ((int Mode, string Name) item in Items)
+        {
+            KeyboardEffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = "hid:" + item.Mode });
+        }
+        if (KeyboardEffectCombo.Items.Count > 0)
+        {
+            KeyboardEffectCombo.SelectedIndex = 0;
         }
     }
 

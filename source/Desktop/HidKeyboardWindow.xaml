@@ -54,12 +54,13 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <TextBlock Text="{x:Static loc:WpfStrings.HidKeyboardWindow_Text_9}" FontSize="18" FontWeight="Bold" />
-            <TextBlock Text="带 * 号的是软件灯效" Style="{DynamicResource MutedText}" Margin="0,4,0,10" />
+            <TextBlock Text="固件效果关掉本程序后仍会亮，其余为本机渲染" Style="{DynamicResource MutedText}" Margin="0,4,0,10" />
         </StackPanel>
         <Grid Grid.Row="1" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="90" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="90" /><ColumnDefinition Width="112" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <TextBlock Text="{x:Static loc:WpfStrings.HidKeyboardWindow_Text_7}" VerticalAlignment="Center" />
-            <ComboBox x:Name="EffectCombo" Grid.Column="1" Style="{StaticResource RoundCombo}" SelectionChanged="Effect_Changed" />
+            <ComboBox x:Name="CategoryCombo" Grid.Column="1" Style="{StaticResource RoundCombo}" Margin="0,0,8,0" SelectionChanged="Category_Changed" />
+            <ComboBox x:Name="EffectCombo" Grid.Column="2" Style="{StaticResource RoundCombo}" SelectionChanged="Effect_Changed" />
         </Grid>
         <Grid Grid.Row="2" Margin="0,0,0,8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

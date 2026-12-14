@@ -180,6 +180,8 @@ public class KeyboardRgb : IDisposable
 
 	public const int ModeAurora = 21;
 
+	public const int ModeDawn = 22;
+
 	private HidDeviceWin? _stream;
 
 	private readonly object _lock = new object();
@@ -1597,6 +1599,9 @@ public class KeyboardRgb : IDisposable
 			case 21:
 				EffectAurora(generation);
 				break;
+			case 22:
+				EffectDawn(generation);
+				break;
 			}
 		}
 		finally
@@ -1836,6 +1841,65 @@ public class KeyboardRgb : IDisposable
 			ThinkState += 1.2 + (ThinkSpeed - 4) * 0.2;
 			return 0.0;
 		});
+	}
+
+	/// <summary>曙光：按键位置留下暖色光斑，向外微扩并缓慢淡出。</summary>
+	private void EffectDawn(int gen)
+	{
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++)
+		{
+			vk[i] = VirtualKeyFor(Keymap[i].Name);
+		}
+		var held = new bool[Keymap.Length];
+		var marks = new List<RippleMark>(10);
+		_reactiveTick = 0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double progress = ReactiveProgress();
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (!keyDown)
+				{
+					held[i] = false;
+					continue;
+				}
+				if (held[i]) continue;
+				held[i] = true;
+				marks.Add(new RippleMark(GetKeyX(Keymap[i]), Keymap[i].Row, 20.0 + Random.Shared.NextDouble() * 16.0));
+				if (marks.Count > 10) marks.RemoveAt(0);
+			}
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double x = GetKeyX(Keymap[i]);
+				double best = 0.0;
+				Color color = Color.Black;
+				foreach (RippleMark mark in marks)
+				{
+					double dx = x - mark.X;
+					double dy = ((double)Keymap[i].Row - mark.Y) * 2.1;
+					double distance = Math.Sqrt(dx * dx + dy * dy);
+					double lit = Math.Max(0.0, 1.0 - Math.Abs(distance - mark.Radius) / 3.4) * mark.Opacity;
+					if (lit <= best) continue;
+					best = lit;
+					color = HueToColor(mark.Hue);
+				}
+				if (best > 0.01)
+				{
+					SetKey(buf, Keymap[i].Offset, color, best);
+				}
+			}
+			for (int i = marks.Count - 1; i >= 0; i--)
+			{
+				marks[i].Radius += 0.3 * progress;
+				marks[i].Opacity = Math.Max(0.0, marks[i].Opacity - 0.022 * progress);
+				if (marks[i].Opacity <= 0.01) marks.RemoveAt(i);
+			}
+		}, () => 1.0);
 	}
 
 	private (double X, double Row) GetKeyboardCenter()
@@ -3423,7 +3487,7 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 21);
+					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : Math.Clamp(result, 0, 22);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
