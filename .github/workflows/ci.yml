@@ -25,5 +25,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build MROToolkit
-        run: dotnet build tools/dev/wpf-p0/WpfP0.csproj -c Release -p:RunLayerGuard=true
+      - name: Build solution
+        run: dotnet build MROToolkit.slnx -c Release -warnaserror
+      - name: Check desktop boundaries
+        run: dotnet run --project source/Build/LayerGuard -c Release --no-build
+      - name: Run hardware-independent tests
+        run: dotnet test tests/MROToolkit.Tests/MROToolkit.Tests.csproj -c Release --no-build

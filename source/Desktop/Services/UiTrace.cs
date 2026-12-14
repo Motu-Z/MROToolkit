@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Concurrent;
+using System.Threading;
+using System.Windows.Threading;
+using MROToolkit;
+using MROToolkit.Diagnostics;
+
+namespace MROToolkit.Desktop.Services;
+
+internal static class UiTrace
+{
+    private const int PhaseThresholdMs = 40;
+    private const int StallThresholdMs = 150;
+    private const int HeartbeatIntervalMs = 100;
+    /// <summary>同时排队的心跳空操作上限；超过就不再投递（说明界面线程已经在忙了）。</summary>
+    private const int MaxPendingBeats = 3;
+    /// <summary>同一条相位日志的最小间隔（避免同一相位每 100ms 刷一行）。</summary>
+    private const int PhaseLogMinIntervalMs = 500;
+    /// <summary>卡顿明细日志的最小间隔；其余次数只计数。</summary>
+    private const int StallLogMinIntervalMs = 1000;
+    /// <summary>汇总日志间隔。</summary>
+    private const int SummaryIntervalMs = 60000;
+
+    private static int _enabledCached;
+    private static long _enabledCheckedAt;
+
+    private static bool Enabled
+    {
+        get
+        {
+            long now = Environment.TickCount64;
+            if (now - _enabledCheckedAt < 3000)
+            {
+                return Volatile.Read(ref _enabledCached) != 0;
+            }
+            _enabledCheckedAt = now;
+            bool all = string.Equals(
+                MROToolkit.AppConfig.GetString("log_level"),
+                "all",
+                StringComparison.OrdinalIgnoreCase);
+            Volatile.Write(ref _enabledCached, all ? 1 : 0);
+            return all;
+        }
+    }
+    private static readonly IDisposable Empty = new SilentScope();
+    private static readonly ConcurrentDictionary<string, long> LastPhaseLogAt = new(StringComparer.Ordinal);
+    private static string _inflight = string.Empty;
+    private static Dispatcher? _dispatcher;
+    private static Timer? _heartbeat;
+    private static int _heartbeatGeneration;
+    private static int _pendingBeats;
+    private static int _stallCount;
+    private static int _stallMaxMs;
+    private static long _lastStallLogAt;
+    private static long _windowStartedAt = Environment.TickCount64;
+    private static long _samplingWindowStartedAt;
+    private static long[]? _previousSamplingCounts;
+
+    internal static void Start(Dispatcher dispatcher)
+    {
+        if (_heartbeat != null)
+        {
+            return;
+        }
+        _dispatcher = dispatcher;
+        _windowStartedAt = Environment.TickCount64;
+        int generation = Interlocked.Increment(ref _heartbeatGeneration);
+        _heartbeat = new Timer(_ => Beat(dispatcher, generation), null, HeartbeatIntervalMs, HeartbeatIntervalMs);
+        if (Enabled)
+        {
+            Logger.WriteLine("[ui-trace] 相位计时已启动（明细限流：相位 500ms/条 · 卡顿 1s/条 · 每 60s 汇总）");
+        }
+    }
+
+    internal static void Stop()
+    {
+        Timer? heartbeat = Interlocked.Exchange(ref _heartbeat, null);
+        if (heartbeat == null)
+        {
+            return;
+        }
+        Interlocked.Increment(ref _heartbeatGeneration);
+        heartbeat.Dispose();
+        _previousSamplingCounts = null;
+        _stallCount = 0;
+        _stallMaxMs = 0;
+    }
+
+    /// <summary>包裹一段界面线程代码，超过阈值时记录其耗时。</summary>
+    internal static IDisposable Phase(string tag)
+    {
+        return Volatile.Read(ref _heartbeat) != null && Enabled ? new Scope(tag) : Empty;
+    }
+
+    /// <summary>包裹一段带返回值的界面线程代码，超过阈值时记录其耗时。</summary>
+    internal static T Measure<T>(string tag, Func<T> work)
+    {
+        using (Phase(tag))
+        {
+            return work();
+        }
+    }
+
+    private static void Beat(Dispatcher dispatcher, int generation)
+    {
+        if (generation != Volatile.Read(ref _heartbeatGeneration) || dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+        // 未开启相位计时（log_level 不是 all）⇒ 这一拍什么都不做，连投递都不投。
+        if (!Enabled)
+        {
+            return;
+        }
+        // 界面线程已经积压了就不再投递：这时候测量只会加重卡顿，没有任何新信息。
+        if (Interlocked.Increment(ref _pendingBeats) > MaxPendingBeats)
+        {
+            Interlocked.Decrement(ref _pendingBeats);
+            return;
+        }
+        long posted = Environment.TickCount64;
+        string phaseAtPost = Volatile.Read(ref _inflight);
+        try
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                Interlocked.Decrement(ref _pendingBeats);
+                if (generation != Volatile.Read(ref _heartbeatGeneration))
+                {
+                    return;
+                }
+                long delay = Environment.TickCount64 - posted;
+                if (delay >= StallThresholdMs)
+                {
+                    NoteStall(delay, phaseAtPost);
+                }
+                ReportSampling();
+            }));
+        }
+        catch
+        {
+            Interlocked.Decrement(ref _pendingBeats);
+        }
+    }
+
+    private static void ReportSampling()
+    {
+        long now = Environment.TickCount64;
+        long elapsed = now - _samplingWindowStartedAt;
+        if (_previousSamplingCounts != null && elapsed < SummaryIntervalMs)
+        {
+            return;
+        }
+
+        long[] counts = SensorPollingCounters.Read();
+        if (_previousSamplingCounts != null)
+        {
+            string delta = SensorPollingCounters.FormatDelta(_previousSamplingCounts, counts);
+            Logger.WriteInfo($"[sensor-polling] elapsedMs={elapsed} configuredPumpMs={HardwareControl.LocalSampleIntervalMs} {delta}");
+        }
+        _previousSamplingCounts = counts;
+        _samplingWindowStartedAt = now;
+    }
+
+    private static void NoteStall(long delayMs, string phaseAtPost)
+    {
+        Interlocked.Increment(ref _stallCount);
+        int max = Volatile.Read(ref _stallMaxMs);
+        while (delayMs > max && Interlocked.CompareExchange(ref _stallMaxMs, (int)Math.Min(delayMs, int.MaxValue), max) != max)
+        {
+            max = Volatile.Read(ref _stallMaxMs);
+        }
+        long now = Environment.TickCount64;
+        if (now - Volatile.Read(ref _lastStallLogAt) >= StallLogMinIntervalMs)
+        {
+            Volatile.Write(ref _lastStallLogAt, now);
+            Logger.WriteLine("[ui-stall] delay=" + delayMs + "ms phaseAtPost=" + phaseAtPost);
+        }
+        if (now - Volatile.Read(ref _windowStartedAt) >= SummaryIntervalMs)
+        {
+            int count = Interlocked.Exchange(ref _stallCount, 0);
+            int maxSeen = Interlocked.Exchange(ref _stallMaxMs, 0);
+            Volatile.Write(ref _windowStartedAt, now);
+            Logger.WriteLine("[ui-stall] 近 " + (SummaryIntervalMs / 1000) + " 秒卡顿 " + count + " 次 · 最长 "
+                + maxSeen + "ms（明细已限流）· 若长期偏高优先把 log_level 调回默认");
+        }
+    }
+
+    private sealed class Scope : IDisposable
+    {
+        private readonly string _tag;
+        private readonly string _parent;
+        private readonly long _started;
+        private readonly bool _trackInflight;
+
+        internal Scope(string tag)
+        {
+            _tag = tag;
+            _started = Environment.TickCount64;
+            // 相位一般都在界面线程上；其它线程进入时不改写 inflight，否则心跳会读到半截字符串。
+            _trackInflight = _dispatcher == null || _dispatcher.CheckAccess();
+            _parent = _trackInflight ? Volatile.Read(ref _inflight) : string.Empty;
+            if (_trackInflight)
+            {
+                Volatile.Write(ref _inflight, tag);
+            }
+        }
+
+        public void Dispose()
+        {
+            long elapsed = Environment.TickCount64 - _started;
+            if (_trackInflight)
+            {
+                Volatile.Write(ref _inflight, _parent);
+            }
+            if (elapsed < PhaseThresholdMs)
+            {
+                return;
+            }
+            long now = Environment.TickCount64;
+            long last = LastPhaseLogAt.TryGetValue(_tag, out long at) ? at : 0;
+            if (now - last < PhaseLogMinIntervalMs)
+            {
+                return;
+            }
+            LastPhaseLogAt[_tag] = now;
+            Logger.WriteLine("[ui-phase] " + _tag + " " + elapsed + "ms");
+        }
+    }
+
+    private sealed class SilentScope : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}

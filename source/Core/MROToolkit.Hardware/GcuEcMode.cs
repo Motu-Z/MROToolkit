@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading.Tasks;
+
+namespace MROToolkit.Hardware;
+
+/// <summary>GCU 控制模式 / EC 控制模式切换（设置页使用）。</summary>
+public static class GcuEcMode
+{
+    private const string DirectKey = "gcu_ec_direct";
+    private static int _active;
+    // GCU 服务装没装只问一次：判默认路由用；装/卸后在下次启动自然刷新。
+    private static int _gcuServiceInstalled = -1;
+
+    /// <summary>运行时已进入 EC 后端。</summary>
+    public static bool IsRuntimeActive =>
+        System.Threading.Volatile.Read(ref _active) != 0;
+
+    public static bool IsDirectConfigured =>
+        MROToolkit.AppConfig.Get(DirectKey, 0) != 0;
+
+    private static bool GcuServiceInstalled
+    {
+        get
+        {
+            int cached = System.Threading.Volatile.Read(ref _gcuServiceInstalled);
+            if (cached >= 0)
+            {
+                return cached == 1;
+            }
+            bool installed;
+            try
+            {
+                installed = GcuServiceKeyExists("GCUBridge") || GcuServiceKeyExists("GCUService");
+            }
+            catch (Exception)
+            {
+                // 判不出来就当装了，维持旧行为。
+                installed = true;
+            }
+            System.Threading.Volatile.Write(ref _gcuServiceInstalled, installed ? 1 : 0);
+            return installed;
+        }
+    }
+
+    private static bool MachineNeedsNoGcu()
+    {
+        try
+        {
+            MechrevoHw? hw = MROToolkit.Program.hw;
+            return hw != null && hw.IsNucUmiFamily;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    internal static bool GcuServiceKeyExists(string name)
+    {
+        try
+        {
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                "SYSTEM\\CurrentControlSet\\Services\\" + name);
+            return key != null;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool ImplicitDirect =>
+        !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
+
+    public static bool IsEcMode => IsRuntimeActive || IsDirectConfigured || ImplicitDirect;
+
+    public static string Reason => IsRuntimeActive
+        ? (IsDirectConfigured ? "runtime+direct" : "runtime")
+        : (IsDirectConfigured ? "direct" : (ImplicitDirect ? "implicit" : "none"));
+
+    /// <summary>进入 EC 后端时标记，供灯光/校准/风扇等本地通道判断。</summary>
+    public static void MarkActive()
+    {
+        System.Threading.Volatile.Write(ref _active, 1);
+        // EC 模式下把「GCU 又起来了」的守护一并挂上（开机就是 EC 模式时也走这里）。
+        RefreshIsolationGuard();
+    }
+
+    public static void ClearActive() => System.Threading.Volatile.Write(ref _active, 0);
+
+    internal static bool ShouldOfferGcuImport(MechrevoHw? hw) => hw != null
+        && !hw.IsIp3Mold
+        && hw.ActiveBackend != MechrevoBackendKind.Baolongda
+        && hw.ActiveBackend != MechrevoBackendKind.LegacyMifs
+        && !hw.SmuCustomApu
+        && !hw.IsNucUmiFamily
+        && !MechrevoHw.IsGcuServiceInstalled;
+
+    private static int _connectRetrySuppressed;
+
+    /// <summary>本次运行是否已放弃重试连接 GCU（重启程序后自动恢复）。</summary>
+    internal static bool ConnectRetrySuppressed => System.Threading.Volatile.Read(ref _connectRetrySuppressed) != 0;
+
+    internal static void SuppressConnectRetryForRun(string reason)
+    {
+        if (System.Threading.Interlocked.Exchange(ref _connectRetrySuppressed, 1) == 0)
+        {
+            Logger.WriteLine("[gcu-svc] 本次运行不再重试连接 GCU（" + reason + "）");
+        }
+    }
+
+    public static bool AutoEnterEcModeWhenGcuMissing(string reason)
+    {
+        bool alreadyDirect = IsDirectConfigured;
+        bool alreadyActive = IsRuntimeActive;
+        if (alreadyDirect && alreadyActive)
+        {
+            return false;
+        }
+        MarkActive();
+        if (!alreadyDirect)
+        {
+            MROToolkit.AppConfig.Remove("gcu_ec_experiment");
+            MROToolkit.AppConfig.Set(DirectKey, 1);
+            MROToolkit.AppConfig.Flush();
+        }
+        Logger.WriteError("[gcu-svc] GCU 不可用（" + reason + "）⇒ 已切 EC 模式"
+            + (alreadyDirect ? "（配置已是 EC，仅补运行时状态）" : "并记住选择，下次启动直接 EC 就绪"));
+        return true;
+    }
+
+    public static Task<(bool Ok, string Detail)> SetModeAsync(bool ecMode) =>
+        Task.Run(() => SetMode(ecMode));
+
+    private static (bool Ok, string Detail) SetMode(bool ecMode)
+    {
+        try
+        {
+            if (ecMode)
+            {
+
+                (bool gcuStopped, string stopDetail) = StopGcuNow();
+                MarkActive();
+                MROToolkit.AppConfig.Remove("gcu_ec_experiment");
+                MROToolkit.AppConfig.Set(DirectKey, 1);
+                MROToolkit.AppConfig.Flush();
+                IteLightingLocal.RefreshFromHid();
+                // EC 模式下 GCU 服务停机并把启动类型改为禁用，开机不再自启。
+                try { System.ValueTuple<bool, string> pause = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation(); Logger.WriteLine("[gcu-svc] 切 EC 模式 ⇒ " + pause.Item2); } catch { }
+                try { bool notify = GcuEcExperimental.TryEnableHotkeyNotify(); Logger.WriteLine("[hotkey] 切 EC 模式 ⇒ AP 位调用结果=" + notify); } catch { }
+                return (true, "已切换 EC 控制模式：" + (gcuStopped
+                    ? "GCUService/GCUBridge 已停止"
+                    : "⚠️ GCU 仍在运行（" + stopDetail + "），后台守护每 8 秒会再停一次"));
+            }
+
+            ClearActive();
+            StopGcuGuard();
+            // 刚切回 GCU：服务端才拉起，开预热窗口避免误判「GCU 不可用」。
+            GcuWarmup.BeginAfterEcSwitchBack();
+            MROToolkit.AppConfig.Remove("gcu_ec_experiment");
+            MROToolkit.AppConfig.Set(DirectKey, 0);
+            MROToolkit.AppConfig.Flush();
+            bool autoStartReady = StartConfiguredServices();
+            // 等 GCU 端口就绪再返回：否则紧随其后的自动重启可能过早判定 GCU 不可用，落回 EC-only。
+            bool ready = false;
+            for (int i = 0; i < 20; i++)
+            {
+                if (ProbeGcuPort())
+                {
+                    ready = true;
+                    break;
+                }
+                System.Threading.Thread.Sleep(500);
+            }
+            Logger.WriteLine("[gcu-svc] GCU 端口 13688 就绪=" + ready);
+            IteLightingLocal.Invalidate();
+
+            try { MROToolkit.Helpers.OfficialConsoleIsolation.EnsureGcuModeUiIsolation(); } catch { }
+            RefreshIsolationGuard();
+            if (!autoStartReady) return (false, "已选择 GCU 模式，但未能将 GCU 服务设为自动启动。");
+            if (!ready) return (false, "已选择 GCU 模式，GCU 服务已设为自动启动，但端口尚未就绪。");
+            return (true, "GCU 服务已自动启动并就绪");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.GetType().Name + " " + ex.Message);
+        }
+    }
+
+    private static (bool Ok, string Detail) StopGcuNow()
+    {
+        List<string> steps = new();
+        steps.Add("sc stop GCUBridge=" + RunCapture("sc", "stop GCUBridge").Code);
+        steps.Add("sc stop GCUService=" + RunCapture("sc", "stop GCUService").Code);
+        System.Threading.Thread.Sleep(600);
+        steps.Add("kill GCUService=" + RunCapture("taskkill", "/IM GCUService.exe /F").Code);
+        steps.Add("kill GCUBridge=" + RunCapture("taskkill", "/IM GCUBridge.exe /F").Code);
+        System.Threading.Thread.Sleep(300);
+        bool running = MROToolkit.Helpers.OfficialConsoleIsolation.GcuRuntimeRunning();
+        string detail = (running ? "仍在运行" : "已停止") + " · " + string.Join(" ", steps);
+        Logger.WriteLine("[gcu-svc] 停 GCU ⇒ " + detail);
+        return (!running, detail);
+    }
+
+    private static (int Code, string Output) RunCapture(string file, string arguments)
+    {
+        try
+        {
+            using Process? p = Process.Start(new ProcessStartInfo(file, arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            if (p == null)
+            {
+                return (-1, "启动失败");
+            }
+            string output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(5000))
+            {
+                try { p.Kill(true); } catch { }
+                return (-2, "超时");
+            }
+            return (p.ExitCode, output.Trim());
+        }
+        catch (Exception ex)
+        {
+            return (-1, ex.GetType().Name);
+        }
+    }
+
+    private static readonly object GuardLock = new();
+    private static System.Threading.Timer? _guard;
+    private static long _fastUntil;
+    private static bool _guardEc;
+
+    public static void RefreshIsolationGuard()
+    {
+        lock (GuardLock)
+        {
+            bool tongfang = BackendRouter.CurrentIdentity.TongfangFamily;
+            bool ec = tongfang && IsEcMode;
+            if (!ec && (!tongfang || !Helpers.OfficialConsoleIsolation.IsIsolated))
+            {
+                StopGcuGuard();
+                return;
+            }
+            if (_guard != null && _guardEc == ec) return;
+            StopGcuGuard();
+            _guardEc = ec;
+            _fastUntil = ec ? Environment.TickCount64 + 120000 : 0;
+            _guard = new System.Threading.Timer(GuardTick, null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            ScheduleGuard();
+        }
+    }
+
+    public static void EnsureGuardIfEcMode()
+    {
+        if (IsEcMode && _guard == null) RefreshIsolationGuard();
+    }
+
+    private static void StopGcuGuard()
+    {
+        lock (GuardLock)
+        {
+            _guard?.Dispose();
+            _guard = null;
+        }
+    }
+
+    internal static int GuardDelay(bool fast, bool onBattery) => fast ? 8000 : onBattery ? 60000 : 30000;
+
+    private static void ScheduleGuard()
+    {
+        bool battery = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline;
+        _guard?.Change(GuardDelay(_guardEc && Environment.TickCount64 < _fastUntil, battery), System.Threading.Timeout.Infinite);
+    }
+
+    private static void GuardTick(object? state)
+    {
+        lock (GuardLock)
+        {
+            if (_guard == null) return;
+            try
+            {
+                var found = Helpers.OfficialConsoleIsolation.ProbeConsoleProcesses(_guardEc);
+                if (_guardEc && found.Gcu && Environment.TickCount64 < _fastUntil) StopGcuNow();
+                if (!found.Ui && !found.Gcu) return;
+                var result = _guardEc ? Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation()
+                    : Helpers.OfficialConsoleIsolation.EnsureGcuModeUiIsolation();
+                if (result.Detail.Length > 0) Logger.WriteLine("[official-console] " + result.Detail);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("[official-console] 守卫检查失败 " + ex.Message);
+            }
+            finally { ScheduleGuard(); }
+        }
+    }
+
+    internal static bool StartConfiguredServices()
+    {
+        if (IsEcMode || !GcuServiceInstalled || !BackendRouter.CurrentIdentity.TongfangFamily) return false;
+        var restored = MROToolkit.Helpers.OfficialConsoleIsolation.ResumeGcuServicesForEcMode();
+        Logger.WriteLine("[gcu-svc] 服务启动类型恢复：" + restored.Detail);
+        bool autoStartReady = restored.Ok;
+        bool startNow = !ProbeGcuPort();
+        bool explicitGcu = MROToolkit.AppConfig.Exists(DirectKey);
+
+        foreach (string name in new[] { "GCUService", "GCUBridge" })
+        {
+            if (!GcuServiceKeyExists(name)) continue;
+            if (explicitGcu)
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    "SYSTEM\\CurrentControlSet\\Services\\" + name);
+                if (key?.GetValue("Start") is not 2)
+                {
+                    var configure = RunCapture("sc.exe", $"config {name} start= auto");
+                    autoStartReady &= configure.Code == 0;
+                    Logger.WriteLine($"[gcu-svc] 自动启动 {name}：{configure.Code} {configure.Output}");
+                }
+            }
+            if (!startNow) continue;
+            var result = RunCapture("sc.exe", "start " + name);
+            Logger.WriteLine($"[gcu-svc] 启动 {name}：{result.Code} {result.Output}");
+        }
+        return autoStartReady;
+    }
+
+    private static bool ProbeGcuPort()
+    {
+        try
+        {
+            using System.Net.Sockets.TcpClient client = new System.Net.Sockets.TcpClient();
+            System.Threading.Tasks.Task task = client.ConnectAsync("127.0.0.1", 13688);
+            return task.Wait(300) && client.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
