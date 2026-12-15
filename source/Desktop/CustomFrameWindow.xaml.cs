@@ -15,8 +15,9 @@ namespace MROToolkit.Desktop;
 /// <summary>固件自定义逐键画面（1051）编辑窗口：102 键画布 + HSV/HEX 调色；改动实时下发，单个「保存」写入闪存。</summary>
 public partial class CustomFrameWindow : Window
 {
-    private const double Unit = 28;
-    private const double KeyInset = 1.5;
+    private const double CanvasWidth = 640;
+    private const double CanvasHeight = 230;
+    private const double KeyGap = 1.0;
 
     private static readonly string[] PresetHex =
     {
@@ -24,17 +25,6 @@ public partial class CustomFrameWindow : Window
     };
 
     private sealed record KeyLayout(string Name, double X, double Y, double Width, double Height);
-
-    private sealed class LayoutRect
-    {
-        internal string Name = "";
-        internal double X;
-        internal double Y;
-        internal double Left;
-        internal double Top;
-        internal double Right;
-        internal double Bottom;
-    }
 
     private readonly KeyLayout[] _layout;
     private readonly PerKeyRgbView _rgb;
@@ -58,7 +48,7 @@ public partial class CustomFrameWindow : Window
     {
         _rgb = rgb;
         InitializeComponent();
-        _layout = BuildLayout(rgb.CustomKeyCenters());
+        _layout = BuildLayout();
         _names = rgb.CustomKeyNames.ToArray();
         _keyViews = new Border?[_names.Length];
         _colors = new DrawingColor[_names.Length];
@@ -84,83 +74,20 @@ public partial class CustomFrameWindow : Window
         Closed += (_, _) => _closed = true;
     }
 
-    // 以 KeyboardRgb 键位表的物理中心坐标为基准排布（画布 20×6 键距）；
-    // 方向键物理上是底行右侧的半高键，这里按实机位置归位；宽键按标称宽度绘制。
-    private static KeyLayout[] BuildLayout(IReadOnlyList<(string Name, double X, double Y)> centers)
+    // 按 Canglong 16X Pro 物理布局（CustomFrameLayout，归一化坐标）铺画布；Keymap 中有而物理不存在的键不绘制。
+    private static KeyLayout[] BuildLayout()
     {
-        var rects = new List<LayoutRect>(centers.Count);
-        foreach ((string name, double rawX, double rawY) in centers)
+        var result = new List<KeyLayout>(CustomFrameLayout.Keys.Length);
+        foreach ((string name, double x, double y, double w, double h) in CustomFrameLayout.Keys)
         {
-            double cx = rawX;
-            double cy = rawY;
-            if (name == "ArrowLeft") { cx = 12.0; cy = 5.25; }
-            else if (name == "ArrowUp") { cx = 13.0; cy = 4.75; }
-            else if (name == "ArrowDown") { cx = 13.0; cy = 5.25; }
-            else if (name == "ArrowRight") { cx = 14.0; cy = 5.25; }
-
-            double width = name switch
-            {
-                "Backspace" => 2.0,
-                "Tab" => 1.5,
-                "CapsLock" => 1.75,
-                "Enter" => 1.5,
-                "ShiftL" => 1.25,
-                "ShiftR" => 2.25,
-                "Space" => 4.75,
-                "Numpad0" => 2.0,
-                "CtrlL" or "AltL" => 1.25,
-                "Backslash" => 0.75,
-                _ => 1.0
-            };
-            double height = name switch
-            {
-                "Enter" or "NumpadPlus" or "NumpadEnter" => 2.0,
-                "ArrowLeft" or "ArrowUp" or "ArrowDown" or "ArrowRight" => 0.5,
-                _ => 1.0
-            };
-            rects.Add(new LayoutRect
-            {
-                Name = name,
-                X = cx,
-                Y = cy,
-                Left = cx - width / 2,
-                Right = cx + width / 2,
-                Top = cy - height / 2,
-                Bottom = cy + height / 2
-            });
+            result.Add(new KeyLayout(
+                name,
+                x * CanvasWidth + KeyGap,
+                y * CanvasHeight + KeyGap,
+                w * CanvasWidth - KeyGap * 2,
+                h * CanvasHeight - KeyGap * 2));
         }
-
-        // 同一水平带内相邻键若重叠，在两者中心中点处切分，保证不互相压盖。
-        for (int i = 0; i < rects.Count; i++)
-        {
-            for (int j = i + 1; j < rects.Count; j++)
-            {
-                LayoutRect a = rects[i];
-                LayoutRect b = rects[j];
-                if (!(a.Top < b.Bottom - 1e-6 && b.Top < a.Bottom - 1e-6)) continue;
-                if (!(a.Left < b.Right - 1e-6 && b.Left < a.Right - 1e-6)) continue;
-                double mid = (a.X + b.X) / 2;
-                if (a.X <= b.X)
-                {
-                    a.Right = mid;
-                    b.Left = mid;
-                }
-                else
-                {
-                    a.Left = mid;
-                    b.Right = mid;
-                }
-            }
-        }
-
-        // 物理坐标左边界 -0.5 对应画布 0。
-        var result = new KeyLayout[rects.Count];
-        for (int i = 0; i < rects.Count; i++)
-        {
-            LayoutRect r = rects[i];
-            result[i] = new KeyLayout(r.Name, r.Left + 0.5, r.Top + 0.5, r.Right - r.Left, r.Bottom - r.Top);
-        }
-        return result;
+        return result.ToArray();
     }
 
     private void BuildCanvas()
@@ -172,8 +99,8 @@ public partial class CustomFrameWindow : Window
             if (!layoutByName.TryGetValue(_names[i], out KeyLayout? layout)) continue;
             Border border = new()
             {
-                Width = layout.Width * Unit - 3,
-                Height = layout.Height * Unit - 3,
+                Width = layout.Width,
+                Height = layout.Height,
                 CornerRadius = new CornerRadius(4),
                 BorderThickness = new Thickness(1),
                 Background = Brushes.Transparent,
@@ -185,8 +112,8 @@ public partial class CustomFrameWindow : Window
             border.MouseLeftButtonDown += Key_LeftDown;
             border.MouseRightButtonDown += Key_RightDown;
             border.MouseEnter += Key_Enter;
-            Canvas.SetLeft(border, KeyInset + layout.X * Unit);
-            Canvas.SetTop(border, KeyInset + layout.Y * Unit);
+            Canvas.SetLeft(border, layout.X);
+            Canvas.SetTop(border, layout.Y);
             KeyboardCanvas.Children.Add(border);
             _keyViews[i] = border;
         }
