@@ -22,7 +22,6 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 - LGPL-2.1：`source\LICENSES\LGPL-2.1.txt`（即 namazso/PawnIO.Modules 的 `COPYING`）
 - GPL-3.0：`source\LICENSES\GPL-3.0.txt`（本项目自身许可，见根目录 `LICENSE`）
 - MIT（GaoXanSheng/JiaolongControl）：`source\LICENSES\MIT-JiaolongControl.txt`
-- MIT（BetterRGB Adaptive）：`source\LICENSES\MIT-BetterRGB-Adaptive.txt`
 
 ---
 
@@ -46,9 +45,9 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 | KanzakiK/DOUZHANZHE-Control | https://github.com/KanzakiK/DOUZHANZHE-Control | GPL-3.0 | 工程实践与 NVAPI/EC 事实交叉核对 |
 | faintonce/open-revo | https://github.com/faintonce/open-revo | GPL-3.0 | 声明式驱动、NUC/UMI EC 与 PL4 保护、UEFI NVRAM 显卡模式参考 |
 | viewv/mechrevo-wujie14-ec | https://github.com/viewv/mechrevo-wujie14-ec | MIT | 英众（IP3）ARN39 平台 EC 协议参考 |
-| BetterRGB Adaptive（Copyright (c) 2026 TheYamo；Copyright (c) 2026 ZavierChen and BetterRGB Adaptive contributors） | https://github.com/EpicYamo/BetterRGB | MIT | ITE8291 灯效参考；部分灯效算法逐函数移植到 C#，MIT 全文随包分发（`source\LICENSES\MIT-BetterRGB-Adaptive.txt`） |
+| BetterRGB（Copyright (c) 2026 Arda Aycan） | https://github.com/EpicYamo/BetterRGB | MIT | ITE8291 灯效参考 |
 
-以上「参考」类组件仅用于协议事实与流程理解，源码中不包含其表达（BetterRGB Adaptive 的移植部分除外，已按 MIT 署名并随包分发许可全文）；「派生」类已按对应许可标注来源。
+以上「参考」类组件仅用于协议事实与流程理解，源码中不包含其表达；「派生」类已按对应许可标注来源。
 
 ---
 

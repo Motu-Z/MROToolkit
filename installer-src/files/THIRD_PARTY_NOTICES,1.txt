@@ -31,9 +31,8 @@ program licensed under the GNU General Public License version 3. No source code 
 copied from it; it is credited here as the protocol reference. MROToolkit is itself
 distributed under GPL-3.0-only, so the licenses are compatible either way.
 
-Keyboard RGB portions are adapted from BetterRGB Adaptive:
+Keyboard RGB portions are adapted from BetterRGB:
 Copyright (c) 2026 TheYamo
-Copyright (c) 2026 ZavierChen and BetterRGB Adaptive contributors
 
 MIT License
 
