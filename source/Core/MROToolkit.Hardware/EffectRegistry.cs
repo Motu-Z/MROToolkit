@@ -34,7 +34,9 @@ internal enum EffectDirectionKind
 {
     None,
     Binary,
-    Wave4
+    Wave4,
+    Angle,
+    FourWay
 }
 
 internal static class EffectFamilies
@@ -140,8 +142,8 @@ internal static class EffectRegistry
             Local(EffectFamilies.Panel, "breathing", "vivid", EffectGroup.Panel, 31, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Panel, "strobe", "color", EffectGroup.Panel, 24, EffectColorBehavior.Single, editableColor: true, speed: true),
 
-            Local(EffectFamilies.Waves, "wave", "single", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Waves, "wave", "angle", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Waves, "wave", "single", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Angle),
+            Local(EffectFamilies.Waves, "wave", "angle", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.Angle),
             Local(EffectFamilies.Waves, "wave", "rainbow", EffectGroup.Waves, 47, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Waves, "wave", "spectrum", EffectGroup.Waves, 26, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Waves, "wave", "dual", EffectGroup.Waves, 35, EffectColorBehavior.Single, editableColor: true, speed: true),
@@ -173,8 +175,8 @@ internal static class EffectRegistry
             Local(EffectFamilies.Particles, "blink", "single", EffectGroup.Particles, 23, EffectColorBehavior.None, editableColor: false, speed: true),
             Local(EffectFamilies.Particles, "blink", "particles", EffectGroup.Particles, 2, EffectColorBehavior.None, editableColor: false, speed: true),
             Local(EffectFamilies.Particles, "blink", "starfield", EffectGroup.Particles, 33, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Particles, "raindrop", "dots", EffectGroup.Particles, 32, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Particles, "raindrop", "light-rain", EffectGroup.Particles, 7, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "raindrop", "dots", EffectGroup.Particles, 32, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Angle),
+            Local(EffectFamilies.Particles, "raindrop", "light-rain", EffectGroup.Particles, 7, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.Angle),
             Local(EffectFamilies.Particles, "blaze", "blaze", EffectGroup.Particles, 40, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Particles, "lightning", "lightning", EffectGroup.Particles, 5, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Particles, "matrix", "diagonal", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 0),
@@ -204,9 +206,10 @@ internal static class EffectRegistry
     }
 
     private static EffectVariant Local(string family, string effect, string style, EffectGroup group, int mode,
-        EffectColorBehavior color, bool editableColor, bool speed, int aspect = 0) =>
+        EffectColorBehavior color, bool editableColor, bool speed, int aspect = 0,
+        EffectDirectionKind direction = EffectDirectionKind.None) =>
         new("local:" + mode + (aspect == 0 ? "" : ":" + aspect), family, effect, style, family + "." + effect, group,
-            EffectBackend.Local, mode, 0, color, editableColor, speed, EffectDirectionKind.None, false, aspect);
+            EffectBackend.Local, mode, 0, color, editableColor, speed, direction, false, aspect);
 
     private static EffectVariant Firmware(int code, EffectColorBehavior color, bool editableColor,
         bool speed, EffectDirectionKind direction = EffectDirectionKind.None, bool requiresPerKeyHid = false) =>

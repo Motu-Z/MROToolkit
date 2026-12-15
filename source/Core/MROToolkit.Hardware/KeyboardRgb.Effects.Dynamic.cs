@@ -19,17 +19,23 @@ public partial class KeyboardRgb
 	private void EffectRaindropDots(int gen)
 	{
 		const int MaxDrops = 10;
-		double[] row = new double[MaxDrops];
-		double[] xPos = new double[MaxDrops];
+		double[] alongPos = new double[MaxDrops];
+		double[] latPos = new double[MaxDrops];
 		double[] hue = new double[MaxDrops];
 		double[] speed = new double[MaxDrops];
 		int count = 0;
+		ComputeDropFrame(out double cx, out double cy, out double extent);
 		long clockStart = Stopwatch.GetTimestamp();
 		double lastSpawn = 0.0;
 		bool spawnedOnce = false;
 		FrameLoop(gen, (byte[] buf) =>
 		{
 			double rate = Math.Clamp(EffectSpeed, 1, 20) / 10.0;
+			double angle = (double)WaveAngle * Math.PI / 180.0;
+			double dirX = Math.Cos(angle);
+			double dirY = Math.Sin(angle);
+			double perpX = -dirY;
+			double perpY = dirX;
 			double interval = 150.0 / rate;
 			double now = Stopwatch.GetElapsedTime(clockStart).TotalMilliseconds;
 			if (!spawnedOnce)
@@ -40,34 +46,42 @@ public partial class KeyboardRgb
 			while (count < MaxDrops && now - lastSpawn > interval)
 			{
 				lastSpawn += interval;
-				row[count] = -Random.Shared.Next(6);
-				xPos[count] = Random.Shared.Next(18);
+				alongPos[count] = -extent - Random.Shared.Next(6);
+				latPos[count] = (Random.Shared.NextDouble() - 0.5) * 16.0;
 				hue[count] = Random.Shared.Next(360);
 				speed[count] = (0.08 + Random.Shared.Next(100) / 400.0) * rate * 0.55;
 				count++;
 			}
+			double edgeAlong = extent - 0.6;
 			for (int d = 0; d < count; d++)
 			{
+				double splash = alongPos[d] > edgeAlong ? Math.Min(1.0, (alongPos[d] - edgeAlong) / 0.8) : 0.0;
 				for (int i = 0; i < Keymap.Length; i++)
 				{
 					KeyEntry key = Keymap[i];
-					double dx = Math.Abs(GetKeyX(key) - xPos[d]);
+					double vx = GetKeyX(key) - cx;
+					double vy = GetKeyY(key) - cy;
+					double along = vx * dirX + vy * dirY;
+					double across = vx * perpX + vy * perpY;
+					double ddx = Math.Abs(across - latPos[d]);
 					double level = 0.0;
-					if (dx < 0.7)
+					if (ddx < 0.7)
 					{
-						double dy = Math.Abs((double)key.Row - row[d]);
-						if (dy < 0.6)
+						double ahead = alongPos[d] - along;
+						double ady = Math.Abs(ahead);
+						if (ady < 0.6) level = (1.0 - ddx / 0.7) * (1.0 - ady / 0.6);
+						if (ahead > 0.0 && ahead < 2.5)
 						{
-							level = (1.0 - dx / 0.7) * (1.0 - dy / 0.6);
-							if (dx < 0.5 && row[d] > key.Row && key.Row > row[d] - 2.5)
-							{
-								level = Math.Max(level, (1.0 - (row[d] - key.Row) / 2.5) * 0.35);
-							}
+							level = Math.Max(level, (1.0 - ddx / 0.7) * (1.0 - ahead / 2.5) * 0.35);
 						}
 					}
-					if (row[d] >= 5.5 && key.Row > 4 && dx < 2.0)
+					if (splash > 0.0 && ddx < 2.0)
 					{
-						level = Math.Max(level, (1.0 - dx / 2.0) * 0.6 * (row[d] - 5.0));
+						double nearEdge = Math.Abs(along - edgeAlong);
+						if (nearEdge < 1.2)
+						{
+							level = Math.Max(level, (1.0 - ddx / 2.0) * 0.6 * splash * (1.0 - nearEdge / 1.2));
+						}
 					}
 					if (level <= 0.02) continue;
 					HsvToRgb(hue[d], out byte r, out byte g, out byte b);
@@ -83,12 +97,12 @@ public partial class KeyboardRgb
 			int alive = 0;
 			for (int d = 0; d < count; d++)
 			{
-				row[d] += speed[d] * frames;
-				if (row[d] >= 8.0) continue;
+				alongPos[d] += speed[d] * frames;
+				if (alongPos[d] >= extent + 3.0) continue;
 				if (alive != d)
 				{
-					row[alive] = row[d];
-					xPos[alive] = xPos[d];
+					alongPos[alive] = alongPos[d];
+					latPos[alive] = latPos[d];
 					hue[alive] = hue[d];
 					speed[alive] = speed[d];
 				}
@@ -527,16 +541,34 @@ public partial class KeyboardRgb
 		});
 	}
 
+	private void ComputeDropFrame(out double cx, out double cy, out double extent)
+	{
+		double minX = double.MaxValue, maxX = double.MinValue;
+		double minY = double.MaxValue, maxY = double.MinValue;
+		foreach (KeyEntry key in Keymap)
+		{
+			double x = GetKeyX(key), y = GetKeyY(key);
+			if (x < minX) minX = x;
+			if (x > maxX) maxX = x;
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+		}
+		cx = (minX + maxX) / 2.0;
+		cy = (minY + maxY) / 2.0;
+		extent = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY)) / 2.0 + 0.8;
+	}
+
 	private void EffectRain(int gen)
 	{
 		const int MaxDrops = 20;
-		double[] dropX = new double[MaxDrops];
-		double[] dropRow = new double[MaxDrops];
+		double[] dropS = new double[MaxDrops];
+		double[] dropLat = new double[MaxDrops];
 		int[] dropColorIdx = new int[MaxDrops];
+		ComputeDropFrame(out double cx, out double cy, out double extent);
 		for (int i = 0; i < MaxDrops; i++)
 		{
-			dropX[i] = Random.Shared.Next(20);
-			dropRow[i] = -Random.Shared.Next(8);
+			dropS[i] = -extent + Random.Shared.NextDouble() * extent * 2.0;
+			dropLat[i] = (Random.Shared.NextDouble() - 0.5) * 14.0;
 			dropColorIdx[i] = Random.Shared.Next(Math.Max(1, RainColorCount));
 		}
 		double[] previousR = new double[Keymap.Length];
@@ -551,6 +583,11 @@ public partial class KeyboardRgb
 			double speed = 0.03 + (double)RainSpeed * 0.02;
 			int colorCount = Math.Clamp(RainColorCount, 1, 5);
 			int activeDrops = Math.Max(1, Math.Clamp(RainDensity, 1, 5));
+			double angle = (double)WaveAngle * Math.PI / 180.0;
+			double dirX = Math.Cos(angle);
+			double dirY = Math.Sin(angle);
+			double perpX = -dirY;
+			double perpY = dirX;
 			Array.Clear(targetR);
 			Array.Clear(targetG);
 			Array.Clear(targetB);
@@ -560,11 +597,14 @@ public partial class KeyboardRgb
 				double cr = SrgbToLinear(col.R);
 				double cg = SrgbToLinear(col.G);
 				double cb = SrgbToLinear(col.B);
-				const double slant = 0.62;
 				for (int i = 0; i < Keymap.Length; i++)
 				{
-					double dy = dropRow[d] - GetKeyY(Keymap[i]);
-					double dx = (GetKeyX(Keymap[i]) - (dropX[d] - dy * slant)) / 0.32;
+					double vx = GetKeyX(Keymap[i]) - cx;
+					double vy = GetKeyY(Keymap[i]) - cy;
+					double along = vx * dirX + vy * dirY;
+					double across = vx * perpX + vy * perpY;
+					double dy = dropS[d] - along;
+					double dx = (across - dropLat[d]) / 0.32;
 					double horizontal = Math.Exp(-0.5 * dx * dx);
 					double head = Math.Exp(-0.5 * (dy / 0.30) * (dy / 0.30));
 					double tail = dy > 0.0 ? 0.34 * Math.Exp(-dy / 0.85) : 0.0;
@@ -573,11 +613,11 @@ public partial class KeyboardRgb
 					targetG[i] += cg * intensity;
 					targetB[i] += cb * intensity;
 				}
-				dropRow[d] += speed * curStep;
-				if (dropRow[d] > 8.0)
+				dropS[d] += speed * curStep;
+				if (dropS[d] > extent + 1.0)
 				{
-					dropRow[d] = -Random.Shared.Next(5);
-					dropX[d] = Random.Shared.Next(8, 17);
+					dropS[d] = -extent - Random.Shared.NextDouble() * 2.0;
+					dropLat[d] = (Random.Shared.NextDouble() - 0.5) * 14.0;
 					dropColorIdx[d] = Random.Shared.Next(colorCount);
 				}
 			}

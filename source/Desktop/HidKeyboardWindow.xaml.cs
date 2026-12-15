@@ -204,7 +204,8 @@ public partial class HidKeyboardWindow : Window
         SpeedRow.Visibility = HidStreamerEffects.HasSpeed(mode) ? Visibility.Visible : Visibility.Collapsed;
         FpsRow.Visibility = firmware ? Visibility.Collapsed : Visibility.Visible;
         InputSourceRow.Visibility = mode == 3 ? Visibility.Visible : Visibility.Collapsed;
-        bool wave = mode is 1 or 18;
+        MROToolkit.Contracts.EffectDirectionKind directionKind = MROToolkit.Contracts.EffectRegistry.DirectionOf(mode);
+        bool wave = directionKind is MROToolkit.Contracts.EffectDirectionKind.Angle or MROToolkit.Contracts.EffectDirectionKind.FourWay;
         DirectionRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         AngleRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         if (wave)
@@ -541,6 +542,10 @@ public partial class HidKeyboardWindow : Window
             if (HidStreamerEffects.FirmwareDirectionKind(mode) == EffectDirectionKind.Wave4)
                 _rgb.FirmwareReverse = ExtraCheck.IsChecked == true;
             return;
+        }
+        if (MROToolkit.Contracts.EffectRegistry.DirectionOf(mode) is MROToolkit.Contracts.EffectDirectionKind.Angle or MROToolkit.Contracts.EffectDirectionKind.FourWay)
+        {
+            _rgb.WaveAngle = Math.Clamp((int)Math.Round(AngleSlider.Value), 0, 360);
         }
         if (IsNewLocal(mode))
         {
