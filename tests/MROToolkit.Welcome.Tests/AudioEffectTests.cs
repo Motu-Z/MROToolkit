@@ -33,7 +33,7 @@ public class AudioEffectTests
     }
 
     [Fact]
-    public void MapBands_PutsTheLoudestBandFirst()
+    public void MapBands_PutsLoudestBandFirstAndIsSilentWithoutSignal()
     {
         const int n = 1024;
         var re = new float[n];
@@ -50,29 +50,25 @@ public class AudioEffectTests
         }
         Assert.InRange(peak, 1, 6);
         Assert.Equal(1f, bands[peak]);
+
+        var silent = new float[8];
+        AudioSpectrumSource.MapBands(new float[1024], new float[1024], silent, 48000);
+        Assert.All(silent, value => Assert.Equal(0f, value));
     }
 
     [Fact]
-    public void MapBands_IsSilentWithoutSignal()
+    public void AudioKeyLit_ClampsByRowAndAppliesGamma()
     {
-        var bands = new float[8];
+        var cases = new (double Level, int Row, double Expected)[]
+        {
+            (0.0, 0, 0.0),
+            (1.0, 0, 1.0),
+            (1.0, 6, 1.0),
+            (0.0, 6, 0.0)
+        };
+        TestTable.Run("AudioKeyLit", cases,
+            c => Assert.Equal(c.Expected, KeyboardRgb.AudioKeyLit(c.Level, c.Row), 6));
 
-        AudioSpectrumSource.MapBands(new float[1024], new float[1024], bands, 48000);
-
-        Assert.All(bands, value => Assert.Equal(0f, value));
-    }
-
-    [Theory]
-    [InlineData(0.0, 0, 0.0)]
-    [InlineData(1.0, 0, 1.0)]
-    [InlineData(1.0, 6, 1.0)]
-    [InlineData(0.0, 6, 0.0)]
-    public void AudioKeyLit_ClampsByRow(double level, int row, double expected) =>
-        Assert.Equal(expected, KeyboardRgb.AudioKeyLit(level, row), 6);
-
-    [Fact]
-    public void AudioKeyLit_AppliesGammaInMiddleRange()
-    {
         Assert.Equal(Math.Pow(0.86, 0.82), KeyboardRgb.AudioKeyLit(0.1, 6), 6);
         Assert.Equal(Math.Pow(0.43, 0.82), KeyboardRgb.AudioKeyLit(0.05, 6), 6);
     }

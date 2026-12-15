@@ -28,46 +28,42 @@ public class UserEffectTests
         }
     }
 
-    [Theory]
-    [InlineData(0, 100, 200, 50, 150)]
-    [InlineData(0, 100, 200, 100, 200)]
-    [InlineData(0, 100, 200, 0, 100)]
-    [InlineData(1, 200, 100, 100, 255)]
-    [InlineData(1, 200, 100, 50, 250)]
-    [InlineData(1, 10, 20, 100, 30)]
-    [InlineData(2, 0, 255, 100, 255)]
-    [InlineData(2, 255, 0, 100, 255)]
-    [InlineData(2, 100, 200, 100, 222)]
-    [InlineData(3, 255, 100, 100, 100)]
-    [InlineData(3, 128, 255, 100, 128)]
-    [InlineData(3, 128, 255, 50, 64)]
-    [InlineData(3, 0, 255, 100, 0)]
-    public void MixChannelMatchesSpecFormula(int mode, byte lower, byte upper, int opacity, byte expected)
+    [Fact]
+    public void MixChannelMatchesSpecAndClampsOpacity()
     {
         // 0=Normal 1=Add 2=Screen 3=Multiply
-        Assert.Equal(expected, UserEffectCompositor.MixChannel(lower, upper, opacity, (UserMixMode)mode));
-    }
+        var cases = new (int Mode, byte Lower, byte Upper, int Opacity, byte Expected)[]
+        {
+            (0, 100, 200, 50, 150),
+            (0, 100, 200, 100, 200),
+            (0, 100, 200, 0, 100),
+            (1, 200, 100, 100, 255),
+            (1, 200, 100, 50, 250),
+            (1, 10, 20, 100, 30),
+            (2, 0, 255, 100, 255),
+            (2, 255, 0, 100, 255),
+            (2, 100, 200, 100, 222),
+            (3, 255, 100, 100, 100),
+            (3, 128, 255, 100, 128),
+            (3, 128, 255, 50, 64),
+            (3, 0, 255, 100, 0)
+        };
+        TestTable.Run("MixChannel", cases, c =>
+            Assert.Equal(c.Expected, UserEffectCompositor.MixChannel(c.Lower, c.Upper, c.Opacity, (UserMixMode)c.Mode)));
 
-    [Fact]
-    public void MixChannelClampsOpacityToValidRange()
-    {
         Assert.Equal(200, UserEffectCompositor.MixChannel(100, 200, 500, UserMixMode.Normal));
         Assert.Equal(100, UserEffectCompositor.MixChannel(100, 200, -20, UserMixMode.Normal));
     }
 
     [Fact]
-    public void BlendWritesAll512Bytes()
+    public void CompositorBlendsAndStacksLayersReusingBuffers()
     {
         byte[] lower = Enumerable.Repeat((byte)100, KeyboardRgb.BufSize).ToArray();
         byte[] upper = Enumerable.Repeat((byte)200, KeyboardRgb.BufSize).ToArray();
-        byte[] output = new byte[KeyboardRgb.BufSize];
-        UserEffectCompositor.Blend(lower, upper, output, 50, UserMixMode.Normal);
-        Assert.All(output, value => Assert.Equal(150, value));
-    }
+        byte[] blended = new byte[KeyboardRgb.BufSize];
+        UserEffectCompositor.Blend(lower, upper, blended, 50, UserMixMode.Normal);
+        Assert.All(blended, value => Assert.Equal(150, value));
 
-    [Fact]
-    public void CompositorStacksLayersBottomToTopAndReusesBuffers()
-    {
         var compositor = new UserEffectCompositor();
         byte[] accumulatedRef = compositor.Accumulated;
         byte[] layerRef = compositor.LayerScratch;
@@ -206,7 +202,7 @@ public class UserEffectTests
     }
 
     [Fact]
-    public void DefaultEffectHasTwoLayersAndNormalizes()
+    public void DefaultEffectAndCloneAreNormalizedAndDeepCopied()
     {
         UserEffect effect = UserEffect.CreateDefault("默认");
         Assert.Equal(15, effect.Fps);
@@ -216,23 +212,42 @@ public class UserEffectTests
         Assert.True(UserEffectRules.Normalize(effect));
         Assert.Equal(2, effect.Layers.Count);
         Assert.All(effect.Layers, layer => Assert.Single(layer.Colors));
+
+        UserEffect source = UserEffect.CreateDefault("source");
+        source.Layers[1].Colors = new[] { "#FF0000", "#00FF00" };
+        source.Layers[1].Params["waveSpeed"] = 7;
+        UserEffect copy = KeyboardRgb.CloneUserEffect(source);
+        copy.Name = "copy";
+        copy.Layers[0].Opacity = 10;
+        copy.Layers[1].Colors[0] = "#0000FF";
+        copy.Layers[1].Params["waveSpeed"] = 3;
+        Assert.Equal("source", source.Name);
+        Assert.Equal(100, source.Layers[0].Opacity);
+        Assert.Equal("#FF0000", source.Layers[1].Colors[0]);
+        Assert.Equal(7, source.Layers[1].Params["waveSpeed"]);
     }
 
-    [Theory]
-    [InlineData("{ not json", "")]
-    [InlineData("null", "")]
-    [InlineData("{\"SchemaVersion\": 2, \"Effects\": []}", "schemaVersion")]
-    [InlineData("{\"SchemaVersion\": 1, \"Effects\": null}", "effects")]
-    [InlineData("[]", "")]
-    public void CorruptOrVersionMismatchFallsBackToEmpty(string json, string expectedErrorPart)
+    [Fact]
+    public void CorruptOrVersionMismatchFallsBackToEmpty()
     {
-        UserEffectStore.LoadResult result = UserEffectStore.Parse(json, "custom-effects.json");
-        Assert.Empty(result.Effects);
-        Assert.NotEqual("", result.Error);
-        if (expectedErrorPart.Length > 0)
+        var cases = new (string Json, string ExpectedErrorPart)[]
         {
-            Assert.Contains(expectedErrorPart, result.Error);
-        }
+            ("{ not json", ""),
+            ("null", ""),
+            ("{\"SchemaVersion\": 2, \"Effects\": []}", "schemaVersion"),
+            ("{\"SchemaVersion\": 1, \"Effects\": null}", "effects"),
+            ("[]", "")
+        };
+        TestTable.Run("Parse", cases, c =>
+        {
+            UserEffectStore.LoadResult result = UserEffectStore.Parse(c.Json, "custom-effects.json");
+            Assert.Empty(result.Effects);
+            Assert.NotEqual("", result.Error);
+            if (c.ExpectedErrorPart.Length > 0)
+            {
+                Assert.Contains(c.ExpectedErrorPart, result.Error);
+            }
+        });
     }
 
     [Fact]
@@ -286,32 +301,36 @@ public class UserEffectTests
         Assert.Equal(1, layer.Params["reactiveRandom"]);
     }
 
-    [Theory]
-    [InlineData(15, 15)]
-    [InlineData(30, 30)]
-    [InlineData(45, 45)]
-    [InlineData(60, 60)]
-    [InlineData(20, 15)]
-    [InlineData(0, 15)]
-    public void FpsIsNormalizedToAllowedSet(int input, int expected)
+    [Fact]
+    public void FpsAndSourceModeAreNormalizedToAllowedSets()
     {
-        Assert.Equal(expected, UserEffectRules.NormalizeFps(input));
-    }
+        var fpsCases = new (int Input, int Expected)[]
+        {
+            (15, 15),
+            (30, 30),
+            (45, 45),
+            (60, 60),
+            (20, 15),
+            (0, 15)
+        };
+        TestTable.Run("NormalizeFps", fpsCases,
+            c => Assert.Equal(c.Expected, UserEffectRules.NormalizeFps(c.Input)));
 
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(9, true)]
-    [InlineData(18, true)]
-    [InlineData(50, true)]
-    [InlineData(12, false)]
-    [InlineData(13, false)]
-    [InlineData(22, false)]
-    [InlineData(-1, false)]
-    [InlineData(500, false)]
-    [InlineData(1003, false)]
-    public void SourceModeMustBeRegisteredLocalRenderer(int mode, bool expected)
-    {
-        Assert.Equal(expected, UserEffectRules.IsLocalSourceMode(mode));
+        var modeCases = new (int Mode, bool Expected)[]
+        {
+            (0, true),
+            (9, true),
+            (18, true),
+            (50, true),
+            (12, false),
+            (13, false),
+            (22, false),
+            (-1, false),
+            (500, false),
+            (1003, false)
+        };
+        TestTable.Run("IsLocalSourceMode", modeCases,
+            c => Assert.Equal(c.Expected, UserEffectRules.IsLocalSourceMode(c.Mode)));
     }
 
     [Fact]
@@ -410,12 +429,13 @@ public class UserEffectTests
     }
 
     [Fact]
-    public void ConfigCustomModeFallsBackToStaticWhenEffectMissingOrCorrupt()
+    public void ConfigCustomModeReconcilesSlotIdAndFallsBack()
     {
         using var temp = new TempDir();
         string configPath = Path.Combine(temp.Path, "rgb.cfg");
         string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
 
+        // 存档缺失/损坏/版本不符时回落静态。
         var missing = new KeyboardRgb(configPath);
         missing.LoadConfigLines(new[] { "kbHidMode=500", "customMode=" + Guid.NewGuid() });
         Assert.Equal(KeyboardRgb.ModeStatic, missing.KbHidMode);
@@ -437,14 +457,7 @@ public class UserEffectTests
         version.LoadConfigLines(new[] { "kbHidMode=500" });
         Assert.Equal(KeyboardRgb.ModeStatic, version.KbHidMode);
         Assert.NotNull(version.CustomEffectsError);
-    }
 
-    [Fact]
-    public void ConfigCustomModeReconcilesSlotAndId()
-    {
-        using var temp = new TempDir();
-        string configPath = Path.Combine(temp.Path, "rgb.cfg");
-        string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
         UserEffect first = UserEffect.CreateDefault("first");
         UserEffect second = UserEffect.CreateDefault("second");
         Assert.True(UserEffectStore.Save(effectsPath, new[] { first, second }, out _));
@@ -605,22 +618,5 @@ public class UserEffectTests
         // 不存在的 ID 不改变选中。
         rgb.SelectUserEffect(Guid.NewGuid());
         Assert.Equal(first.Id.ToString(), rgb.CustomModeId);
-    }
-
-    [Fact]
-    public void CloneUserEffectDeepCopiesLayersAndColors()
-    {
-        UserEffect source = UserEffect.CreateDefault("source");
-        source.Layers[1].Colors = new[] { "#FF0000", "#00FF00" };
-        source.Layers[1].Params["waveSpeed"] = 7;
-        UserEffect copy = KeyboardRgb.CloneUserEffect(source);
-        copy.Name = "copy";
-        copy.Layers[0].Opacity = 10;
-        copy.Layers[1].Colors[0] = "#0000FF";
-        copy.Layers[1].Params["waveSpeed"] = 3;
-        Assert.Equal("source", source.Name);
-        Assert.Equal(100, source.Layers[0].Opacity);
-        Assert.Equal("#FF0000", source.Layers[1].Colors[0]);
-        Assert.Equal(7, source.Layers[1].Params["waveSpeed"]);
     }
 }

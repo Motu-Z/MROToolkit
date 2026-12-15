@@ -105,7 +105,76 @@ public class LightingConfigTests
     }
 
     [Fact]
-    public void LegacyKeysStillLoadAndDisabledFirmwareFallsBack()
+    public void EffectAndPortedParamsRoundTripWithLegacyAliases()
+    {
+        var source = new KeyboardRgb("unused.cfg")
+        {
+            EffectColor = Color.FromArgb(255, 1, 2, 3),
+            EffectRandom = false,
+            EffectSpeed = 4,
+            RippleColor = Color.FromArgb(255, 7, 8, 9),
+            RippleRandom = false,
+            TouchRippleSpeed = 9,
+            TouchRippleWidth = 3,
+            RainbowSpeed = 17,
+            QuicksandSpeed = 8,
+            QuicksandScale = 6,
+            CurrentSpeed = 7,
+            CurrentWidth = 5,
+            TouchCurrentSpeed = 4,
+            TouchCurrentWidth = 3,
+            AmbientBlur = 6,
+            AmbientResponse = 9
+        };
+        source.QuicksandColors[1] = Color.FromArgb(255, 1, 2, 3);
+        source.CurrentColors[2] = Color.FromArgb(255, 4, 5, 6);
+        source.TouchCurrentColors[0] = Color.FromArgb(255, 10, 11, 12);
+
+        string text = source.SerializeConfig();
+        Assert.Contains("effectColor=", text);
+        Assert.Contains("effectRandom=", text);
+        Assert.Contains("effectSpeed=", text);
+        Assert.DoesNotContain("rogColor=", text);
+        var loaded = new KeyboardRgb("unused.cfg");
+        loaded.LoadConfigLines(text.Split('\n'));
+
+        Assert.Equal(source.EffectColor.ToArgb(), loaded.EffectColor.ToArgb());
+        Assert.False(loaded.EffectRandom);
+        Assert.Equal(4, loaded.EffectSpeed);
+        Assert.Equal(source.RippleColor.ToArgb(), loaded.RippleColor.ToArgb());
+        Assert.False(loaded.RippleRandom);
+        Assert.Equal(9, loaded.TouchRippleSpeed);
+        Assert.Equal(3, loaded.TouchRippleWidth);
+        Assert.Equal(17, loaded.RainbowSpeed);
+        Assert.Equal(8, loaded.QuicksandSpeed);
+        Assert.Equal(6, loaded.QuicksandScale);
+        Assert.Equal(7, loaded.CurrentSpeed);
+        Assert.Equal(5, loaded.CurrentWidth);
+        Assert.Equal(4, loaded.TouchCurrentSpeed);
+        Assert.Equal(3, loaded.TouchCurrentWidth);
+        Assert.Equal(6, loaded.AmbientBlur);
+        Assert.Equal(9, loaded.AmbientResponse);
+        Assert.Equal(source.QuicksandColors[1].ToArgb(), loaded.QuicksandColors[1].ToArgb());
+        Assert.Equal(source.CurrentColors[2].ToArgb(), loaded.CurrentColors[2].ToArgb());
+        Assert.Equal(source.TouchCurrentColors[0].ToArgb(), loaded.TouchCurrentColors[0].ToArgb());
+
+        var random = new KeyboardRgb("unused.cfg");
+        random.LoadConfigLines(new[] { "effectColor=-1" });
+        Assert.True(random.EffectRandom);
+
+        // 旧键仍作别名读取，新键优先覆盖。
+        var legacy = new KeyboardRgb("unused.cfg");
+        legacy.LoadConfigLines(new[] { "rogColor=255", "rogRandom=0", "rogSpeed=99" });
+        Assert.Equal(Color.FromArgb(255).ToArgb(), legacy.EffectColor.ToArgb());
+        Assert.False(legacy.EffectRandom);
+        Assert.Equal(20, legacy.EffectSpeed);
+        legacy.LoadConfigLines(new[] { "rogColor=-1", "effectColor=65280", "rogSpeed=3", "effectSpeed=7" });
+        Assert.Equal(Color.FromArgb(65280).ToArgb(), legacy.EffectColor.ToArgb());
+        Assert.Equal(7, legacy.EffectSpeed);
+    }
+
+    [Fact]
+    public void LegacyKeysAndArchiveModesFallBackOnLoad()
     {
         var rgb = new KeyboardRgb("unused.cfg");
         rgb.LoadConfigLines(new[]
@@ -127,67 +196,24 @@ public class LightingConfigTests
         Assert.Equal(Color.FromArgb(255).ToArgb(), rgb.RainColors[0].ToArgb());
         Assert.Equal(Color.FromArgb(65280).ToArgb(), rgb.RainColors[1].ToArgb());
         Assert.Equal(10, rgb.FirmwareSpeed);
-    }
 
-    [Fact]
-    public void EffectParametersRoundTrip()
-    {
-        var source = new KeyboardRgb("unused.cfg")
-        {
-            EffectColor = Color.FromArgb(255, 1, 2, 3),
-            EffectRandom = false,
-            EffectSpeed = 4
-        };
-        string text = source.SerializeConfig();
-        Assert.Contains("effectColor=", text);
-        Assert.Contains("effectRandom=", text);
-        Assert.Contains("effectSpeed=", text);
-        Assert.DoesNotContain("rogColor=", text);
-        var loaded = new KeyboardRgb("unused.cfg");
-        loaded.LoadConfigLines(text.Split('\n'));
-        Assert.Equal(source.EffectColor.ToArgb(), loaded.EffectColor.ToArgb());
-        Assert.False(loaded.EffectRandom);
-        Assert.Equal(4, loaded.EffectSpeed);
-
-        var random = new KeyboardRgb("unused.cfg");
-        random.LoadConfigLines(new[] { "effectColor=-1" });
-        Assert.True(random.EffectRandom);
-
-        // 旧键仍作别名读取，新键优先覆盖。
-        var legacy = new KeyboardRgb("unused.cfg");
-        legacy.LoadConfigLines(new[] { "rogColor=255", "rogRandom=0", "rogSpeed=99" });
-        Assert.Equal(Color.FromArgb(255).ToArgb(), legacy.EffectColor.ToArgb());
-        Assert.False(legacy.EffectRandom);
-        Assert.Equal(20, legacy.EffectSpeed);
-        legacy.LoadConfigLines(new[] { "rogColor=-1", "effectColor=65280", "rogSpeed=3", "effectSpeed=7" });
-        Assert.Equal(Color.FromArgb(65280).ToArgb(), legacy.EffectColor.ToArgb());
-        Assert.Equal(7, legacy.EffectSpeed);
-    }
-
-    [Fact]
-    public void ArchiveConfigSanitizesDisabledModeAndDirection()
-    {
-        var rgb = new KeyboardRgb("unused.cfg");
-        rgb.LoadConfigLines(new[] { "archiveMode=1007", "archiveReverse=1" });
-        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, rgb.Archive!.Mode);
-        Assert.Equal(2, rgb.Archive.Direction);
+        var disabledArchive = new KeyboardRgb("unused.cfg");
+        disabledArchive.LoadConfigLines(new[] { "archiveMode=1007", "archiveReverse=1" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, disabledArchive.Archive!.Mode);
+        Assert.Equal(2, disabledArchive.Archive.Direction);
 
         var wave = new KeyboardRgb("unused.cfg");
         wave.LoadConfigLines(new[] { "archiveMode=1003", "archiveDirection=4" });
         Assert.Equal(4, wave.Archive!.Direction);
 
-        var local = new KeyboardRgb("unused.cfg");
-        local.LoadConfigLines(new[] { "archiveMode=7" });
-        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, local.Archive!.Mode);
+        var localArchive = new KeyboardRgb("unused.cfg");
+        localArchive.LoadConfigLines(new[] { "archiveMode=7" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, localArchive.Archive!.Mode);
 
-        var custom = new KeyboardRgb("unused.cfg");
-        custom.LoadConfigLines(new[] { "archiveMode=1051" });
-        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, custom.Archive!.Mode);
-    }
+        var customArchive = new KeyboardRgb("unused.cfg");
+        customArchive.LoadConfigLines(new[] { "archiveMode=1051" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, customArchive.Archive!.Mode);
 
-    [Fact]
-    public void LegacyLocalHidModesFallBackOnLoad()
-    {
         var mode12 = new KeyboardRgb("unused.cfg");
         mode12.LoadConfigLines(new[] { "kbHidMode=12" });
         Assert.Equal(18, mode12.KbHidMode);
@@ -203,56 +229,7 @@ public class LightingConfigTests
         var custom = new KeyboardRgb("unused.cfg");
         custom.LoadConfigLines(new[] { "kbHidMode=1051" });
         Assert.Equal(HidStreamerEffects.FirmwareBase + 3, custom.KbHidMode);
-    }
 
-    [Fact]
-    public void PortedExtraEffectsRoundTripThroughConfig()
-    {
-        var source = new KeyboardRgb("unused.cfg")
-        {
-            RippleColor = Color.FromArgb(255, 7, 8, 9),
-            RippleRandom = false,
-            TouchRippleSpeed = 9,
-            TouchRippleWidth = 3,
-            RainbowSpeed = 17,
-            QuicksandSpeed = 8,
-            QuicksandScale = 6,
-            CurrentSpeed = 7,
-            CurrentWidth = 5,
-            TouchCurrentSpeed = 4,
-            TouchCurrentWidth = 3,
-            AmbientBlur = 6,
-            AmbientResponse = 9
-        };
-        source.QuicksandColors[1] = Color.FromArgb(255, 1, 2, 3);
-        source.CurrentColors[2] = Color.FromArgb(255, 4, 5, 6);
-        source.TouchCurrentColors[0] = Color.FromArgb(255, 10, 11, 12);
-
-        string text = source.SerializeConfig();
-        var loaded = new KeyboardRgb("unused.cfg");
-        loaded.LoadConfigLines(text.Split('\n'));
-
-        Assert.Equal(source.RippleColor.ToArgb(), loaded.RippleColor.ToArgb());
-        Assert.False(loaded.RippleRandom);
-        Assert.Equal(9, loaded.TouchRippleSpeed);
-        Assert.Equal(3, loaded.TouchRippleWidth);
-        Assert.Equal(17, loaded.RainbowSpeed);
-        Assert.Equal(8, loaded.QuicksandSpeed);
-        Assert.Equal(6, loaded.QuicksandScale);
-        Assert.Equal(7, loaded.CurrentSpeed);
-        Assert.Equal(5, loaded.CurrentWidth);
-        Assert.Equal(4, loaded.TouchCurrentSpeed);
-        Assert.Equal(3, loaded.TouchCurrentWidth);
-        Assert.Equal(6, loaded.AmbientBlur);
-        Assert.Equal(9, loaded.AmbientResponse);
-        Assert.Equal(source.QuicksandColors[1].ToArgb(), loaded.QuicksandColors[1].ToArgb());
-        Assert.Equal(source.CurrentColors[2].ToArgb(), loaded.CurrentColors[2].ToArgb());
-        Assert.Equal(source.TouchCurrentColors[0].ToArgb(), loaded.TouchCurrentColors[0].ToArgb());
-    }
-
-    [Fact]
-    public void ParamKeysAreUnique()
-    {
         var keys = LightingParams.All.Select(p => p.Key).ToArray();
         Assert.Equal(keys.Length, keys.Distinct().Count());
     }

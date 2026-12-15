@@ -10,92 +10,90 @@ public class FirmwareFrameTests
 {
     private static int Mode(int code) => HidStreamerEffects.FirmwareBase + code;
 
-    [Theory]
-    [InlineData(3, 1, 1)]
-    [InlineData(3, 2, 2)]
-    [InlineData(3, 3, 3)]
-    [InlineData(3, 4, 4)]
-    [InlineData(9, 1, 1)]
-    [InlineData(9, 4, 4)]
-    public void DirectionBytesMatchEffect(int code, int direction, int directionByte)
+    [Fact]
+    public void DirectionBytesAndColorIndexMatchEffect()
     {
-        byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(code), 100, 5, direction);
+        var directionCases = new (int Code, int Direction, int DirectionByte)[]
+        {
+            (3, 1, 1),
+            (3, 2, 2),
+            (3, 3, 3),
+            (3, 4, 4),
+            (9, 1, 1),
+            (9, 4, 4)
+        };
+        TestTable.Run("DirectionBytes", directionCases, c =>
+        {
+            byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(c.Code), 100, 5, c.Direction);
 
-        Assert.Equal((byte)code, frame[3]);
-        Assert.Equal((byte)directionByte, frame[7]);
+            Assert.Equal((byte)c.Code, frame[3]);
+            Assert.Equal((byte)c.DirectionByte, frame[7]);
+        });
+
+        var eventCases = new (int Code, int Direction, int Expected)[]
+        {
+            (4, 0, 0),
+            (4, 1, 1),
+            (6, 0, 0),
+            (6, 1, 1),
+            (17, 0, 0),
+            (17, 1, 1)
+        };
+        TestTable.Run("EventDirection", eventCases, c =>
+        {
+            byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(c.Code), 100, 5, c.Direction);
+
+            Assert.Equal((byte)c.Expected, frame[7]);
+        });
+
+        TestTable.Run("ColorIndex", new[] { 1, 2, 4, 5, 21 },
+            code => Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 50, 5, 1)[6]));
     }
 
-    [Theory]
-    [InlineData(4, 0, 0)]
-    [InlineData(4, 1, 1)]
-    [InlineData(6, 0, 0)]
-    [InlineData(6, 1, 1)]
-    [InlineData(17, 0, 0)]
-    [InlineData(17, 1, 1)]
-    public void EventDirectionStaysBinary(int code, int direction, int expected)
+    [Fact]
+    public void RetiredCodeFallsBackToWave()
     {
-        byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(code), 100, 5, direction);
+        TestTable.Run("RetiredCode", new[] { 7, 18, 19, 22, 33, 52, 163, 164, 165 }, code =>
+        {
+            byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(code), 100, 5, 2);
 
-        Assert.Equal((byte)expected, frame[7]);
+            Assert.Equal((byte)3, frame[3]);
+            Assert.Equal((byte)8, frame[6]);
+            Assert.Equal((byte)2, frame[7]);
+        });
     }
 
-    [Theory]
-    [InlineData(7)]
-    [InlineData(18)]
-    [InlineData(19)]
-    [InlineData(22)]
-    [InlineData(33)]
-    [InlineData(52)]
-    [InlineData(163)]
-    [InlineData(164)]
-    [InlineData(165)]
-    public void RetiredCodeFallsBackToWave(int code)
+    [Fact]
+    public void BrightnessAndSpeedMapToFirmwareScale()
     {
-        byte[] frame = HidStreamerEffects.FirmwareFrame(Mode(code), 100, 5, 2);
+        var brightnessCases = new (int Brightness, int Expected)[]
+        {
+            (0, 0),
+            (1, 1),
+            (50, 25),
+            (99, 50),
+            (100, 50),
+            (150, 50),
+            (-5, 0)
+        };
+        TestTable.Run("Brightness", brightnessCases, c =>
+            Assert.Equal((byte)c.Expected, HidStreamerEffects.FirmwareFrame(Mode(3), c.Brightness, 5, 1)[5]));
 
-        Assert.Equal((byte)3, frame[3]);
-        Assert.Equal((byte)8, frame[6]);
-        Assert.Equal((byte)2, frame[7]);
-    }
-
-    [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 1)]
-    [InlineData(50, 25)]
-    [InlineData(99, 50)]
-    [InlineData(100, 50)]
-    [InlineData(150, 50)]
-    [InlineData(-5, 0)]
-    public void BrightnessMapsToFiftyScale(int brightness, int expected)
-    {
-        Assert.Equal((byte)expected, HidStreamerEffects.FirmwareFrame(Mode(3), brightness, 5, 1)[5]);
-    }
-
-    [Theory]
-    [InlineData(0, 7)]
-    [InlineData(1, 7)]
-    [InlineData(3, 7)]
-    [InlineData(4, 5)]
-    [InlineData(5, 5)]
-    [InlineData(6, 5)]
-    [InlineData(7, 3)]
-    [InlineData(9, 3)]
-    [InlineData(10, 1)]
-    [InlineData(11, 1)]
-    public void SpeedMapsToFourLevels(int speed, int expected)
-    {
-        Assert.Equal((byte)expected, HidStreamerEffects.FirmwareFrame(Mode(3), 50, speed, 1)[4]);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(21)]
-    public void ColorIndexIsAlwaysEight(int code)
-    {
-        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 50, 5, 1)[6]);
+        var speedCases = new (int Speed, int Expected)[]
+        {
+            (0, 7),
+            (1, 7),
+            (3, 7),
+            (4, 5),
+            (5, 5),
+            (6, 5),
+            (7, 3),
+            (9, 3),
+            (10, 1),
+            (11, 1)
+        };
+        TestTable.Run("Speed", speedCases, c =>
+            Assert.Equal((byte)c.Expected, HidStreamerEffects.FirmwareFrame(Mode(3), 50, c.Speed, 1)[4]));
     }
 
     [Fact]

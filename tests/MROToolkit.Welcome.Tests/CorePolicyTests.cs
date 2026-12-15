@@ -8,15 +8,20 @@ namespace MROToolkit.Tests;
 
 public class CorePolicyTests
 {
-    [Theory]
-    [InlineData(5400, 2880, 0, true)]
-    [InlineData(5760, 2880, 0, true)]
-    [InlineData(6000, 2880, 0, false)]
-    [InlineData(5940, 2880, 5400, true)]
-    [InlineData(5941, 2880, 5400, false)]
-    public void CpuFrequencySamplerRejectsValuesAboveKnownOrFallbackLimit(
-        double mhz, int baseMhz, int reportedMaxMhz, bool expected) =>
-        Assert.Equal(expected, CpuFrequencySampler.IsWithinPlausibleRange(mhz, baseMhz, reportedMaxMhz));
+    [Fact]
+    public void CpuFrequencySamplerRejectsValuesAboveKnownOrFallbackLimit()
+    {
+        var cases = new (double Mhz, int BaseMhz, int ReportedMaxMhz, bool Expected)[]
+        {
+            (5400, 2880, 0, true),
+            (5760, 2880, 0, true),
+            (6000, 2880, 0, false),
+            (5940, 2880, 5400, true),
+            (5941, 2880, 5400, false)
+        };
+        TestTable.Run("IsWithinPlausibleRange", cases,
+            c => Assert.Equal(c.Expected, CpuFrequencySampler.IsWithinPlausibleRange(c.Mhz, c.BaseMhz, c.ReportedMaxMhz)));
+    }
 
     [Fact]
     public void AperfMperfRatioHandlesCounterWrapAndRangeChecks()
@@ -45,11 +50,12 @@ public class CorePolicyTests
         Assert.Contains(50, registry.DgpuGenerations);
     }
 
-    [Theory]
-    [InlineData("{")]
-    [InlineData("{}")]
-    public void InvalidRegistryIsRejected(string json) =>
-        Assert.Throws<ModelRegistryDataException>(() => ModelRegistryData.Parse(json));
+    [Fact]
+    public void InvalidRegistryIsRejected()
+    {
+        TestTable.Run("Parse", new[] { "{", "{}" },
+            json => Assert.Throws<ModelRegistryDataException>(() => ModelRegistryData.Parse(json)));
+    }
 
     [Fact]
     public void Tongfang1020ProfileAndRouteAreWired()
@@ -160,14 +166,20 @@ public class CorePolicyTests
             out _, out _, out _));
     }
 
-    [Theory]
-    [InlineData(30, 1500)]
-    [InlineData(50, 2500)]
-    [InlineData(80, 3500)]
-    public void FanCurveInterpolatesWithinHardwareLimits(int temperature, int expected)
+    [Fact]
+    public void FanCurveInterpolatesWithinHardwareLimits()
     {
-        FanCurvePoint[] points = [new(40, 1000), new(60, 4000)];
-        Assert.Equal(expected, FanCurveEngine.InterpolateRpm(points, temperature, 1500, 3500));
+        var cases = new (int Temperature, int Expected)[]
+        {
+            (30, 1500),
+            (50, 2500),
+            (80, 3500)
+        };
+        TestTable.Run("InterpolateRpm", cases, c =>
+        {
+            FanCurvePoint[] points = [new(40, 1000), new(60, 4000)];
+            Assert.Equal(c.Expected, FanCurveEngine.InterpolateRpm(points, c.Temperature, 1500, 3500));
+        });
     }
 
     [Fact]
@@ -181,13 +193,19 @@ public class CorePolicyTests
         Assert.Equal(110, pl4);
     }
 
-    [Theory]
-    [InlineData(0, false, "DGPU_DIRECT_CONNECT_TOGGLE_IGPU")]
-    [InlineData(1, true, "DGPU_DIRECT_CONNECT_TOGGLE_OFF")]
-    [InlineData(2, true, "DGPU_DIRECT_CONNECT_TOGGLE_ON")]
-    public void RestartSelectsOneDisplayRoute(int mode, bool direct, string expected)
+    [Fact]
+    public void RestartSelectsOneDisplayRoute()
     {
-        var payload = Assert.Single(MechrevoService.CreateGpuRestartTargetPayloads(mode, direct));
-        Assert.Equal(expected, payload["Action"]);
+        var cases = new (int Mode, bool Direct, string Expected)[]
+        {
+            (0, false, "DGPU_DIRECT_CONNECT_TOGGLE_IGPU"),
+            (1, true, "DGPU_DIRECT_CONNECT_TOGGLE_OFF"),
+            (2, true, "DGPU_DIRECT_CONNECT_TOGGLE_ON")
+        };
+        TestTable.Run("GpuRestart", cases, c =>
+        {
+            var payload = Assert.Single(MechrevoService.CreateGpuRestartTargetPayloads(c.Mode, c.Direct));
+            Assert.Equal(c.Expected, payload["Action"]);
+        });
     }
 }

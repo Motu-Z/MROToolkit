@@ -17,41 +17,36 @@ public class FirmwareArchiveTests
         Colors = colors.Length == 0 ? FirmwareArchive.DefaultColors : colors
     };
 
-    // 写序：初始化（Feature + 64B 零 OUT）→ 色槽 7→1 → 效果帧。
     [Fact]
-    public void PaletteArchive_WritesInitSlotsAndStoreFrame()
+    public void ArchiveFrameSetsMatchProtocol()
     {
-        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(14), 0x20, persist: true);
+        // 写序：初始化（Feature + 64B 零 OUT）→ 色槽 7→1 → 效果帧。
+        FirmwareFrameSet palette = FirmwareFrameSet.FromArchive(Archive(14), 0x20, persist: true);
+        Assert.Equal(10, palette.Writes.Count);
+        Assert.False(palette.Writes[0].Output);
+        Assert.Equal(new byte[] { 0, 0x12, 0, 3, 0, 0, 0, 0, 0 }, palette.Writes[0].Data);
+        Assert.True(palette.Writes[1].Output);
+        Assert.Equal(65, palette.Writes[1].Data.Length);
+        Assert.All(palette.Writes[1].Data, b => Assert.Equal(0, b));
+        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 255, 0, 255, 0, 1 }, palette.Writes[2].Data);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 255, 0, 0, 0, 1 }, palette.Writes[8].Data);
+        Assert.Equal(new byte[] { 0, 8, 2, 14, 5, 25, 8, 0, 1 }, palette.Writes[9].Data);
 
-        Assert.Equal(10, set.Writes.Count);
-        Assert.False(set.Writes[0].Output);
-        Assert.Equal(new byte[] { 0, 0x12, 0, 3, 0, 0, 0, 0, 0 }, set.Writes[0].Data);
-        Assert.True(set.Writes[1].Output);
-        Assert.Equal(65, set.Writes[1].Data.Length);
-        Assert.All(set.Writes[1].Data, b => Assert.Equal(0, b));
-        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 255, 0, 255, 0, 1 }, set.Writes[2].Data);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 255, 0, 0, 0, 1 }, set.Writes[8].Data);
-        Assert.Equal(new byte[] { 0, 8, 2, 14, 5, 25, 8, 0, 1 }, set.Writes[9].Data);
-    }
+        FirmwareFrameSet single = FirmwareFrameSet.FromArchive(Archive(1, Color.FromArgb(0, 255, 0)), null, persist: true);
+        Assert.Equal(10, single.Writes.Count);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 0, 255, 0, 0, 1 }, single.Writes[2].Data);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 255, 0, 0, 1 }, single.Writes[8].Data);
+        Assert.Equal(new byte[] { 0, 8, 2, 1, 5, 25, 8, 0, 1 }, single.Writes[9].Data);
 
-    [Fact]
-    public void SingleColorArchive_FillsSevenSameColorSlots()
-    {
-        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(1, Color.FromArgb(0, 255, 0)), null, persist: true);
+        FirmwareFrameSet noColor = FirmwareFrameSet.FromArchive(Archive(5), null, persist: true);
+        Assert.Equal(3, noColor.Writes.Count);
+        Assert.Equal(new byte[] { 0, 8, 2, 5, 5, 25, 8, 0, 1 }, noColor.Writes[2].Data);
 
-        Assert.Equal(10, set.Writes.Count);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 0, 255, 0, 0, 1 }, set.Writes[2].Data);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 255, 0, 0, 1 }, set.Writes[8].Data);
-        Assert.Equal(new byte[] { 0, 8, 2, 1, 5, 25, 8, 0, 1 }, set.Writes[9].Data);
-    }
-
-    [Fact]
-    public void NoColorArchive_WritesInitAndEffectFrameOnly()
-    {
-        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(5), null, persist: true);
-
-        Assert.Equal(3, set.Writes.Count);
-        Assert.Equal(new byte[] { 0, 8, 2, 5, 5, 25, 8, 0, 1 }, set.Writes[2].Data);
+        var archive = new FirmwareArchive { Mode = 1003, Direction = 4, Speed = 7, Brightness = 80 };
+        FirmwareFrameSet wave = FirmwareFrameSet.FromArchive(archive, 0x20, persist: false);
+        Assert.Equal((byte)4, wave.EffectFrame[7]);
+        Assert.Equal((byte)3, wave.EffectFrame[4]);
+        Assert.Equal((byte)40, wave.EffectFrame[5]);
     }
 
     // 预览与退出交还不能写闪存：保存位恒为 0。
@@ -64,29 +59,16 @@ public class FirmwareArchiveTests
     }
 
     [Fact]
-    public void WaveDirectionRoundTripsThroughSlots()
+    public void RetiredCustomOrLocalModeIsRejected()
     {
-        var archive = new FirmwareArchive { Mode = 1003, Direction = 4, Speed = 7, Brightness = 80 };
-        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(archive, 0x20, persist: false);
+        TestTable.Run("RejectMode", new[] { 1007, 1018, 1051, 5, 0 }, mode =>
+        {
+            var archive = new FirmwareArchive { Mode = mode };
 
-        Assert.Equal((byte)4, set.EffectFrame[7]);
-        Assert.Equal((byte)3, set.EffectFrame[4]);
-        Assert.Equal((byte)40, set.EffectFrame[5]);
-    }
-
-    [Theory]
-    [InlineData(1007)]
-    [InlineData(1018)]
-    [InlineData(1051)]
-    [InlineData(5)]
-    [InlineData(0)]
-    public void RetiredCustomOrLocalModeIsRejected(int mode)
-    {
-        var archive = new FirmwareArchive { Mode = mode };
-
-        Assert.Null(FirmwareArchive.Resolve(archive));
-        Assert.Throws<ArgumentException>(() => FirmwareFrameSet.FromArchive(archive, 0x20, persist: true));
-        Assert.Equal(1003, HidStreamerEffects.ResolveArchiveMode(mode, perKeyHid: true));
+            Assert.Null(FirmwareArchive.Resolve(archive));
+            Assert.Throws<ArgumentException>(() => FirmwareFrameSet.FromArchive(archive, 0x20, persist: true));
+            Assert.Equal(1003, HidStreamerEffects.ResolveArchiveMode(mode, perKeyHid: true));
+        });
     }
 
     [Fact]

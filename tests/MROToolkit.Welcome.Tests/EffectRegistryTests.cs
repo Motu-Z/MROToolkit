@@ -33,25 +33,21 @@ public class EffectRegistryTests
         Assert.Equal(56, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
-    [Theory]
-    [InlineData(3)]
-    [InlineData(9)]
-    [InlineData(14)]
-    [InlineData(21)]
-    public void PaletteFirmwareEffectsUseSevenSlots(int code)
+    [Fact]
+    public void PaletteFirmwareEffectsMatchColorBehavior()
     {
-        Assert.Equal(EffectColorBehavior.Palette7, EffectRegistry.ColorOf(Mode(code)));
-        Assert.True(HidStreamerEffects.IsPalette(Mode(code)));
-        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 80, 5, 1)[6]);
-    }
+        TestTable.Run("Palette7", new[] { 3, 9, 14, 21 }, code =>
+        {
+            Assert.Equal(EffectColorBehavior.Palette7, EffectRegistry.ColorOf(Mode(code)));
+            Assert.True(HidStreamerEffects.IsPalette(Mode(code)));
+            Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 80, 5, 1)[6]);
+        });
 
-    [Theory]
-    [InlineData(5)]
-    [InlineData(51)]
-    public void FixedPaletteEffectsDoNotAskForColorSlots(int code)
-    {
-        Assert.Equal(EffectColorBehavior.None, EffectRegistry.ColorOf(Mode(code)));
-        Assert.False(HidStreamerEffects.IsPalette(Mode(code)));
+        TestTable.Run("FixedPalette", new[] { 5, 51 }, code =>
+        {
+            Assert.Equal(EffectColorBehavior.None, EffectRegistry.ColorOf(Mode(code)));
+            Assert.False(HidStreamerEffects.IsPalette(Mode(code)));
+        });
     }
 
     [Fact]
@@ -68,6 +64,13 @@ public class EffectRegistryTests
         });
         Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(99)));
         Assert.False(HidStreamerEffects.IsFirmwareAllowed(Mode(99)));
+
+        Assert.Null(EffectRegistry.Find(Mode(7)));
+        Assert.Null(EffectRegistry.Find(Mode(18)));
+        Assert.Null(EffectRegistry.Find(Mode(163)));
+        Assert.NotNull(EffectRegistry.Find(Mode(3)));
+        Assert.NotNull(EffectRegistry.Find(0));
+        Assert.NotNull(EffectRegistry.Find(2));
     }
 
     [Fact]
@@ -96,17 +99,6 @@ public class EffectRegistryTests
         Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(17)));
         Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(1)));
         Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(14)));
-    }
-
-    [Fact]
-    public void RetiredCodesAreAbsentFromRegistry()
-    {
-        Assert.Null(EffectRegistry.Find(Mode(7)));
-        Assert.Null(EffectRegistry.Find(Mode(18)));
-        Assert.Null(EffectRegistry.Find(Mode(163)));
-        Assert.NotNull(EffectRegistry.Find(Mode(3)));
-        Assert.NotNull(EffectRegistry.Find(0));
-        Assert.NotNull(EffectRegistry.Find(2));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public class CustomFrameTests
     }
 
     [Fact]
-    public void BuildFrameWritesKeyColorsAtKeymapOffsets()
+    public void BuildFrameWritesKeyColorsAndMirrorsAliases()
     {
         Color[] colors = EmptyColors();
         colors[0] = Color.FromArgb(255, 255, 0, 0);
@@ -61,25 +61,22 @@ public class CustomFrameTests
         Assert.Equal(Color.FromArgb(255, 255, 0, 0), back[0]);
         Assert.Equal(Color.FromArgb(255, 0, 128, 64), back[1]);
         Assert.Equal(Color.FromArgb(255, 0, 0, 0), back[2]);
+
+        Color[] mirrored = EmptyColors();
+        List<string> names = ((IReadOnlyList<string>)new KeyboardRgb().CustomKeyNames).ToList();
+        int enterIndex = names.IndexOf("Enter");
+        int shiftIndex = names.IndexOf("ShiftL");
+        mirrored[enterIndex] = Color.FromArgb(255, 10, 20, 30);
+        mirrored[shiftIndex] = Color.FromArgb(255, 40, 50, 60);
+        byte[] mirrorFrame = KeyboardRgb.BuildCustomFrame(mirrored);
+        Assert.Equal(new byte[] { 10, 20, 30 }, mirrorFrame[345..348]);
+        Assert.Equal(new byte[] { 40, 50, 60 }, mirrorFrame[29..32]);
+        Assert.Equal(new byte[] { 10, 20, 30 }, mirrorFrame[349..352]);
+        Assert.Equal(new byte[] { 40, 50, 60 }, mirrorFrame[5..8]);
     }
 
     [Fact]
-    public void BuildFrameMirrorsEnterAndLeftShift()
-    {
-        Color[] colors = EmptyColors();
-        int enterIndex = ((IReadOnlyList<string>)new KeyboardRgb().CustomKeyNames).ToList().IndexOf("Enter");
-        int shiftIndex = ((IReadOnlyList<string>)new KeyboardRgb().CustomKeyNames).ToList().IndexOf("ShiftL");
-        colors[enterIndex] = Color.FromArgb(255, 10, 20, 30);
-        colors[shiftIndex] = Color.FromArgb(255, 40, 50, 60);
-        byte[] frame = KeyboardRgb.BuildCustomFrame(colors);
-        Assert.Equal(new byte[] { 10, 20, 30 }, frame[345..348]);
-        Assert.Equal(new byte[] { 40, 50, 60 }, frame[29..32]);
-        Assert.Equal(new byte[] { 10, 20, 30 }, frame[349..352]);
-        Assert.Equal(new byte[] { 40, 50, 60 }, frame[5..8]);
-    }
-
-    [Fact]
-    public void StoreRoundTripsAndOmitsBlackKeys()
+    public void StoreRoundTripsOmitsBlackAndDropsInvalidKeys()
     {
         using var temp = new TempDir();
         string path = Path.Combine(temp.Path, CustomFrameStore.FileName);
@@ -103,26 +100,8 @@ public class CustomFrameTests
         Assert.Equal(2, loaded.Keys.Count);
         Assert.Equal(Color.FromArgb(255, 255, 0, 0), loaded.Keys["Esc"]);
         Assert.Equal(Color.FromArgb(255, 0, 0, 255), loaded.Keys["Space"]);
-    }
 
-    [Theory]
-    [InlineData("{ broken")]
-    [InlineData("null")]
-    [InlineData("{\"schemaVersion\": 2, \"keys\": {}}")]
-    [InlineData("{\"schemaVersion\": 1, \"keys\": null}")]
-    [InlineData("{\"schemaVersion\": 1}")]
-    public void StoreRejectsCorruptOrVersionMismatch(string json)
-    {
-        CustomFrameStore.LoadResult result = CustomFrameStore.Parse(json, "mem.json");
-        Assert.False(result.Ok);
-        Assert.NotEqual("", result.Error);
-        Assert.Empty(result.Keys);
-    }
-
-    [Fact]
-    public void StoreDropsInvalidKeysButKeepsValidOnes()
-    {
-        const string json = """
+        const string mixed = """
             {
               "schemaVersion": 1,
               "keys": {
@@ -133,34 +112,53 @@ public class CustomFrameTests
               }
             }
             """;
-        CustomFrameStore.LoadResult result = CustomFrameStore.Parse(json, "mem.json");
-        Assert.True(result.Ok);
-        Assert.Equal(2, result.Keys.Count);
-        Assert.Equal(Color.FromArgb(255, 255, 0, 0), result.Keys["Esc"]);
-        Assert.Equal(Color.FromArgb(255, 0, 0, 255), result.Keys["Tab"]);
-        Assert.Contains("丢弃 2", result.Error);
+        CustomFrameStore.LoadResult dropped = CustomFrameStore.Parse(mixed, "mem.json");
+        Assert.True(dropped.Ok);
+        Assert.Equal(2, dropped.Keys.Count);
+        Assert.Equal(Color.FromArgb(255, 255, 0, 0), dropped.Keys["Esc"]);
+        Assert.Equal(Color.FromArgb(255, 0, 0, 255), dropped.Keys["Tab"]);
+        Assert.Contains("丢弃 2", dropped.Error);
+
+        string missingPath = Path.Combine(temp.Path, "missing", CustomFrameStore.FileName);
+        CustomFrameStore.LoadResult missing = CustomFrameStore.Load(missingPath);
+        Assert.False(missing.Exists);
+        Assert.False(missing.Ok);
+        Assert.Equal("", missing.Error);
+        Assert.Empty(missing.Keys);
     }
 
     [Fact]
-    public void MissingFileIsNotASavedFrame()
+    public void StoreRejectsCorruptOrVersionMismatch()
     {
-        using var temp = new TempDir();
-        string path = Path.Combine(temp.Path, CustomFrameStore.FileName);
-        CustomFrameStore.LoadResult result = CustomFrameStore.Load(path);
-        Assert.False(result.Exists);
-        Assert.False(result.Ok);
-        Assert.Equal("", result.Error);
-        Assert.Empty(result.Keys);
+        string[] cases =
+        {
+            "{ broken",
+            "null",
+            "{\"schemaVersion\": 2, \"keys\": {}}",
+            "{\"schemaVersion\": 1, \"keys\": null}",
+            "{\"schemaVersion\": 1}"
+        };
+        TestTable.Run("Parse", cases, json =>
+        {
+            CustomFrameStore.LoadResult result = CustomFrameStore.Parse(json, "mem.json");
+            Assert.False(result.Ok);
+            Assert.NotEqual("", result.Error);
+            Assert.Empty(result.Keys);
+        });
     }
 
     [Fact]
-    public void ConfigDirRoundTripsSavedFrame()
+    public void SavedFrameConfigRoundTripsAndRejectsBadInput()
     {
         using var temp = new TempDir();
         string configPath = Path.Combine(temp.Path, "rgb.cfg");
         var rgb = new KeyboardRgb(configPath);
         Assert.False(rgb.HasSavedCustomFrame);
         Assert.Null(rgb.LoadSavedCustomFrame(out _));
+        Assert.False(rgb.TryCaptureLocalFrame(out Color[] captured));
+        Assert.Empty(captured);
+        Assert.False(rgb.SaveCustomFrame(EmptyColors(10), out string shortError));
+        Assert.NotEqual("", shortError);
 
         Color[] colors = EmptyColors();
         colors[0] = Color.FromArgb(255, 255, 0, 0);
@@ -182,25 +180,7 @@ public class CustomFrameTests
     }
 
     [Fact]
-    public void SaveRejectsShortColorArray()
-    {
-        using var temp = new TempDir();
-        var rgb = new KeyboardRgb(Path.Combine(temp.Path, "rgb.cfg"));
-        Assert.False(rgb.SaveCustomFrame(EmptyColors(10), out string error));
-        Assert.NotEqual("", error);
-    }
-
-    [Fact]
-    public void TryCaptureLocalFrameIsFalseWithoutLocalFrame()
-    {
-        using var temp = new TempDir();
-        var rgb = new KeyboardRgb(Path.Combine(temp.Path, "rgb.cfg"));
-        Assert.False(rgb.TryCaptureLocalFrame(out Color[] colors));
-        Assert.Empty(colors);
-    }
-
-    [Fact]
-    public void ConfigNeverPersistsCustomFrameMode()
+    public void CustomFrameModeIsNeverPersistedAndFallsBack()
     {
         using var temp = new TempDir();
         string configPath = Path.Combine(temp.Path, "rgb.cfg");
@@ -214,15 +194,10 @@ public class CustomFrameTests
         var normal = new KeyboardRgb(configPath);
         normal.LoadConfigLines(new[] { "mode=1003" });
         Assert.Contains("mode=1003", normal.SerializeConfig());
-    }
 
-    [Fact]
-    public void KbHidModeFallsBackWhenSavedAsCustomFrame()
-    {
-        using var temp = new TempDir();
-        var rgb = new KeyboardRgb(Path.Combine(temp.Path, "rgb.cfg"));
-        rgb.LoadConfigLines(new[] { "kbHidMode=1051" });
-        Assert.NotEqual(1051, rgb.KbHidMode);
-        Assert.Equal(1003, rgb.KbHidMode);
+        var saved = new KeyboardRgb(configPath);
+        saved.LoadConfigLines(new[] { "kbHidMode=1051" });
+        Assert.NotEqual(1051, saved.KbHidMode);
+        Assert.Equal(1003, saved.KbHidMode);
     }
 }

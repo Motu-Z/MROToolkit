@@ -6,57 +6,73 @@ namespace MROToolkit.Tests;
 
 public class EffectMathTests
 {
-    [Theory]
-    [InlineData("Esc", 0, 0, 0.0)]
-    [InlineData("T", 2, 5, 5.25)]
-    [InlineData("G", 3, 5, 5.375)]
-    [InlineData("B", 4, 5, 5.25)]
-    [InlineData("Space", 5, 7, 6.25)]
-    [InlineData("AltL", 5, 2, 3.25)]
-    [InlineData("AltGr", 5, 12, 9.5)]
-    [InlineData("CopilotKey", 5, 12, 10.75)]
-    [InlineData("CtrlL", 5, 0, 0.125)]
-    [InlineData("ShiftR", 4, 18, 13.375)]
-    [InlineData("Backspace", 1, 13, 13.5)]
-    [InlineData("Enter", 3, 12, 13.5)]
-    [InlineData("ArrowUp", 5, 7, 12.75)]
-    [InlineData("ArrowLeft", 5, 6, 12.25)]
-    [InlineData("ArrowRight", 5, 9, 13.25)]
-    [InlineData("Numpad1", 4, 14, 15.5)]
-    [InlineData("Numpad2", 5, 14, 16.5)]
-    [InlineData("Numpad0", 5, 8, 16.0)]
-    [InlineData("NumpadDecimal", 5, 15, 17.5)]
-    [InlineData("NumpadEnter", 4, 16, 18.5)]
-    public void KeyGeometryMatchesSpec(string name, int row, int col, double x) =>
-        Assert.Equal(x, KeyboardRgb.ComputeKeyX(name, row, col), 6);
-
-    [Theory]
-    [InlineData("Enter", 3, 2.5)]
-    [InlineData("NumpadPlus", 3, 2.5)]
-    [InlineData("NumpadEnter", 4, 4.5)]
-    [InlineData("ArrowUp", 5, 4.75)]
-    [InlineData("ArrowLeft", 5, 5.25)]
-    [InlineData("Q", 2, 2.0)]
-    public void KeyHeightMatchesSpec(string name, int row, double y) =>
-        Assert.Equal(y, KeyboardRgb.ComputeKeyY(name, row), 6);
-
-    [Theory]
-    [InlineData(0.0, 0.0)]
-    [InlineData(0.25, 0.15625)]
-    [InlineData(0.5, 0.5)]
-    [InlineData(1.0, 1.0)]
-    public void SmoothUnitMatchesSpec(double input, double expected) =>
-        Assert.Equal(expected, KeyboardRgb.SmoothUnit(input), 6);
-
-    [Theory]
-    [InlineData((byte)0, 0.0)]
-    [InlineData((byte)255, 1.0)]
-    [InlineData((byte)128, 0.2158605)]
-    [InlineData((byte)10, 0.00303527)]
-    public void SrgbLinearConversionMatchesSpec(byte srgb, double expected)
+    [Fact]
+    public void KeyGeometryMatchesSpec()
     {
-        Assert.Equal(expected, KeyboardRgb.SrgbToLinear(srgb), 5);
-        Assert.Equal(srgb, KeyboardRgb.LinearToSrgb(KeyboardRgb.SrgbToLinear(srgb)));
+        var xCases = new (string Name, int Row, int Col, double X)[]
+        {
+            ("Esc", 0, 0, 0.0),
+            ("T", 2, 5, 5.25),
+            ("G", 3, 5, 5.375),
+            ("B", 4, 5, 5.25),
+            ("Space", 5, 7, 6.25),
+            ("AltL", 5, 2, 3.25),
+            ("AltGr", 5, 12, 9.5),
+            ("CopilotKey", 5, 12, 10.75),
+            ("CtrlL", 5, 0, 0.125),
+            ("ShiftR", 4, 18, 13.375),
+            ("Backspace", 1, 13, 13.5),
+            ("Enter", 3, 12, 13.5),
+            ("ArrowUp", 5, 7, 12.75),
+            ("ArrowLeft", 5, 6, 12.25),
+            ("ArrowRight", 5, 9, 13.25),
+            ("Numpad1", 4, 14, 15.5),
+            ("Numpad2", 5, 14, 16.5),
+            ("Numpad0", 5, 8, 16.0),
+            ("NumpadDecimal", 5, 15, 17.5),
+            ("NumpadEnter", 4, 16, 18.5)
+        };
+        TestTable.Run("ComputeKeyX", xCases,
+            c => Assert.Equal(c.X, KeyboardRgb.ComputeKeyX(c.Name, c.Row, c.Col), 6));
+
+        var yCases = new (string Name, int Row, double Y)[]
+        {
+            ("Enter", 3, 2.5),
+            ("NumpadPlus", 3, 2.5),
+            ("NumpadEnter", 4, 4.5),
+            ("ArrowUp", 5, 4.75),
+            ("ArrowLeft", 5, 5.25),
+            ("Q", 2, 2.0)
+        };
+        TestTable.Run("ComputeKeyY", yCases,
+            c => Assert.Equal(c.Y, KeyboardRgb.ComputeKeyY(c.Name, c.Row), 6));
+    }
+
+    [Fact]
+    public void SmoothAndSrgbConversionsMatchSpec()
+    {
+        var smoothCases = new (double Input, double Expected)[]
+        {
+            (0.0, 0.0),
+            (0.25, 0.15625),
+            (0.5, 0.5),
+            (1.0, 1.0)
+        };
+        TestTable.Run("SmoothUnit", smoothCases,
+            c => Assert.Equal(c.Expected, KeyboardRgb.SmoothUnit(c.Input), 6));
+
+        var srgbCases = new (byte Srgb, double Expected)[]
+        {
+            ((byte)0, 0.0),
+            ((byte)255, 1.0),
+            ((byte)128, 0.2158605),
+            ((byte)10, 0.00303527)
+        };
+        TestTable.Run("SrgbToLinear", srgbCases, c =>
+        {
+            Assert.Equal(c.Expected, KeyboardRgb.SrgbToLinear(c.Srgb), 5);
+            Assert.Equal(c.Srgb, KeyboardRgb.LinearToSrgb(KeyboardRgb.SrgbToLinear(c.Srgb)));
+        });
     }
 
     [Fact]
