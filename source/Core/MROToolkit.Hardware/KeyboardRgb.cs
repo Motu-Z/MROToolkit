@@ -652,6 +652,12 @@ public class KeyboardRgb : IDisposable
 
 	public volatile int AmbientResponse = 5;
 
+	public Color RogColor = Color.White;
+
+	public volatile bool RogRandom = true;
+
+	public volatile int RogSpeed = 12;
+
 	public Color[] MatrixColors = new Color[3]
 	{
 		Color.FromArgb(0, 255, 60),
@@ -1886,6 +1892,69 @@ public class KeyboardRgb : IDisposable
 			case 23:
 				EffectRandomDot(generation);
 				break;
+			case 24:
+				EffectRogStrobe(generation);
+				break;
+			case 25:
+				EffectRogStatic(generation);
+				break;
+			case 26:
+				EffectRogRainbowWave(generation);
+				break;
+			case 27:
+				EffectRogComet(generation);
+				break;
+			case 28:
+				EffectRogKeyReact(generation);
+				break;
+			case 31:
+				EffectRogRainbowBreathe(generation);
+				break;
+			case 32:
+				EffectRogRaindrops(generation);
+				break;
+			case 33:
+				EffectRogStarfield(generation);
+				break;
+			case 34:
+				EffectRogLaser(generation);
+				break;
+			case 35:
+				EffectRogDualWave(generation);
+				break;
+			case 37:
+				EffectRogSnake(generation);
+				break;
+			case 38:
+				EffectRogSpectrum(generation);
+				break;
+			case 40:
+				EffectRogFlame(generation);
+				break;
+			case 41:
+				EffectRogIce(generation);
+				break;
+			case 44:
+				EffectRogCrosshair(generation);
+				break;
+			case 45:
+				EffectRogScreenSync(generation);
+				break;
+			case 46:
+				EffectRogNeon(generation);
+				break;
+			case 47:
+				EffectRogHueSpectrum(generation);
+				break;
+			case 48:
+				EffectRogTypeWarm(generation);
+				break;
+			case 49:
+				EffectRogPulse(generation);
+				break;
+			case 50:
+				EffectRogRainbowRotate(generation);
+				break;
 			case 29:
 				EffectFullRainbow(generation);
 				break;
@@ -2004,6 +2073,947 @@ public class KeyboardRgb : IDisposable
 	}
 
 	private static void Swap(ref byte[] a, ref byte[] b) => (a, b) = (b, a);
+
+	// ROG 族共享节奏：原程序每帧 sleep = clamp(10*sleepP/speed, 5, 80) ms，相位按 speed/10 步进。
+	private double RogPhase(double perFrame, double sleepP, double step)
+	{
+		double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+		double ms = Math.Clamp(sleepP / rate, 5.0, 80.0);
+		return perFrame * rate * step * (1000.0 / ms) / 30.0;
+	}
+
+	private double RogFrames(double sleepP, double step)
+	{
+		double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+		double ms = Math.Clamp(sleepP / rate, 5.0, 80.0);
+		return step * (1000.0 / ms) / 30.0;
+	}
+
+	// 非随机色分支：out_c = pix_c*(1-base_c/255) + luma*(base_c/255)（BT.601 luma）。
+	private void RogWrite(byte[] buf, int offset, double r, double g, double b)
+	{
+		byte pr = (byte)(int)r;
+		byte pg = (byte)(int)g;
+		byte pb = (byte)(int)b;
+		if (RogRandom)
+		{
+			SetKey(buf, offset, pr, pg, pb);
+			return;
+		}
+		double y = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+		Color c = RogColor;
+		double kr = c.R / 255.0;
+		double kg = c.G / 255.0;
+		double kb = c.B / 255.0;
+		SetKey(buf, offset,
+			(byte)(int)(pr * (1.0 - kr) + y * kr),
+			(byte)(int)(pg * (1.0 - kg) + y * kg),
+			(byte)(int)(pb * (1.0 - kb) + y * kb));
+	}
+
+	private void EffectRogStrobe(int gen)
+	{
+		double frame = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			int n = Math.Max(1, (int)(12.0 / (Math.Clamp(RogSpeed, 1, 20) / 10.0)));
+			long f = (long)Math.Floor(frame);
+			double hue = 45.0 * (f / n) % 360.0;
+			double level = f % 5 <= 2 ? 0.3 * Math.Sin(f * 0.8) + 0.7 : 0.06;
+			HsvToRgb(hue, out byte r, out byte g, out byte b);
+			foreach (KeyEntry key in Keymap)
+			{
+				RogWrite(buf, key.Offset, r * level, g * level, b * level);
+			}
+		}, step =>
+		{
+			frame += RogFrames(35.0, step);
+		});
+	}
+
+	private void EffectRogStatic(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double v = 0.08 * Math.Sin(0.7 * t + 2.0) + 0.12 * Math.Sin(t) + 0.25 * Math.Sin(2.3 * t + 1.0) + 0.55;
+			double r;
+			double g;
+			double b;
+			if (v < 0.15)
+			{
+				r = 38.0;
+				g = 4.0;
+				b = 12.0;
+			}
+			else if (v > 1.0)
+			{
+				r = 255.0;
+				g = 45.0;
+				b = 120.0;
+			}
+			else
+			{
+				r = 255.0 * v;
+				g = 15.0 * v * v + 30.0 * v;
+				b = 40.0 * v * v + 80.0 * v;
+			}
+			foreach (KeyEntry key in Keymap)
+			{
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.035, 10.0, step);
+		});
+	}
+
+	private void EffectRogRainbowWave(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double hue = 20.0 * Math.Sin(0.5 * x + 0.5 * t) + 14.0 * x + 3.0 * t + 9.0 * key.Row;
+				HsvToRgb(hue, out byte r, out byte g, out byte b);
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.8, 10.0, step);
+		});
+	}
+
+	private void EffectRogHueSpectrum(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double hue = 16.0 * x + t + 10.0 * Math.Sin(0.8 * key.Row + 0.3 * t);
+				HsvToRgb(hue, out byte r, out byte g, out byte b);
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.4, 20.0, step);
+		});
+	}
+
+	private void EffectRogComet(int gen)
+	{
+		double t = 0.0;
+		double pos = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double px = t % 24.0;
+			double px2 = 24.0 - pos % 24.0;
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double dy = key.Row - 3.0;
+				double d1 = Math.Sqrt((x - px) * (x - px) + dy * dy);
+				double f1 = d1 < 5.5 ? (1.0 - d1 / 5.5) * (1.0 - d1 / 5.5) : 0.0;
+				double d2 = Math.Sqrt((x - px2) * (x - px2) + dy * dy);
+				double f2 = d2 < 5.5 ? (1.0 - d2 / 5.5) * (1.0 - d2 / 5.5) : 0.0;
+				RogWrite(buf, key.Offset,
+					100.0 * f1 + 255.0 * f2,
+					200.0 * f1 + 120.0 * f2,
+					255.0 * f1 + 30.0 * f2);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.22, 10.0, step);
+			pos += RogPhase(0.18, 10.0, step);
+		});
+	}
+
+	private void EffectRogKeyReact(int gen)
+	{
+		int count = Keymap.Length;
+		double[] age = new double[count];
+		double[] hue = new double[count];
+		double[] px = new double[count];
+		double[] py = new double[count];
+		int[] vk = new int[count];
+		for (int i = 0; i < count; i++) vk[i] = VirtualKeyFor(Keymap[i].Name);
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < count; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (!down) continue;
+				hue[i] = t;
+				age[i] = 1.0;
+				px[i] = GetKeyX(Keymap[i]);
+				py[i] = Keymap[i].Row;
+			}
+			for (int i = 0; i < count; i++)
+			{
+				double a = age[i];
+				if (a <= 0.01) continue;
+				double x = GetKeyX(Keymap[i]);
+				double d = Math.Sqrt((x - px[i]) * (x - px[i]) + (Keymap[i].Row - py[i]) * (Keymap[i].Row - py[i]));
+				double delta = Math.Abs(d - (1.0 - a) * 6.0);
+				double level;
+				if (delta < 1.2 && a > 0.1)
+				{
+					double j = (1.0 - delta / 1.2) * a;
+					if (d < 1.5) j += (1.0 - d / 1.5) * a;
+					level = Math.Min(1.0, j);
+				}
+				else if (d < 1.5)
+				{
+					level = (1.0 - d / 1.5) * a;
+				}
+				else
+				{
+					level = 0.0;
+				}
+				HsvToRgb(hue[i] + d * 8.0, out byte r, out byte g, out byte b);
+				RogWrite(buf, Keymap[i].Offset, r * level, g * level, b * level);
+			}
+		}, step =>
+		{
+			t = (t + RogPhase(0.3, 10.0, step)) % 360.0;
+			double decay = RogPhase(0.025, 10.0, step);
+			for (int i = 0; i < count; i++)
+			{
+				if (age[i] <= 0.01) continue;
+				age[i] = Math.Max(age[i] - decay, 0.0);
+			}
+		});
+	}
+
+	private void EffectRogRainbowBreathe(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double v = 0.45 + 0.15 * Math.Sin(0.7 * t + 1.2) + 0.4 * Math.Sin(t);
+			double level = Math.Clamp(v, 0.08, 1.0);
+			HsvToRgb(6.0 * t, out byte r, out byte g, out byte b);
+			foreach (KeyEntry key in Keymap)
+			{
+				RogWrite(buf, key.Offset, r * level, g * level, b * level);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.03, 10.0, step);
+		});
+	}
+
+	private void EffectRogRaindrops(int gen)
+	{
+		const int MaxDrops = 15;
+		double[] row = new double[MaxDrops];
+		double[] xPos = new double[MaxDrops];
+		double[] hue = new double[MaxDrops];
+		double[] speed = new double[MaxDrops];
+		int count = 0;
+		long clockStart = Stopwatch.GetTimestamp();
+		double lastSpawn = 0.0;
+		bool spawnedOnce = false;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+			double interval = 90.0 / rate;
+			double now = Stopwatch.GetElapsedTime(clockStart).TotalMilliseconds;
+			if (!spawnedOnce)
+			{
+				spawnedOnce = true;
+				lastSpawn = now - interval;
+			}
+			while (count < MaxDrops && now - lastSpawn > interval)
+			{
+				lastSpawn += interval;
+				row[count] = -Random.Shared.Next(6);
+				xPos[count] = Random.Shared.Next(18);
+				hue[count] = Random.Shared.Next(360);
+				speed[count] = (0.08 + Random.Shared.Next(100) / 400.0) * rate;
+				count++;
+			}
+			for (int d = 0; d < count; d++)
+			{
+				for (int i = 0; i < Keymap.Length; i++)
+				{
+					KeyEntry key = Keymap[i];
+					double dx = Math.Abs(GetKeyX(key) - xPos[d]);
+					double level = 0.0;
+					if (dx < 0.7)
+					{
+						double dy = Math.Abs((double)key.Row - row[d]);
+						if (dy < 0.6)
+						{
+							level = (1.0 - dx / 0.7) * (1.0 - dy / 0.6);
+							if (dx < 0.5 && row[d] > key.Row && key.Row > row[d] - 2.5)
+							{
+								level = Math.Max(level, (1.0 - (row[d] - key.Row) / 2.5) * 0.35);
+							}
+						}
+					}
+					if (row[d] >= 5.5 && key.Row > 4 && dx < 2.0)
+					{
+						level = Math.Max(level, (1.0 - dx / 2.0) * 0.6 * (row[d] - 5.0));
+					}
+					if (level <= 0.02) continue;
+					HsvToRgb(hue[d], out byte r, out byte g, out byte b);
+					RogWrite(buf, key.Offset,
+						buf[key.Offset] + r * level,
+						buf[key.Offset + 1] + g * level,
+						buf[key.Offset + 2] + b * level);
+				}
+			}
+		}, step =>
+		{
+			double frames = RogFrames(10.0, step);
+			int alive = 0;
+			for (int d = 0; d < count; d++)
+			{
+				row[d] += speed[d] * frames;
+				if (row[d] >= 8.0) continue;
+				if (alive != d)
+				{
+					row[alive] = row[d];
+					xPos[alive] = xPos[d];
+					hue[alive] = hue[d];
+					speed[alive] = speed[d];
+				}
+				alive++;
+			}
+			count = alive;
+		});
+	}
+
+	private void EffectRogStarfield(int gen)
+	{
+		int count = Keymap.Length;
+		double[] phase = new double[count];
+		double[] hue = new double[count];
+		double[] level = new double[count];
+		for (int i = 0; i < count; i++)
+		{
+			phase[i] = Random.Shared.Next(1000) / 40.0;
+			hue[i] = Random.Shared.Next(360);
+		}
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < count; i++)
+			{
+				HsvToRgb(hue[i], out byte r, out byte g, out byte b);
+				RogWrite(buf, Keymap[i].Offset, r * level[i], g * level[i], b * level[i]);
+			}
+		}, step =>
+		{
+			double frames = RogFrames(15.0, step);
+			double advance = 0.04 * (Math.Clamp(RogSpeed, 1, 20) / 10.0) * frames;
+			double pFlash = 1.0 - Math.Pow(1.0 - 1.0 / 200.0, frames);
+			double pHue = 1.0 - Math.Pow(1.0 - 1.0 / 400.0, frames);
+			double smooth = 1.0 - Math.Pow(0.75, frames);
+			for (int i = 0; i < count; i++)
+			{
+				phase[i] += advance;
+				double target = 1.0;
+				if (Random.Shared.NextDouble() >= pFlash)
+				{
+					double s = 0.5 * Math.Sin(phase[i]) + 0.5;
+					target = s * s;
+				}
+				if (Random.Shared.NextDouble() < pHue) hue[i] = Random.Shared.Next(360);
+				level[i] += (target - level[i]) * smooth;
+			}
+		});
+	}
+
+	private void EffectRogLaser(int gen)
+	{
+		double xpos = -2.0;
+		int dir = 1;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = GetKeyX(key) - xpos;
+				double d = Math.Abs(dx);
+				double level = 0.0;
+				if (d < 0.8)
+				{
+					double t = 1.0 - d / 0.8;
+					level = t * t;
+				}
+				double directed = dir == 1 ? -dx : dx;
+				if (directed > 0.0 && directed < 5.0)
+				{
+					level = Math.Max(level, (1.0 - directed / 5.0) * 0.3);
+				}
+				if (level <= 0.0) continue;
+				double pr = (byte)(int)((byte)(int)(100.0 * level * level) * level);
+				double pg = (byte)(int)((byte)(int)(220.0 * level) * level);
+				double pb = (byte)(int)(255.0 * level);
+				RogWrite(buf, key.Offset, pr, pg, pb);
+			}
+		}, step =>
+		{
+			xpos += dir * RogPhase(0.18, 10.0, step);
+			if (xpos > 20.0)
+			{
+				xpos = 20.0;
+				dir = -1;
+			}
+			else if (xpos < -2.0)
+			{
+				xpos = -2.0;
+				dir = 1;
+			}
+		});
+	}
+
+	private void EffectRogDualWave(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double v1 = 0.5 * Math.Sin(0.6 * (x + key.Row) + t) + 0.5;
+				double v2 = 0.5 * Math.Sin(0.6 * (x - key.Row) - 1.2 * t + 1.5) + 0.5;
+				RogWrite(buf, key.Offset,
+					153.0 * v2 + 180.0 * v1,
+					80.0 * v1 + 140.0 * v2,
+					255.0 * v1 + 60.0 * v2);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.06, 10.0, step);
+		});
+	}
+
+	private void EffectRogSnake(int gen)
+	{
+		double phase = 0.0;
+		double hueShift = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double pos = key.Row * 20.0 + ((key.Row & 1) != 0 ? 19.0 - x : x) - phase;
+				if (pos < 0.0) pos += 140.0;
+				if (pos >= 140.0) pos -= 140.0;
+				if (pos >= 14.0) continue;
+				double fall = 1.0 - pos / 14.0;
+				fall *= fall;
+				if (fall <= 0.0) continue;
+				HsvToRgb(pos * 12.0 + hueShift, out byte r, out byte g, out byte b);
+				RogWrite(buf, key.Offset, r * fall, g * fall, b * fall);
+			}
+		}, step =>
+		{
+			phase += RogPhase(0.35, 10.0, step);
+			if (phase > 140.0) phase -= 140.0;
+			hueShift = (hueShift + RogPhase(0.5, 10.0, step)) % 360.0;
+		});
+	}
+
+	private void EffectRogSpectrum(int gen)
+	{
+		const int Cols = 18;
+		double[] level = new double[Cols];
+		double[] smooth = new double[Cols];
+		double[] target = new double[Cols];
+		long frame = 0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+			int n = Math.Max(1, (int)(8.0 / rate));
+			frame++;
+			if (frame % n == 0)
+			{
+				for (int c = 0; c < Cols; c++)
+				{
+					double v = 2.0 * Math.Sin(0.5 * c + 0.1 * frame) + 1.0;
+					if (Random.Shared.Next(100) <= 34) v += Random.Shared.Next(100) / 20.0;
+					target[c] = Math.Min(v, 6.0);
+				}
+			}
+			for (int c = 0; c < Cols; c++)
+			{
+				smooth[c] = 0.6 * smooth[c] + 0.3 * (target[c] - level[c]);
+				level[c] = Math.Max(0.0, level[c] + rate * smooth[c]);
+				target[c] *= 0.95;
+			}
+			for (int c = 0; c < Cols; c++)
+			{
+				int whole = (int)Math.Floor(level[c]);
+				double frac = level[c] - whole;
+				int minRow = 6 - whole;
+				for (int row = 6; row >= 0 && row >= minRow; row--)
+				{
+					double intensity = row == minRow ? Math.Max(0.15, frac) : 1.0;
+					HsvToRgb(120.0 - 18.0 * (6 - row), out byte r, out byte g, out byte b);
+					foreach (KeyEntry key in Keymap)
+					{
+						if (key.Row != row) continue;
+						if (Math.Abs(GetKeyX(key) - c - 0.5) >= 0.6) continue;
+						RogWrite(buf, key.Offset, r * intensity, g * intensity, b * intensity);
+					}
+				}
+			}
+		}, _ => { });
+	}
+
+	private void EffectRogNeon(int gen)
+	{
+		double t = 0.0;
+		byte[,] palette =
+		{
+			{ 255, 20, 147 },
+			{ 0, 255, 255 },
+			{ 180, 0, 255 },
+			{ 50, 255, 120 },
+			{ 255, 100, 0 }
+		};
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double q = (key.Row * 0.3 + x / 3.5 + t) % 5.0;
+				if (q < 0.0) q += 5.0;
+				int idx = (int)q;
+				if (idx > 4) idx = 4;
+				double frac = q - idx;
+				int next = (idx + 1) % 5;
+				double cr = palette[idx, 0] * (1.0 - frac) + palette[next, 0] * frac;
+				double cg = palette[idx, 1] * (1.0 - frac) + palette[next, 1] * frac;
+				double cb = palette[idx, 2] * (1.0 - frac) + palette[next, 2] * frac;
+				double sin1 = Math.Sin(0.6 * x + 2.0 * t);
+				double sin2 = Math.Sin(1.2 * key.Row - 1.5 * t);
+				double level = 0.3 * sin1 + 0.15 * sin2 + 0.7;
+				if (level < 0.3) level = 0.3;
+				else if (level > 1.0) level = 1.0;
+				RogWrite(buf, key.Offset,
+					(byte)(int)cr * level,
+					(byte)(int)cg * level,
+					(byte)(int)cb * level);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.018, 10.0, step);
+		});
+	}
+
+	private void EffectRogFlame(int gen)
+	{
+		double[] heat = new double[140];
+		double[] lives = new double[15];
+		double[] ax = new double[15];
+		double[] by = new double[15];
+		double[] cv = new double[15];
+		int active = 0;
+		double simMs = 0.0;
+		double lastSpawnMs = -1000000.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				int col = (int)(GetKeyX(key) + 0.5);
+				int row = key.Row;
+				if (col < 0 || col > 19 || row < 0 || row > 6) continue;
+				double h = heat[row * 20 + col];
+				if (h < 0.3) continue;
+				double r;
+				double g;
+				double b;
+				if (h < 0.6)
+				{
+					double u = (h - 0.3) / 0.3;
+					r = (byte)(200 + (int)(55.0 * u));
+					g = (byte)(int)(120.0 * u);
+					b = 0.0;
+				}
+				else if (h < 0.9)
+				{
+					double u = (h - 0.6) / 0.3;
+					r = 255.0;
+					g = (byte)(120 + (int)(135.0 * u));
+					b = (byte)(int)(50.0 * u);
+				}
+				else
+				{
+					double u = (h - 0.9) / 0.3;
+					r = 255.0;
+					g = 255.0;
+					b = (byte)(50 + (int)(150.0 * u));
+				}
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+			for (int i = 0; i < 15; i++)
+			{
+				if (lives[i] <= 0.0) continue;
+				foreach (KeyEntry key in Keymap)
+				{
+					double dx = GetKeyX(key) - ax[i];
+					double dy = key.Row - by[i];
+					double d = Math.Sqrt(dx * dx + dy * dy);
+					if (d >= 0.8) continue;
+					double bright = (1.0 - d / 0.8) * lives[i];
+					RogWrite(buf, key.Offset,
+						buf[key.Offset] + 255.0 * bright,
+						buf[key.Offset + 1] + 200.0 * bright,
+						buf[key.Offset + 2] + 50.0 * bright);
+				}
+			}
+		}, step =>
+		{
+			double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+			double ms = Math.Clamp(15.0 / rate, 5.0, 80.0);
+			double frames = RogFrames(15.0, step);
+			int sub = Math.Max(1, (int)Math.Round(frames));
+			int interval = (int)(80.0 / rate);
+			for (int n = 0; n < sub; n++)
+			{
+				simMs += ms;
+				for (int c = 0; c < 20; c++)
+				{
+					double v = heat[120 + c] + (Random.Shared.Next(100) / 40.0) * rate;
+					heat[120 + c] = Math.Min(v, 1.5);
+				}
+				for (int r = 5; r >= 0; r--)
+				{
+					for (int c = 0; c < 20; c++)
+					{
+						double left = c > 0 ? heat[(r + 1) * 20 + c - 1] * 0.15 : 0.0;
+						double right = c < 19 ? heat[(r + 1) * 20 + c + 1] * 0.15 : 0.0;
+						double v = 0.4 * heat[r * 20 + c]
+							+ 0.35 * heat[(r + 1) * 20 + c]
+							+ left + right - 0.12;
+						if (v < 0.0) v = 0.0;
+						else if (v > 1.2) v = 1.2;
+						heat[r * 20 + c] = v;
+					}
+				}
+				if (active <= 14 && simMs - lastSpawnMs > interval)
+				{
+					for (int i = 0; i < 15; i++)
+					{
+						if (lives[i] > 0.0) continue;
+						ax[i] = Random.Shared.Next(18) + 1;
+						by[i] = 6.0;
+						cv[i] = (Random.Shared.Next(100) - 50) / 200.0;
+						lives[i] = 1.0;
+						active++;
+						lastSpawnMs = simMs;
+						break;
+					}
+				}
+				for (int i = 0; i < 15; i++)
+				{
+					if (lives[i] <= 0.0) continue;
+					by[i] -= 0.15 * rate;
+					ax[i] += cv[i];
+					lives[i] -= 0.015 * rate;
+					if (lives[i] <= 0.0) active--;
+				}
+				for (int c = 0; c < 20; c++)
+				{
+					heat[120 + c] *= 0.65;
+				}
+			}
+		});
+	}
+
+	private void EffectRogIce(int gen)
+	{
+		int count = Keymap.Length;
+		double[] phase = new double[count];
+		for (int i = 0; i < count; i++)
+		{
+			phase[i] = Random.Shared.Next(100) / 50.0;
+		}
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < count; i++)
+			{
+				KeyEntry key = Keymap[i];
+				double x = GetKeyX(key);
+				double row = key.Row;
+				double v = 0.35
+					+ 0.25 * Math.Sin(0.35 * x + 0.8 * t)
+					+ 0.2 * Math.Sin(0.6 * row - 0.5 * t + 1.0)
+					+ 0.2 * Math.Sin(0.25 * (x + row) + 0.3 * t);
+				if (v < 0.1) v = 0.1;
+				else if (v > 1.0) v = 1.0;
+				double m = 0.5 * Math.Sin(phase[i]) + 0.5;
+				double s = v + 0.2 * m * m;
+				double r;
+				double g;
+				double b;
+				if (s <= 1.0)
+				{
+					r = (byte)(int)((byte)(int)(80.0 * s + 100.0 * s * s) * s);
+					g = (byte)(int)((byte)(int)(160.0 * s + 60.0 * s * s) * s);
+					b = (byte)(int)(255.0 * s);
+				}
+				else
+				{
+					r = 180.0;
+					g = 220.0;
+					b = 255.0;
+				}
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+			double frames = RogFrames(10.0, step);
+			t += 0.04 * rate * frames;
+			double dp = 0.02 * rate * frames;
+			for (int i = 0; i < count; i++)
+			{
+				phase[i] += dp;
+			}
+		});
+	}
+
+	private void EffectRogTypeWarm(int gen)
+	{
+		int count = Keymap.Length;
+		double[] life = new double[count];
+		int[] vk = new int[count];
+		for (int i = 0; i < count; i++)
+		{
+			vk[i] = VirtualKeyFor(Keymap[i].Name);
+		}
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < count; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (down) life[i] = 1.0;
+			}
+			for (int i = 0; i < count; i++)
+			{
+				double l = life[i];
+				if (l > 0.01)
+				{
+					byte r = (byte)(int)(255.0 * l);
+					byte g = (byte)(int)((byte)(int)(220.0 * l + 30.0) * l);
+					byte b = (byte)(int)((byte)(int)(100.0 * l * l) * l);
+					RogWrite(buf, Keymap[i].Offset, r, g, b);
+				}
+				else if (RogRandom)
+				{
+					SetKey(buf, Keymap[i].Offset, 3, 5, 18);
+				}
+				else
+				{
+					double br = RogColor.R / 255.0;
+					double bg = RogColor.G / 255.0;
+					double bb = RogColor.B / 255.0;
+					byte r = (byte)(int)(br * 5.884 + (1.0 - br) * 3.0);
+					byte g = (byte)(int)(bg * 5.884 + (1.0 - bg) * 5.0);
+					byte b = (byte)(int)(bb * 5.884 + (1.0 - bb) * 18.0);
+					SetKey(buf, Keymap[i].Offset, r, g, b);
+				}
+			}
+		}, step =>
+		{
+			double rate = Math.Clamp(RogSpeed, 1, 20) / 10.0;
+			double decay = 0.018 * rate * RogFrames(10.0, step);
+			for (int i = 0; i < count; i++)
+			{
+				if (life[i] <= 0.0) continue;
+				life[i] = Math.Max(0.0, life[i] - decay);
+			}
+		});
+	}
+
+	private void EffectRogRainbowRotate(int gen)
+	{
+		double cx = 0.0;
+		double cy = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			cx += GetKeyX(key);
+			cy += key.Row;
+		}
+		cx /= Keymap.Length;
+		cy /= Keymap.Length;
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = GetKeyX(key) - cx;
+				double dy = key.Row - cy;
+				double dist = Math.Sqrt(dx * dx + dy * dy);
+				double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+				double deg = (angle + 2.0 * t + 360.0) % 360.0;
+				if (deg < 0.0) deg += 360.0;
+				double b = Math.Max(0.4, 0.7 + 0.3 * (1.0 - dist / 10.0));
+				HsvToRgb(deg, out byte r, out byte g, out byte hb);
+				RogWrite(buf, key.Offset,
+					(byte)(int)(r * b),
+					(byte)(int)(g * b),
+					(byte)(int)(hb * b));
+			}
+		}, step =>
+		{
+			t += RogPhase(1.5, 10.0, step);
+		});
+	}
+
+	private void EffectRogCrosshair(int gen)
+	{
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = GetKeyX(key) - 10.0;
+				double dy = key.Row - 3.0;
+				double adx = Math.Abs(dx);
+				double ady = Math.Abs(dy);
+				double d = Math.Sqrt(dx * dx + dy * dy);
+				double level = 0.0;
+				double ring = Math.Abs(d - t);
+				if (ring < 1.0) level = 1.0 - ring;
+				double lim = t + 1.0;
+				if (ady < 0.5 && adx < lim)
+				{
+					level = Math.Max(level, 0.7 * (1.0 - adx / lim));
+				}
+				if (adx < 0.5 && ady < lim)
+				{
+					level = Math.Max(level, 0.7 * (1.0 - ady / lim));
+				}
+				if (d < 1.2) level = Math.Max(level, 0.9 * (1.0 - d / 1.2));
+				if (d > 4.5 && d < 6.0 && (adx < 1.5 || ady < 1.5))
+				{
+					level = Math.Max(level, 0.5 * (1.0 - Math.Abs(d - 5.25) / 0.75));
+				}
+				if (level <= 0.0) continue;
+				byte r = (byte)(int)(255.0 * level);
+				byte g = (byte)(int)((byte)(int)(60.0 * level + 40.0 * (1.0 - level)) * level);
+				byte b = (byte)(int)((byte)(int)(20.0 * level) * level);
+				RogWrite(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			t += RogPhase(0.12, 10.0, step);
+			if (t > 8.0) t = 0.0;
+		});
+	}
+
+	private void EffectRogScreenSync(int gen)
+	{
+		using var capture = new ScreenAmbientCapture();
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			if (capture.Ready && capture.Capture())
+			{
+				foreach (KeyEntry key in Keymap)
+				{
+					int r0 = key.Row, c0 = key.Col;
+					int sumR = 0, sumG = 0, sumB = 0, n = 0;
+					for (int dr = -1; dr <= 1; dr++)
+					{
+						int r = r0 + dr;
+						if (r < 0 || r > 6) continue;
+						int sy = Math.Clamp((int)((r + 0.5) * ScreenAmbientCapture.Height / 7.0), 0, ScreenAmbientCapture.Height - 1);
+						for (int dc = -1; dc <= 1; dc++)
+						{
+							int c = c0 + dc;
+							if (c < 0 || c > 19) continue;
+							int sx = Math.Clamp((int)((c + 0.5) * ScreenAmbientCapture.Width / 20.0), 0, ScreenAmbientCapture.Width - 1);
+							capture.Sample(sx, sy, out byte sb0, out byte sg0, out byte sr0);
+							sumR += sr0;
+							sumG += sg0;
+							sumB += sb0;
+							n++;
+						}
+					}
+					RogWrite(buf, key.Offset, sumR / n, sumG / n, sumB / n);
+				}
+				return;
+			}
+			double s = 0.3 * (1.0 + Math.Sin(Environment.TickCount64 / 1000.0));
+			byte sr = (byte)(int)(20.0 * s);
+			byte sg = (byte)(int)(60.0 * s);
+			byte sb = (byte)(int)(180.0 * s);
+			foreach (KeyEntry key in Keymap)
+			{
+				RogWrite(buf, key.Offset, sr, sg, sb);
+			}
+		}, _ => { });
+	}
+
+	private void EffectRogPulse(int gen)
+	{
+		double cx = 0.0;
+		double cy = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			cx += GetKeyX(key);
+			cy += key.Row;
+		}
+		cx /= Keymap.Length;
+		cy /= Keymap.Length;
+		double[] radii = { 0.0, 4.0, 8.0 };
+		double t = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			foreach (KeyEntry key in Keymap)
+			{
+				double dx = GetKeyX(key) - cx;
+				double dy = key.Row - cy;
+				double dist = Math.Sqrt(dx * dx + dy * dy);
+				for (int k = 0; k < 3; k++)
+				{
+					double delta = Math.Abs(dist - radii[k]);
+					if (delta >= 1.5) continue;
+					double b = 1.0 - delta / 1.5;
+					b = b * b * 0.8;
+					HsvToRgb(5.0 * t + 120.0 * k, out byte hr, out byte hg, out byte hb);
+					RogWrite(buf, key.Offset,
+						buf[key.Offset] + hr * b,
+						buf[key.Offset + 1] + hg * b,
+						buf[key.Offset + 2] + hb * b);
+				}
+				if (dist < 2.5)
+				{
+					double b = (1.0 - dist / 2.5) * 0.25;
+					RogWrite(buf, key.Offset,
+						buf[key.Offset] + 255.0 * b,
+						buf[key.Offset + 1] + 200.0 * b,
+						buf[key.Offset + 2] + 100.0 * b);
+				}
+			}
+		}, step =>
+		{
+			double inc = RogPhase(0.12, 10.0, step);
+			for (int k = 0; k < 3; k++)
+			{
+				radii[k] += inc;
+				if (radii[k] > 10.0) radii[k] -= 12.0;
+			}
+			t += RogPhase(0.3, 10.0, step);
+		});
+	}
 
 	private void EffectBreath(int gen)
 	{
@@ -3939,6 +4949,9 @@ public class KeyboardRgb : IDisposable
 		handler.AppendLiteral("inputGlobal=");
 		handler.AppendFormatted(UseGlobalInput ? 1 : 0);
 		stringBuilder39.AppendLine(ref handler);
+		stringBuilder.AppendLine($"rogColor={RogColor.ToArgb()}");
+		stringBuilder.AppendLine($"rogRandom={(RogRandom ? 1 : 0)}");
+		stringBuilder.AppendLine($"rogSpeed={RogSpeed}");
 		stringBuilder.AppendLine($"rippleColor={RippleColor.ToArgb()}");
 		stringBuilder.AppendLine($"rippleRandom={(RippleRandom ? 1 : 0)}");
 		stringBuilder.AppendLine($"rippleSpeed={TouchRippleSpeed}");
@@ -4236,12 +5249,28 @@ public class KeyboardRgb : IDisposable
 					break;
 				case "kbHidMode":
 				{
-					int localMode = Math.Clamp(result, 0, 43);
+					int localMode = Math.Clamp(result, 0, 50);
 					KbHidMode = HidStreamerEffects.IsFirmware(result)
 						? HidStreamerEffects.ResolveSavedMode(result)
 						: LegacyModeMap.Resolve(localMode);
 					break;
 				}
+				case "rogColor":
+					if (result == -1)
+					{
+						RogRandom = true;
+					}
+					else
+					{
+						RogColor = Color.FromArgb(result);
+					}
+					break;
+				case "rogRandom":
+					RogRandom = result != 0;
+					break;
+				case "rogSpeed":
+					RogSpeed = Math.Clamp(result, 1, 20);
+					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
 					break;

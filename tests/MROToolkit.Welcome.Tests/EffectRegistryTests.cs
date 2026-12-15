@@ -16,7 +16,12 @@ public class EffectRegistryTests
             .Select(v => v.Mode)
             .OrderBy(m => m)
             .ToArray();
-        Assert.Equal(Enumerable.Range(0, 24).Where(m => m != 13 && m != 12 && m != 14 && m != 15 && m != 16 && m != 17 && m != 22).Concat(new[] { 29, 30, 36, 39, 42, 43 }).OrderBy(m => m).ToArray(), localModes);
+        int[] expectedLocal = Enumerable.Range(0, 12)
+            .Concat(new[] { 18, 19, 20, 21 })
+            .Concat(Enumerable.Range(23, 28))
+            .OrderBy(m => m)
+            .ToArray();
+        Assert.Equal(expectedLocal, localModes);
 
         var firmwareCodes = EffectRegistry.Variants
             .Where(v => v.Backend == EffectBackend.Firmware)
@@ -24,7 +29,7 @@ public class EffectRegistryTests
             .OrderBy(c => c)
             .ToArray();
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 17, 18, 19, 21, 22, 33, 52, 163, 164, 165 }, firmwareCodes);
-        Assert.Equal(43, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(64, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
     [Theory]
@@ -78,6 +83,19 @@ public class EffectRegistryTests
         Assert.True(EffectRegistry.IsVerified(Mode(3)));
         Assert.True(EffectRegistry.IsVerified(0));
         Assert.True(EffectRegistry.IsVerified(2));
+    }
+
+    [Fact]
+    public void RogExtraLocalStylesAreRegistered()
+    {
+        int[] modes = { 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 37, 38, 40, 41, 44, 45, 46, 47, 48, 49, 50 };
+        Assert.All(modes, m =>
+        {
+            var variant = EffectRegistry.Find(m);
+            Assert.NotNull(variant);
+            Assert.Equal(EffectBackend.Local, variant!.Backend);
+            Assert.True(EffectRegistry.IsVerified(m));
+        });
     }
 
     [Fact]
