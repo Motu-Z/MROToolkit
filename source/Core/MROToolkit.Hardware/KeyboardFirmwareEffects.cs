@@ -26,7 +26,7 @@ internal static class KeyboardFirmwareEffects
 	internal static bool SupportsExtendedWaves => Gpu.GpuGenerationProvider.Current().Generation == Gpu.DgpuGenerationKind.Gen50;
 
 	internal static bool AllowsEffect(int code, bool? supportsExtendedWaves = null) =>
-		code is not (0xA3 or 0xA4 or 0xA5) || (supportsExtendedWaves ?? SupportsExtendedWaves);
+		EffectRegistry.Allows(code, supportsExtendedWaves);
 
 	internal static (string Id, string Label)[] All => SupportsExtendedWaves ? FullEffects : SharedEffects;
 
