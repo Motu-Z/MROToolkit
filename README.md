@@ -116,10 +116,10 @@ MRT 已为同方（Uniwill）、宝龙达、英众（IP3）及星耀等平台的
 使用 Windows 10 或 11 x64 和 .NET 10 SDK。在仓库根目录运行以下命令。
 
 ~~~powershell
-dotnet build MROToolkit.slnx -c Release
+dotnet build tools/dev/wpf-p0/WpfP0.csproj -c Release
 ~~~
 
-可执行文件位于 `source/Desktop/bin/Release/net10.0-windows10.0.19041.0/MROToolkit.exe`。Windows CI 在 `main` 和 `dev` 上执行构建、分层检查与单元测试。工程结构和新机型适配流程见[开发指南](docs/ARCHITECTURE.md)。
+可执行文件位于 `tools/dev/wpf-p0/bin/Release/net10.0-windows10.0.19041.0/MROToolkit.exe`。推送或提交 PR 到 `main` 或 `dev` 时，Windows CI 会检查构建和分层。
 
 ## 许可与致谢
 

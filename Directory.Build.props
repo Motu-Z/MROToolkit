@@ -1,6 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- The .NET 10 GitHub SourceLink provider rejects SHA-256 commit IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 </Project>
