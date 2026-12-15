@@ -13296,8 +13296,25 @@ return;
                 {
                     return;
                 }
+                if (LightingCatalog.IsCustomFrame(mode))
+                {
+                    if (!rgb.HasSavedCustomFrame) return;
+                    var customColors = rgb.LoadSavedCustomFrame(out _);
+                    if (customColors == null) return;
+                    rgb.PlayFirmwareCustomFrame(customColors, persist: false);
+                    MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
+                    return;
+                }
+                if (HidStreamerEffects.IsFirmware(mode))
+                {
+                    rgb.RestartMode(mode, persist: true);
+                    MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
+                    rgb.SaveConfig();
+                    return;
+                }
                 rgb.ReInitCustomMode();
                 rgb.RestartMode(mode);
+                if (LightingCatalog.IsUserEffectMode(mode)) rgb.SelectUserEffectMode(mode);
                 MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
                 rgb.SaveConfig();
             }
