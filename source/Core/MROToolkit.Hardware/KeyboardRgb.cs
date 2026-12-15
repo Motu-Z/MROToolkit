@@ -256,7 +256,7 @@ public class KeyboardRgb : IDisposable
 		return num;
 	}
 
-	public volatile int TargetFps = 30;
+	public volatile int TargetFps = 15;
 
 	public int CloseTimerMinutes;
 
