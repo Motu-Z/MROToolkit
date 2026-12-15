@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="MROToolkit.Contracts" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AssemblyName>MROToolkit.Core</AssemblyName>
+    <Version>0.1.0</Version>
+    <RootNamespace>MROToolkit</RootNamespace>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWindowsForms>True</UseWindowsForms>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <NoWarn>$(NoWarn);WFO1000;CA1416;CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Update="MROToolkit.Properties.Strings.resx" LogicalName="MROToolkit.Properties.Strings.resources" />
+    <EmbeddedResource Update="MROToolkit.Properties.Strings.zh-CN.resx" LogicalName="MROToolkit.Properties.Strings.zh-CN.resources" />
+    <EmbeddedResource Update="MROToolkit.Properties.Strings.en-US.resx" LogicalName="MROToolkit.Properties.Strings.en-US.resources" />
+    <EmbeddedResource Include="Configuration\MROToolkit.model-registry.json" LogicalName="MROToolkit.model-registry.json" />
+    <EmbeddedResource Include="MROToolkit.Diagnostics\MROToolkit.gcu-payload-baseline.txt" LogicalName="MROToolkit.gcu-payload-baseline.txt" />
+  </ItemGroup>
+  <ItemGroup Label="Dependencies">
+    <Reference Include="Microsoft.Win32.TaskScheduler">
+      <HintPath>..\Dependencies\Microsoft.Win32.TaskScheduler.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Management">
+      <HintPath>..\Dependencies\System.Management.dll</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\Dependencies\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="Probe">
+      <HintPath>..\Dependencies\Probe.dll</HintPath>
+    </Reference>
+    <Reference Include="LibreHardwareMonitorLib">
+      <HintPath>..\Dependencies\LibreHardwareMonitorLib.dll</HintPath>
+    </Reference>
+    <Reference Include="MQTTnet">
+      <HintPath>..\Dependencies\MQTTnet.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Windows.SDK.NET">
+      <HintPath>..\Dependencies\Microsoft.Windows.SDK.NET.dll</HintPath>
+    </Reference>
+    <Reference Include="NvAPIWrapper">
+      <HintPath>..\Dependencies\NvAPIWrapper.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\MROToolkit.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup Label="PawnIO modules (external, not embedded)">
+    <None Include="..\Build\Install-PawnIO.ps1" Link="Install-PawnIO.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="PawnIO\Modules\MROToolkit.RyzenSMU.bin" Link="PawnIO\MROToolkit.RyzenSMU.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="PawnIO\Modules\MROToolkit.IntelMSR.bin" Link="PawnIO\MROToolkit.IntelMSR.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="PawnIO\Modules\MROToolkit.LpcACPIEC.bin" Link="PawnIO\MROToolkit.LpcACPIEC.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="PawnIO\Modules\MROToolkit.LpcIO.bin" Link="PawnIO\MROToolkit.LpcIO.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="MROToolkit.Hardware\Drivers\Blding\bldring64.sys" LogicalName="Drivers.bldring64.sys" />
+    <EmbeddedResource Include="MROToolkit.Hardware\Drivers\Blding\Bldring64.dll" LogicalName="Drivers.Bldring64.dll" />
+  </ItemGroup>
+</Project>

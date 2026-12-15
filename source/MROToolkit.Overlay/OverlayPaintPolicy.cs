@@ -1,9 +1,0 @@
-namespace MROToolkit.Overlay;
-
-internal static class OverlayPaintPolicy
-{
-	internal static bool ShouldInvalidate(string? lastPainted, string next)
-	{
-		return lastPainted != next;
-	}
-}

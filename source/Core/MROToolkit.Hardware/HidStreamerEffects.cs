@@ -1,0 +1,100 @@
+using System;
+
+namespace MROToolkit.Contracts;
+
+/// <summary>
+/// OpenRevo HID 效果编号（100+）到 LM 内置软件效果的映射。
+/// 只做 UI 编号翻译，不改变 KeyboardRgb 的帧协议。
+/// </summary>
+internal static class HidStreamerEffects
+{
+
+    internal static int ToLocalModeFromSelection(int effect)
+        => effect >= 100 ? ToLocalMode(effect) : effect;
+
+    /// <summary>把 OpenRevo/硬件效果编号转成 KeyboardRgb 的 0..9 本地模式。</summary>
+    internal static int ToLocalMode(int effect)
+    {
+        return effect switch
+        {
+            // OpenRevo BetterRGB streamer 100+
+            100 => 0,   // Breath
+            101 => 1,   // Wave
+            102 => 3,   // Ripple → 按键扩散
+            103 => 1,   // Quicksand → 波浪
+            104 => 3,   // Current → 扩散
+            105 => 4,   // Wheel
+            106 => 4,   // Rainbow → Wheel
+            107 => 8,   // Matrix
+            108 => 5,   // Lightning
+            109 => 6,   // Flame
+            110 => 7,   // Rain
+            111 => 2,   // Sparkle
+            112 => 3,   // Touch Current → 扩散
+            113 => 9,   // Static
+
+            // OpenRevo 硬件 MCU 1..21
+            1 => 9,     // 单色常亮
+            2 => 0,     // 呼吸
+            3 => 1,     // 波浪
+            4 => 3,     // 按键微光
+            5 => 4,     // 彩虹相环
+            6 => 3,     // 涟漪
+            7 => 2,     // 闪烁
+            9 => 1,     // 跑马 → 波浪
+            10 => 7,    // 雨滴
+            12 => 3,    // 闪烁跳变
+            13 => 4,    // 混合流光
+            14 => 1,    // 极光 → 波浪
+            17 => 2,    // 烟花 → 星光
+            20 => 4,    // 彩虹呼吸 → 色轮
+            21 => 3,    // 电竞高亮 → 按键微光
+            _ => effect
+        };
+    }
+
+    // 分离本地帧模式、旧存档别名和直接播放的固件模式。
+    internal const int FirmwareBase = EffectRegistry.FirmwareBase;
+
+    internal static int ResolveSavedMode(int mode, bool? supportsExtendedWaves = null) =>
+        !IsFirmware(mode) || EffectRegistry.Allows(mode - FirmwareBase, supportsExtendedWaves)
+            ? mode
+            : EffectRegistry.FallbackFirmwareMode;
+
+    internal static bool IsFirmware(int mode) => EffectRegistry.IsFirmwareMode(mode);
+    internal static bool HasFirmwareDirection(int mode) => EffectRegistry.HasDirection(mode);
+
+    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse,
+        bool? supportsExtendedWaves = null, bool persist = false)
+    {
+        if (!IsFirmware(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        int effect = EffectRegistry.SupportsFrame(mode, supportsExtendedWaves)
+            ? mode - FirmwareBase
+            : EffectRegistry.FallbackFirmwareMode - FirmwareBase;
+        int direction = effect switch
+        {
+            163 => reverse ? 0x11 : 0x10,
+            164 => 0x13,
+            165 => reverse ? 0x20 : 0x21,
+            3 or 9 => reverse ? 2 : 1,
+            _ => 0
+        };
+        int index = IsPalette(mode) ? 8 : HasColor(mode) ? 1 : 0;
+        if (effect == 52)
+        {
+            if (version != 0x20) throw new InvalidOperationException("当前键盘固件不支持多彩波浪");
+            effect = 34;
+            index = 7;
+        }
+        if (effect is 163 or 164 or 165) effect = 3;
+        return new byte[] { 0, 8, 2, (byte)effect, (byte)(11 - Math.Clamp(speed, 1, 10)),
+            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, (byte)(persist ? 1 : 0) };
+    }
+
+    internal static bool HasColor(int localMode) => EffectRegistry.HasColor(localMode);
+
+    /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
+    internal static bool IsPalette(int localMode) => EffectRegistry.IsPalette(localMode);
+
+    internal static bool HasSpeed(int localMode) => EffectRegistry.HasSpeed(localMode);
+}
