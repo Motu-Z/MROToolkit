@@ -1517,29 +1517,6 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	/// <summary>将欢迎模式配色和效果写入键盘闪存，由键盘在上电时播放。</summary>
-	public bool WriteFirmwareWelcome(byte effect, byte speed, byte light, byte direction, (byte R, byte G, byte B)[] slots, bool resumePreviousMode = true)
-	{
-		if (slots.Length == 0) return false;
-		byte[][] frames = KeyboardWelcomeProtocol.FirmwareWelcomeFrames(effect, speed, light, direction, slots);
-		return RunFirmwareWelcomeCommand(stream =>
-		{
-			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature,
-				detail => Logger.WriteError("[firmware-welcome] " + detail));
-			Logger.WriteError($"[firmware-welcome] 欢迎模式帧 {written}/{frames.Length}");
-			return written == frames.Length;
-		}, resumePreviousMode);
-	}
-
-	/// <summary>发送固件欢迎模式清除命令。</summary>
-	public bool ClearFirmwareWelcome(bool resumePreviousMode = true) => RunFirmwareWelcomeCommand(stream =>
-	{
-		int light = Math.Clamp(Brightness, 1, 100);
-		bool ok = stream.SetFeature(new byte[] { 0, 8, 2, 2, 0, (byte)light, 8, 0, 1 });
-		Logger.WriteError("[firmware-welcome] 清除命令发送=" + ok);
-		return ok;
-	}, resumePreviousMode);
-
 	public bool HandBackToFirmware()
 	{
 		_ending = true;

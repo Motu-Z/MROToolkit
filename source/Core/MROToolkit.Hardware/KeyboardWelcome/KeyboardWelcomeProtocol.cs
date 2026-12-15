@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Runtime.InteropServices;
 using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using MROToolkit.Hardware;
 
 namespace MROToolkit.Hardware.KeyboardWelcome;
@@ -12,81 +11,6 @@ namespace MROToolkit.Hardware.KeyboardWelcome;
 internal static class KeyboardWelcomeProtocol
 {
     internal const ushort Vendor = 0x048D;
-    private static readonly Dictionary<byte, string> EffectNames = new()
-    {
-        [3] = "波浪", [1] = "单色常亮", [2] = "呼吸", [5] = "彩虹", [9] = "跑马", [6] = "涟漪",
-        [4] = "按键响应", [10] = "雨滴", [13] = "冲击", [14] = "极光", [17] = "星光", [18] = "闪烁",
-        [19] = "混色", [21] = "游戏", [33] = "思考", [0xA3] = "正弦", [0xA4] = "交错", [0xA5] = "斜向"
-    };
-    internal static readonly byte[] Effects = EffectNames.Keys.ToArray();
-    internal static readonly byte[] SelectableEffects = Effects.Where(CanPlayDirectly).ToArray();
-    internal static readonly byte[] Speeds = { 10, 7, 5, 3, 1 };
-
-    internal static string? Name(byte effect) => EffectNames.TryGetValue(effect, out var name) ? name : null;
-    internal static bool HasDirection(byte effect) => effect is 3 or 9 or 0xA3 or 0xA5;
-    internal static bool HasSpeed(byte effect) => effect is not (1 or 4 or 21);
-    internal static bool HasPalette(byte effect) => effect is not (5 or 14);
-    internal static bool HasColorMode(byte effect) => effect is 2 or 3 or 9 or 13 or 18 or 19 or 33 or 0xA3 or 0xA4 or 0xA5;
-    internal static bool CanPlayDirectly(byte effect) => EffectNames.ContainsKey(effect) && effect != 13;
-
-    internal static int ColorCount(byte effect, byte index, bool welcome = false)
-    {
-        if (welcome && effect is 5 or 14) return 7;
-        if (!HasPalette(effect)) return 0;
-        return HasColorMode(effect) && index == 8 ? 7 : 1;
-    }
-
-    internal static byte WelcomeColorIndex(int count) => count switch
-    {
-        0 => 0, 1 => 9, 7 => 8, _ => throw new ArgumentOutOfRangeException(nameof(count))
-    };
-
-    internal static byte[] LightingFrame(byte effect, byte speed, byte light, byte direction, int colorCount,
-        bool save, bool welcome = false)
-    {
-        if (!CanPlayDirectly(effect)) throw new ArgumentException("此效果需要软件渲染，仅可设置欢迎模式参数。");
-        byte index = welcome ? WelcomeColorIndex(colorCount) : colorCount == 7 ? (byte)8 : (byte)colorCount;
-        (effect, direction) = ResolveExtendedEffect(effect, direction);
-        return new byte[] { 0, 8, 2, effect, speed, light, index, direction, (byte)(save ? 1 : 0) };
-    }
-
-    /// <summary>0xA3/0xA4/0xA5 在固件里是波浪 + 方向字节，与 50GCU LM_ITE_RGB 一致。</summary>
-    internal static (byte Effect, byte Direction) ResolveExtendedEffect(byte effect, byte direction) => effect switch
-    {
-        0xA3 => (3, direction == 2 ? (byte)0x11 : (byte)0x10),
-        0xA4 => (3, 0x13),
-        0xA5 => (3, direction == 2 ? (byte)0x20 : (byte)0x21),
-        _ => (effect, direction)
-    };
-
-    /// <summary>厂商 ILM_RGBKB_SetEffectALL(Welcome) 的 HID 顺序：清 08H → 色槽 9–15 → 效果（索引 8、保存位 1）→ 计时。</summary>
-    internal static byte[][] WelcomeStoreFrames(byte effect, byte speed, byte light, byte direction,
-        (byte R, byte G, byte B)[] slots)
-    {
-        (effect, direction) = ResolveExtendedEffect(effect, direction);
-        int count = Math.Min(slots.Length, 7);
-        var frames = new byte[count + 3][];
-        frames[0] = new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 };
-        for (int i = 0; i < count; i++)
-            frames[i + 1] = new byte[] { 0, 0x14, 0, (byte)(i + 9), slots[i].R, slots[i].G, slots[i].B, 0, 0 };
-        frames[count + 1] = new byte[] { 0, 8, 3, effect, speed, light, 8, direction, 1 };
-        frames[count + 2] = new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 };
-        return frames;
-    }
-
-    /// <summary>固件欢迎模式帧序列：色槽 1–7 → 欢迎模式效果 → 计时。与 Linux welcome.go 逐字节一致。</summary>
-    internal static byte[][] FirmwareWelcomeFrames(byte effect, byte speed, byte light, byte direction,
-        (byte R, byte G, byte B)[] slots)
-    {
-        (effect, direction) = ResolveExtendedEffect(effect, direction);
-        int count = Math.Min(slots.Length, 7);
-        var frames = new byte[count + 2][];
-        for (int i = 0; i < count; i++)
-            frames[i] = new byte[] { 0, 0x14, 0, (byte)(i + 1), slots[i].R, slots[i].G, slots[i].B, 0, 1 };
-        frames[count] = new byte[] { 0, 8, 3, effect, speed, light, 1, direction, 1 };
-        frames[count + 1] = new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 };
-        return frames;
-    }
 
     /// <summary>按序写出，首次失败即停。返回已成功写出的帧数。</summary>
     internal static int WriteFrames(byte[][] frames, Func<byte[], bool> write, Action<string> log)
@@ -113,9 +37,6 @@ internal static class KeyboardWelcomeProtocol
             _ => color
         };
     }
-
-    internal static bool IsWaveDirection(byte effect, byte direction) =>
-        direction <= 4 || (effect == 3 && direction is 0x10 or 0x11 or 0x13 or 0x20 or 0x21);
 
     internal static string? Exclusion(ushort vid, ushort pid, ushort page, ushort usage, ushort feature)
     {
@@ -189,54 +110,7 @@ internal static class KeyboardWelcomeProtocol
         return version;
     }
 
-    internal static List<byte[]> BuildPreview(byte effect, byte speed, byte light, byte direction,
-        byte colorIndex, Color[] colors)
-    {
-        if (!Effects.Contains(effect) || !Speeds.Contains(speed) || light is < 1 or > 100
-            || direction > 4 || colorIndex is not (1 or 8) || colors.Length != 7)
-            throw new ArgumentException("灯效参数超出可选范围。");
-
-        var reports = new List<byte[]>();
-        if (!HasDirection(effect)) direction = 0;
-        if (!HasSpeed(effect)) speed = 5;
-        int count = ColorCount(effect, colorIndex);
-        for (int i = 0; i < count; i++)
-        {
-            Color c = colors[i];
-            reports.Add(new byte[] { 0, 0x14, 0, (byte)(i + 1), c.R, c.G, c.B, 0, 0 });
-        }
-        reports.Add(LightingFrame(effect, speed, light, direction, count, false));
-        return reports;
-    }
-
-    internal static HidDeviceWin OpenKeyboard(string expectedPath, byte? expectedFirmware, Action<string> log)
-    {
-        var keyboard = FindKeyboard(log);
-        try
-        {
-            if (!String.Equals(expectedPath, keyboard.Path, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("键盘已更换，请重新检测。");
-            if (OpenAndVerify(keyboard, log) != expectedFirmware)
-                throw new IOException("键盘固件版本与检测时不符，请重新检测。");
-            return keyboard;
-        }
-        catch
-        {
-            keyboard.Dispose();
-            throw;
-        }
-    }
-
-    internal static void SendReport(HidDeviceWin keyboard, byte[] report, string step, Action<string> log)
-    {
-        bool sent = keyboard.SetFeature(report);
-        string result = sent ? "OK" : $"失败 Win32 {Marshal.GetLastWin32Error()}";
-        log($"HID {step}  {BitConverter.ToString(report)}  {result}");
-        if (!sent) throw new IOException($"{step}发送{result}。");
-        Thread.Sleep(20);
-    }
-
-    internal static byte? ReadFirmware(HidDeviceWin keyboard, Action<string> log)
+    private static byte? ReadFirmware(HidDeviceWin keyboard, Action<string> log)
     {
         for (int attempt = 1; attempt <= 3; attempt++)
         {
@@ -285,4 +159,7 @@ internal static class KeyboardWelcomeProtocol
             || response[6] > 9 || !IsWaveDirection(response[3], response[7])) return null;
         return new byte[] { 0, 8, 2, response[3], response[4], response[5], response[6], response[7], 0 };
     }
+
+    private static bool IsWaveDirection(byte effect, byte direction) =>
+        direction <= 4 || (effect == 3 && direction is 0x10 or 0x11 or 0x13 or 0x20 or 0x21);
 }
