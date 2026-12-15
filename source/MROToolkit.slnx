@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="Contracts/MROToolkit.Contracts.csproj" />
-  <Project Path="Core/MROToolkit.Core.csproj" />
-  <Project Path="Desktop/MROToolkit.csproj" />
-</Solution>

@@ -4,7 +4,7 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 以及每个许可对使用者的要求。安装包内另附面向最终用户的声明文件
 （`{app}\THIRD_PARTY_NOTICES.txt`）。
 
-许可证全文见仓库根目录 `source\LICENSES\`；应用内「关于 → 开源许可」窗口列出同样的条目。
+许可证全文见仓库根目录 `LICENSES\`；应用内「关于 → 开源许可」窗口列出同样的条目。
 
 ---
 
@@ -19,9 +19,9 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 
 ### 1.1 许可全文
 
-- LGPL-2.1：`source\LICENSES\LGPL-2.1.txt`（即 namazso/PawnIO.Modules 的 `COPYING`）
-- GPL-3.0：`source\LICENSES\GPL-3.0.txt`（本项目自身许可，见根目录 `LICENSE`）
-- MIT（GaoXanSheng/JiaolongControl）：`source\LICENSES\MIT-JiaolongControl.txt`
+- LGPL-2.1：`LICENSES\LGPL-2.1.txt`（即 namazso/PawnIO.Modules 的 `COPYING`）
+- GPL-3.0：`LICENSES\GPL-3.0.txt`（本项目自身许可，见根目录 `LICENSE`）
+- MIT（GaoXanSheng/JiaolongControl）：`LICENSES\MIT-JiaolongControl.txt`
 
 ---
 
@@ -54,7 +54,7 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 ## 3. 许可要求与本项目的落实
 
 1. **署名与许可文本**：GPLv3 §5a/§5b、LGPL-2.1 §6(a)(b) 要求的显著声明与许可全文，分别由本文件、
-   `source\LICENSES\` 和应用内「关于 → 开源许可」窗口提供，并随安装包分发。
+   `LICENSES\` 和应用内「关于 → 开源许可」窗口提供，并随安装包分发。
 2. **完整对应源码**：本项目为 GPL-3.0-only 开源项目，源码公开在仓库主页；每个发布版本对应的源码
    都可由该仓库的 tag 取得，满足 GPLv3 §6 对 Corresponding Source 的要求。
 3. **嵌入模块的 LGPL 义务**：`RyzenSMU.bin` / `IntelMSR.bin` 为未经修改的上游二进制，本文件声明其

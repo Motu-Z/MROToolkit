@@ -1,7 +1,0 @@
-<Solution>
-  <Project Path="source/Contracts/MROToolkit.Contracts.csproj" />
-  <Project Path="source/Core/MROToolkit.Core.csproj" />
-  <Project Path="source/Desktop/MROToolkit.csproj" />
-  <Project Path="source/Build/LayerGuard/LayerGuard.csproj" />
-  <Project Path="tests/MROToolkit.Tests/MROToolkit.Tests.csproj" />
-</Solution>
