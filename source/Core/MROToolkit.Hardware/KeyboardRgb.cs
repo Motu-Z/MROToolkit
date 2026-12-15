@@ -1580,10 +1580,10 @@ public class KeyboardRgb : IDisposable
 				if (_stream == null) return false;
 				if (Archive is { } archive)
 				{
-					// 存档优先：退出后键盘自己跑存档的那套（闪存已存，这里不再写 eFlash）。
-					byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: false);
+					// 存档优先：退出后键盘自己跑存档的那套。带保存位，保证关机再开机也是它。
+					byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: true);
 					int written = KeyboardWelcomeProtocol.WriteFrames(frames, _stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
-					Logger.WriteError($"[kb-archive] 退出交还存档（mode={archive.Mode} · 保存=0 · 帧 {written}/{frames.Length}）");
+					Logger.WriteError($"[kb-archive] 退出交还存档（mode={archive.Mode} · 保存=1 · 帧 {written}/{frames.Length}）");
 					return written == frames.Length;
 				}
 				if (HidStreamerEffects.IsFirmware(previous))
