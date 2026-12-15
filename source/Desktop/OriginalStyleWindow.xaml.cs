@@ -370,6 +370,8 @@ public partial class OriginalStyleWindow : Window
     public OriginalStyleWindow()
     {
         InitializeComponent();
+        EcTakeoverInteraction.Attach(ContentPanel);
+        EcTakeoverInteraction.AttachBadge(this, EcReadOnlyBadge);
         TurboModeButton.ChangeGpuOverclockAsync = ChangeMiniGpuOverclockAsync;
         SilentModeButton.CustomConfigRequested += ModeCustomConfig_Click;
         BalancedModeButton.CustomConfigRequested += ModeCustomConfig_Click;
@@ -580,6 +582,7 @@ public partial class OriginalStyleWindow : Window
         _trayIcon.ModeRequested += RequestMode;
         _trayIcon.ModeRequestedEx += (mode, silentTurbo) =>
         {
+            if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
             if (_backendProbe == null)
             {
                 return;
@@ -594,6 +597,7 @@ public partial class OriginalStyleWindow : Window
         _trayIcon.DiagnosticsRequested += () => _ = ExportDiagnosticPackAsync();
         _trayIcon.GpuModeRequested += mode =>
         {
+            if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
             ToggleButton? target = mode switch
             {
                 0 => GpuEcoButton,
@@ -739,6 +743,7 @@ public partial class OriginalStyleWindow : Window
     /// </summary>
     private async Task CycleCustomModeFromHotkeyAsync()
     {
+        if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (_customModeCycleBusy)
         {
             return;
@@ -788,6 +793,7 @@ public partial class OriginalStyleWindow : Window
 
     private void RequestMode(int mode)
     {
+        if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (WpfBackend.Tongfang30Preview)
         {
             SetTongfang30PreviewMode(mode);
@@ -1688,7 +1694,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// ⭐⭐ 2026-10-26（task-18）：电池「无极限充（实验行 ＋ 滑块）」是否应显示/创建 ✅
     /// <para>⭐ 判据与旧 WinForms <c>SettingsForm.ChargeSliderSupported()</c> 逐条对齐：</para>
     /// <list type="number">
-    /// <item>⭐ 10/16/20/30 系（GcuVariant 家族 <c>1020</c> / <c>30</c>）写 EC 可能损坏硬件 ⇒ 不建行
+    /// <item>⭐ 10/16/20 系（EC 项目号）写 EC 可能损坏硬件 ⇒ 不建行
     /// （<see cref="EcChargeLimit.IsLegacyGenerationBlocked" />，与 EC 侧同一判据）；</item>
     /// <item>⭐ 无界只有 **8040 系**开放（其它无界如 7040 系不建此开关/滑块）；</item>
     /// <item>⭐ 显卡代际 **Gen30 / Unknown** ⇒ 不建行；Gen40 / Gen50 / NoDgpu ⇒ 开放。</item>
@@ -2826,6 +2832,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private Task<bool> RequestFanBoostAsync()
     {
+        if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this))
+            return Task.FromResult(false);
         var probe = _backendProbe;
         if (probe?.Hw == null || !probe.SupportsQuick("fanboost"))
         {
@@ -2849,6 +2857,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private async Task ActivateTrayCustomAsync(string id)
     {
+        if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         try
         {
             MROToolkit.Mode.PerfModeService? perf = MROToolkit.Mode.PerfModeService.Instance;
@@ -3186,6 +3195,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private async Task RestoreKeyboardLightAfterWakeAsync()
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         // 唤醒重放条件以"用户意图"为准（0.290.6 同判据：HID 键盘看 KbPowerOn），
         // ⛔ 不能只看 Suspend 当时的开关控件状态——它可能被空闲关灯/状态同步改成关。
         bool wakeIntentOn = _sleepKeyboardLightWasOn
@@ -3255,7 +3265,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
         {
             _sleepKeyboardLightWasOn = KeyboardLightSwitch.IsChecked == true;
-            try { MROToolkit.Desktop.Services.WpfBackend.ResetDgpuOverclockForSleep(); } catch { }
+            if (!MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly)
+                try { MROToolkit.Desktop.Services.WpfBackend.ResetDgpuOverclockForSleep(); } catch { }
             try { MROToolkit.HardwareControl.SuspendLocalSamplingForDisplayOff(); } catch { }
             Logger.WriteLine("[power] Suspend：记录键盘灯=" + (_sleepKeyboardLightWasOn ? WpfStrings.IgpuSavingOnPreview_Content : WpfStrings.OriginalStyleWindow_Content_5) + " · 已释放NVAPI/暂停采样");
             return;
@@ -3282,6 +3293,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 _ = Dispatcher.BeginInvoke(new Action(async () =>
                 {
                     try { MROToolkit.HardwareControl.ResumeLocalSamplingAfterDisplayOn(); } catch { }
+                    if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
                     // 分区控光/OD 的固件状态是易失的：唤醒后按记忆重放一次（与开机同一条路径）。
                     try
                     {
@@ -4549,6 +4561,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private async Task SwitchModeAsync(int mode, bool? silentTurbo = null)
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         if (WpfBackend.Tongfang30Preview)
         {
             SetTongfang30PreviewMode(mode);
@@ -6132,6 +6145,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// </summary>
     private async Task RestoreEcBootModeOnStartupAsync()
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         try
         {
             if (!EcLocalControl || _backendProbe?.Hw == null
@@ -6184,6 +6198,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private async Task RestorePerfModeOnStartupAsync()
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         if (_perfRestoreStarted)
         {
             return;
@@ -9107,7 +9122,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             }
             return;
         }
-        bool tongfangGcuCandidate = WpfBackend.IsTongfangFamily;
+        bool tongfangGcuCandidate = WpfBackend.IsTongfangFamily && !WpfBackend.IsTongfang1020Family;
         SetBackendStatus(tongfangGcuCandidate ? WpfStrings.BackendGcuConnecting : WpfStrings.BackendNonGcuNotReady, "#F59E0B",
             tongfangGcuCandidate ? WpfStrings.BackendGcuConnectingTip : WpfStrings.L("正在连接机型对应后端", "Connecting to the backend selected for this machine"));
         BackendLine.Text = tongfangGcuCandidate ? WpfStrings.OriginalStyleWindow_xaml_Text_50 : "";
@@ -9129,7 +9144,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 {
                     _backendProbe = null;
                     SetBackendStatus(WpfStrings.BackendNonGcuNotReady, "#F59E0B", WpfStrings.L("已按机型跳过 GCU；当前声明后端尚未连接", "GCU skipped for this machine; declared backend is not connected"));
-                    BackendLine.Text = reason;
+                    BackendLine.Text = WpfBackend.IsTongfang1020Family
+                        ? WpfStrings.Get("Tongfang1020EcNotReady") : reason;
                     _gcuConnectFailures = 0;
                     if (WpfBackend.HasDeclaredBackend) _backendRetryTimer.Start();
                     else _backendRetryTimer.Stop();
@@ -11962,6 +11978,7 @@ return;
 
     private void KeyboardLightEdit_Click(object sender, RoutedEventArgs e)
     {
+        if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (_backendProbe == null)
         {
             StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_65;
@@ -12400,6 +12417,7 @@ return;
 
     private async Task RestoreLightingOnStartupAsync()
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         _ = MaybeAutoWelcomeAsync(wake: false);
         if (_backendProbe == null
             || _services?.Lighting.HasUserLightingIntent != true
@@ -12652,6 +12670,7 @@ return;
 
     private async Task MaybeAutoWelcomeAsync(bool wake)
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
         if (_welcomeEffectBusy || _backendProbe == null) return;
         if (!MROToolkit.AppConfig.Is("welcome_auto")) return;
         if (wake ? _welcomeSentForWake : _welcomeSentForBoot) return;
@@ -13980,8 +13999,7 @@ return;
         StatusText.Text = WpfStrings.FeedbackWindow_xaml_Text_5;
         try
         {
-            DiagnosticPackInputs inputs = DiagnosticPackCapture.Capture();
-            DiagnosticPackResult result = await DiagnosticPackRunner.ExportAsync(dialog.FileName, inputs);
+            DiagnosticPackResult result = await DiagnosticPackRunner.ExportAsync(dialog.FileName);
             StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_88 + System.IO.Path.GetFileName(result.ZipPath);
             if (MessageBox.Show(this,
                     WpfStrings.L("诊断包已导出，是否打开所在文件夹？", "Diagnostic package exported. Open containing folder?"),

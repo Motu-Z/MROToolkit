@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Principal;
 using System.Threading;
-using MechrevoLite.Gpu;
+using MROToolkit.Gpu;
 using NvAPIWrapper.GPU;
 using NvAPIWrapper.Native;
 using NvAPIWrapper.Native.GPU;

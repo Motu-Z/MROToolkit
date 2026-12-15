@@ -164,7 +164,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static void SuppressGcuConnectRetry(string reason) => GcuEcMode.SuppressConnectRetryForRun(reason);
 
     internal static bool IsDeclaredAbsent(string feature) => FeatureVisibility.IsDeclaredAbsent(feature);
-    internal static bool ShowControlModeCard => FeatureVisibility.ControlModeCard(HwOrProgram);
+    internal static bool ShowControlModeCard => MROToolkit.Helpers.OfficialConsoleIsolation.Available;
     internal static bool ShowChargeLimitCard => FeatureVisibility.ChargeLimitCard;
     internal static bool ChargeLimitSliderAllowed => FeatureVisibility.ChargeLimitSliderAllowed;
     internal static bool ChargeLimitUsesSteppedLevels => FeatureVisibility.ChargeLimitUsesSteppedLevels;
@@ -330,6 +330,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>是否属同方家族（只读事实）。</summary>
     internal static bool IsTongfangFamily => BackendRouter.CurrentIdentity.TongfangFamily;
+    internal static bool IsTongfang1020Family => BackendRouter.CurrentIdentity.Tongfang1020Family;
 
     // ── GCU 预热窗口（首次安装本程序 / 首次装载 GCU / 从 EC 切回 GCU 后的 5 分钟） ──
     /// <summary>启动时按机型事实打开预热窗口（界面层不直接碰硬件类型）。</summary>

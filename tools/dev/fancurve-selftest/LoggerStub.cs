@@ -1,6 +1,6 @@
 // 2026-10-16（0.291.9.4 · 风扇曲线自检 · ⭐ Logger 替身）：
 // ⭐⭐ 为什么需要它 ⚠️：⭐ 生产代码里的 `Logger` 是**全局命名空间**的（⭐ `source\Logger.cs` 里没有 namespace ✅），
-//    ⚠️ 但它**依赖 `AppConfig` 与 `MechrevoLite.Helpers`** ⚠️ ⇒ ⭐ 直接 link 进来会拖出一大串传递依赖 ❌
+//    ⚠️ 但它**依赖 `AppConfig` 与 `MROToolkit.Helpers`** ⚠️ ⇒ ⭐ 直接 link 进来会拖出一大串传递依赖 ❌
 //    ⇒ ⭐ ⭐ 所以自检工程里给一个**最小替身** ✅ —— ⭐ 只实现被 `BaolongdaFanCurveStore` 用到的那三个成员 ✅
 //
 // ⭐ 顺带的好处：⭐ 替身会把日志**攒起来** ✅ ⇒ ⭐ 自检可以断言

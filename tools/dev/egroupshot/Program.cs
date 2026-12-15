@@ -14,9 +14,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
-using MechrevoLite;
-using MechrevoLite.Hardware;
-using MechrevoLite.UI;
+using MROToolkit;
+using MROToolkit.Hardware;
+using MROToolkit.UI;
 
 internal sealed class Fixture
 {
@@ -129,12 +129,12 @@ internal static class Program
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(false);
 		_asm = typeof(MechrevoHw).Assembly;
-		_auditType = _asm.GetType("MechrevoLite.UI.UiAuditRunner");
+		_auditType = _asm.GetType("MROToolkit.UI.UiAuditRunner");
 		_vpType = _auditType.GetNestedType("Viewport", BindingFlags.NonPublic);
 		_issueType = _auditType.GetNestedType("AuditIssue", BindingFlags.NonPublic);
-		_probeType = _asm.GetType("MechrevoLite.Contracts.CpuTuningProbe");
-		_optionType = _asm.GetType("MechrevoLite.Contracts.CpuTuningOption");
-		_uiDpiType = _asm.GetType("MechrevoLite.UI.UiDpi");
+		_probeType = _asm.GetType("MROToolkit.Contracts.CpuTuningProbe");
+		_optionType = _asm.GetType("MROToolkit.Contracts.CpuTuningOption");
+		_uiDpiType = _asm.GetType("MROToolkit.UI.UiDpi");
 		Log.AppendLine("exe         = " + Environment.ProcessPath);
 		Log.AppendLine("suffix      = " + _suffix);
 		Log.AppendLine("configFile  = " + configPath);
@@ -143,7 +143,7 @@ internal static class Program
 		Log.AppendLine("GetClipping = " + ((_auditType?.GetMethod("GetTextClipping", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) != null) ? "OK" : "MISSING"));
 		Log.AppendLine("probeType   = " + ((_probeType != null) ? "OK" : "MISSING"));
 		// 只读 + 不碰硬件（与产品 --ui-audit 同一套开关，内部静态 -> 反射置位）
-		SetStatic("MechrevoLite.Program", "UiAuditMode", true);
+		SetStatic("MROToolkit.Program", "UiAuditMode", true);
 		Log.AppendLine("hostDpi     = " + ReadHostDpi());
 		Log.AppendLine();
 		Stopwatch stopwatch = Stopwatch.StartNew();
@@ -481,15 +481,15 @@ internal static class Program
 		if (user2)
 		{
 			SendHw(hw, "System/FanInfo", "{\"CpuFanDuty\":45,\"CpuFanRpm\":2095,\"GpuFanDuty\":45,\"GpuFanRpm\":1857}");
-			SetStatic("MechrevoLite.HardwareControl", "cpuPower", 27f);
-			SetStatic("MechrevoLite.HardwareControl", "gpuPower", 5f);
+			SetStatic("MROToolkit.HardwareControl", "cpuPower", 27f);
+			SetStatic("MROToolkit.HardwareControl", "gpuPower", 5f);
 			Log.AppendLine("  [fixture] telemetry = user2 (27W 2095rpm / 5W 1857rpm)");
 		}
 		else
 		{
 			SendHw(hw, "System/FanInfo", "{\"CpuFanDuty\":35,\"CpuFanRpm\":2539,\"GpuFanDuty\":35,\"GpuFanRpm\":2369}");
-			SetStatic("MechrevoLite.HardwareControl", "cpuPower", 12f);
-			SetStatic("MechrevoLite.HardwareControl", "gpuPower", 8f);
+			SetStatic("MROToolkit.HardwareControl", "cpuPower", 12f);
+			SetStatic("MROToolkit.HardwareControl", "gpuPower", 8f);
 		}
 		try
 		{
@@ -895,7 +895,7 @@ internal static class Program
 
 	private static Form MakeCpuTuning(object probe)
 	{
-		ConstructorInfo constructorInfo = _asm.GetType("MechrevoLite.CpuTuningForm").GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new Type[1] { _probeType }, null);
+		ConstructorInfo constructorInfo = _asm.GetType("MROToolkit.CpuTuningForm").GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new Type[1] { _probeType }, null);
 		return (Form)constructorInfo.Invoke(new object[1] { probe });
 	}
 
@@ -911,11 +911,11 @@ internal static class Program
 		try
 		{
 			MechrevoDeviceCapabilities caps = fixture.Caps?.Invoke();
-			SetStatic("MechrevoLite.Program", "UiAuditUseReportedCapabilities", caps != null);
+			SetStatic("MROToolkit.Program", "UiAuditUseReportedCapabilities", caps != null);
 			if (caps != null)
 			{
 				mechrevoHw = MakeHw(caps);
-				SetStatic("MechrevoLite.Program", "hw", mechrevoHw);
+				SetStatic("MROToolkit.Program", "hw", mechrevoHw);
 			}
 			// 2026-10-12（「显卡超频」开关取证）：只在 Settings-GpuOc 夹具里、且**必须在窗体构造之前**
 			// 完成两件事 —— ① 把 IsGcu50 的判定在宿主进程内旁路为真；② 注入合成 Program.service
@@ -1042,13 +1042,13 @@ internal static class Program
 			SetStatic(_uiDpiType, "AuditDpi", 0);
 			if (mechrevoHw != null)
 			{
-				SetStatic("MechrevoLite.Program", "hw", null);
+				SetStatic("MROToolkit.Program", "hw", null);
 				mechrevoHw.Dispose();
 			}
-			SetStatic("MechrevoLite.Program", "UiAuditUseReportedCapabilities", false);
+			SetStatic("MROToolkit.Program", "UiAuditUseReportedCapabilities", false);
 			// 功耗是 HardwareControl 的静态字段，夹具置过位必须复位，否则会串到后面的组合。
-			SetStatic("MechrevoLite.HardwareControl", "cpuPower", null);
-			SetStatic("MechrevoLite.HardwareControl", "gpuPower", null);
+			SetStatic("MROToolkit.HardwareControl", "cpuPower", null);
+			SetStatic("MROToolkit.HardwareControl", "gpuPower", null);
 			Application.DoEvents();
 		}
 		Log.AppendLine($"  elapsed={stopwatch.Elapsed.TotalSeconds:F1}s");
@@ -1091,8 +1091,8 @@ internal static class Program
 		}
 		try
 		{
-			object svc = MakeFixtureService(GetStatic("MechrevoLite.Program", "hw") as MechrevoHw, 1);
-			SetStatic("MechrevoLite.Program", "service", svc);
+			object svc = MakeFixtureService(GetStatic("MROToolkit.Program", "hw") as MechrevoHw, 1);
+			SetStatic("MROToolkit.Program", "service", svc);
 			Log.AppendLine($"  [gpuoc] Program.service={svc?.GetType().Name ?? "null"} CurrentMode={(svc == null ? -1 : (int)svc.GetType().GetProperty("CurrentMode").GetValue(svc))} (期望 1)");
 			// 诊断：service._hw 是否就是夹具 hw、它报的 OperatingMode 是几（CurrentMode 的真值来源）。
 			object svcHw = svc == null ? null : svc.GetType().GetField("_hw", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(svc);
@@ -1104,7 +1104,7 @@ internal static class Program
 			catch
 			{
 			}
-			Log.AppendLine($"  [gpuoc] 诊断: service._hw={(svcHw == null ? "null" : (svcHw == GetStatic("MechrevoLite.Program", "hw") ? "== Program.hw" : svcHw.GetType().Name))} OperatingMode={opMode} ⇒ CurrentMode={MechrevoService.ToVisualMode(opMode)}");
+			Log.AppendLine($"  [gpuoc] 诊断: service._hw={(svcHw == null ? "null" : (svcHw == GetStatic("MROToolkit.Program", "hw") ? "== Program.hw" : svcHw.GetType().Name))} OperatingMode={opMode} ⇒ CurrentMode={MechrevoService.ToVisualMode(opMode)}");
 		}
 		catch (Exception ex)
 		{
@@ -1140,7 +1140,7 @@ internal static class Program
 			_isGcu50OriginalBytes = null;
 			_isGcu50PatchLength = 0;
 		}
-		SetStatic("MechrevoLite.Program", "service", null);
+		SetStatic("MROToolkit.Program", "service", null);
 	}
 
 	private static bool SafeIsGcu50()
@@ -1713,9 +1713,9 @@ internal static class Program
 		object contextColor = null;
 		try
 		{
-			// UiVisualStyle 是 internal（产品只对 MechrevoLite.Tests 开 InternalsVisibleTo）
+			// UiVisualStyle 是 internal（产品只对 MROToolkit.Tests 开 InternalsVisibleTo）
 			// ⇒ 这里走 product DLL 的反射，⛔ 不给工具加任何产品侧的可见性。
-			Type styleType = _asm.GetType("MechrevoLite.UI.UiVisualStyle");
+			Type styleType = _asm.GetType("MROToolkit.UI.UiVisualStyle");
 			MethodInfo context = styleType?.GetMethod("ContextBackColor", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 			contextColor = context?.Invoke(null, new object[1] { box });
 		}
@@ -2019,8 +2019,8 @@ internal static class Program
 	/// </summary>
 	private static void RunPickerRoundTrip(Form form)
 	{
-		Type type = _asm.GetType("MechrevoLite.QuickTilePickerForm");
-		Type type2 = _asm.GetType("MechrevoLite.SettingsForm");
+		Type type = _asm.GetType("MROToolkit.QuickTilePickerForm");
+		Type type2 = _asm.GetType("MROToolkit.SettingsForm");
 		MethodInfo methodInfo = type2.GetMethod("LoadQuickTileKeys", BindingFlags.Static | BindingFlags.NonPublic);
 		MethodInfo methodInfo2 = type2.GetMethod("SaveQuickTileKeys", BindingFlags.Static | BindingFlags.NonPublic);
 		MethodInfo methodInfo3 = type2.GetMethod("QuickTileText", BindingFlags.Static | BindingFlags.NonPublic);
@@ -2137,8 +2137,8 @@ internal static class Program
 			// 先把宿主切到取证主题（`LMECHREVO_SHOT_THEME`）**再**建面板 —— 面板的颜色是在构造器里
 			// 从 UiVisualStyle 取的，主题晚切就永远出不来浅色那张图（也顺带让"只剩自定义"的磁贴行同主题）。
 			ApplyShotTheme(form);
-			Type settingsType = _asm.GetType("MechrevoLite.SettingsForm");
-			Type pickerType = _asm.GetType("MechrevoLite.QuickTilePickerForm");
+			Type settingsType = _asm.GetType("MROToolkit.SettingsForm");
+			Type pickerType = _asm.GetType("MROToolkit.QuickTilePickerForm");
 			BindingFlags staticNonPublic = BindingFlags.Static | BindingFlags.NonPublic;
 			BindingFlags instNonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
 			MethodInfo load = settingsType.GetMethod("LoadQuickTileKeys", staticNonPublic);
@@ -2296,8 +2296,8 @@ internal static class Program
 		try
 		{
 			ApplyShotTheme(form);
-			Type settingsType = _asm.GetType("MechrevoLite.SettingsForm");
-			Type pickerType = _asm.GetType("MechrevoLite.QuickTilePickerForm");
+			Type settingsType = _asm.GetType("MROToolkit.SettingsForm");
+			Type pickerType = _asm.GetType("MROToolkit.QuickTilePickerForm");
 			BindingFlags staticNonPublic = BindingFlags.Static | BindingFlags.NonPublic;
 			BindingFlags instNonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
 			MethodInfo quickTileText = settingsType.GetMethod("QuickTileText", staticNonPublic);
@@ -2515,14 +2515,14 @@ internal static class Program
 	{
 		try
 		{
-			Type ecType = _asm.GetType("MechrevoLite.Hardware.EcChargeLimit");
+			Type ecType = _asm.GetType("MROToolkit.Hardware.EcChargeLimit");
 			PropertyInfo prop = ecType.GetProperty("ReadPercentOverride", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 			prop.SetValue(null, (Func<int>)(() => 73));
 			Invoke(form, "RefreshBatteryModeButtons");
 			Application.DoEvents();
 			// A/B 的另一半：把高亮**判据的输入**也打出来 —— 73 ∉ {100,80,60} ⇒ 改前 currentMode 恒为 -1（三颗全不亮），
 			// 修后落到记忆档位（默认 80 = 平衡模式）。⛔ 只读调用，不写任何配置/硬件。
-			Log.AppendLine($"  [tier-hilite] SelectedModePercent()={ReadStaticInt("MechrevoLite.Battery.BatteryControl", "SelectedModePercent")}（=EC 回读 73）· StoredModePercent()={ReadStaticInt("MechrevoLite.Battery.BatteryControl", "StoredModePercent")} · EC 直写方式生效={ReadStaticBool("MechrevoLite.Battery.BatteryControl", "LockEnabled")}");
+			Log.AppendLine($"  [tier-hilite] SelectedModePercent()={ReadStaticInt("MROToolkit.Battery.BatteryControl", "SelectedModePercent")}（=EC 回读 73）· StoredModePercent()={ReadStaticInt("MROToolkit.Battery.BatteryControl", "StoredModePercent")} · EC 直写方式生效={ReadStaticBool("MROToolkit.Battery.BatteryControl", "LockEnabled")}");
 			Log.AppendLine("  [tier-hilite] EC 回读夹具=73（40–99 的非档位残留；两个实验开关都关 ⇒ EC 直写方式未生效）");
 			LogTierStates(form, "EC回读=73");
 			prop.SetValue(null, null);
@@ -2593,7 +2593,7 @@ internal static class Program
 		Invoke(form, "ApplyChargeLimitStageEnablement");
 		Application.DoEvents();
 		LogTierStates(form, "EC通道判不可用 + EC限充开关=开");
-		object hwObj = GetStatic("MechrevoLite.Program", "hw");
+		object hwObj = GetStatic("MROToolkit.Program", "hw");
 		if (hwObj is MechrevoHw mechrevoHw)
 		{
 			SendHw(mechrevoHw, "System/BatteryProtection", "{\"HealthProtectionStatus\":2}");
@@ -2639,7 +2639,7 @@ internal static class Program
 		{
 			try
 			{
-				Type pickerType = _asm.GetType("MechrevoLite.QuickTilePickerForm");
+				Type pickerType = _asm.GetType("MROToolkit.QuickTilePickerForm");
 				ConstructorInfo ctor = pickerType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)[0];
 				object instance = ctor.Invoke(new object[5]
 				{

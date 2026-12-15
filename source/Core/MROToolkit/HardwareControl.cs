@@ -1083,9 +1083,8 @@ public static class HardwareControl
 		else
 		{
 			func22Text = "22=不适用(非宝龙达)";
-			// EC mode stores the selected local reading in CpuTemp for display.
-			// Feeding it back into source selection would keep the first valid reading forever.
-			vendorCelsius = !UsesLocalTongfangCpuTemperature(hw) && hw.CpuTemp > 0 ? hw.CpuTemp : 0;
+			if (!UsesLocalTongfangCpuTemperature(hw))
+				vendorCelsius = hw.ReadFreshGcuCpuTemperature(CpuTempFreshAge);
 		}
 		Interlocked.Exchange(ref _cpuTempLastFunc22Celsius, func22Raw);
 		int acpi = ThermalZone.Sample();
@@ -1146,6 +1145,11 @@ public static class HardwareControl
 				LhmMonitor.CpuTemperatureTier.CoreMax => "LHM/CoreMax",
 				_ => "LHM/Other",
 			};
+		}
+		else if (hw.IsTongfangFamily && lhmCelsius == 0 && acpi > 0)
+		{
+			celsius = acpi;
+			source = "ACPI";
 		}
 		else if (vendorCelsius > 0)
 		{
@@ -1443,7 +1447,8 @@ public static class HardwareControl
 		//      （⭐ 要恢复时 ⭐ 把下面 if/else 顺序对调即可 ✅）
 		try
 		{
-			if (!UsesLocalTongfangCpuTemperature(hw))
+			if (!UsesLocalTongfangCpuTemperature(hw)
+				&& !(hw.IsTongfangFamily && _cpuTempSourceLogged == "ACPI"))
 			{
 				int cpuFromVendor = (hw.BaolongdaCpuTemp > 0) ? hw.BaolongdaCpuTemp : hw.CpuTemp;
 				// 无界/星耀 AMD：厂商通道给的是热区/封装判据，和 HWiNFO 的 CPU Package 差很多，
@@ -1834,7 +1839,8 @@ public static class HardwareControl
 	public static void AttachMechrevoHw(MechrevoHw hw)
 	{		hw.DataChanged += () =>
 		{
-			if (!UsesLocalTongfangCpuTemperature(hw))
+			if (!UsesLocalTongfangCpuTemperature(hw)
+				&& !(hw.IsTongfangFamily && _cpuTempSourceLogged == "ACPI"))
 			{
 				cpuTemp = hw.CpuTemp;
 			}

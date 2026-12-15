@@ -4,7 +4,7 @@ namespace MROToolkit.Hardware;
 
 public static class HardcodeDispositions
 {
-	public static readonly IReadOnlyList<HardcodeEntry> Items = new HardcodeEntry[22]
+	public static readonly IReadOnlyList<HardcodeEntry> Items = new HardcodeEntry[]
 	{
 		new HardcodeEntry("C1", "YAOSHI 机型串是限充的唯一 allowlist", HardcodeDisposition.MatrixGated, new int[3] { 91, 96, 100 }, "T7：改由 FeatureMatrix（服务画像）+ F3 判定；强制开关语义保留。"),
 		new HardcodeEntry("C2", "ITE 键盘 VID 0x048D / PID 0x600B 加分", HardcodeDisposition.KeptWithReason, new int[2] { 12, 13 }, "外设身份，不是笔记本机型；命中是软加分（usage-page 评分兜底），换 PID 仍可匹配。"),
@@ -27,6 +27,5 @@ public static class HardcodeDispositions
 		new HardcodeEntry("C19", "风扇切换灵敏度范围来自 RamFan1p5 单字节规格", HardcodeDisposition.KeptWithReason, new int[4] { 474, 480, 481, 482 }, "支撑判据刻意只用运行时 FanSwitchSpeedSeen（NumericSettingTests 锁定）；逐机型门控归 T21。"),
 		new HardcodeEntry("C20", "默认曲线一刀切（Gaming/Office/Turbo JSON）", HardcodeDisposition.MatrixGated, new int[4] { 1178, 1180, 1197, 1201 }, "T8：服务画像显式否掉风扇设置（FanSettingsSupport=0）时不套用内置曲线；逐机型表归 Wave C。"),
 		new HardcodeEntry("C21", "灯带子灯可见性不复刻 CCUWinUI 的 BIOS_PROJECT_ID 过滤", HardcodeDisposition.KeptWithReason, new int[8] { 283, 284, 285, 286, 287, 288, 289, 290 }, "刻意的分歧：改用设备自报位，已有注释与测试说明。"),
-		new HardcodeEntry("C22", "IsMechrevo 品牌门存在但无消费点", HardcodeDisposition.KeptWithReason, new int[4] { 222, 307, 308, 309 }, "品牌判定保留为诊断用途；无启动门控消费点（勘查 UNKNOWN#1）。")
 	};
 }

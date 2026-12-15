@@ -1,6 +1,6 @@
 // task-41：机型分流只读探针
-// 用法：route-probe.exe [MechrevoLite.Core.dll 路径]
-//   · 不传路径时用仓库默认 Release 输出（相对本 exe 的 6 级上级目录）。
+// 用法：route-probe.exe [MROToolkit.Core.dll 路径]
+//   · 不传路径时查找 Core 的 Release 输出。
 //   · 反射加载 Core 程序集（Core 的机型事实/路由类型是 internal，但探针不引用 Core 源码，避免把调试桩带进生产）。
 //   · 只读：MachineIdentity.Collect 只读注册表/WMI；BackendRouter.DecideAndLog 是纯路由 + 一行日志；
 //     MechrevoBackendOrder.Probe 与启动时同一条只读探测（不连 MQTT、不发硬件写命令）；
@@ -18,7 +18,7 @@ namespace RouteProbe;
 internal static class Program
 {
     private const string CoreRelativePath =
-        "source/bin/MechrevoLite.Core/Release/net10.0-windows10.0.19041.0/MechrevoLite.Core.dll";
+        "Release/net10.0-windows10.0.19041.0/MROToolkit.Core.dll";
 
     private static int Main(string[] args)
     {
@@ -31,7 +31,7 @@ internal static class Program
         Console.WriteLine("身份 = " + (IsElevated() ? "管理员（本探针不需要）" : "普通用户（非管理员）") + " · 只读");
         if (!File.Exists(corePath))
         {
-            Console.WriteLine("[ERR] 找不到 Core 程序集；先构建 source/MechrevoLite.Core.csproj -c Release");
+            Console.WriteLine("[ERR] 找不到 Core 程序集；先构建 source/Core/MROToolkit.Core.csproj -c Release");
             return 2;
         }
         string? coreDir = Path.GetDirectoryName(corePath);
@@ -55,9 +55,24 @@ internal static class Program
             {
                 return RunHotReload(core);
             }
-            Type identityType = RequireType(core, "MechrevoLite.Hardware.MachineIdentity");
-            Type routerType = RequireType(core, "MechrevoLite.Hardware.BackendRouter");
-            Type orderType = RequireType(core, "MechrevoLite.Hardware.MechrevoBackendOrder");
+            if (args.Any(a => string.Equals(a, "--matrix-only", StringComparison.OrdinalIgnoreCase)))
+            {
+                Type router = RequireType(core, "MROToolkit.Hardware.BackendRouter");
+                Type order = RequireType(core, "MROToolkit.Hardware.MechrevoBackendOrder");
+                Type featureGate = RequireType(core, "MROToolkit.Hardware.Architecture.FeatureGate");
+                string[] results =
+                {
+                    (string)InvokeStatic(router, "RunSelfTest")!,
+                    (string)InvokeStatic(order, "RunProbeSelfTest")!,
+                    (string)InvokeStatic(featureGate, "RunSelfTest")!
+                };
+                foreach (string result in results) Console.WriteLine(result);
+                return results.Any(result => result.Contains("FAIL=", StringComparison.Ordinal)
+                    && !result.Contains("FAIL=0", StringComparison.Ordinal)) ? 1 : 0;
+            }
+            Type identityType = RequireType(core, "MROToolkit.Hardware.MachineIdentity");
+            Type routerType = RequireType(core, "MROToolkit.Hardware.BackendRouter");
+            Type orderType = RequireType(core, "MROToolkit.Hardware.MechrevoBackendOrder");
 
             object identity = InvokeStatic(identityType, "Collect");
             Console.WriteLine();
@@ -100,8 +115,8 @@ internal static class Program
             Console.WriteLine("--- [gate] 机型分类（调用生产日志辅助方法，只写日志）---");
             try
             {
-                Type hwType = RequireType(core, "MechrevoLite.Hardware.MechrevoHw");
-                Type kindType = RequireType(core, "MechrevoLite.Hardware.MechrevoBackendKind");
+                Type hwType = RequireType(core, "MROToolkit.Hardware.MechrevoHw");
+                Type kindType = RequireType(core, "MROToolkit.Hardware.MechrevoBackendKind");
                 object kindValue = Enum.Parse(kindType, actual);
                 MethodInfo? gate = hwType.GetMethod("LogMachineRouteGate", BindingFlags.Static | BindingFlags.NonPublic);
                 if (gate is null)
@@ -121,7 +136,7 @@ internal static class Program
 
             Console.WriteLine();
             Console.WriteLine("--- 诊断包节选（DiagnosticBackendRouteInfo.Build，只读）---");
-            Type diagType = RequireType(core, "MechrevoLite.Diagnostics.DiagnosticBackendRouteInfo");
+            Type diagType = RequireType(core, "MROToolkit.Diagnostics.DiagnosticBackendRouteInfo");
             string diag = (string)InvokeStatic(diagType, "Build")!;
             foreach (string line in SplitLines(diag))
             {
@@ -133,7 +148,7 @@ internal static class Program
         Console.WriteLine("--- 特征 × 后端 声明矩阵（FeatureGate.RunDeclarationMatrix，只读）---");
         try
         {
-            Type gateType = RequireType(core, "MechrevoLite.Hardware.Architecture.FeatureGate");
+            Type gateType = RequireType(core, "MROToolkit.Hardware.Architecture.FeatureGate");
             Console.WriteLine((string)InvokeStatic(gateType, "RunDeclarationMatrix")!);
             Console.WriteLine("--- 声明覆盖率（FeatureGate.RunCoverageCheck）---");
             Console.WriteLine((string)InvokeStatic(gateType, "RunCoverageCheck")!);
@@ -175,14 +190,15 @@ internal static class Program
 
     private static string DefaultCorePath()
     {
-        // exe 在 tools/dev/route-probe/bin/Release/net10.0-windows/ ⇒ 上 6 级 = 仓库根。
-        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (int i = 0; i < 6 && dir is not null; i++)
+        for (DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
-            dir = dir.Parent;
+            if (File.Exists(Path.Combine(dir.FullName, "source", "MROToolkit.slnx")))
+            {
+                string output = Path.Combine(dir.FullName, "local-only", "build", "bin", "MROToolkit.Core", CoreRelativePath);
+                return File.Exists(output) ? output : Path.Combine(dir.FullName, "source", "Core", "bin", CoreRelativePath);
+            }
         }
-        string root = dir?.FullName ?? Environment.CurrentDirectory;
-        return Path.Combine(root, CoreRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        return Path.Combine(Environment.CurrentDirectory, "source", "Core", "bin", CoreRelativePath);
     }
 
     private static string LogPath()
@@ -289,7 +305,7 @@ internal static class Program
     {
         Console.WriteLine();
         Console.WriteLine("--- 规则表热重载（进程内，只读路由）---");
-        Type routerType = RequireType(core, "MechrevoLite.Hardware.BackendRouter");
+        Type routerType = RequireType(core, "MROToolkit.Hardware.BackendRouter");
         string path = Path.Combine(Path.GetTempPath(), "lm-rules-hotreload-" + Environment.ProcessId + ".json");
         string? previous = Environment.GetEnvironmentVariable("LM_BACKEND_RULES_JSON");
         int pass = 0;
@@ -380,8 +396,8 @@ internal static class Program
     {
         try
         {
-            Type? backoff = System.Reflection.Assembly.Load("MechrevoLite.Core")
-                ?.GetType("MechrevoLite.Hardware.ReadFailureBackoff");
+            Type? backoff = System.Reflection.Assembly.Load("MROToolkit.Core")
+                ?.GetType("MROToolkit.Hardware.ReadFailureBackoff");
             if (backoff == null)
             {
                 Console.WriteLine("[backoff] 自检失败：未找到 ReadFailureBackoff");

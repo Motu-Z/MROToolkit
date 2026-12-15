@@ -62,7 +62,7 @@
 #>
 # 2026-10-14 (owner correction): -TargetDir is still {app}\GCU. What changed is where the payload
 # lives inside it: the unpacked GCU now lands DIRECTLY in {app}\GCU\AiStoneService for EVERY
-# variant (1020/30 unpack to 'UniwillService' inside their archives and are laid down as
+# variant (30 unpacks to 'UniwillService' inside its archive and is laid down as
 # AiStoneService - see Install-Gcu.ps1 Get-GcuServiceLeafName). So this script's directory handling
 # is unchanged and the file/directory removal itself is done by the uninstaller's
 # [UninstallDelete] entries ({app}\GCU\AiStoneService, {app}\GCU\UniwillService, {app}\GCU\logo,

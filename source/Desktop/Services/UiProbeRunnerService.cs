@@ -246,7 +246,6 @@ internal static class UiProbeRunnerService
             Model = all ? "UI 探针（全开）" : (nuc ? "NUC X15（探针）" : (wujie ? "无界（探针）" : (baolongda ? "宝龙达（探针）" : (gen50 ? "50 系 GCU（探针）" : "极简（探针）")))),
             BaseboardProduct = all ? "UI-PROBE" : (nuc ? "LAPKC71E" : (wujie ? "WUJIE14XA" : (baolongda ? "MRID6" : (gen50 ? "JIAOLONG" : "MINIMAL")))),
             BiosVersion = "UI-PROBE",
-            IsMechrevo = true,
             ProfileAvailable = !minimal,
             Keyboard = all || nuc || wujie || baolongda,
             Lightbar = all || nuc || baolongda,

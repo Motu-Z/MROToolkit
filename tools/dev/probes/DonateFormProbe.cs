@@ -1,9 +1,9 @@
 using System;
-using MechrevoLite.Properties;using System.Drawing;
-using MechrevoLite.Properties;using System.IO;
-using MechrevoLite.Properties;using System.Windows.Forms;
-using MechrevoLite.Properties;using MechrevoLite.UI;
-using MechrevoLite.Properties;
+using MROToolkit.Properties;using System.Drawing;
+using MROToolkit.Properties;using System.IO;
+using MROToolkit.Properties;using System.Windows.Forms;
+using MROToolkit.Properties;using MROToolkit.UI;
+using MROToolkit.Properties;
 namespace QrProbe;
 
 public class DonateFormProbe : RForm

@@ -12,10 +12,8 @@ The main window comes in two layouts, **compact** and **wide**, with the same co
 - Wide: a horizontal dashboard for keeping full telemetry and settings on screen.
 - Both support collapsible sections, hotkeys, the hardware overlay and tray actions.
 
-<p>
 <img src="docs/images/1-dashboard-mini.png" width="330" alt="Compact window">
 <img src="docs/images/1-dashboard-wide.png" width="760" alt="Wide dashboard">
-</p>
 
 ### Appearance
 

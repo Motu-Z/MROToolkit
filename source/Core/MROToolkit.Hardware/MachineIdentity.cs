@@ -89,16 +89,19 @@ internal sealed record MachineIdentity(
 	internal int TongfangEcProjectId { get; init; } = -1;
 
 	/// <summary>
-	/// 同方 10/16/20 系身份。项目号是主要依据；已登记的 1020 变体只作为等价补充。
+	/// 同方 10/16/20 系身份：以本地 EC 项目号为准。
 	/// </summary>
 	internal bool Tongfang1020Family =>
 		TongfangFamily && !IsIntelNuc && !BaolongdaWhitelisted && !BaolongdaT14Family
 		&& !Xingyao14Family && !WujieIp3
 		&& (IsTongfang1020ProjectId(TongfangEcProjectId)
-			|| string.Equals(GcuVariantFamily, "1020", StringComparison.Ordinal));
+			|| IsX10TiSBoard);
+
+	private bool IsX10TiSBoard => Board.Trim().Equals("GM7MPHS", StringComparison.OrdinalIgnoreCase)
+		&& Model.Contains("X10Ti-S", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>10/16/20 系且已通过 \\.\ACPIDriver 读到 0x0740 项目号。</summary>
-	internal bool Tongfang1020EcReady => Tongfang1020Family && TongfangEcProjectId >= 0;
+	internal bool Tongfang1020EcReady => Tongfang1020Family && IsTongfang1020ProjectId(TongfangEcProjectId);
 
 	internal CpuVendorKind ProcessorVendor { get; init; }
 
@@ -415,7 +418,7 @@ internal sealed record MachineIdentity(
 	private static string Ip3IdentitySource(string board) =>
 		WujieBoardProbe.IsIp3Board(board) ? "ip3-arn39-board" : "ip3-acpi-devices";
 
-	private static bool IsTongfang1020ProjectId(int projectId)
+	internal static bool IsTongfang1020ProjectId(int projectId)
 	{
 		return projectId switch
 		{

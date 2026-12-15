@@ -482,6 +482,11 @@ internal static class EcLpcIo
 
 	private static bool TryWriteByteOperation(int address, byte value, out int readBack, bool verifyReadback)
 	{
+		if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly)
+		{
+			readBack = -1;
+			return false;
+		}
 		readBack = -1;
 		lock (Gate)
 		{

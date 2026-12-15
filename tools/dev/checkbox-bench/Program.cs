@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
-using MechrevoLite.UI;
+using MROToolkit.UI;
 
 internal static class Program
 {

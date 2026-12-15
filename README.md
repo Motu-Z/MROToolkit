@@ -12,10 +12,8 @@ MROToolkit（MRT）是一个适配机械革命等多机型的开源控制台。�
 - 宽屏：横向仪表盘，适合放在桌面侧边查看完整遥测与设置。
 - 两种形态都支持折叠分组、快捷键、悬浮窗和托盘操作。
 
-<p>
 <img src="docs/images/1-dashboard-mini.png" width="330" alt="迷你窗">
 <img src="docs/images/1-dashboard-wide.png" width="760" alt="宽屏主页">
-</p>
 
 ### 外观自定义
 
@@ -57,7 +55,7 @@ dotnet build source\MROToolkit.slnx -c Release -p:RunLayerGuard=true
 构建输出中的 `MROToolkit.exe` 为程序入口，主程序集与 `MROToolkit.Core.dll` 位于同一目录。
 需要 .NET 10 SDK（`net10.0-windows10.0.19041.0`）。
 
-打包成安装包还需本地准备 `installer-src\files\GCU\GCU.7z` 与 `7za.exe`（两者不入库；安装器会把 `7za.exe` 装到软件根目录与 `GCU` 子目录）。
+默认安装包不含 GCU 载荷。若需构建含 GCU 的完整安装包，需本地准备对应载荷归档与 `7za.exe`。
 
 ## 功能特性
 

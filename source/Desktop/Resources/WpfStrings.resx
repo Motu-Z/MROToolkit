@@ -1980,6 +1980,16 @@
   <data name="IsolationFailed" xml:space="preserve">
     <value>Isolation failed: </value>
   </data>
+  <data name="OfficialUiNotDetected" xml:space="preserve"><value>Official UI not detected</value></data>
+  <data name="OfficialUiIsolated" xml:space="preserve"><value>Official UI isolated</value></data>
+  <data name="OfficialUiNotIsolated" xml:space="preserve"><value>Official UI not isolated</value></data>
+  <data name="OfficialGcuNotDetected" xml:space="preserve"><value>GCU services not detected</value></data>
+  <data name="OfficialGcuDisabled" xml:space="preserve"><value>GCU services disabled</value></data>
+  <data name="OfficialGcuEnabled" xml:space="preserve"><value>GCU services enabled</value></data>
+  <data name="OfficialGcuStatusUnavailable" xml:space="preserve"><value>GCU service status unavailable</value></data>
+  <data name="OfficialEcStatusFormat" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="OfficialTakeover" xml:space="preserve"><value>Take over official control center</value></data>
+  <data name="Tongfang1020EcNotReady" xml:space="preserve"><value>Local EC is unavailable. Check that UWACPIDriver is working.</value></data>
   <data name="PawnDriverInstalled" xml:space="preserve">
     <value>PawnIO driver: installed</value>
   </data>

@@ -21,6 +21,7 @@ public partial class HidKeyboardWindow : Window
     public HidKeyboardWindow(MROToolkit.Desktop.Services.PerKeyRgbView rgb)
     {
         InitializeComponent();
+        MROToolkit.Desktop.Services.EcTakeoverInteraction.Attach(this);
         _rgb = rgb;
         _groups = LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram);
         PowerCheck.IsChecked = _rgb.KbPowerOn;

@@ -37,8 +37,8 @@ internal static class Program
         foreach (string a in args)
             if (a == "--no-inject") injectBattery = false;
 
-        Assembly asm = typeof(MechrevoLite.Hardware.MechrevoHw).Assembly;
-        Type t = asm.GetType("MechrevoLite.SettingsForm", throwOnError: true);
+        Assembly asm = typeof(MROToolkit.Hardware.MechrevoHw).Assembly;
+        Type t = asm.GetType("MROToolkit.SettingsForm", throwOnError: true);
         System.Diagnostics.Stopwatch ctorWatch = System.Diagnostics.Stopwatch.StartNew();
         Form f;
         try
@@ -65,7 +65,7 @@ internal static class Program
                 if (injectBattery)
                 {
                     Control battery = FindByName(f, "panelBattery");
-                    Type pt = asm.GetType("MechrevoLite.BatteryLimitPanel", throwOnError: true);
+                    Type pt = asm.GetType("MROToolkit.BatteryLimitPanel", throwOnError: true);
                     object panel = Activator.CreateInstance(pt, nonPublic: true);
                     Control pc = (Control)panel;
                     pc.Width = Math.Max(300, (battery ?? f).Width - 24);

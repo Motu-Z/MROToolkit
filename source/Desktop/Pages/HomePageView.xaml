@@ -9,12 +9,12 @@
         <Style x:Key="HomePerfSegment" TargetType="ToggleButton" BasedOn="{StaticResource SegmentButton}">
             <Setter Property="Padding" Value="5,3" />
             <Setter Property="Margin" Value="0,0,4,0" />
-            <Setter Property="Height" Value="58" />
+            <Setter Property="Height" Value="64" />
+            <Setter Property="ClipToBounds" Value="True" />
             <Setter Property="Template" Value="{StaticResource PerformanceModeTemplate}" />
             <Setter Property="ContentTemplate" Value="{StaticResource PerformanceModeContent}" />
             <Setter Property="FontSize" Value="13" />
-            <!-- 不再固定宽度：英文「Balance」比中文长，固定 76 会把字裁掉。 -->
-            <Setter Property="MinWidth" Value="76" />
+            <Setter Property="MinWidth" Value="0" />
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource SegmentCheckedForegroundBrush}" />
@@ -81,7 +81,7 @@
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Title}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
                                             <TextBlock x:Name="PerfCurrentText" Text="{x:Static loc:WpfStrings.PerfCurrentText_Text}" Style="{StaticResource MutedText}" Margin="0,3,0,12" />
-                                            <WrapPanel x:Name="HomePerfButtonsPanel" Orientation="Horizontal" ItemHeight="58">
+                                            <UniformGrid x:Name="HomePerfButtonsPanel" Rows="1" ClipToBounds="True">
                                                 <local:PerformanceModeButton x:Name="HomePerf静音" Content="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_23}" Tag="2" Icon="{StaticResource PerformanceShieldIcon}" ModeAccentBrush="{StaticResource PerformanceSilentBrush}" Style="{StaticResource HomePerfSegment}" />
                                                 <local:PerformanceModeButton x:Name="HomePerf平衡" Content="{x:Static loc:WpfStrings.CustomModeWindow_Content_13}" Tag="0" Icon="{StaticResource PerformanceBalanceIcon}" ModeAccentBrush="{StaticResource PerformanceBalancedBrush}" Style="{StaticResource HomePerfSegment}" IsChecked="True" />
                                                 <local:PerformanceModeButton x:Name="HomePerf狂暴" Content="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_22}" Tag="1" Icon="{StaticResource PerformanceFlameIcon}" ModeAccentBrush="{StaticResource PerformanceTurboBrush}" Style="{StaticResource HomePerfSegment}" />
@@ -91,7 +91,7 @@
                                                             ToolTip="{x:Static loc:WpfStrings.CustomModeSettingsLabel}"
                                                             AutomationProperties.Name="{x:Static loc:WpfStrings.CustomModeSettingsLabel}" />
                                                 </Grid>
-                                            </WrapPanel>
+                                            </UniformGrid>
                                         </StackPanel>
                                     </Grid>
                                 </Border>

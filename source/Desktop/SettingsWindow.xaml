@@ -470,7 +470,7 @@
                 <Border x:Name="ControlModeCard" Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="控制模式" Style="{StaticResource CardTitle}" />
-                        <TextBlock Text="GCU 模式使用 GCUBridge/GCUService；EC 控制模式会停止 GCU 服务并改走本地 EC" Style="{StaticResource Hint}" />
+                        <TextBlock Text="GCU 模式使用 GCUBridge/GCUService。EC 控制模式默认接管官方控制台。" Style="{StaticResource Hint}" />
                         <ComboBox x:Name="ControlModeCombo" Width="180" HorizontalAlignment="Left" Margin="0,8,0,0"
                                   Style="{DynamicResource RoundCombo}" SelectionChanged="ControlMode_Changed">
                             <ComboBoxItem Content="GCU 模式" Tag="gcu" />
@@ -494,12 +494,24 @@
 
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <Grid>
-                            <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_19}" Style="{StaticResource CardTitle}" />
-                            <Button x:Name="IsolationButton" Content="{x:Static loc:WpfStrings.IsolationButton_Content}" Style="{StaticResource FlatButton}"
-                                    HorizontalAlignment="Right" Click="Isolation_Click" />
-                        </Grid>
-                        <TextBlock x:Name="OfficialStatus" Text="{x:Static loc:WpfStrings.OfficialStatus_Text}" Style="{StaticResource Hint}" />
+                        <StackPanel x:Name="OfficialConsolePanel" Visibility="Collapsed">
+                            <Grid>
+                                <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_19}" Style="{StaticResource CardTitle}" />
+                                <Button x:Name="IsolationButton" Content="{x:Static loc:WpfStrings.IsolationButton_Content}"
+                                        HorizontalAlignment="Right" Click="Isolation_Click">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                            <Style.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter Property="Opacity" Value="0.5" />
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+                            <TextBlock x:Name="OfficialStatus" Style="{StaticResource Hint}" />
+                        </StackPanel>
                         <Grid Margin="0,6,0,0">
                             <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_18}" VerticalAlignment="Center" />
                             <Button x:Name="ReinstallPawnButton" Content="{x:Static loc:WpfStrings.ReinstallPawnButton_Content}" Style="{StaticResource FlatButton}"

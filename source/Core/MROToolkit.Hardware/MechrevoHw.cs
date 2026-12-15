@@ -282,6 +282,8 @@ public class MechrevoHw : IDisposable
 	private long _lcStatusReceivedAt;
 
 	private long _cpuInfoReceivedAt;
+	private long _gcuCpuTemperatureReceivedAt;
+	private int _gcuCpuTemperature;
 
 	private long _gpuInfoReceivedAt;
 
@@ -389,6 +391,13 @@ public class MechrevoHw : IDisposable
 	internal string ClientId => _clientId;
 
 	public int CpuTemp { get; private set; }
+
+	internal int ReadFreshGcuCpuTemperature(TimeSpan maximumAge)
+	{
+		long receivedAt = Interlocked.Read(ref _gcuCpuTemperatureReceivedAt);
+		return IsGcuConnected && receivedAt != 0 && Environment.TickCount64 - receivedAt <= maximumAge.TotalMilliseconds
+			? Volatile.Read(ref _gcuCpuTemperature) : 0;
+	}
 
 	public int GpuTemp { get; private set; }
 
@@ -2350,7 +2359,6 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
         Capabilities = new MechrevoDeviceCapabilities
         {
             ProjectId = "ARN39",
-            IsMechrevo = true,
             Keyboard = backend.HasBacklight,
             TurboMode = backend.CanSetMode,
             AmdPlatform = PawnIO.CpuInfo.IsAMD
@@ -3517,7 +3525,6 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		Capabilities = new MechrevoDeviceCapabilities
 		{
 			ProjectId = "MICommonInterface",
-			IsMechrevo = true,
 			ProfileAvailable = true,
 			TurboMode = true,
 			AmdPlatform = PawnIO.CpuInfo.IsAMD
@@ -9741,10 +9748,17 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	private void OnSystemCpuInfo(JObject o)
 	{
-		CpuTemp = Int(o, "CpuTemperature");
+		long now = Environment.TickCount64;
+		int temperature = Int(o, "CpuTemperature");
+		if (temperature is > 0 and < 120)
+		{
+			Volatile.Write(ref _gcuCpuTemperature, temperature);
+			Interlocked.Exchange(ref _gcuCpuTemperatureReceivedAt, now);
+			CpuTemp = temperature;
+		}
 		CpuUsage = Int(o, "CpuUsage");
 		CpuFrequency = Int(o, "CpuFrequency");
-		Interlocked.Exchange(ref _cpuInfoReceivedAt, Environment.TickCount64);
+		Interlocked.Exchange(ref _cpuInfoReceivedAt, now);
 	}
 
 	private void OnSystemGpuInfo(JObject o)

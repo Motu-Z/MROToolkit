@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>lightedit-preview</AssemblyName>
+    <StartupObject>Program</StartupObject>
+    <RootNamespace>LightEditPreview</RootNamespace>
+    <NoWarn>WFO1000;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\source\Desktop\MROToolkit.csproj" />
+  </ItemGroup>
+</Project>

@@ -11,7 +11,7 @@
 # fast path skipped the copy and the new files never landed. The post-install self-check
 # (Test-GcuPostInstall / Wait-GcuPostInstallFacts / Write-GcuInstallStatus plus a per-file payload
 # landing check) is now wired into main's [post-install] step, which it never was before.
-# 2026-10-14 (7z payload switch): the payload is now ONE 7z per variant (1020 / 30 / 40 / 50 /
+# 2026-10-14 (7z payload switch): the payload is now ONE 7z per variant (30 / 40 / 50 /
 # WJXY; no shared base tree, and 40B is gone - the 40-series has exactly one payload). This script
 # selects a variant via Select-GcuPayload.ps1 and unpacks the matching 7z with 7za.exe into a temp
 # dir. The payload identity is the manifest hash of that single complete tree (see
@@ -27,7 +27,7 @@
 #   were not used".
 #   => the unpacked tree now lands DIRECTLY at {app}\GCU\AiStoneService (no
 #      payload\<Variant>\<ServiceDir> normalisation level at all), the archive's own service
-#      directory name is NOT kept (1020/30 unpack to UniwillService inside the 7z but are laid
+#      directory name is NOT kept (30 unpacks to UniwillService inside the 7z but is laid
 #      down as AiStoneService, see Get-GcuServiceLeafName), and the 5 archives + 7za.exe are
 #      install-time TEMPORARY files: the setup copies them into {tmp} ([Files] Flags: dontcopy +
 #      ExtractTemporaryFile) and this script deletes the archive plus 7za.exe as soon as the
@@ -77,10 +77,10 @@ param(
     # '30' is required by install_script_30gcu.iss ([Run] passes -Variant 30). Without it the
     # parameter binder rejects the call and the script dies before its first line (exit 1, no log).
     # The set must contain every value Select-GcuPayload.ps1 can hand back:
-    # 2026-10-14 (7z payload switch): Auto / 1020 / 30 / 40 / 50 / WJXY.
+    # 2026-10-14 (7z payload switch): Auto / 30 / 40 / 50 / WJXY.
     # 40B is GONE: the 40-series has exactly one payload (40.7z); -Variant 40B is accepted and
     # treated as '40' for compatibility, and the selector never hands it back either.
-    [ValidateSet('Auto','1020','50','40','30','40B','WJ','WJXY')][string]$Variant = 'Auto',
+    [ValidateSet('Auto','50','40','30','40B','WJ','WJXY')][string]$Variant = 'Auto',
     [string]$LogDir,
     [string]$InstallerVersion,
     [string]$StatusDir,
@@ -124,7 +124,7 @@ $script:LegacyServiceNames = @('GCUBridge')
 $script:LogFile = $null
 $script:ImportState = $null
 # The single directory name the unpacked payload is laid down under inside {app}\GCU. Constant for
-# every variant - see Get-GcuServiceLeafName for the reasoning (1020/30 unpack to UniwillService
+# every variant - see Get-GcuServiceLeafName for the reasoning (30 unpacks to UniwillService
 # inside their archives and are laid down as AiStoneService).
 $script:GcuServiceLeafName = 'AiStoneService'
 # Install-time temporary staging files (filled in by main, deleted right after the landed copy).
@@ -152,7 +152,7 @@ function Get-GcuServiceLeafName {
     # The directory NAME the unpacked payload is laid down under, inside {app}\GCU.
     #
     # 2026-10-14 (owner correction): every variant lands as 'AiStoneService', including the two
-    # archives whose INTERNAL service folder is called 'UniwillService' (1020.7z -> 20\
+    # archives whose INTERNAL service folder is called 'UniwillService' (30.7z -> 30\
     # UniwillService, 30.7z -> 30\UniwillService). Reasons, all checked before deciding:
     #   * the vendor full layout is `<ServiceDir>\MyControlCenter\GCUService.exe` at a FIXED depth
     #     under the GCU root. If the leaf name were kept, the unpacked tree inside the 7z has the
@@ -693,7 +693,6 @@ function New-GcuUnpackDir {
 
 # 出厂值：归档大小 + SHA256（判断"解包失败"到底是工具被拦还是归档坏了）
 $script:PayloadArchiveFactory = @{
-    '1020' = @{ Size = 9167136;  Sha256 = '3F8835ADC7E4140734A68FB33344818DB57836DA6FC687513CB0949090DB3163'; Name = '1020.7z' }
     '30'   = @{ Size = 8802015;  Sha256 = '199A5124B1B700856BB77BBDD6133713DBBA47307E0B90454387011BE3BD54DE'; Name = '30.7z' }
     '40'   = @{ Size = 17106392; Sha256 = '17826E53405C7B7C02FBB3DDF5828EA5B15292BA507956D885D337741F7BB3B0'; Name = '50.7z' }   # 2026-10-21: 40 系暂用 50 载荷
     '50'   = @{ Size = 17106392; Sha256 = '17826E53405C7B7C02FBB3DDF5828EA5B15292BA507956D885D337741F7BB3B0'; Name = '50.7z' }
@@ -702,7 +701,6 @@ $script:PayloadArchiveFactory = @{
 }
 # 落地后的期望值：AiStoneService 下的**文件数 + 总字节**（本机 5 变体实测，2026-10-15）
 $script:PayloadLandedExpect = @{
-    '1020' = @{ Files = 175; Bytes = 42456148 }
     '30'   = @{ Files = 173; Bytes = 46012624 }
     '40'   = @{ Files = 93;  Bytes = 55608072 }   # 2026-10-21: 40 系暂用 50 载荷 ⇒ 落地期望值同 50
     '50'   = @{ Files = 93;  Bytes = 55608072 }
@@ -729,9 +727,9 @@ function Test-GcuArchiveMatchesFactory {
 function Resolve-LandedServiceDir {
     # 找出"人工放好的"载荷服务目录。
     # ⭐⭐ 2026-10-15（owner 指出「UniwillService 呢」）：⭐ **必须同时认两个名字** ——
-    #   1020 / 30 的归档里那个文件夹叫 **UniwillService**（我们落地时才改名成 AiStoneService），
+    #   30 的归档里那个文件夹叫 **UniwillService**（我们落地时才改名成 AiStoneService），
     #   40 / 50 / WJXY 才叫 AiStoneService。⭐ 用户手工解压拿到的是**归档里的原名** ⇒
-    #   若只认 AiStoneService，1020/30 的手工兜底会直接失败 ❌（本轮实测确认归档内确为 UniwillService）。
+    #   若只认 AiStoneService，30 的手工兜底会直接失败 ❌（本轮实测确认归档内确为 UniwillService）。
     # ⭐ 并容忍多套一层变体目录（"解压到当前文件夹"会得到 20\UniwillService 这种）。
     param([string]$TargetDir)
     if ([string]::IsNullOrWhiteSpace($TargetDir) -or -not (Test-Path -LiteralPath $TargetDir)) { return $null }
@@ -788,7 +786,7 @@ function Test-LandedPayloadMatches {
 
 function Write-ManualPayloadFallback {
     # 放包 + 写脚本与说明 + 弹文件夹。返回目标文件夹路径。⛔ 不抛异常（调用方随后按 Warning 退出）。
-    # ⭐ ServiceDirInArchive：⭐ 归档里那个服务文件夹的**原名** —— 1020/30 是 `UniwillService`，
+    # ⭐ ServiceDirInArchive：⭐ 归档里那个服务文件夹的**原名** —— 30 是 `UniwillService`，
     #   40/50/WJXY 是 `AiStoneService`（2026-10-15 实测）。说明文案必须写对，否则用户会找不到。
     param([string]$Archive, [string]$Variant, [string]$InnerRoot, [string]$ServiceDirInArchive, [string]$TargetDir, [bool]$DryRun)
     $script:ManualPayloadDir = $TargetDir
@@ -842,7 +840,7 @@ MROToolkit：GCU 载荷自动解压失败，请手动完成（约 2 分钟）
        · 没装 7-Zip：Windows 自带的也行，在本文件夹打开命令行执行：
              tar -xf $archiveName
      解压后会多出一个 $InnerRoot 文件夹，里面是 $ServiceDirInArchive
-     （不同型号这里的名字不一样：1020/30 是 UniwillService，40/50/WJXY 是 AiStoneService；
+     （不同型号这里的名字不一样：30 是 UniwillService，40/50/WJXY 是 AiStoneService；
        两种名字脚本都认，不用改名、也不用挪位置）
   2) 在本文件夹右键 `安装GCU.cmd` → 以管理员身份运行
        · 它会校验 $ServiceDirInArchive（文件数、总字节、关键文件签名），
@@ -958,7 +956,7 @@ function Expand-GcuPayloadArchive {
 
     .DESCRIPTION
         2026-10-14 (7z payload switch): each shipped payload is one self-contained 7z.
-        The archive's INTERNAL top folder is not always the variant key (1020.7z holds '20',
+        The archive's INTERNAL top folder is not always the variant key (30.7z holds '30',
         30.7z holds '30'), so the caller passes the expected InnerRoot and we assert on it;
         anything else means the archive and the catalog disagree and must not be installed.
 
@@ -1025,7 +1023,6 @@ function Expand-GcuPayloadArchive {
         #   * 归档完好却仍失败 => 那就是**解压目标目录**的问题（%TEMP% 不可写 / 被安全软件拦 / 卷满）。
         # 这两类原因的处理完全不同，原日志无法区分。
         # NOTE（出厂值，2026-10-15 实测）：
-        #   1020.7z   9167136 B  3F8835ADC7E4140734A68FB33344818DB57836DA6FC687513CB0949090DB3163
         #   30.7z     8802015 B  199A5124B1B700856BB77BBDD6133713DBBA47307E0B90454387011BE3BD54DE
         #   40.7z    14444731 B  1A8B0232B68A0F14ADA536A28F94FC34C045C46A177C453DD8714A5FDE9D2123
         #   50.7z    17106392 B  17826E53405C7B7C02FBB3DDF5828EA5B15292BA507956D885D337741F7BB3B0
@@ -1040,7 +1037,7 @@ function Expand-GcuPayloadArchive {
         # **优先用系统自带的 `tar.exe`（bsdtar / libarchive，微软签名）解包** —— 它原生支持读取 7z，
         # 而且**不需要往 %TEMP% 落地一个未签名的 `7za.exe`**（那正是最可能被安全软件 / ASR 规则拦掉的形态：
         # "阻止未满足流行度/年龄/受信任列表的可执行文件运行"）。
-        # 本机逐字节验证（2026-10-15）：5 个载荷（1020/30/40/50/WJXY）用 tar 与 7za 解出的
+        # 本机逐字节验证（2026-10-15）：载荷（30/40/50/WJXY）用 tar 与 7za 解出的
         # **文件数 / 总字节 / 完整文件名单完全一致**（175/173/71/93/98，名称差异 0）。
         # tar 不存在（Windows < 1803）或解失败时，才回退到随包的 7za.exe。
         $systemTar = Join-Path $env:SystemRoot 'System32\tar.exe'
@@ -1174,7 +1171,7 @@ function Expand-GcuPayloadArchive {
         #      diagnostics bundle can pinpoint which variant/archive went wrong) ----
         # 1) The two files EVERY generation ships must be inside the service directory we just
         #    located. GCUUtil.exe / OSDTpDetect.exe are deliberately NOT asserted: measured
-        #    2026-10-14, GCUUtil.exe only exists in 50.7z / WJXY.7z and 1020/30/40 have none, so
+        #    2026-10-14, GCUUtil.exe only exists in 50.7z / WJXY.7z and 30/40 have none, so
         #    requiring it would fail three currently-correct variants.
         $svcRequired = @('GCUBridge.exe', 'MyControlCenter\GCUService.exe')
         foreach ($rel in $svcRequired) {
@@ -1185,7 +1182,7 @@ function Expand-GcuPayloadArchive {
         }
         Write-Log ("  payload invariant OK: {0}\{1} carries {2}" -f $InnerRoot, $ServiceDir, ($svcRequired -join ' + '))
         # 2) Legacy-naming sentinel: when the catalog says the archive-internal service dir is
-        #    'UniwillService' (only 1020/30), that directory MUST still be there. If someone
+        #    'UniwillService' (only 30), that directory MUST still be there. If someone
         #    "helpfully" rewrites the catalog to AiStoneService for those two, the Join-Path above
         #    would already have thrown - this names the regression explicitly in the log.
         if ($ServiceDir -eq 'UniwillService') {
@@ -1212,14 +1209,13 @@ function Get-GcuPayloadArchiveFor {
 
     $v = $Variant.Trim().ToUpperInvariant() -replace '\s+', ''
     $table = @{
-        '1020' = @{ FileName = '1020.7z'; InnerRoot = '20';    ServiceDir = 'UniwillService' }
         '30'   = @{ FileName = '30.7z';   InnerRoot = '30';    ServiceDir = 'UniwillService' }
         '40'   = @{ FileName = '50.7z';   InnerRoot = '50';    ServiceDir = 'AiStoneService' }   # 2026-10-21: 40 系暂用 50 载荷
         '50'   = @{ FileName = '50.7z';   InnerRoot = '50';    ServiceDir = 'AiStoneService' }
         'WJ' = @{ FileName = 'WJ.7z'; InnerRoot = 'WJXY'; ServiceDir = 'AiStoneService' }
         'WJXY' = @{ FileName = 'WJ.7z'; InnerRoot = 'WJXY'; ServiceDir = 'AiStoneService' }
     }
-    if (-not $table.ContainsKey($v)) { throw ("unknown GCU variant '$Variant' (known: 1020, 30, 40, 50, WJ, WJXY)") }
+    if (-not $table.ContainsKey($v)) { throw ("unknown GCU variant '$Variant' (known: 30, 40, 50, WJ, WJXY)") }
     $e = $table[$v]
     return [pscustomobject]@{
         Variant   = $v
@@ -2067,7 +2063,7 @@ function Set-InstallMarker {
         Set-ItemProperty -LiteralPath $key -Name 'GcuVariant' -Value $markerVariant
         Write-Log ("  GcuVariant marker = {0} (selection={1}, payload={2})" -f $markerVariant, $Selection.Variant, $markerVariant)
         # 2026-10-14: the service dir now comes from the unpacked archive's own layout
-        # (UniwillService for 1020/30, AiStoneService for 40/50/WJXY).
+        # (UniwillService for 30, AiStoneService for 40/50/WJXY).
         $serviceDirName = $null
         if ($Selection.PSObject.Properties.Name -contains 'ServiceDir') { $serviceDirName = $Selection.ServiceDir }
         if ([string]::IsNullOrWhiteSpace($serviceDirName)) { $serviceDirName = 'AiStoneService' }
@@ -2711,10 +2707,10 @@ if (Test-Path -LiteralPath $zaProbe) {
     Assert-SignedFile -Path $serviceExe -Label 'GCUBridge (landed)'
     Assert-SignedFile -Path $gcuServiceExe -Label 'GCUService (landed)'
     # ---- anti-regression: the rename actually happened, and the target tree is complete ----
-    # 1020/30 unpack to a folder called 'UniwillService' inside their archive and are laid down as
+    # 30 unpacks to a folder called 'UniwillService' inside its archive and is laid down as
     # 'AiStoneService'. If that rename ever silently stops working, the copy would land the tree
     # under the wrong leaf (or nest it) and the service would start from the wrong path - which is
-    # exactly the regression the owner asked to be caught before a 1020/30 machine sees it.
+    # exactly the regression the owner asked to be caught before a 30 machine sees it.
     # Variant-aware: only the archives whose INTERNAL name is 'UniwillService' can leave such a
     # residue, and only they would show a stale sibling inside the target directory.
     if ($archiveInfo.ServiceDir -eq 'UniwillService') {

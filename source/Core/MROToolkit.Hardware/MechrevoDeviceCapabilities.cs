@@ -39,7 +39,6 @@ public sealed class MechrevoDeviceCapabilities
 
 	public string BiosVersion { get; init; } = "";
 
-	public bool IsMechrevo { get; init; }
 
 	public bool ProfileAvailable { get; init; }
 
@@ -286,7 +285,6 @@ public sealed class MechrevoDeviceCapabilities
 		// 50 系 GCU（ConnectionSwitch 系列）用 IGpuOnlyConnectionSwitch_Support=Enable 表达核显能力；40 系 GCU 用 iGPUModeOnlySupport。两者均认。
 		bool igpuOnly = Flag(new string[4] { "iGPUModeOnlySupport", "IGpuOnlyModeSupport", "IntegratedGpuOnlySupport", "IGpuOnlyConnectionSwitch_Support" });
 		string text = Identity(new string[3] { "SystemManufacturer", "Manufacturer", "Vendor" });
-		string value = Identity(new string[2] { "BaseBoardManufacturer", "BaseboardManufacturer" });
 		return new MechrevoDeviceCapabilities
 		{
 			ProjectId = (Value(new string[5] { "BIOS_PROJECT_ID", "BIOSProjectID", "BIOSProjectId", "ProjectID", "ProjectId" })?.ToString() ?? ""),
@@ -296,7 +294,6 @@ public sealed class MechrevoDeviceCapabilities
 			SystemSku = Identity(new string[4] { "SystemSKU", "SystemSku", "SKU", "SkuNumber" }),
 			BaseboardProduct = Identity(new string[3] { "BaseBoardProduct", "BaseboardProduct", "BoardProduct" }),
 			BiosVersion = Identity(new string[3] { "BIOSVersion", "BiosVersion", "SMBIOSBIOSVersion" }),
-			IsMechrevo = (IsMechrevoName(text) || IsMechrevoName(value)),
 			ProfileAvailable = (values.Count > 0),
 			Keyboard = (Flag(new string[5] { "KeyboardSupport", "RGBKeyboardSupport", "SingleColorKeyboardSupport", "KeyboardLightSupport", "KeyboardBacklightSupport" }) || num > 0),
 			Lightbar = Flag(new string[5] { "LightbarSupport", "LightBarSupport", "HidLightbarSupport", "IsLightbarSupport", "Lightbar_Support" }),
@@ -473,14 +470,5 @@ public sealed class MechrevoDeviceCapabilities
 				identity[text] = value;
 			}
 		}
-	}
-
-	private static bool IsMechrevoName(string value)
-	{
-		if (!value.Contains("MECHREVO", StringComparison.OrdinalIgnoreCase))
-		{
-			return value.Contains("MECH REV", StringComparison.OrdinalIgnoreCase);
-		}
-		return true;
 	}
 }

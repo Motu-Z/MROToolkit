@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using MechrevoLite.Hardware;
+using MROToolkit.Hardware;
 
 /// <summary>
 /// 2026-10-12 离线夹具：断言键盘灯「门控真值表」。
 ///
-/// <para>被测代码 = 产品源码 <c>source\MechrevoLite.Hardware\LightingState.cs</c> 的
+/// <para>被测代码 = 产品源码 <c>source\MROToolkit.Hardware\LightingState.cs</c> 的
 /// <see cref="LightingState.ShouldWriteKeyboardLighting" /> / <see cref="LightingState.ResolveEffectiveKbPower" />
 /// / <see cref="LightingState.ShouldClearExplicitOffOnHardwareOn" /> /
 /// <see cref="LightingState.DecideKeyboardLighting" />（⭐ 直接 Link 编译，⛔ 不是复制一份逻辑）。</para>
@@ -311,11 +311,11 @@ internal static class Program
 		Check("用户改设置 ⇒ 无条件下发",
 			LightingIdleTimerPolicy.Decide(10, 10, explicitChange: true) == IdleTimerAction.PushLocal, true);
 		Check("本地 10 秒 · 后端 10 分钟 ⇒ 采用后端（不缩小）",
-			LightingIdleTimerPolicy.Decide(10, 10, explicitChange: false) == IdleTimerAction.AdoptGcu, true);
+			LightingIdleTimerPolicy.Decide(10, 600, explicitChange: false) == IdleTimerAction.AdoptGcu, true);
 		Check("本地 30 分钟 · 后端 10 分钟 ⇒ 推送本地",
-			LightingIdleTimerPolicy.Decide(1800, 10, explicitChange: false) == IdleTimerAction.PushLocal, true);
+			LightingIdleTimerPolicy.Decide(1800, 600, explicitChange: false) == IdleTimerAction.PushLocal, true);
 		Check("两边相同 ⇒ 不动",
-			LightingIdleTimerPolicy.Decide(600, 10, explicitChange: false) == IdleTimerAction.Nothing, true);
+			LightingIdleTimerPolicy.Decide(600, 600, explicitChange: false) == IdleTimerAction.Nothing, true);
 		Check("本地=关闭 ⇒ 不动后端",
 			LightingIdleTimerPolicy.Decide(0, 10, explicitChange: false) == IdleTimerAction.Nothing, true);
 		Check("后端未上报 ⇒ 推本地",

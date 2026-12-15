@@ -16,7 +16,7 @@ namespace MROToolkit.Hardware;
 /// <item>1.2.x ⇒ 50 系 GCU；</item>
 /// <item>1.0.2.70 且 exe 体积大（&gt; 5 MB）⇒ 40 家族（40 / 40B 同形态）；</item>
 /// <item>1.0.2.70 且 exe 体积小（30 系那份很散、exe 约 1.7 MB）⇒ 30 系；</item>
-/// <item>更老版本（小体积）⇒ 10/16/20 系（1020）。</item>
+/// <item>更老版本不再按 10/16/20 系 GCU 识别。</item>
 /// </list>
 /// <para>注册表登记存在时一律以登记为准；识别结果只做兜底，读不到时返回空串（不猜）。</para>
 /// </summary>
@@ -39,6 +39,15 @@ internal static class GcuIdentity
 		{
 			string text = RegistryVariant;
 			string text2 = DetectedVariant;
+			if (IsRetiredLegacyVariant(text))
+			{
+				Logger.WriteError("[gcu] GcuVariant=1020 已停止支持（10/16/20 系改用本地 EC）⇒ 忽略旧标记");
+				text = "";
+			}
+			if (IsRetiredLegacyVariant(text2))
+			{
+				text2 = "";
+			}
 			// 40 系安装器会临时铺 50.7z 载荷（40.7z 暂不随包），但登记仍是 40；
 			// 这种组合是设计内状态，不能按载荷版本改成 50，否则 40 系分支会被整体带偏。
 			if (GcuVariantFamily.Is40(text) && string.Equals(text2, "50", StringComparison.OrdinalIgnoreCase))
@@ -64,6 +73,9 @@ internal static class GcuIdentity
 			return text2;
 		}
 	}
+
+	private static bool IsRetiredLegacyVariant(string variant) =>
+		string.Equals((variant ?? "").Trim(), "1020", StringComparison.OrdinalIgnoreCase);
 
 	private static int _correctedVariantPersisted;
 
@@ -182,7 +194,8 @@ internal static class GcuIdentity
 				}
 				else
 				{
-					variant = "1020";
+					Logger.WriteError("[gcu] 旧版 10/16/20 GCU 载荷不再受支持：" + path);
+					continue;
 				}
 				Logger.WriteLineIfChanged("gcu-identity", "[gcu] 变体特征识别：path=" + path
 					+ " version=" + (version.Length == 0 ? "(无)" : version)

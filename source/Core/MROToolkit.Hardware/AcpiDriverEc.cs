@@ -165,6 +165,7 @@ internal static class AcpiDriverEc
 
     internal static bool TryWriteByte(int address, int value)
     {
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return false;
         // 第一次写 EC 之前存一份 0x700..0x7FF 基线，12 秒后自动对比。
         if (address < 0 || address > ushort.MaxValue || value < 0 || value > 255)
         {

@@ -79,6 +79,21 @@ public class CorePolicyTests
     }
 
     [Fact]
+    public void X10TiSUsesLocalEcRouteWhileWaitingForItsDriver()
+    {
+        var identity = MachineIdentity.ForTest(board: "GM7MPHS", model: "X10Ti-S Series GM7MPHS", gcuInstalled: true);
+        var availability = BackendRouter.RouteAvailability.None with { GcuReachable = true };
+
+        Assert.False(identity.Tongfang1020EcReady);
+        Assert.Equal(MechrevoBackendKind.TongfangEc, BackendRouter.Decide(identity, availability).Backend);
+
+        var ready = identity with { TongfangEcProjectId = 0x06 };
+        Assert.True(ready.Tongfang1020EcReady);
+        Assert.Equal(MechrevoBackendKind.TongfangEc, BackendRouter.Decide(ready, availability).Backend);
+        Assert.False((identity with { Model = "Other" }).Tongfang1020Family);
+    }
+
+    [Fact]
     public void Tongfang1020LocalProfilePlansEcWrites()
     {
         var settings = new PerfModeSettings

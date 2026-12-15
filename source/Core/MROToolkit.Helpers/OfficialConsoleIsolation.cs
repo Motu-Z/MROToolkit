@@ -21,7 +21,7 @@ namespace MROToolkit.Helpers;
 
 public static class OfficialConsoleIsolation
 {
-	public sealed record IsolationStatus(bool Isolated, bool OfficialUiRunning, bool OfficialUiInstalled, bool GcuRunning, string Detail, bool GcuServicesDisabled = false);
+	public sealed record IsolationStatus(bool IsEcMode, bool Isolated, bool OfficialUiDetected, bool OfficialUiIsolated, bool? GcuServicesDisabled, bool GcuServicesInstalled);
 
 	public sealed record OperationResult(bool Success, string Message, int AffectedItems);
 
@@ -131,6 +131,13 @@ public static class OfficialConsoleIsolation
 	private static readonly string[] UiProcessNames = new string[5] { "CCUWinUI", "SystrayComponent", "ControlCenterU", "GamingCenterU", "GCUUI" };
 
 	private static readonly string[] GcuServiceNames = new string[3] { "GCUService", "GCUBridge", "AiStoneService" };
+	private static readonly Lazy<string[]> StartupGcuServices = new(() =>
+		GcuServiceNames.Where(Hardware.GcuEcMode.GcuServiceKeyExists).ToArray());
+	private const uint ServiceStopped = 1;
+	private const uint ServiceStartPending = 2;
+	private const uint ServiceStopPending = 3;
+	private const uint ServiceRunning = 4;
+	private const int DisabledServiceStartMode = 4;
 
 	private static readonly string[] OfficialMarkers = new string[7] { "CCUWinUI.exe", "SystrayComponent.exe", "ControlCenterU.exe", "GamingCenterU.exe", "GCUUI.exe", "CCU.WinUI_", "CCU.WinUI_wrbgcf7aesyd8" };
 
@@ -143,6 +150,25 @@ public static class OfficialConsoleIsolation
 	};
 
 	private static readonly object StateLock = new object();
+	private const string EcTakeoverKey = "ec_official_console_takeover";
+	private static volatile bool ecTakeoverReady;
+	private static int ecTakeoverChanging;
+
+	internal static bool EcTakeoverRequested => AppConfig.IsNotFalse(EcTakeoverKey);
+	internal static bool Available => Hardware.FeatureVisibility.ControlModeCard(Program.hw);
+	internal static bool CanDetect => Available || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
+	internal static bool CanIsolate => Available && StartupGcuServices.Value.Length != 0;
+	internal static bool WasGcuServiceInstalledAtStartup(string name) => StartupGcuServices.Value.Contains(name);
+	internal static void DetectGcuServicesAtStartup()
+	{
+		if (CanDetect) _ = StartupGcuServices.Value;
+	}
+	internal static bool EcReadOnly => Hardware.GcuEcMode.IsEcMode
+		&& (!EcTakeoverRequested || !ecTakeoverReady || EcTakeoverChanging)
+		&& CanIsolate;
+	internal static bool EcTakeoverChanging => Volatile.Read(ref ecTakeoverChanging) != 0;
+	internal static event System.Action? EcTakeoverStateChanged;
+	internal static void NotifyEcTakeoverStateChanged() => EcTakeoverStateChanged?.Invoke();
 
 	private static readonly object InstallationProbeLock = new object();
 
@@ -199,42 +225,40 @@ public static class OfficialConsoleIsolation
 		return true;
 	}
 
-	public static IsolationStatus GetStatus(bool runtimeGcuConnected = false)
+	public static IsolationStatus GetStatus()
 	{
-		bool isolated = TryReadSnapshot()?.Isolated ?? false;
-		bool flag = IsOfficialUiRunning();
-		bool flag2 = IsOfficialUiInstalled();
-		if (!flag2)
-		{
-			// 2026-10-06：包未注册时，WindowsApps 下可能只剩旧目录残留 —— 判定仍是"未检测到"，
-			// 但把残留写进日志，避免与安装器 Install-Gcu.ps1 的 "no official console package found" 判据看起来矛盾。
-			LogWindowsAppsResidueIfAny();
-		}
-		bool gcuRunning = runtimeGcuConnected || (IsProcessRunning("GCUBridge") && IsProcessRunning("GCUService"));
-		string detail = DescribeStatus(isolated, flag, flag2, gcuRunning);
-		bool servicesDisabled = (TryReadSnapshot()?.Services.Count ?? 0) > 0;
-		return new IsolationStatus(isolated, flag, flag2, gcuRunning, detail, servicesDisabled);
+		bool ecMode = Hardware.GcuEcMode.IsEcMode || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
+		bool gcuInstalled = StartupGcuServices.Value.Length != 0;
+		bool isolated = Available && gcuInstalled && (ecMode ? EcTakeoverRequested : IsIsolated);
+		bool uiRunning = IsOfficialUiRunning();
+		bool uiInstalled = IsOfficialUiInstalled();
+		if (!uiInstalled) LogWindowsAppsResidueIfAny();
+		bool? servicesDisabled = ecMode && gcuInstalled ? AreGcuServicesDisabled() : null;
+		return new IsolationStatus(ecMode, isolated, uiRunning || uiInstalled, isolated && !uiRunning,
+			servicesDisabled, gcuInstalled);
 	}
 
-	internal static string DescribeStatus(bool isolated, bool uiRunning, bool installed, bool gcuRunning)
+	private static bool? AreGcuServicesDisabled()
 	{
-		if (!isolated)
+		bool? allDisabled = true;
+		foreach (string name in StartupGcuServices.Value)
 		{
-			if (!(uiRunning | installed))
+			try
 			{
-				return Strings.OffConsoleNotDetected;
+				using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + name);
+				if (key?.GetValue("Start") is int mode)
+				{
+					if (mode != DisabledServiceStartMode) return false;
+					continue;
+				}
 			}
-			return Strings.OffConsoleNoUninstall;
-		}
-		if (!uiRunning)
-		{
-			if (!gcuRunning)
+			catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
 			{
-				return Strings.OffConsoleIsolatedWaiting;
+				Logger.WriteLineThrottled("official-service-start-mode:" + name, ex.Message, 10000);
 			}
-			return Strings.OffConsoleIsolatedGcuOnly;
+			allDisabled = null;
 		}
-		return Strings.OffConsoleIsolationError;
+		return allDisabled;
 	}
 
 	/// <summary>
@@ -307,6 +331,8 @@ public static class OfficialConsoleIsolation
 				}
 			}
 			IsolationSnapshot isolationSnapshot = CaptureSnapshot(includeGcuServices);
+			if (!includeGcuServices && snapshotReadResult.Snapshot is { } previous)
+				isolationSnapshot.Services = previous.Services;
 			SaveSnapshot(isolationSnapshot);
 			int num = 0;
 			try
@@ -331,7 +357,7 @@ public static class OfficialConsoleIsolation
 				bool flag = false;
 				try
 				{
-					RestoreOutcome restoreOutcome = RestoreSnapshot(isolationSnapshot);
+					RestoreOutcome restoreOutcome = RestoreSnapshot(isolationSnapshot, includeGcuServices);
 					flag = !restoreOutcome.IsSilentNoOp && restoreOutcome.Failed == 0;
 					Logger.WriteLine($"Isolation rollback: restored={restoreOutcome.Restored} skipped={restoreOutcome.Skipped} failed={restoreOutcome.Failed}");
 				}
@@ -354,7 +380,7 @@ public static class OfficialConsoleIsolation
 		}
 	}
 
-	public static OperationResult Restore()
+	public static OperationResult Restore(bool restoreGcuServices = true)
 	{
 		EnsureAdministrator();
 		lock (StateLock)
@@ -371,14 +397,14 @@ public static class OfficialConsoleIsolation
 			IsolationSnapshot snapshot = snapshotReadResult.Snapshot;
 			try
 			{
-				RestoreOutcome restoreOutcome = RestoreSnapshot(snapshot);
+				RestoreOutcome restoreOutcome = RestoreSnapshot(snapshot, restoreGcuServices);
 				Logger.WriteLine($"Official console restore: restored={restoreOutcome.Restored} skipped={restoreOutcome.Skipped} failed={restoreOutcome.Failed} expected={restoreOutcome.Expected}");
-				if (restoreOutcome.IsSilentNoOp)
+				if (restoreOutcome.IsSilentNoOp && restoreOutcome.Failed == 0)
 				{
 					// 已经没有实际被改动的项（原厂控制台重装过、启动项自己回来了等）时，隔离标记必须一起清掉：
 					// 否则按钮永远停在「取消隔离」，用户再也点不掉，状态文案也会一直挂着「GCU 服务已停用」。
 					snapshot.Isolated = false;
-					snapshot.Services.Clear();
+					if (restoreGcuServices) snapshot.Services.Clear();
 					snapshot.UpdatedUtc = DateTime.UtcNow;
 					SaveSnapshot(snapshot);
 					Logger.WriteLine("Official console restore: nothing to restore, isolation flag cleared (expected=" + restoreOutcome.Expected + " skipped=" + restoreOutcome.Skipped + ")");
@@ -393,7 +419,7 @@ public static class OfficialConsoleIsolation
 				snapshot.Isolated = false;
 				// 服务已经按记录的启动类型还原过，条目必须一起清掉：
 				// 否则 GetStatus 仍按「Services 有记录」报告「GCU 服务已停用」，界面文案永远挂在隔离状态。
-				snapshot.Services.Clear();
+				if (restoreGcuServices) snapshot.Services.Clear();
 				snapshot.UpdatedUtc = DateTime.UtcNow;
 				SaveSnapshot(snapshot);
 				return new OperationResult(Success: true, Strings.OffConsoleRestoreComplete, restoreOutcome.Restored);
@@ -406,24 +432,76 @@ public static class OfficialConsoleIsolation
 		}
 	}
 
-	public static async Task<OperationResult> SetIsolationAsync(bool isolate, bool includeGcuServices = false)
+	public static async Task<OperationResult> SetIsolationAsync(bool isolate)
 	{
-		try { return await ChangeIsolationAsync(isolate, includeGcuServices); }
-		finally { Hardware.GcuEcMode.RefreshIsolationGuard(); }
+		if (!CanIsolate) return new(false, Strings.OffConsoleNotDetected, 0);
+		if (Hardware.GcuEcMode.IsEcMode)
+			return await SetEcTakeoverAsync(isolate);
+		if (Interlocked.Exchange(ref ecTakeoverChanging, 1) != 0)
+			return new(false, Strings.OffConsoleElevationIncomplete, 0);
+		try
+		{
+			if (!isolate) Hardware.GcuEcMode.StopIsolationGuard();
+			return await ChangeUiIsolationAsync(isolate);
+		}
+		finally
+		{
+			Volatile.Write(ref ecTakeoverChanging, 0);
+			Hardware.GcuEcMode.RefreshIsolationGuard();
+		}
 	}
 
-	private static async Task<OperationResult> ChangeIsolationAsync(bool isolate, bool includeGcuServices)
+	internal static async Task<OperationResult> SetEcTakeoverAsync(bool takeOver)
+	{
+		if (!CanIsolate || !Hardware.GcuEcMode.IsEcMode)
+			return new(false, Strings.OffConsoleNotDetected, 0);
+		if (Interlocked.Exchange(ref ecTakeoverChanging, 1) != 0)
+			return new(false, Strings.OffConsoleElevationIncomplete, 0);
+		NotifyEcTakeoverStateChanged();
+		try
+		{
+			return await System.Threading.Tasks.Task.Run(() =>
+			{
+				if (!takeOver) Hardware.GcuEcMode.StopIsolationGuard();
+				lock (StateLock)
+				{
+					AppConfig.Set(EcTakeoverKey, takeOver ? 1 : 0);
+					AppConfig.Flush();
+					if (takeOver)
+					{
+						var result = EnsureEcModeIsolation();
+						return new OperationResult(result.Ok, result.Detail, 0);
+					}
+					ecTakeoverReady = false;
+					OperationResult restored = Restore();
+					var services = ResumeGcuServicesForEcMode(releaseToOfficial: true);
+					return new OperationResult(restored.Success && services.Ok,
+						restored.Message + " · " + services.Detail, restored.AffectedItems);
+				}
+			});
+		}
+		finally
+		{
+			Volatile.Write(ref ecTakeoverChanging, 0);
+			if (takeOver && !EcReadOnly && ecTakeoverReady)
+				Hardware.GcuEcExperimental.TryEnableHotkeyNotify();
+			NotifyEcTakeoverStateChanged();
+			Hardware.GcuEcMode.RefreshIsolationGuard();
+		}
+	}
+
+	private static async Task<OperationResult> ChangeUiIsolationAsync(bool isolate)
 	{
 		if (IsAdministrator())
 		{
-			return await System.Threading.Tasks.Task.Run(() => (!isolate) ? Restore() : Enable(includeGcuServices));
+			return await System.Threading.Tasks.Task.Run(() => isolate ? Enable() : Restore(restoreGcuServices: false));
 		}
 		try
 		{
 			using Process helper = Process.Start(new ProcessStartInfo
 			{
 				FileName = Application.ExecutablePath,
-				Arguments = isolate ? (includeGcuServices ? "--official-isolate --official-isolate-services" : "--official-isolate") : "--official-restore",
+				Arguments = isolate ? "--official-isolate" : "--official-restore --official-restore-ui-only",
 				UseShellExecute = true,
 				Verb = "runas",
 				WorkingDirectory = AppContext.BaseDirectory,
@@ -461,6 +539,7 @@ public static class OfficialConsoleIsolation
 	public static void StartGuardIfNeeded()
 	{
 		StopGuard();
+		if (!CanIsolate || (Hardware.GcuEcMode.IsEcMode && !EcTakeoverRequested)) return;
 		IsolationSnapshot? isolationSnapshot = TryReadSnapshot();
 		if (isolationSnapshot == null || !isolationSnapshot.Isolated)
 		{
@@ -567,7 +646,7 @@ public static class OfficialConsoleIsolation
 
 	private static void CaptureServices(List<ServiceEntry> entries)
 	{
-		foreach (string name in GcuServiceNames)
+		foreach (string name in StartupGcuServices.Value)
 		{
 			try
 			{
@@ -670,7 +749,17 @@ public static class OfficialConsoleIsolation
 				RedirectStandardError = true
 			};
 			using Process process = Process.Start(info)!;
-			return process.WaitForExit(8000) && process.ExitCode == 0;
+			var output = process.StandardOutput.ReadToEndAsync();
+			var error = process.StandardError.ReadToEndAsync();
+			if (!process.WaitForExit(8000))
+			{
+				process.Kill();
+				Logger.WriteLine("sc " + arguments + " timed out");
+				return false;
+			}
+			if (process.ExitCode == 0) return true;
+			Logger.WriteLine($"sc {arguments} failed ({process.ExitCode}): {output.GetAwaiter().GetResult().Trim()} {error.GetAwaiter().GetResult().Trim()}");
+			return false;
 		}
 		catch (Exception ex)
 		{
@@ -679,24 +768,19 @@ public static class OfficialConsoleIsolation
 		}
 	}
 
-	private static bool IsServiceRunning(string name)
+	private static bool IsServiceRunning(string name) => GetServiceState(name) == ServiceRunning;
+
+	private static uint? GetServiceState(string name)
 	{
 		try
 		{
-			ProcessStartInfo info = new ProcessStartInfo("sc.exe", "query " + name)
-			{
-				UseShellExecute = false,
-				CreateNoWindow = true,
-				RedirectStandardOutput = true
-			};
-			using Process process = Process.Start(info)!;
-			string text = process.StandardOutput.ReadToEnd();
-			process.WaitForExit(5000);
-			return text.Contains("RUNNING", StringComparison.OrdinalIgnoreCase);
+			Diagnostics.DiagnosticConfigInfo.QueryServiceState(name, out uint state, out _);
+			return state;
 		}
-		catch
+		catch (Win32Exception ex)
 		{
-			return false;
+			Logger.WriteLineThrottled("official-service-state:" + name, ex.Message, 10000);
+			return null;
 		}
 	}
 
@@ -1052,12 +1136,13 @@ public static class OfficialConsoleIsolation
 		};
 	}
 
-	private static RestoreOutcome RestoreSnapshot(IsolationSnapshot snapshot)
+	private static RestoreOutcome RestoreSnapshot(IsolationSnapshot snapshot, bool restoreGcuServices)
 	{
 		int num = 0;
 		int num2 = 0;
 		int num3 = 0;
-		int expected = snapshot.RegistryEntries.Count + snapshot.ScheduledTasks.Count + snapshot.StartupFiles.Count + snapshot.Services.Count;
+		int expected = snapshot.RegistryEntries.Count + snapshot.ScheduledTasks.Count + snapshot.StartupFiles.Count
+			+ (restoreGcuServices ? snapshot.Services.Count : 0);
 		foreach (RegistryStartupEntry registryEntry in snapshot.RegistryEntries)
 		{
 			if (!IsRestorableRegistryEntry(registryEntry.Hive, registryEntry.KeyPath, registryEntry.Name, registryEntry.Kind))
@@ -1148,7 +1233,7 @@ public static class OfficialConsoleIsolation
 				num3++;
 			}
 		}
-		num += RestoreServices(snapshot.Services);
+		if (restoreGcuServices) num += RestoreServices(snapshot.Services);
 		return new RestoreOutcome(num, num2, num3, expected);
 	}
 
@@ -1402,7 +1487,8 @@ public static class OfficialConsoleIsolation
 		try
 		{
 			string path2 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OEM");
-			return Directory.Exists(path2) && Directory.EnumerateFiles(path2, "ControlCenterU.exe", SearchOption.AllDirectories).Any();
+			return Directory.Exists(path2) && Directory.EnumerateFiles(path2, "*.exe", SearchOption.AllDirectories)
+				.Any(file => UiProcessNames.Contains(Path.GetFileNameWithoutExtension(file), StringComparer.OrdinalIgnoreCase));
 		}
 		catch
 		{
@@ -1563,6 +1649,8 @@ public static class OfficialConsoleIsolation
 	{
 		lock (StateLock)
 		{
+			if (!CanIsolate || !EcTakeoverRequested)
+				return (true, "未启用 EC 接管");
 			try
 			{
 				int killed = StopOfficialUiProcesses();
@@ -1583,15 +1671,20 @@ public static class OfficialConsoleIsolation
 						touched++;
 					}
 				}
+				if (GcuRuntimeRunning()) Hardware.GcuEcMode.StopGcuNow();
+				bool gcuLeft = GcuRuntimeRunning() || StartupGcuServices.Value.Any(name => GetServiceState(name) != ServiceStopped);
 				bool uiLeft = IsOfficialUiRunning();
-				bool gcuLeft = GcuRuntimeRunning();
 				string detail = "关界面=" + killed + " · 处理服务=" + touched + "/" + entries.Count
 					+ " · 仍有界面=" + uiLeft + " 仍有服务=" + gcuLeft;
 				Logger.WriteLine("[official-console] EC 模式对齐：" + detail);
-				return (!uiLeft && !gcuLeft, detail);
+				ecTakeoverReady = !uiLeft && !gcuLeft && touched == entries.Count;
+				NotifyEcTakeoverStateChanged();
+				return (ecTakeoverReady, detail);
 			}
 			catch (Exception ex)
 			{
+				ecTakeoverReady = false;
+				NotifyEcTakeoverStateChanged();
 				Logger.WriteLine("[official-console] EC 模式对齐失败：" + ex.GetType().Name + " " + ex.Message);
 				return (false, ex.GetType().Name + " " + ex.Message);
 			}
@@ -1601,40 +1694,74 @@ public static class OfficialConsoleIsolation
 	/// <summary>GCU 模式：已开启隔离时只关官方界面进程，不动 GCU 服务。</summary>
 	public static (bool Ok, string Detail) EnsureGcuModeUiIsolation()
 	{
-		if (!IsIsolated)
+		lock (StateLock)
 		{
-			return (true, "未开启隔离，跳过");
+			if (!CanIsolate || EcTakeoverChanging || !IsIsolated)
+			{
+				return (true, "未开启隔离，跳过");
+			}
+			int killed = StopOfficialUiProcesses();
+			bool uiLeft = IsOfficialUiRunning();
+			string detail = "关界面=" + killed + " · 仍有界面=" + uiLeft;
+			if (killed > 0 || uiLeft)
+			{
+				Logger.WriteLine("[official-console] GCU 模式界面对齐：" + detail);
+			}
+			return (!uiLeft, detail);
 		}
-		int killed = StopOfficialUiProcesses();
-		bool uiLeft = IsOfficialUiRunning();
-		string detail = "关界面=" + killed + " · 仍有界面=" + uiLeft + "（服务保持不动）";
-		if (killed > 0 || uiLeft)
-		{
-			Logger.WriteLine("[official-console] GCU 模式界面对齐：" + detail);
-		}
-		return (!uiLeft, detail);
 	}
 
-	/// <summary>运行期守卫：只有真的检测到界面/服务在跑才动作，返回本次处理说明（没动作返回空串）。</summary>
-	public static (bool Ok, string Detail) PauseGcuServicesForEcMode() => EnsureEcModeIsolation();
-
-	public static (bool Ok, string Detail) ResumeGcuServicesForEcMode()
+	public static (bool Ok, string Detail) ResumeGcuServicesForEcMode(bool releaseToOfficial = false)
 	{
 		lock (StateLock)
 		{
 			try
 			{
 				List<ServiceEntry> entries = ReadEcPauseState();
+				if (releaseToOfficial)
+				{
+					var installed = new List<ServiceEntry>();
+					CaptureServices(installed);
+					foreach (ServiceEntry entry in installed)
+					{
+						if (!entries.Any(saved => saved.Name == entry.Name)) entries.Add(entry);
+					}
+				}
 				if (entries.Count == 0)
 				{
 					return (true, "无记录");
 				}
-				var failed = entries.Where(entry => !SetEcServiceStartMode(entry.Name, entry.StartMode)).ToList();
+				var failed = entries.Where(entry => !SetEcServiceStartMode(entry.Name,
+					releaseToOfficial && entry.Name == "GCUBridge" ? 2
+					: releaseToOfficial && entry.StartMode == 4 ? 3 : entry.StartMode,
+					force: releaseToOfficial)).ToList();
 				int changed = entries.Count - failed.Count;
-				if (failed.Count > 0)
+				if (failed.Count > 0 && !releaseToOfficial)
 				{
 					SaveEcPauseState(failed);
 					return (false, "启动类型恢复失败：" + string.Join(", ", failed.Select(entry => entry.Name)));
+				}
+				if (releaseToOfficial)
+				{
+					string[] services = StartupGcuServices.Value;
+					long deadline = Environment.TickCount64 + 10000;
+					while (services.Any(name => GetServiceState(name) == ServiceStopPending) && Environment.TickCount64 < deadline)
+						Thread.Sleep(200);
+					foreach (string name in services)
+					{
+						if (GetServiceState(name) is not (ServiceRunning or ServiceStartPending)) RunSc("start " + name);
+					}
+					deadline = Environment.TickCount64 + 10000;
+					while (services.Any(name => GetServiceState(name) == ServiceStartPending) && Environment.TickCount64 < deadline)
+						Thread.Sleep(200);
+					string[] stopped = services.Where(name => !IsServiceRunning(name)).ToArray();
+					if (failed.Count > 0 || stopped.Length > 0)
+					{
+						string detail = "GCU 服务恢复未完成 · 启动类型=" + string.Join(",", failed.Select(entry => entry.Name))
+							+ " · 未运行=" + string.Join(",", stopped);
+						Logger.WriteLine("[gcu-svc] " + detail);
+						return (false, detail);
+					}
 				}
 				File.Delete(EcPausePath);
 				Logger.WriteLine("[gcu-svc] GCU 模式 ⇒ 恢复 GCU 服务 " + changed + " 项");
@@ -1647,11 +1774,12 @@ public static class OfficialConsoleIsolation
 		}
 	}
 
-	private static bool SetEcServiceStartMode(string name, int mode)
+	private static bool SetEcServiceStartMode(string name, int mode, bool force = false)
 	{
 		if (!GcuServiceNames.Contains(name, StringComparer.OrdinalIgnoreCase)) return false;
 		using var key = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + name);
 		if (key == null) return true;
+		if (!force && key.GetValue("Start") is int current && current == mode) return true;
 		string? startType = mode switch { 2 => "auto", 3 => "demand", 4 => "disabled", _ => null };
 		if (startType == null) return false;
 		return RunSc($"config {name} start= {startType}");

@@ -19,7 +19,7 @@ tools\dev\battery-preview\bin\Release\net10.0-windows\battery-preview.exe _probe
 
 ```powershell
 # 需要管理员（exe 清单是 requireAdministrator）
-L-Mechrevo.exe --ui-audit <输出目录>
+MROToolkit.exe --ui-audit <输出目录>
 ```
 
 - 会离屏渲染主界面/设置等视图并写 PNG + 报告；

@@ -20,9 +20,14 @@ public static class FeatureVisibility
 		}
 	}
 
-	internal static bool ControlModeCard(MechrevoHw? hw) =>
-		hw?.SupportsControlModeSwitch ?? FeatureGate.ResolveSupportOrLegacy(
-			FeatureId.ControlModeSwitch, null, MachineIdentity.Collect().TongfangFamily);
+	internal static bool ControlModeCard(MechrevoHw? hw)
+	{
+		MachineIdentity identity = BackendRouter.CurrentIdentity;
+		return identity.TongfangFamily && !identity.Tongfang1020Family && !identity.IsIntelNuc
+			&& !IsDeclaredAbsent("controlMode")
+			&& (hw?.SupportsControlModeSwitch ?? FeatureGate.ResolveSupportOrLegacy(
+				FeatureId.ControlModeSwitch, null, legacySupport: true));
+	}
 
 	internal static bool ChargeLimitCard => XingyaoPmc2.IsXingyaoPlatform()
 		? !DeclarationRuntime.FeatureBlocked("chargeLimit", "pmc2")

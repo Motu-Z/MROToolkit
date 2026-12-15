@@ -5,9 +5,9 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
-using MechrevoLite;
-using MechrevoLite.Hardware;
-using MechrevoLite.UI;
+using MROToolkit;
+using MROToolkit.Hardware;
+using MROToolkit.UI;
 
 // 2026-10-11（真机 175% DPI 取证）：本机 DPI 下把**真实 SettingsForm** 建出来，直接量
 //   * 窗体的 MinimumSize / ClientSize / Width / DeviceDpi
@@ -34,7 +34,7 @@ internal static class WidthProbe
 		Thread.CurrentThread.CurrentCulture = new CultureInfo("zh-CN");
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(false);
-		SetStatic("MechrevoLite.Program", "UiAuditMode", true);
+		SetStatic("MROToolkit.Program", "UiAuditMode", true);
 
 		using Graphics g = Graphics.FromHwnd(IntPtr.Zero);
 		Console.WriteLine($"host dpi (Graphics.FromHwnd) = {g.DpiX}");
@@ -56,9 +56,9 @@ internal static class WidthProbe
 			Lightbar = true,
 			LogoLight = true
 		};
-		SetStatic("MechrevoLite.Program", "UiAuditUseReportedCapabilities", true);
+		SetStatic("MROToolkit.Program", "UiAuditUseReportedCapabilities", true);
 		MechrevoHw hw = MakeHw(caps);
-		SetStatic("MechrevoLite.Program", "hw", hw);
+		SetStatic("MROToolkit.Program", "hw", hw);
 
 		SettingsForm form = new SettingsForm();
 		form.ShowInTaskbar = false;

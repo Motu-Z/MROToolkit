@@ -5,9 +5,9 @@
 #   {app}\GCU\AiStoneService\...
 # ⭐ 2026-10-14（owner 原话：「修改安装逻辑解压出来的 GCU 应该放在 安装目录的这个文件夹
 #    C:\Program Files\L-Mechrevo\GCU\AiStoneService\ 而不是 shard，而 payload 应该作为临时文件
-#    而不是安装到安装目录里面」）：⛔ 不再有 {app}\GCU\payload\<变体名>\ 这一层；5 个 7z 与
+#    而不是安装到安装目录里面」）：⛔ 不再有 {app}\GCU\payload\<变体名>\ 这一层；4 个 7z 与
 #    7za.exe 是安装期临时文件（[Files] Flags: dontcopy -> {tmp} -> 解压完即删），装完不留。
-# ⭐ 所有变体统一落成 AiStoneService（1020/30 在包内叫 UniwillService，落地时改名，
+# ⭐ 所有变体统一落成 AiStoneService（30 在包内叫 UniwillService，落地时改名，
 #    见 Install-Gcu.ps1 的 Get-GcuServiceLeafName 及其理由注释）。
 # ASCII-only by design (no BOM): Windows PowerShell 5.1 reads a .ps1 as ANSI unless it has a
 # BOM, and this file runs both from the installer and by hand on GBK systems.
@@ -16,7 +16,6 @@
 # Naming conventions produced by Get-GcuPayloadArchive / Resolve-GcuVariant
 # ===========================================================================
 # Variant keys (authoritative value written to the registry):
-#   '1020'  - legacy 10/16/20-series machines (GamingCenterU / UniwillService)
 #   '30'    - 30-series
 #   '40'    - 40-series (40B removed: 40-series is ONLY '40' now)
 #   '50'    - 50-series
@@ -121,9 +120,10 @@ function Resolve-GcuVariant {
     <#
     .SYNOPSIS
         Decides the variant key. Priority: forced value, then XINGYAO/LNL, then the
-        30/40/50/legacy judge, then the safety floor.
+        30/40/50 judge, then the safety floor.
     .DESCRIPTION
-        Forced values '1020' / '30' / '40' / '50' / 'WJXY' bypass hardware detection.
+        Forced values '30' / '40' / '50' / 'WJXY' bypass hardware detection. Legacy 10/16/20
+        machines use the local EC backend and do not select a GCU payload.
         Auto never returns '40B' - that variant is gone; 40-series is '40' only. XINGYAO/LNL auto returns WJ (WJXY is only a forced alias).
     #>
     param(
@@ -173,7 +173,7 @@ function Resolve-GcuVariant {
         $gpuGen = Get-GpuGeneration -GpuName $GpuName -GpuDeviceId $GpuDeviceId -Offline:$Offline
         $notes.Add("GPU generation judge: $($gpuGen.Generation) ($($gpuGen.Evidence -join '; '))") | Out-Null
         switch ($gpuGen.Generation) {
-            "GEN1020" { $forced = "1020"; $notes.Add("legacy 10/16/20-series machine -> 1020 payload") | Out-Null }
+            "UNSUPPORTED_LEGACY" { throw "Legacy 10/16/20 GCU payload is no longer supported; use the local EC backend." }
             "GEN30"   { $forced = "30";   $notes.Add("30-series -> 30 payload") | Out-Null }
             "GEN40"   { $forced = "40";   $notes.Add("40-series -> variant 40 (payload temporarily 50.7z; 40 archive not shipped, no prompt)") | Out-Null }
             "GEN50"   { $forced = "50";   $notes.Add("50-series -> 50 payload") | Out-Null }
@@ -203,18 +203,16 @@ function Resolve-GcuVariant {
 #   logo\Language\, README.txt / NOTICE.txt and the three .ps1 files.
 # Install-Gcu.ps1 unpacks the chosen archive and lands its service directory
 # directly as
-#   {app}\GCU\AiStoneService\...        (EVERY variant, incl. 1020/30)
+#   {app}\GCU\AiStoneService\...        (EVERY variant, incl. 30)
 # ===========================================================================
-$script:VariantKeys = @("1020", "30", "40", "50", "WJ", "WJXY")
+$script:VariantKeys = @("30", "40", "50", "WJ", "WJXY")
 $script:Archives = [ordered]@{
     # inner root -> variant name mapping (the 7z internal top folder differs from the
     # variant key for two entries and must be normalised during the unpack):
-    #   1020.7z -> 20\UniwillService   (old UniwillService naming -> laid down as AiStoneService)
     #   30.7z   -> 30\UniwillService   (ditto)
     #   40.7z / 50.7z / WJXY.7z -> <name>\AiStoneService
     # ServiceDir is the name INSIDE the archive (used to locate the tree to copy);
     # it is NOT the name on disk - see Install-Gcu.ps1 Get-GcuServiceLeafName.
-    "1020" = [pscustomobject]@{ Variant = "1020"; PayloadVariant = "1020"; FileName = "1020.7z"; RelPath = "payload\1020.7z"; InnerRoot = "20";    ServiceDir = "UniwillService"; DisplayName = "1020 series (legacy GamingCenterU)" }
     "30"   = [pscustomobject]@{ Variant = "30";   PayloadVariant = "30";   FileName = "30.7z";   RelPath = "payload\30.7z";   InnerRoot = "30";    ServiceDir = "UniwillService"; DisplayName = "30 series" }
     # 40 系当前实际安装的是 50 系 GCU 载荷；注册表必须记录实际载荷版本 50，而不是机器代际 40。
     "40"   = [pscustomobject]@{ Variant = "40";   PayloadVariant = "50";   FileName = "50.7z";   RelPath = "payload\50.7z";   InnerRoot = "50";    ServiceDir = "AiStoneService"; DisplayName = "40 series (temporary: 50 payload; 40 archive not shipped)" }
@@ -302,7 +300,7 @@ function Get-GpuGeneration {
     #   DEV_2Bxx+      Blackwell / 50-series    -> GEN50
     #   DEV_24xx-25xx  Ampere / 30-series       -> GEN30
     #   DEV_1Fxx-23xx  Turing/Ampere legacy     -> GEN30
-    #   below 1F                                -> GEN1020 (pre-30 legacy)
+    #   below 1F                                -> unsupported legacy generation
     $devGen = $null
     $devEvidence = ''
     foreach ($id in $ids) {
@@ -315,7 +313,7 @@ function Get-GpuGeneration {
         if ($mid -ge 0x2B) { $devGen = "GEN50"; $devEvidence = "PCI device id DEV_$hex maps to a 50-series-class device (Blackwell)"; break }
         if ($mid -ge 0x24 -and $mid -le 0x25) { $devGen = "GEN30"; $devEvidence = "PCI device id DEV_$hex maps to a 30-series-class device (Ampere)"; break }
         if ($mid -ge 0x1F -and $mid -le 0x23) { $devGen = "GEN30"; $devEvidence = "PCI device id DEV_$hex maps to a 30-series-class device (late legacy)"; break }
-        if ($mid -le 0x1E) { $devGen = "GEN1020"; $devEvidence = "PCI device id DEV_$hex maps to a pre-30 legacy device"; break }
+        if ($mid -le 0x1E) { $devGen = "UNSUPPORTED_LEGACY"; $devEvidence = "PCI device id DEV_$hex maps to a pre-30 legacy device"; break }
     }
 
     $nameGen = $null
@@ -324,7 +322,7 @@ function Get-GpuGeneration {
         if ($n -match "RTX\s*50\d\d|RTX\s*5090|RTX\s*5080") { $nameGen = "GEN50";   $nameEvidence = "GPU name '$n' is a 50-series part"; break }
         if ($n -match "RTX\s*40\d\d|RTX\s*4090|RTX\s*4080|RTX\s*4070") { $nameGen = "GEN40";   $nameEvidence = "GPU name '$n' is a 40-series part"; break }
         if ($n -match "RTX\s*30\d\d|RTX\s*3080|RTX\s*3070|RTX\s*3060|MX\d{3}") { $nameGen = "GEN30";   $nameEvidence = "GPU name '$n' is a 30-series part"; break }
-        if ($n -match "GTX\s*10\d\d|GTX\s*16\d\d|GTX\s*16[0-9]{2}") { $nameGen = "GEN1020"; $nameEvidence = "GPU name '$n' is a legacy 10/16-series part"; break }
+        if ($n -match "GTX\s*10\d\d|GTX\s*16\d\d|GTX\s*16[0-9]{2}") { $nameGen = "UNSUPPORTED_LEGACY"; $nameEvidence = "GPU name '$n' is a legacy 10/16-series part"; break }
     }
 
     if ($devGen) {
@@ -374,7 +372,6 @@ function Invoke-SelfTest {
         @{ Name = 'no signal -> 50 safety floor'; Args = @{ MachineModel = @('') };                                                 Expect = '50' },
         @{ Name = 'forced 40B -> 40 (retired)';   Args = @{ Variant = '40B' };                                                     Expect = '40' },
         @{ Name = 'forced 30';                    Args = @{ Variant = '30' };                                                      Expect = '30' },
-        @{ Name = 'forced 1020';                  Args = @{ Variant = '1020' };                                                    Expect = '1020' },
         @{ Name = 'forced WJXY alias -> WJ';      Args = @{ Variant = 'WJXY' };                                                    Expect = 'WJ' },
         @{ Name = 'unknown -Variant -> judge';    Args = @{ Variant = '99'; MachineModel = @('') };                                 Expect = '50' }
     )

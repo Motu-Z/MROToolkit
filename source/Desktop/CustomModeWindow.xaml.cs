@@ -64,6 +64,7 @@ public partial class CustomModeWindow : Window
             _boundSharedProfileId = initialModeId;
         }
         InitializeComponent();
+        MROToolkit.Desktop.Services.EcTakeoverInteraction.Attach(this);
         WireNumericBoxes();
         // 后端判定这台机没有可写风扇曲线时不显示入口。
         if (!WpfBackend.Tongfang30Preview && !WpfBackend.FanCurveSupported())
