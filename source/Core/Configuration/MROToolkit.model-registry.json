@@ -46,7 +46,7 @@
         "fanCurve": { "channel": "ec", "params": { "gpuCurve": "0", "disabled": "1" } },
         "fanTier": { "channel": "ec", "params": { "base": "0x744", "tiers": "3", "slow": "64/72/82", "mid": "70/80/90", "fast": "78/88/100", "modes": "silent,balanced,custom" } },
         "keyboardBacklight": { "channel": "ec", "params": { "white": "0x78C", "trigger": "0x767", "levels": "2", "whiteOnly": "1", "scheme": "pf", "hotkey": "0", "latch": "0", "rgbControl": "0x7C5", "modeIndex": "0x7AB", "support": "0x766" } },
-        "logoLight": "none",
+        "logoLight": { "channel": "ec", "params": { "modeIndex": "0x7AB", "white": "0x78C", "rgbControl": "0x7C5" } },
         "lightbar": "none",
         "acRecovery": "none",
         "customMode": { "channel": "ec" }

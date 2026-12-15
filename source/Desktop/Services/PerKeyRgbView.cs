@@ -77,12 +77,46 @@ public sealed class PerKeyRgbView
         set => _rgb.FirmwareReverse = value;
     }
 
-    public bool RestartMode(int mode) => _rgb.RestartMode(mode);
+    public bool RestartMode(int mode, bool persist = false) => _rgb.RestartMode(mode, persist);
+
+    public MROToolkit.Hardware.FirmwareArchive? Archive => _rgb.Archive;
+
+    public System.Drawing.Color[] FirmwareColors
+    {
+        get => _rgb.FirmwareColors;
+        set => _rgb.FirmwareColors = value;
+    }
+
+    public bool SaveArchive(MROToolkit.Hardware.FirmwareArchive archive) => _rgb.SaveArchive(archive);
+
+    public bool PreviewArchive(MROToolkit.Hardware.FirmwareArchive archive, int seconds = 3) => _rgb.PreviewArchive(archive, seconds);
+
+    public void ClearArchive() => _rgb.ClearArchive();
+
+    public (int Effect, int Speed, int Brightness, int Direction)? ReadStoredFirmware() => _rgb.ReadStoredFirmware();
 
     public int WaveSpeed
     {
         get => _rgb.WaveSpeed;
         set => _rgb.WaveSpeed = value;
+    }
+
+    public int MixSpeed
+    {
+        get => _rgb.MixSpeed;
+        set => _rgb.MixSpeed = value;
+    }
+
+    public int RippleOSpeed
+    {
+        get => _rgb.RippleOSpeed;
+        set => _rgb.RippleOSpeed = value;
+    }
+
+    public int ThinkSpeed
+    {
+        get => _rgb.ThinkSpeed;
+        set => _rgb.ThinkSpeed = value;
     }
 
     public System.Drawing.Color BreathColor
@@ -249,7 +283,7 @@ public sealed class PerKeyRgbView
 
     public void SaveConfig() => _rgb.SaveConfig();
 
-    public void StartMode(int mode) => _rgb.StartMode(mode);
+    public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
 
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();
 

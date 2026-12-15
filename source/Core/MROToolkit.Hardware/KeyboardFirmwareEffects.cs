@@ -30,9 +30,9 @@ internal static class KeyboardFirmwareEffects
 		("Mix", Strings.EffectMix),
 		("RippleO", "涟漪 O"),
 		("Thinking", "思维"),
-		("Sine", "正弦"),
-		("Interlace", "交织"),
-		("Diagonal", "斜向")
+		("Sine", "流畅正弦"),
+		("Interlace", "流畅交织"),
+		("Diagonal", "流畅斜向")
 	};
 
 	private static readonly (string Id, string Label)[] SharedEffects = Array.FindAll(FullEffects,

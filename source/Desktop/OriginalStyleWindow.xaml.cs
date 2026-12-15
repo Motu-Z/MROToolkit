@@ -11498,6 +11498,9 @@ hasKeyboard = false;
 
     private byte? _listedKeyboardFirmware;
 
+    private (string Category, (int Mode, string Name)[] Items)[] _keyboardEffectGroups =
+        Array.Empty<(string, (int Mode, string Name)[])>();
+
     private void FillKeyboardEffects()
     {
         _syncingLighting = true;
@@ -11510,28 +11513,40 @@ hasKeyboard = false;
             if (IsHidKeyboard())
             {
                 MROToolkit.Desktop.Services.WpfBackend.EnsurePerKeyRgbConfig();
-                (int Mode, string Name)[] hidEffects = LightingCatalog.VisibleHidEffects(hw);
+                _keyboardEffectGroups = LightingCatalog.VisibleHidEffectGroups(hw);
                 SoftwareEffectNote.Visibility = Visibility.Visible;
-                int selectedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? (hidEffects.Length > 0 ? hidEffects[0].Mode : 1);
-                int hidIndex = 0;
-                for (int i = 0; i < hidEffects.Length; i++)
+                KeyboardCategoryCombo.Visibility = Visibility.Visible;
+                KeyboardCategoryCombo.Items.Clear();
+                for (int g = 0; g < _keyboardEffectGroups.Length; g++)
                 {
-                    KeyboardEffectCombo.Items.Add(new ComboBoxItem
+                    KeyboardCategoryCombo.Items.Add(new ComboBoxItem { Content = _keyboardEffectGroups[g].Category, Tag = g });
+                }
+                (int Mode, string Name) fallback = _keyboardEffectGroups.Length > 0 && _keyboardEffectGroups[0].Items.Length > 0
+                    ? _keyboardEffectGroups[0].Items[0] : (1, "彩虹");
+                int selectedMode = MROToolkit.Desktop.Services.WpfBackend.rgb?.KbHidMode ?? fallback.Mode;
+                int groupIndex = 0;
+                for (int g = 0; g < _keyboardEffectGroups.Length; g++)
+                {
+                    if (Array.Exists(_keyboardEffectGroups[g].Items, item => item.Mode == selectedMode))
                     {
-                        Content = hidEffects[i].Name,
-                        Tag = "hid:" + hidEffects[i].Mode
-                    });
-                    if (hidEffects[i].Mode == selectedMode)
-                    {
-                        hidIndex = i;
+                        groupIndex = g;
                     }
                 }
-                if (KeyboardEffectCombo.Items.Count > 0)
+                KeyboardCategoryCombo.SelectedIndex = groupIndex;
+                int itemIndex = _keyboardEffectGroups.Length > 0
+                    ? Array.FindIndex(_keyboardEffectGroups[groupIndex].Items, item => item.Mode == selectedMode)
+                    : -1;
+                if (itemIndex < 0)
                 {
-                    KeyboardEffectCombo.SelectedIndex = hidIndex;
+                    itemIndex = 0;
+                }
+                if (KeyboardEffectCombo.Items.Count > itemIndex)
+                {
+                    KeyboardEffectCombo.SelectedIndex = itemIndex;
                 }
                 return;
             }
+            KeyboardCategoryCombo.Visibility = Visibility.Collapsed;
             (string Effect, string Name)[] effects = KeyboardEffectsForCurrent();
             string keyboardDefaultEffect = effects.Length > 0 ? effects[0].Effect : "Single";
             string selected = _services?.Lighting.LoadChannelEffect("Keyboard/Ctrl", keyboardDefaultEffect) ?? keyboardDefaultEffect;
@@ -12499,7 +12514,7 @@ return;
         if (wake ? _welcomeSentForWake : _welcomeSentForBoot) return;
         if (wake) _welcomeSentForWake = true;
         else _welcomeSentForBoot = true;
-        // 等启动/唤醒的灯光恢复和 HID 帧流稳定后再演迎宾。
+        // 等启动/唤醒的灯光恢复和 HID 帧流稳定后再演欢迎模式。
         await Task.Delay(3000);
         if (_backendProbe == null || _welcomeEffectBusy) return;
         await TriggerWelcomeEffectAsync(wake ? "睡眠唤醒" : "启动完成");
@@ -12519,7 +12534,7 @@ return;
             await TriggerWelcomeChannelAsync("HidLightbar_Logo/Ctrl");
             await TriggerWelcomeChannelAsync("HidLightbar_Hinge/Ctrl");
 
-            // 键盘：固件迎宾只有 ITE HID 键盘支持，EC 单分区/白光通道不参与。
+            // 键盘：固件欢迎模式只有 ITE HID 键盘支持，EC 单分区/白光通道不参与。
             if (IsHidKeyboard() && !KeyboardChannelPolicy.IsIndependentHidKeyboard(WpfBackend.HwOrProgram))
             {
                 await SetKeyboardEffectServiceAsync("Rainbow");
@@ -12576,7 +12591,7 @@ return;
                         unchecked((int)0xFFFFFFFF), out string detail) == true;
                 if (ok)
                 {
-                    Logger.WriteLine("[welcome] " + topic + " 本地迎宾已下发");
+                    Logger.WriteLine("[welcome] " + topic + " 本地欢迎模式已下发");
                     return;
                 }
             }
@@ -12590,7 +12605,7 @@ return;
             };
             if (remote)
             {
-                Logger.WriteLine("[welcome] " + topic + " 后端迎宾已下发");
+                Logger.WriteLine("[welcome] " + topic + " 后端欢迎模式已下发");
             }
         }
         catch (Exception ex)
@@ -12999,6 +13014,25 @@ return;
         }
     }
 
+    private void KeyboardCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (KeyboardCategoryCombo.SelectedItem is not ComboBoxItem { Tag: int index }
+            || index < 0 || index >= _keyboardEffectGroups.Length)
+        {
+            return;
+        }
+        KeyboardEffectCombo.Items.Clear();
+        (int Mode, string Name)[] items = _keyboardEffectGroups[index].Items;
+        foreach ((int Mode, string Name) item in items)
+        {
+            KeyboardEffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = "hid:" + item.Mode });
+        }
+        if (items.Length > 0)
+        {
+            KeyboardEffectCombo.SelectedIndex = 0;
+        }
+    }
+
     private async void KeyboardEffectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingLighting || KeyboardEffectCombo.SelectedItem is not ComboBoxItem item)
@@ -13158,7 +13192,7 @@ return;
             MROToolkit.Desktop.Services.WpfBackend.NotifyLightingUserIntent();
             if (HidStreamerEffects.IsFirmware(mode))
             {
-                if (!await Task.Run(() => rgb.RestartMode(mode)))
+                if (!await Task.Run(() => rgb.RestartMode(mode, persist: true)))
                 {
                     if (showStatus) StatusText.Text = "键盘未接受固件灯效";
                     return false;
@@ -13441,7 +13475,9 @@ return;
         bool available = WpfBackend.LogoLightAvailable(_backendProbe);
         if (!available)
         {
-            Logger.WriteErrorIfChanged("logo-unavailable", "[logo] 本机没有 Logo 灯通道（声明表/能力位=None）⇒ 跳过下发，不提示失败");
+            Logger.WriteErrorIfChanged("logo-unavailable",
+                "[logo] 本机 Logo 灯通道不可用" + WpfBackend.LogoLightUnavailableDetail(_backendProbe)
+                + " ⇒ 跳过下发，不提示失败");
         }
         return available;
     }

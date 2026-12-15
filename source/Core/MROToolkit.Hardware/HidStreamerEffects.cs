@@ -63,24 +63,14 @@ internal static class HidStreamerEffects
         ("Thinking", 33), ("Sine", 163), ("Interlace", 164), ("Diagonal", 165), ("ColorfulWave", 52)
     };
 
-    internal static System.Collections.Generic.IEnumerable<(int Mode, string Name)> FirmwareOptions(byte? version)
-    {
-        foreach (var item in Firmware)
-        {
-            if (!KeyboardFirmwareEffects.AllowsEffect(item.Code)) continue;
-            if (item.Code == 52 && version != 0x20) continue;
-            string label = item.Code == 52 ? "多彩波浪" : Array.Find(KeyboardFirmwareEffects.All, e => e.Id == item.Id).Label;
-            yield return (FirmwareBase + item.Code, label);
-        }
-    }
-
     internal static int ResolveSavedMode(int mode, bool? supportsExtendedWaves = null) =>
         KeyboardFirmwareEffects.AllowsEffect(mode - FirmwareBase, supportsExtendedWaves) ? mode : FirmwareBase + 3;
 
     internal static bool IsFirmware(int mode) => Array.Exists(Firmware, item => FirmwareBase + item.Code == mode);
     internal static bool HasFirmwareDirection(int mode) => mode - FirmwareBase is 3 or 9 or 163 or 165;
 
-    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse, bool? supportsExtendedWaves = null)
+    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse,
+        bool? supportsExtendedWaves = null, bool persist = false)
     {
         if (!IsFirmware(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         int effect = ResolveSavedMode(mode, supportsExtendedWaves) - FirmwareBase;
@@ -92,7 +82,7 @@ internal static class HidStreamerEffects
             3 or 9 => reverse ? 2 : 1,
             _ => 0
         };
-        int index = HasColor(mode) ? 1 : 0;
+        int index = IsPalette(mode) ? 8 : HasColor(mode) ? 1 : 0;
         if (effect == 52)
         {
             if (version != 0x20) throw new InvalidOperationException("当前键盘固件不支持多彩波浪");
@@ -101,12 +91,17 @@ internal static class HidStreamerEffects
         }
         if (effect is 163 or 164 or 165) effect = 3;
         return new byte[] { 0, 8, 2, (byte)effect, (byte)(11 - Math.Clamp(speed, 1, 10)),
-            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, 0 };
+            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, (byte)(persist ? 1 : 0) };
     }
 
     internal static bool HasColor(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52) : localMode is 0 or 3 or 9;
+        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52 or 163 or 164 or 165) : localMode is 0 or 3 or 9 or 13 or 18 or 19 or 20;
+
+    /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
+    internal static bool IsPalette(int localMode) => IsFirmware(localMode)
+        && localMode - FirmwareBase is 14 or 21;
 
     internal static bool HasSpeed(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (1 or 4 or 21) : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8;
+        ? localMode - FirmwareBase is not (1 or 4 or 21)
+        : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 23;
 }

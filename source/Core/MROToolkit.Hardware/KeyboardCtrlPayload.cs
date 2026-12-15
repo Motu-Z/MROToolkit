@@ -10,7 +10,7 @@ internal static class KeyboardCtrlPayload
 	/// <summary>键盘灯主题（与 <see cref="MqttTopics.KeyboardCtrl"/> 同值，这里单列一份是为了本文件零依赖、可单独编译自测）。</summary>
 	internal const string Topic = "Keyboard/Ctrl";
 
-	/// <summary>迎宾帧的 RGBKB_Mode：SetEffectALL + mode="Welcome"。</summary>
+	/// <summary>欢迎模式帧的 RGBKB_Mode：SetEffectALL + mode="Welcome"。</summary>
 	internal const string EffectModeWelcome = "Welcome";
 
 	internal const int KeyboardColorBlocks = 7;
@@ -100,7 +100,7 @@ internal static class KeyboardCtrlPayload
 		}
 	}
 
-	/// <summary>迎宾灯效帧：与 SetEffectALL 同构，只把 mode 改为 Welcome。</summary>
+	/// <summary>欢迎模式帧：与 SetEffectALL 同构，只把 mode 改为 Welcome。</summary>
 	internal static Dictionary<string, object> BuildSetWelcome(
 		string effect,
 		int light,

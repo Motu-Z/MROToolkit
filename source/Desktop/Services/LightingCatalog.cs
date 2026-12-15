@@ -78,25 +78,160 @@ internal static class LightingCatalog
         ("Dawn", Strings.LightEffectDawn)
     };
 
-    internal static readonly (int Mode, string Name)[] HidEffects =
+    // 类别 → 变体；Firmware 是该变体对应的固件码（0 = 只有本机实现）。
+    // 勾「固件」时下发的就是这套码，关掉程序后键盘仍会自己动。
+    private static readonly (string Category, int Mode, int Firmware, string Name)[] HidEffectRows =
     {
-        (1, Strings.EffectFlowRainbow),
-        (9, Strings.EffectStatic),
-        (0, Strings.EffectBreathing),
-        (2, Strings.EffectBlink),
-        (3, Strings.EffectReactive),
-        (4, Strings.EffectRainbowWheel),
-        (5, Strings.EffectLightning),
-        (6, Strings.EffectFlame),
-        (7, Strings.EffectRaindrop),
-        (8, Strings.EffectMatrix)
+        ("Basic", 9, 1, Strings.EffectStatic),
+        ("Basic", 0, 2, Strings.EffectBreathing),
+        ("Basic", 23, 4, Strings.EffectRandomDot),
+        ("Key", 3, 0, Strings.EffectReactive),
+        ("Key", 10, 0, Strings.EffectColorfulRipple),
+        ("Key", 22, 7, Strings.EffectDawn),
+        ("Waves", 18, 3, Strings.EffectWave),
+        ("Waves", 1, 5, Strings.EffectFlowRainbow),
+        ("Waves", 15, 163, Strings.EffectSmoothSine),
+        ("Waves", 16, 164, Strings.EffectSmoothInterlace),
+        ("Waves", 17, 165, Strings.EffectSmoothDiagonal),
+        ("Waves", 12, 19, Strings.EffectMix),
+        ("Waves", 14, 33, Strings.EffectThinking),
+        ("Waves", 4, 0, Strings.EffectRainbowWheel),
+        ("Waves", 19, 6, Strings.EffectRippleContinuous),
+        ("Flow", 20, 9, Strings.EffectMarquee),
+        ("Flow", 7, 10, Strings.EffectRaindrop),
+        ("Flow", 21, 14, Strings.EffectAurora),
+        ("Dynamic", 2, 18, Strings.EffectBlink),
+        ("Dynamic", 5, 0, Strings.EffectLightning),
+        ("Dynamic", 6, 0, Strings.EffectFlame),
+        ("Dynamic", 8, 0, Strings.EffectMatrix),
+        ("Dynamic", 11, 0, Strings.EffectAudioReactive)
     };
 
-    internal static readonly (int Mode, string Name)[] HidSingleZoneEffects =
+    // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。
+    private static readonly (int Code, string Zh, string En)[] FirmwareEffectRows =
     {
-        (9, Strings.EffectStatic),
-        (0, Strings.EffectBreathing)
+        (1, "单色", "Solid"),
+        (2, "呼吸", "Breathing"),
+        (3, "波浪", "Wave"),
+        (4, "按键反应", "Reactive"),
+        (5, "彩虹", "Rainbow"),
+        (6, "涟漪", "Ripple"),
+        (7, "曙光", "Dawn"),
+        (9, "跑马", "Marquee"),
+        (10, "雨滴", "Raindrop"),
+        (14, "极光", "Aurora"),
+        (17, "星光", "Spark"),
+        (18, "闪烁", "Flash"),
+        (19, "混合", "Mix"),
+        (21, "电竞", "Gaming"),
+        (22, "涟漪 O", "Ripple O"),
+        (33, "思维", "Thinking"),
+        (52, "多彩波浪", "Colorful wave"),
+        (163, "正弦", "Sine"),
+        (164, "交织", "Interlace"),
+        (165, "斜向", "Diagonal")
     };
+
+    private static string CategoryLabel(string category) => category switch
+    {
+        "Basic" => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
+        "Key" => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key"),
+        "Waves" => MROToolkit.Desktop.Resources.WpfStrings.L("波浪", "Waves"),
+        "Ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
+        "Flow" => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
+        "Dynamic" => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
+        "Firmware" => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
+        _ => category
+    };
+
+    /// <summary>类别 + 变体（下拉两级结构）；单区/2 区/4 区只给能用的两项。</summary>
+    internal static (string Category, (int Mode, string Name)[] Items)[] VisibleHidEffectGroups(MechrevoHw? hw)
+    {
+        // 能力位可能把独立单键 HID 报成单分区（GM6IX8B、耀世一类机型）：只要能打开逐键 HID
+        // 接口就照常给全部分组，否则真单区/2 区/4 区键盘只给固定两项。
+        bool perKeyHardware = KeyboardChannelPolicy.IsIndependentHidKeyboard(hw) || KeyboardRgb.HasPerKeyHidDevice();
+        bool singleZone = !perKeyHardware
+            && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
+        if (singleZone)
+        {
+            return new[]
+            {
+                (CategoryLabel("Basic"), new[] { (9, Strings.EffectStatic), (0, Strings.EffectBreathing) })
+            };
+        }
+        var groups = new System.Collections.Generic.List<(string Category, (int Mode, string Name)[] Items)>();
+        foreach (var group in HidEffectRows.GroupBy(row => row.Category))
+        {
+            groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
+        }
+        // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
+        var firmware = VisibleFirmwareEffects();
+        if (firmware.Length > 0)
+        {
+            groups.Add((CategoryLabel("Firmware"), firmware));
+        }
+        return groups.ToArray();
+    }
+
+    /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用。</summary>
+    internal static (int Mode, string Name)[] VisibleFirmwareEffects()
+    {
+        byte? version = WpfBackend.rgb?.LightingFirmware;
+        var firmware = new System.Collections.Generic.List<(int Mode, string Name)>();
+        foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
+        {
+            if (!KeyboardFirmwareEffects.AllowsEffect(row.Code)) continue;
+            if (row.Code == 52 && version != 0x20) continue;
+            firmware.Add((HidStreamerEffects.FirmwareBase + row.Code, MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En)));
+        }
+        return firmware.ToArray();
+    }
+
+    /// <summary>固件码对应的名字；回读时 52 会以 34 返回。</summary>
+    internal static string FirmwareName(int code)
+    {
+        if (code == 34) return MROToolkit.Desktop.Resources.WpfStrings.L("多彩波浪", "Colorful wave");
+        foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
+        {
+            if (row.Code == code) return MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En);
+        }
+        return code.ToString();
+    }
+
+    /// <summary>该本机变体对应的固件码；0 = 只有本机实现。</summary>
+    internal static int FirmwareCodeFor(int localMode)
+    {
+        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
+        {
+            if (row.Mode == localMode)
+            {
+                return row.Firmware;
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>固件模式（1000+码）对应的本机变体；找不到返回 -1。</summary>
+    internal static int LocalModeForFirmware(int firmwareMode)
+    {
+        int code = firmwareMode - HidStreamerEffects.FirmwareBase;
+        if (code <= 0)
+        {
+            return -1;
+        }
+        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
+        {
+            if (row.Firmware == code)
+            {
+                return row.Mode;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>扁平化（旧界面按单下拉用）。</summary>
+    internal static (int Mode, string Name)[] VisibleHidEffects(MechrevoHw? hw) =>
+        VisibleHidEffectGroups(hw).SelectMany(group => group.Items).ToArray();
 
     internal static int LightEffectColorMode(string effect)
     {
@@ -150,19 +285,6 @@ internal static class LightingCatalog
                 && string.Equals(AppConfig.GetString("dgpu_generation", null), "Gen40", StringComparison.OrdinalIgnoreCase);
         }
         return gen40 ? LogoEffectsGen40 : LogoEffects;
-    }
-
-    internal static (int Mode, string Name)[] VisibleHidEffects(MechrevoHw? hw)
-    {
-        // GM6IX8B 的 GCU 能力报文可能将独立单键 HID 标为单分区。
-        bool singleZone = !KeyboardChannelPolicy.IsIndependentHidKeyboard(hw)
-            && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
-        var options = new System.Collections.Generic.List<(int Mode, string Name)>();
-        if (!singleZone && WpfBackend.rgb is { IsConnected: true, LightingFirmware: byte version })
-            options.AddRange(HidStreamerEffects.FirmwareOptions(version));
-        foreach (var item in singleZone ? HidSingleZoneEffects : HidEffects)
-            options.Add((item.Mode, item.Name + " *"));
-        return options.ToArray();
     }
 
     internal static readonly (string Label, int Mins, int IdleSeconds)[] LightingCloseTimerOptions =

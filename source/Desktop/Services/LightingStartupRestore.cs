@@ -150,13 +150,7 @@ internal static class LightingStartupRestore
         }
     }
 
-    internal static bool HasExplicitKeyboardPowerIntent()
-        => LightingSettingsStore.TryLoad(KeyboardTopic, out LightChannelSettings saved) && saved.PowerExplicit;
-
-    internal static Task RestoreKeyboardAfterFirmwareWelcomeAsync(MechrevoHw hw)
-        => RestoreKeyboardAsync(hw, reconnectHidAfterPower: true);
-
-    internal static async Task RestoreKeyboardAsync(MechrevoHw hw, bool reconnectHidAfterPower = false)
+    internal static async Task RestoreKeyboardAsync(MechrevoHw hw)
     {
         if (!LightingSettingsStore.TryLoad(KeyboardTopic, out LightChannelSettings saved))
         {
@@ -201,18 +195,6 @@ internal static class LightingStartupRestore
                 }
                 Logger.WriteError("[light-restore] 键盘电源按保存状态恢复 on=" + saved.PowerOn + " ⇒ "
                     + (!powerAttempted ? "未下发（键盘服务不可用）" : powerOk ? "已下发" : "未确认"));
-            }
-            if (saved.PowerOn && reconnectHidAfterPower && WpfBackend.rgb is { IsConnected: true } keyboard)
-            {
-                try
-                {
-                    bool reconnected = keyboard.ReconnectForResumeReplay(resumeMode: false);
-                    Logger.WriteError("[firmware-welcome] 电源恢复后重新打开 HID 键盘 ⇒ " + (reconnected ? "OK" : "FAIL"));
-                }
-                catch (Exception ex)
-                {
-                    Logger.WriteError("[firmware-welcome] HID 重连异常：" + ex.GetType().Name + "（继续重放保存设置）");
-                }
             }
             bool hidOk = WpfBackend.ReapplySavedKeyboardRgb(saved.PowerOn, saved.Effect, saved.Light, saved.BrightnessPct, independentHid);
             Logger.WriteError("[light-restore] 单键 RGB 按保存设置重放" + (hidOk ? "成功" : "失败（不重试）")

@@ -70,8 +70,10 @@ internal static class KeyboardChannelPolicy
                 {
                     return true;
                 }
-                // 纠偏显式指定单键 RGB 且 HID 控制器在线时，以实际设备为准。
-                return perkeyForced && WpfBackend.rgb is { IsConnected: true };
+                // 纠偏显式指定单键 RGB 且 HID 控制器在线时，以实际设备为准；
+                // EC 位同样会把单键键盘报成单区，只要枚举到 048D 逐键接口就按 HID 走。
+                return (perkeyForced && WpfBackend.rgb is { IsConnected: true })
+                    || KeyboardRgb.HasPerKeyHidDevice();
             }
             if (hw == null
                 || hw.UsesBaolongda
@@ -80,7 +82,9 @@ internal static class KeyboardChannelPolicy
                 || WpfBackend.MachineIsWujieSmuApu
                 || (hw.Capabilities != null && KeyboardFirmwareEffects.IsGcuZoneKeyboardPath(hw.Capabilities.KeyboardType)))
             {
-                return false;
+                // 能力位会把单键 HID 报成单区（GM6PX0X、GM6IX8B 一类机型）。只要真的枚举到
+                // 逐键 HID 键盘接口，就按 HID 单键处理，不再信能力位。
+                return WpfBackend.rgb is { IsConnected: true } || KeyboardRgb.HasPerKeyHidDevice();
             }
 
             // 只认 perkey —— single/four 是固件分区键盘，不走 HID 单键帧流。

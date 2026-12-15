@@ -15,30 +15,38 @@ public partial class HidKeyboardWindow : Window
     private bool _powerEditPending;
     private bool _applying;
 
-    private readonly (int Mode, string Name)[] _effects;
+    private readonly (string Category, (int Mode, string Name)[] Items)[] _groups;
     private System.Drawing.Color _color = System.Drawing.Color.FromArgb(0, 120, 255);
 
     public HidKeyboardWindow(MROToolkit.Desktop.Services.PerKeyRgbView rgb)
     {
         InitializeComponent();
         _rgb = rgb;
-        _effects = LightingCatalog.VisibleHidEffects(WpfBackend.HwOrProgram).ToArray();
+        _groups = LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram);
         PowerCheck.IsChecked = _rgb.KbPowerOn;
         PowerCheck.Click += (_, _) => _powerEditPending = true;
         InputSourceCombo.SelectedIndex = _rgb.UseGlobalInput ? 0 : 1;
         BrightnessSlider.Value = Math.Clamp(_rgb.Brightness, 0, 100);
         BrightnessText.Text = ((int)BrightnessSlider.Value) + "%";
         BrightnessSlider.ValueChanged += (_, e) => BrightnessText.Text = ((int)e.NewValue) + "%";
-        int selected = 0;
-        for (int i = 0; i < _effects.Length; i++)
+        int savedMode = _rgb.KbHidMode;
+        int selectedGroup = 0;
+        int selectedItem = 0;
+        for (int g = 0; g < _groups.Length; g++)
         {
-            EffectCombo.Items.Add(new ComboBoxItem { Content = _effects[i].Name, Tag = _effects[i].Mode });
-            if (_effects[i].Mode == _rgb.KbHidMode)
+            CategoryCombo.Items.Add(new ComboBoxItem { Content = _groups[g].Category, Tag = g });
+            for (int i = 0; i < _groups[g].Items.Length; i++)
             {
-                selected = i;
+                if (_groups[g].Items[i].Mode != savedMode) continue;
+                selectedGroup = g;
+                selectedItem = i;
             }
         }
-        EffectCombo.SelectedIndex = selected;
+        CategoryCombo.SelectedIndex = selectedGroup;
+        if (EffectCombo.Items.Count > selectedItem)
+        {
+            EffectCombo.SelectedIndex = selectedItem;
+        }
         int targetFps = _rgb.TargetFps;
         foreach (ComboBoxItem item in FpsCombo.Items)
         {
@@ -63,8 +71,22 @@ public partial class HidKeyboardWindow : Window
         });
     }
 
-    private static bool HasColor(int mode) => mode is 0 or 3 or 9;
-    private static bool HasSpeed(int mode) => mode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8;
+    private void Category_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (CategoryCombo.SelectedItem is not ComboBoxItem { Tag: int group } || group < 0 || group >= _groups.Length)
+        {
+            return;
+        }
+        EffectCombo.Items.Clear();
+        foreach ((int Mode, string Name) item in _groups[group].Items)
+        {
+            EffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = item.Mode });
+        }
+        if (EffectCombo.Items.Count > 0)
+        {
+            EffectCombo.SelectedIndex = 0;
+        }
+    }
 
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -79,7 +101,7 @@ public partial class HidKeyboardWindow : Window
         bool firmware = HidStreamerEffects.IsFirmware(mode);
         FpsRow.Visibility = firmware ? Visibility.Collapsed : Visibility.Visible;
         InputSourceRow.Visibility = mode == 3 ? Visibility.Visible : Visibility.Collapsed;
-        bool wave = mode == 1;
+        bool wave = mode is 1 or 18;
         DirectionRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         AngleRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         if (wave)
@@ -110,6 +132,10 @@ public partial class HidKeyboardWindow : Window
             6 => _rgb.FlameSpeed,
             7 => _rgb.RainSpeed,
             8 => _rgb.MatrixSpeed,
+            12 => _rgb.MixSpeed,
+            13 => _rgb.RippleOSpeed,
+            14 => _rgb.ThinkSpeed,
+            15 or 16 or 17 => _rgb.WaveSpeed,
             _ => 5
         };
         (double speedMin, double speedMax) = mode switch
@@ -122,7 +148,7 @@ public partial class HidKeyboardWindow : Window
             5 => (1, 20),
             6 => (1, 20),
             7 => (1, 20),
-            8 => (1, 20),
+            8 or 12 or 13 or 14 or 15 or 16 or 17 => (1, 20),
             _ => (1, 10)
         };
         SpeedSlider.Minimum = speedMin;
@@ -364,7 +390,7 @@ public partial class HidKeyboardWindow : Window
     }
 
     private void WelcomeSettings_Click(object sender, RoutedEventArgs e) =>
-        KeyboardWelcomeWindow.Open((FrameworkElement)sender);
+        FirmwareArchiveWindow.Open((FrameworkElement)sender);
 
     private void Color_Click(object sender, RoutedEventArgs e)
     {
@@ -412,7 +438,8 @@ public partial class HidKeyboardWindow : Window
 
     private void ApplyEffectParams(int mode)
     {
-        int speed = Math.Clamp((int)Math.Round(SpeedSlider.Value), 1, 10);
+        int max = HidStreamerEffects.IsFirmware(mode) ? 10 : Math.Max(1, (int)SpeedSlider.Maximum);
+        int speed = Math.Clamp((int)Math.Round(SpeedSlider.Value), 1, max);
         if (HidStreamerEffects.IsFirmware(mode))
         {
             if (HidStreamerEffects.HasColor(mode)) _rgb.StaticColor = _color;
@@ -455,6 +482,34 @@ public partial class HidKeyboardWindow : Window
             case 9:
                 _rgb.StaticColor = _color;
                 break;
+            case 12:
+                _rgb.MixSpeed = speed;
+                break;
+            case 13:
+                _rgb.StaticColor = _color;
+                _rgb.RippleOSpeed = speed;
+                break;
+            case 14:
+                _rgb.ThinkSpeed = speed;
+                break;
+            case 15:
+            case 16:
+            case 17:
+            case 18:
+            case 20:
+            case 21:
+                _rgb.WaveSpeed = speed;
+                break;
+            case 19:
+                _rgb.RippleOSpeed = speed;
+                break;
+            case 23:
+                _rgb.WaveSpeed = speed;
+                break;
+        }
+        if (mode is 18 or 19 or 20)
+        {
+            _rgb.StaticColor = _color;
         }
         ApplyExtras(mode);
     }
@@ -496,7 +551,7 @@ public partial class HidKeyboardWindow : Window
     }
 
     private int SelectedMode =>
-        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _effects[0].Mode;
+        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _groups[0].Items[0].Mode;
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
@@ -538,7 +593,7 @@ public partial class HidKeyboardWindow : Window
             }
             if (HidStreamerEffects.IsFirmware(localMode))
             {
-                if (!await Task.Run(() => _rgb.RestartMode(localMode)))
+                if (!await Task.Run(() => _rgb.RestartMode(localMode, persist: true)))
                 {
                     StatusText.Text = "键盘未接受固件灯效";
                     return;

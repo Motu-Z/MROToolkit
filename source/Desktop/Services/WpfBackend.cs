@@ -4,7 +4,6 @@ using MROToolkit;
 using MROToolkit.Hardware;
 using MROToolkit.Display;
 using MROToolkit.Hardware.Architecture;
-using MROToolkit.Hardware.KeyboardWelcome;
 using MROToolkit.Gpu;
 using MROToolkit.Desktop.Resources;
 
@@ -183,6 +182,22 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
             : WpfStrings.L("SMU 自定义暂不可用，请查看诊断日志", "SMU tuning is unavailable. See the diagnostic log.");
     }
     internal static bool LogoLightAvailable(BackendProbe? probe) => FeatureVisibility.LogoLightAvailable(probe?.Hw);
+    internal static string LogoLightUnavailableDetail(BackendProbe? probe)
+    {
+        string route = "";
+        try
+        {
+            if (probe?.Hw is { } hw)
+            {
+                FeatureDecision decision = FeatureGate.Get(FeatureId.LogoLight, hw);
+                route = " · 路由=" + decision.State + "/" + decision.Channel + "（" + decision.Reason + "）";
+            }
+        }
+        catch
+        {
+        }
+        return route + " · EC 探测=" + EcLogoCapability.Detail;
+    }
     internal static bool IsBaolongdaBackend(BackendProbe probe) => probe.ActiveBackend == MechrevoBackendKind.Baolongda;
     internal static bool IsNucUmiBackend(BackendProbe probe) => probe.Hw?.IsNucUmiFamily == true;
     internal static (bool Ready, string Tip)? Ip3BackendStatus(BackendProbe? probe)
@@ -1347,10 +1362,15 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool EcKeyboardTryGet(out bool on, out int level) => EcKeyboardLight.TryGet(out on, out level);
 
     /// <summary>键盘是否为单区 RGB（只有轮播有速度概念）。</summary>
+    /// <remarks>能力位/EC 会把单键 HID 键盘报成单区；真枚举到逐键接口时不能再按单区处理。</remarks>
     internal static bool IsSingleZoneRgbKeyboard()
     {
         MechrevoHw? hw = Hw;
-        return hw != null && KeyboardFirmwareEffects.IsSingleZoneRgb(hw.Capabilities.KeyboardType);
+        if (hw == null || !KeyboardFirmwareEffects.IsSingleZoneRgb(hw.Capabilities.KeyboardType))
+        {
+            return false;
+        }
+        return !KeyboardRgb.HasPerKeyHidDevice();
     }
 
     /// <summary>UMI/NUC 灯带走本地 ACPI 通道（与 GCU 服务通道不同）。</summary>
@@ -1751,63 +1771,10 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     internal static bool NucKbdTryReadBrightness(out int level) => NucKeyboardLighting.TryReadBrightness(out level);
 
-    /// <summary>迎宾默认配色：红、橙、黄、绿、青、蓝、紫。</summary>
-    private static readonly (byte R, byte G, byte B)[] DefaultWelcomeColors =
-    {
-        (255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0),
-        (0, 255, 255), (0, 0, 255), (255, 0, 255)
-    };
-
-    internal static (byte R, byte G, byte B)[] LoadWelcomeColors()
-    {
-        (byte R, byte G, byte B)[] result = new (byte R, byte G, byte B)[DefaultWelcomeColors.Length];
-        Array.Copy(DefaultWelcomeColors, result, DefaultWelcomeColors.Length);
-        string? saved = MROToolkit.AppConfig.GetString("welcome_colors");
-        if (string.IsNullOrWhiteSpace(saved))
-        {
-            return result;
-        }
-        string[] parts = saved.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        for (int i = 0; i < result.Length && i < parts.Length; i++)
-        {
-            if (parts[i].Length == 6
-                && int.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out int rgb))
-            {
-                result[i] = ((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
-            }
-        }
-        return result;
-    }
-
-    internal static void SaveWelcomeColors((byte R, byte G, byte B)[] colors)
-    {
-        string joined = string.Join(",", colors.Select(c => $"{c.R:X2}{c.G:X2}{c.B:X2}"));
-        MROToolkit.AppConfig.Set("welcome_colors", joined);
-        MROToolkit.AppConfig.Flush();
-    }
-
     internal static bool SupportsFirmwareWelcome => Hw is { IsIp3Mold: false, UsesBaolongda: false } hw
         && (EcKeyboardActiveNow
             ? EcKeyboardIsHidNow
             : IsHidKeyboardNow() || KeyboardFirmwareEffects.IsKnownItePerKey(hw.Capabilities.KeyboardType));
-
-    internal static async Task<(WelcomeSnapshot Snapshot, string Status)> ApplyFirmwareWelcomeAsync(
-        WelcomeVariable target, FirmwareWelcomeSettings settings)
-    {
-        var result = await KeyboardWelcomeService.ApplyAsync(rgb, target, settings).ConfigureAwait(false);
-        if (!LightingStartupRestore.HasExplicitKeyboardPowerIntent() || Hw is not { } hw)
-            return result;
-        try
-        {
-            await LightingStartupRestore.RestoreKeyboardAfterFirmwareWelcomeAsync(hw).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Logger.WriteError("[keyboard-welcome] 日常灯效恢复失败：" + ex.Message);
-            result.Status += " 日常灯效恢复失败。";
-        }
-        return result;
-    }
 
     internal static Task<bool> TriggerWelcomeAsync(string trigger)
     {

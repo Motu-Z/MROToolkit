@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1105,7 +1105,7 @@
 <data name="EffectFlowRainbow" xml:space="preserve">
     
     
-    <value>流畅彩虹</value>
+    <value>彩虹</value>
     
   
   </data>
@@ -1140,7 +1140,7 @@
 <data name="EffectMarquee" xml:space="preserve">
     
     
-    <value>跑马灯</value>
+    <value>跑马</value>
     
   
   </data>
@@ -1150,6 +1150,36 @@
     <value>矩阵</value>
     
   
+  </data>
+<data name="EffectColorfulRipple" xml:space="preserve">
+    <value>涟漪</value>
+  </data>
+  <data name="EffectSmoothSine" xml:space="preserve">
+    <value>正弦</value>
+  </data>
+  <data name="EffectSmoothInterlace" xml:space="preserve">
+    <value>交织</value>
+  </data>
+  <data name="EffectSmoothDiagonal" xml:space="preserve">
+    <value>斜向</value>
+  </data>
+  <data name="EffectRippleO" xml:space="preserve">
+    <value>涟漪 O</value>
+  </data>
+  <data name="EffectThinking" xml:space="preserve">
+    <value>思维</value>
+  </data>
+<data name="EffectAudioReactive" xml:space="preserve">
+    <value>音频律动</value>
+  </data>
+<data name="EffectDawn" xml:space="preserve">
+    <value>曙光</value>
+  </data>
+<data name="EffectRandomDot" xml:space="preserve">
+    <value>单点</value>
+  </data>
+<data name="EffectRippleContinuous" xml:space="preserve">
+    <value>涟漪</value>
   </data>
 <data name="EffectMeteor" xml:space="preserve">
     
@@ -1175,7 +1205,7 @@
 <data name="EffectRainbowWheel" xml:space="preserve">
     
     
-    <value>彩虹轮</value>
+    <value>色轮</value>
     
   
   </data>
@@ -1189,7 +1219,7 @@
 <data name="EffectReactive" xml:space="preserve">
     
     
-    <value>按键反应</value>
+    <value>单键</value>
     
   
   </data>
@@ -1217,14 +1247,14 @@
 <data name="EffectStatic" xml:space="preserve">
     
     
-    <value>静态</value>
+    <value>单色</value>
     
   
   </data>
 <data name="EffectWave" xml:space="preserve">
     
     
-    <value>波浪</value>
+    <value>浪花</value>
     
   
   </data>

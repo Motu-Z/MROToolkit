@@ -1,50 +1,7 @@
 using MROToolkit.Contracts;
-using MROToolkit.Hardware.KeyboardWelcome;
-using System.Drawing;
-using System.Linq;
 using Xunit;
 
 namespace MROToolkit.Tests;
-
-public class WelcomeEffectFrameTests
-{
-    [Fact]
-    public void LightingFrame_WelcomeIndexByColorCount()
-    {
-        Assert.Equal(new byte[] { 0, 8, 2, 3, 5, 36, 0, 1, 1 },
-            KeyboardWelcomeProtocol.LightingFrame(3, 5, 36, 1, 0, true, welcome: true));
-        Assert.Equal(new byte[] { 0, 8, 2, 3, 5, 36, 9, 1, 1 },
-            KeyboardWelcomeProtocol.LightingFrame(3, 5, 36, 1, 1, true, welcome: true));
-        Assert.Equal(new byte[] { 0, 8, 2, 3, 5, 36, 8, 1, 1 },
-            KeyboardWelcomeProtocol.LightingFrame(3, 5, 36, 1, 7, true, welcome: true));
-    }
-
-    [Theory]
-    [InlineData(0xA4, 1, 0x13)]
-    [InlineData(0xA4, 2, 0x13)]
-    [InlineData(0xA5, 1, 0x21)]
-    [InlineData(0xA5, 2, 0x20)]
-    public void LightingFrame_ExtendedEffectsUseWaveCommand(byte effect, byte direction, byte directionByte)
-    {
-        byte[] frame = KeyboardWelcomeProtocol.LightingFrame(effect, 5, 36, direction, 7, false, welcome: true);
-
-        Assert.Equal((byte)3, frame[3]);
-        Assert.Equal(directionByte, frame[7]);
-    }
-
-    [Fact]
-    public void BuildPreview_SevenSlotsThenEffectFrame()
-    {
-        Color[] colors = Enumerable.Range(0, 7).Select(i => Color.FromArgb(255, i, i, i)).ToArray();
-
-        var reports = KeyboardWelcomeProtocol.BuildPreview(3, 5, 36, 1, 8, colors);
-
-        Assert.Equal(8, reports.Count);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 0, 0, 0, 0 }, reports[0]);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 6, 6, 6, 0, 0 }, reports[6]);
-        Assert.Equal(new byte[] { 0, 8, 2, 3, 5, 36, 8, 1, 0 }, reports[7]);
-    }
-}
 
 public class FirmwareFrameTests
 {

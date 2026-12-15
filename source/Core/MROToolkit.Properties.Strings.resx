@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -1055,7 +1055,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectFlowRainbow" xml:space="preserve">
     
     
-    <value>Flow rainbow</value>
+    <value>Rainbow</value>
     
   
   </data>
@@ -1101,6 +1101,36 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
     
   
   </data>
+<data name="EffectColorfulRipple" xml:space="preserve">
+    <value>Key ripple</value>
+  </data>
+  <data name="EffectSmoothSine" xml:space="preserve">
+    <value>Sine</value>
+  </data>
+  <data name="EffectSmoothInterlace" xml:space="preserve">
+    <value>Interlace</value>
+  </data>
+  <data name="EffectSmoothDiagonal" xml:space="preserve">
+    <value>Diagonal</value>
+  </data>
+  <data name="EffectRippleO" xml:space="preserve">
+    <value>Ripple O</value>
+  </data>
+  <data name="EffectThinking" xml:space="preserve">
+    <value>Thinking</value>
+  </data>
+<data name="EffectAudioReactive" xml:space="preserve">
+    <value>Audio reactive</value>
+  </data>
+<data name="EffectDawn" xml:space="preserve">
+    <value>Dawn</value>
+  </data>
+<data name="EffectRandomDot" xml:space="preserve">
+    <value>Dot</value>
+  </data>
+<data name="EffectRippleContinuous" xml:space="preserve">
+    <value>Ripple</value>
+  </data>
 <data name="EffectMeteor" xml:space="preserve">
     
     
@@ -1125,7 +1155,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectRainbowWheel" xml:space="preserve">
     
     
-    <value>Rainbow wheel</value>
+    <value>Color wheel</value>
     
   
   </data>
@@ -1139,7 +1169,7 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectReactive" xml:space="preserve">
     
     
-    <value>Reactive</value>
+    <value>Keypress</value>
     
   
   </data>
@@ -1167,14 +1197,14 @@ The two QR codes below belong to the maintainer of this build, xiaohan (xmsjx). 
 <data name="EffectStatic" xml:space="preserve">
     
     
-    <value>Static</value>
+    <value>Solid</value>
     
   
   </data>
 <data name="EffectWave" xml:space="preserve">
     
     
-    <value>Wave</value>
+    <value>Spray</value>
     
   
   </data>

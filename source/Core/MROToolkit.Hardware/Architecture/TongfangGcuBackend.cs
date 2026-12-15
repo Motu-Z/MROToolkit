@@ -23,13 +23,13 @@ internal sealed class TongfangGcuBackend : IBackendModule
 			logo = new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Ec,
 				"用户指定 A 面 EC Logo", new[] { "settings:logo_channel=ec" });
 		}
-		else if (GcuEcExperimental.Enabled
-			&& string.Equals(DeclarationRuntime.ChannelOf("logoLight"), "ec", System.StringComparison.Ordinal)
-			&& EcLogoCapability.Supported)
+		else if (EcLogoCapability.Supported
+			&& (string.Equals(DeclarationRuntime.ChannelOf("logoLight"), "ec", System.StringComparison.Ordinal)
+				|| DeclarationRuntime.Manifest == null))
 		{
 
 			logo = new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Ec,
-				"声明 logoLight=ec（EC 模式 · " + EcLogoCapability.Detail + "）",
+				("EC Logo 能力探测通过（" + EcLogoCapability.Detail + " · 声明=" + (DeclarationRuntime.Manifest?.Id ?? "未命中") + "）"),
 				new[] { "manifest:logoLight=ec", "mode:ec", "ec:ALogo" });
 		}
 		else if (!probe.GcuConnected)

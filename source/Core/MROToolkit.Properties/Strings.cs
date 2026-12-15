@@ -536,6 +536,26 @@ internal class Strings
 
 	internal static string EffectMatrix => ResourceManager.GetString("EffectMatrix", resourceCulture);
 
+	internal static string EffectColorfulRipple => ResourceManager.GetString("EffectColorfulRipple", resourceCulture);
+
+	internal static string EffectSmoothSine => ResourceManager.GetString("EffectSmoothSine", resourceCulture);
+
+	internal static string EffectSmoothInterlace => ResourceManager.GetString("EffectSmoothInterlace", resourceCulture);
+
+	internal static string EffectSmoothDiagonal => ResourceManager.GetString("EffectSmoothDiagonal", resourceCulture);
+
+	internal static string EffectRippleO => ResourceManager.GetString("EffectRippleO", resourceCulture);
+
+	internal static string EffectThinking => ResourceManager.GetString("EffectThinking", resourceCulture);
+
+	internal static string EffectAudioReactive => ResourceManager.GetString("EffectAudioReactive", resourceCulture);
+
+	internal static string EffectDawn => ResourceManager.GetString("EffectDawn", resourceCulture);
+
+	internal static string EffectRandomDot => ResourceManager.GetString("EffectRandomDot", resourceCulture);
+
+	internal static string EffectRippleContinuous => ResourceManager.GetString("EffectRippleContinuous", resourceCulture);
+
 	internal static string EffectMeteor => ResourceManager.GetString("EffectMeteor", resourceCulture);
 
 	internal static string EffectMix => ResourceManager.GetString("EffectMix", resourceCulture);

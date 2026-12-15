@@ -810,17 +810,19 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="70" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="104" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_5}" Style="{StaticResource RowLabel}" />
-                            <TextBlock x:Name="Ip3KeyboardBacklightStatus" Grid.Column="1" Grid.ColumnSpan="3"
+                            <TextBlock x:Name="Ip3KeyboardBacklightStatus" Grid.Column="1" Grid.ColumnSpan="4"
                                        Style="{StaticResource RowLabel}" Visibility="Collapsed" />
                             <CheckBox x:Name="KeyboardLightSwitch" Grid.Column="1" Style="{StaticResource HeaderSwitch}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" VerticalAlignment="Center" Click="KeyboardLightSwitch_Click" />
-                            <ComboBox x:Name="KeyboardEffectCombo" Grid.Column="2" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" SelectionChanged="KeyboardEffectCombo_SelectionChanged" />
-                            <Button x:Name="KeyboardLightEditButton" Grid.Column="3" Content="{x:Static loc:WpfStrings.LightSyncEditButton_Content}" Style="{StaticResource MiniButton}" Click="KeyboardLightEdit_Click" />
+                            <ComboBox x:Name="KeyboardCategoryCombo" Grid.Column="2" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" Visibility="Collapsed" SelectionChanged="KeyboardCategory_SelectionChanged" />
+                            <ComboBox x:Name="KeyboardEffectCombo" Grid.Column="3" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" SelectionChanged="KeyboardEffectCombo_SelectionChanged" />
+                            <Button x:Name="KeyboardLightEditButton" Grid.Column="4" Content="{x:Static loc:WpfStrings.LightSyncEditButton_Content}" Style="{StaticResource MiniButton}" Click="KeyboardLightEdit_Click" />
                         </Grid>
-                        <TextBlock x:Name="SoftwareEffectNote" Text="带 * 号的是软件灯效" Margin="70,2,0,4" FontSize="12" Opacity="0.75" Visibility="Collapsed" />
+                        <TextBlock x:Name="SoftwareEffectNote" Text="「固件」类别是键盘内置效果，关掉本程序后仍会亮" Margin="70,2,0,4" FontSize="12" Opacity="0.75" Visibility="Collapsed" />
                         <Grid x:Name="LightStripRow" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="70" />
