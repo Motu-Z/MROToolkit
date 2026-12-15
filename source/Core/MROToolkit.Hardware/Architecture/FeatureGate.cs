@@ -176,6 +176,21 @@ internal static class FeatureGate
 	/// <summary>离线矩阵自测：只使用合成事实和探测快照，不触碰硬件。</summary>
 	internal static string RunSelfTest()
 	{
+		// 自测期间屏蔽运行期本地证据提供者，结束后原样恢复（避免污染矩阵结果，也避免清掉线上提供者）。
+		Func<FeatureId, bool?>? saved = LocalChannelEvidenceProvider;
+		LocalChannelEvidenceProvider = null;
+		try
+		{
+			return RunSelfTestCore();
+		}
+		finally
+		{
+			LocalChannelEvidenceProvider = saved;
+		}
+	}
+
+	private static string RunSelfTestCore()
+	{
 		List<string> lines = new List<string>();
 		CheckBackend(lines, "ec-wins-over-mifs",
 			MachineFacts.ResolveActualBackend(gcu: false, baolongda: false, nuc: false, xingyao: false, ecMode: true, mifs: true),
@@ -529,6 +544,14 @@ internal static class FeatureGate
         Check(lines, "no-local-evidence-stays-unknown", Facts(BackendKind.BaolongdaWmi),
             new FeatureProbe(false, true, false, null, false), FeatureAvailability.Unknown,
             BackendChannel.None, FeatureId.Lightbar);
+		int pass = 0;
+		int fail = 0;
+		foreach (string line in lines)
+		{
+			if (line.StartsWith("PASS ", StringComparison.Ordinal)) pass++;
+			else if (line.StartsWith("FAIL ", StringComparison.Ordinal)) fail++;
+		}
+		lines.Insert(0, "[功能门控自测] PASS=" + pass + " FAIL=" + fail);
 		return string.Join(Environment.NewLine, lines);
 	}
 

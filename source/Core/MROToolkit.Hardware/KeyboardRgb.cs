@@ -744,30 +744,44 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
+	private static int _perKeyHidLastSeen = -1;
+	private static int _perKeyHidLastUsable = -1;
+
 	private static bool ProbePerKeyHid()
 	{
 		try
 		{
 			int seen = 0;
 			int usable = 0;
+			List<string> devices = new();
 			foreach (HidDeviceWin item in HidDeviceWin.Enumerate(1165))
 			{
 				seen++;
 				int score = ScoreCandidate(item.ProductID, item.UsagePage, item.InterfaceNumber,
 					item.OutputReportLength, item.FeatureReportLength);
-				Logger.WriteError($"[kbd-hid] VID 048D 设备：{item.DeviceInfo} out={item.OutputReportLength} " +
+				devices.Add($"[kbd-hid] VID 048D 设备：{item.DeviceInfo} out={item.OutputReportLength} " +
 					$"feature={item.FeatureReportLength} score={score}");
 				if (score > 0)
 				{
 					usable++;
 				}
 			}
-			Logger.WriteError($"[kbd-hid] 逐键 HID 探测：设备 {seen} 个，可用 {usable} 个");
+			// 只在探测结果变化时记日志，避免界面轮询导致刷屏。
+			if (seen != _perKeyHidLastSeen || usable != _perKeyHidLastUsable)
+			{
+				_perKeyHidLastSeen = seen;
+				_perKeyHidLastUsable = usable;
+				foreach (string line in devices)
+				{
+					Logger.WriteError(line);
+				}
+				Logger.WriteError($"[kbd-hid] 逐键 HID 探测：设备 {seen} 个，可用 {usable} 个");
+			}
 			return usable > 0;
 		}
 		catch (Exception ex)
 		{
-			Logger.WriteError("[kbd-hid] 逐键 HID 探测失败：" + ex.Message);
+			Logger.WriteErrorIfChanged("kbd-hid-probe-error", "[kbd-hid] 逐键 HID 探测失败：" + ex.Message);
 		}
 		return false;
 	}

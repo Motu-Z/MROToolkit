@@ -334,15 +334,27 @@ public static class GcuEcMode
 
     private static bool ProbeGcuPort()
     {
+        System.Net.Sockets.TcpClient? client = null;
         try
         {
-            using System.Net.Sockets.TcpClient client = new System.Net.Sockets.TcpClient();
-            System.Threading.Tasks.Task task = client.ConnectAsync("127.0.0.1", 13688);
-            return task.Wait(300) && client.Connected;
+            client = new System.Net.Sockets.TcpClient();
+            Task task = client.ConnectAsync("127.0.0.1", 13688);
+            if (task.Wait(300) && client.Connected)
+            {
+                return true;
+            }
+            // 超时释放 client 会让在途连接以 SocketError 995 失败，必须接住以免成为未观察异常。
+            _ = task.ContinueWith(static t => _ = t.Exception, System.Threading.CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return false;
         }
         catch
         {
             return false;
+        }
+        finally
+        {
+            client?.Dispose();
         }
     }
 }
