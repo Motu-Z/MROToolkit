@@ -183,6 +183,22 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
             : WpfStrings.L("SMU 自定义暂不可用，请查看诊断日志", "SMU tuning is unavailable. See the diagnostic log.");
     }
     internal static bool LogoLightAvailable(BackendProbe? probe) => FeatureVisibility.LogoLightAvailable(probe?.Hw);
+    internal static string LogoLightUnavailableDetail(BackendProbe? probe)
+    {
+        string route = "";
+        try
+        {
+            if (probe?.Hw is { } hw)
+            {
+                FeatureDecision decision = FeatureGate.Get(FeatureId.LogoLight, hw);
+                route = " · 路由=" + decision.State + "/" + decision.Channel + "（" + decision.Reason + "）";
+            }
+        }
+        catch
+        {
+        }
+        return route + " · EC 探测=" + EcLogoCapability.Detail;
+    }
     internal static bool IsBaolongdaBackend(BackendProbe probe) => probe.ActiveBackend == MechrevoBackendKind.Baolongda;
     internal static bool IsNucUmiBackend(BackendProbe probe) => probe.Hw?.IsNucUmiFamily == true;
     internal static (bool Ready, string Tip)? Ip3BackendStatus(BackendProbe? probe)
