@@ -68,7 +68,7 @@ public partial class LightEditorWindow : Window
         WelcomeButton.IsEnabled = welcomeSupported;
         if (keyboard)
         {
-            WelcomeButton.Content = "欢迎模式设置";
+            WelcomeButton.Content = "固件灯效存档";
             WelcomeButton.Visibility = welcomeSupported ? Visibility.Visible : Visibility.Collapsed;
         }
         ManualResetButton.Content = WpfStrings.L("恢复默认六色", "Restore default six colors");
@@ -999,7 +999,7 @@ public partial class LightEditorWindow : Window
     {
         if (_keyboard)
         {
-            KeyboardWelcomeWindow.Open((FrameworkElement)sender);
+            FirmwareArchiveWindow.Open((FrameworkElement)sender);
             return;
         }
         if (!MROToolkit.Desktop.Services.WpfBackend.IsHidKeyboardNow())

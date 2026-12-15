@@ -3789,12 +3789,12 @@ public partial class MainWindow : Window
         {
             Button welcome = new()
             {
-                Content = "欢迎模式设置",
+                Content = "固件灯效存档",
                 Style = (Style)FindResource("GhostButton"),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            welcome.Click += (_, _) => KeyboardWelcomeWindow.Open(welcome);
+            welcome.Click += (_, _) => FirmwareArchiveWindow.Open(welcome);
             header.Children.Add(welcome);
         }
         Grid layout = new();

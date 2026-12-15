@@ -390,7 +390,7 @@ public partial class HidKeyboardWindow : Window
     }
 
     private void WelcomeSettings_Click(object sender, RoutedEventArgs e) =>
-        KeyboardWelcomeWindow.Open((FrameworkElement)sender);
+        FirmwareArchiveWindow.Open((FrameworkElement)sender);
 
     private void Color_Click(object sender, RoutedEventArgs e)
     {

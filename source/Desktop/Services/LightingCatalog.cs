@@ -165,6 +165,17 @@ internal static class LightingCatalog
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }
         // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
+        var firmware = VisibleFirmwareEffects();
+        if (firmware.Length > 0)
+        {
+            groups.Add((CategoryLabel("Firmware"), firmware));
+        }
+        return groups.ToArray();
+    }
+
+    /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用。</summary>
+    internal static (int Mode, string Name)[] VisibleFirmwareEffects()
+    {
         byte? version = WpfBackend.rgb?.LightingFirmware;
         var firmware = new System.Collections.Generic.List<(int Mode, string Name)>();
         foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
@@ -173,11 +184,18 @@ internal static class LightingCatalog
             if (row.Code == 52 && version != 0x20) continue;
             firmware.Add((HidStreamerEffects.FirmwareBase + row.Code, MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En)));
         }
-        if (firmware.Count > 0)
+        return firmware.ToArray();
+    }
+
+    /// <summary>固件码对应的名字；回读时 52 会以 34 返回。</summary>
+    internal static string FirmwareName(int code)
+    {
+        if (code == 34) return MROToolkit.Desktop.Resources.WpfStrings.L("多彩波浪", "Colorful wave");
+        foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
         {
-            groups.Add((CategoryLabel("Firmware"), firmware.ToArray()));
+            if (row.Code == code) return MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En);
         }
-        return groups.ToArray();
+        return code.ToString();
     }
 
     /// <summary>该本机变体对应的固件码；0 = 只有本机实现。</summary>
