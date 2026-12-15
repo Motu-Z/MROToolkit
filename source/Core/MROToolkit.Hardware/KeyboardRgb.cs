@@ -292,19 +292,7 @@ public class KeyboardRgb : IDisposable
 			}
 			// 厂商流程：先清 08H 通道（Control=5）再下发效果，否则残留的固件状态会让方向字节与部分效果无效。
 			if (!_stream.SetFeature(new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 })) return false;
-			if (HidStreamerEffects.IsPalette(mode))
-			{
-				for (int slot = 0; slot < FirmwarePalette.Length; slot++)
-				{
-					Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwarePalette[slot], LightingFirmware);
-					if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, (byte)(persist ? 1 : 0) })) return false;
-				}
-			}
-			else if (HidStreamerEffects.HasColor(mode))
-			{
-				Color c = KeyboardWelcomeProtocol.DeviceColor(StaticColor, LightingFirmware);
-				if (!_stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, (byte)(persist ? 1 : 0) })) return false;
-			}
+			if (!SendFirmwareColors(_stream, mode, persist)) return false;
 			if (!_stream.SetFeature(frame)) return false;
 			byte[]? applied = KeyboardWelcomeProtocol.ReadLighting(_stream, Logger.WriteError, "固件效果");
 			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 保存={(persist ? 1 : 0)} 回读={(applied == null ? "无效" : applied[3].ToString())}");
@@ -316,6 +304,26 @@ public class KeyboardRgb : IDisposable
 			Logger.WriteError("[hid-fx] " + ex.Message);
 			return false;
 		}
+	}
+
+	/// <summary>按效果类型下发色槽（多色=1–7，单色=槽 1）。返回是否全部写成功。</summary>
+	private bool SendFirmwareColors(HidDeviceWin stream, int mode, bool persist)
+	{
+		byte save = (byte)(persist ? 1 : 0);
+		if (HidStreamerEffects.IsPalette(mode))
+		{
+			for (int slot = 0; slot < FirmwarePalette.Length; slot++)
+			{
+				Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwarePalette[slot], _lightingFirmware);
+				if (!stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, save })) return false;
+			}
+		}
+		else if (HidStreamerEffects.HasColor(mode))
+		{
+			Color c = KeyboardWelcomeProtocol.DeviceColor(StaticColor, _lightingFirmware);
+			if (!stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, save })) return false;
+		}
+		return true;
 	}
 
 	/// <summary>多色固件效果（极光/游戏）的七个色槽，与欢迎模式默认配色一致。</summary>
@@ -1493,12 +1501,20 @@ public class KeyboardRgb : IDisposable
 			{
 				return false;
 			}
-			// [0, 8, 2, effect, speed, light, colorIndex, direction, save]：Control=2 键盘、Save=0 不写 eFlash。
-
 			bool ok;
 			lock (_lock)
 			{
-				ok = _stream?.SetFeature(new byte[] { 0, 8, 2, 2, 0, (byte)light, 8, 0, 0 }) == true;
+				if (_stream == null) return false;
+				if (HidStreamerEffects.IsFirmware(previous))
+				{
+					// 退出后键盘自己跑当前固件效果：重发一次（闪存在应用时已保存，这里不写 eFlash）。
+					byte[] frame = HidStreamerEffects.FirmwareFrame(previous, _lightingFirmware, light, FirmwareSpeed, FirmwareReverse);
+					ok = SendFirmwareColors(_stream, previous, false) && _stream.SetFeature(frame);
+					Logger.WriteError($"[hid-fx] 退出交还固件效果（mode={previous} · control=2 · 保存=0 · light={light}）⇒ " + (ok ? "OK" : "FAIL"));
+					return ok;
+				}
+				// 本地渲染效果无法留驻：回落为静态（不写 eFlash）。
+				ok = _stream.SetFeature(new byte[] { 0, 8, 2, 2, 0, (byte)light, 8, 0, 0 });
 			}
 			Logger.WriteError("[hid-fx] 退出交还固件（原效果=" + previous + " · 静态 · light=" + light + "）⇒ " + (ok ? "OK" : "FAIL"));
 			return ok;
