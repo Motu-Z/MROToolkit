@@ -1,9 +1,10 @@
 using MROToolkit.Hardware;
 using Xunit;
 
+// 键心坐标/平滑/线性光与参考实现 BetterRGB-ITE8291-Adaptive 对齐。
 namespace MROToolkit.Tests;
 
-public class BetterRgbPortTests
+public class EffectMathTests
 {
     [Theory]
     [InlineData("Esc", 0, 0, 0.0)]
@@ -26,7 +27,7 @@ public class BetterRgbPortTests
     [InlineData("Numpad0", 5, 8, 16.0)]
     [InlineData("NumpadDecimal", 5, 15, 17.5)]
     [InlineData("NumpadEnter", 4, 16, 18.5)]
-    public void KeyGeometryMatchesBetterRgb(string name, int row, int col, double x) =>
+    public void KeyGeometryMatchesSpec(string name, int row, int col, double x) =>
         Assert.Equal(x, KeyboardRgb.ComputeKeyX(name, row, col), 6);
 
     [Theory]
@@ -36,7 +37,7 @@ public class BetterRgbPortTests
     [InlineData("ArrowUp", 5, 4.75)]
     [InlineData("ArrowLeft", 5, 5.25)]
     [InlineData("Q", 2, 2.0)]
-    public void KeyHeightMatchesBetterRgb(string name, int row, double y) =>
+    public void KeyHeightMatchesSpec(string name, int row, double y) =>
         Assert.Equal(y, KeyboardRgb.ComputeKeyY(name, row), 6);
 
     [Theory]
@@ -44,7 +45,7 @@ public class BetterRgbPortTests
     [InlineData(0.25, 0.15625)]
     [InlineData(0.5, 0.5)]
     [InlineData(1.0, 1.0)]
-    public void SmoothUnitMatchesBetterRgb(double input, double expected) =>
+    public void SmoothUnitMatchesSpec(double input, double expected) =>
         Assert.Equal(expected, KeyboardRgb.SmoothUnit(input), 6);
 
     [Theory]
@@ -52,7 +53,7 @@ public class BetterRgbPortTests
     [InlineData((byte)255, 1.0)]
     [InlineData((byte)128, 0.2158605)]
     [InlineData((byte)10, 0.00303527)]
-    public void SrgbLinearConversionMatchesBetterRgb(byte srgb, double expected)
+    public void SrgbLinearConversionMatchesSpec(byte srgb, double expected)
     {
         Assert.Equal(expected, KeyboardRgb.SrgbToLinear(srgb), 5);
         Assert.Equal(srgb, KeyboardRgb.LinearToSrgb(KeyboardRgb.SrgbToLinear(srgb)));

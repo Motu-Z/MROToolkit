@@ -47,9 +47,9 @@ public class LightingConfigTests
             TargetFps = 45,
             FirmwareSpeed = 8,
             FirmwareReverse = true,
-            RogColor = Color.FromArgb(255, 11, 22, 33),
-            RogRandom = false,
-            RogSpeed = 17,
+            EffectColor = Color.FromArgb(255, 11, 22, 33),
+            EffectRandom = false,
+            EffectSpeed = 17,
             UseGlobalInput = false
         };
         source.RainColors[0] = Color.FromArgb(255, 1, 2, 3);
@@ -95,9 +95,9 @@ public class LightingConfigTests
         Assert.Equal(45, loaded.TargetFps);
         Assert.Equal(8, loaded.FirmwareSpeed);
         Assert.True(loaded.FirmwareReverse);
-        Assert.Equal(source.RogColor.ToArgb(), loaded.RogColor.ToArgb());
-        Assert.False(loaded.RogRandom);
-        Assert.Equal(17, loaded.RogSpeed);
+        Assert.Equal(source.EffectColor.ToArgb(), loaded.EffectColor.ToArgb());
+        Assert.False(loaded.EffectRandom);
+        Assert.Equal(17, loaded.EffectSpeed);
         Assert.False(loaded.UseGlobalInput);
         Assert.Equal(source.RainColors[0].ToArgb(), loaded.RainColors[0].ToArgb());
         Assert.Equal(source.MatrixColors[1].ToArgb(), loaded.MatrixColors[1].ToArgb());
@@ -130,23 +130,38 @@ public class LightingConfigTests
     }
 
     [Fact]
-    public void RogParametersRoundTrip()
+    public void EffectParametersRoundTrip()
     {
         var source = new KeyboardRgb("unused.cfg")
         {
-            RogColor = Color.FromArgb(255, 1, 2, 3),
-            RogRandom = false,
-            RogSpeed = 4
+            EffectColor = Color.FromArgb(255, 1, 2, 3),
+            EffectRandom = false,
+            EffectSpeed = 4
         };
+        string text = source.SerializeConfig();
+        Assert.Contains("effectColor=", text);
+        Assert.Contains("effectRandom=", text);
+        Assert.Contains("effectSpeed=", text);
+        Assert.DoesNotContain("rogColor=", text);
         var loaded = new KeyboardRgb("unused.cfg");
-        loaded.LoadConfigLines(source.SerializeConfig().Split('\n'));
-        Assert.Equal(source.RogColor.ToArgb(), loaded.RogColor.ToArgb());
-        Assert.False(loaded.RogRandom);
-        Assert.Equal(4, loaded.RogSpeed);
+        loaded.LoadConfigLines(text.Split('\n'));
+        Assert.Equal(source.EffectColor.ToArgb(), loaded.EffectColor.ToArgb());
+        Assert.False(loaded.EffectRandom);
+        Assert.Equal(4, loaded.EffectSpeed);
 
         var random = new KeyboardRgb("unused.cfg");
-        random.LoadConfigLines(new[] { "rogColor=-1" });
-        Assert.True(random.RogRandom);
+        random.LoadConfigLines(new[] { "effectColor=-1" });
+        Assert.True(random.EffectRandom);
+
+        // 旧键仍作别名读取，新键优先覆盖。
+        var legacy = new KeyboardRgb("unused.cfg");
+        legacy.LoadConfigLines(new[] { "rogColor=255", "rogRandom=0", "rogSpeed=99" });
+        Assert.Equal(Color.FromArgb(255).ToArgb(), legacy.EffectColor.ToArgb());
+        Assert.False(legacy.EffectRandom);
+        Assert.Equal(20, legacy.EffectSpeed);
+        legacy.LoadConfigLines(new[] { "rogColor=-1", "effectColor=65280", "rogSpeed=3", "effectSpeed=7" });
+        Assert.Equal(Color.FromArgb(65280).ToArgb(), legacy.EffectColor.ToArgb());
+        Assert.Equal(7, legacy.EffectSpeed);
     }
 
     [Fact]

@@ -117,9 +117,9 @@ internal static class LightingParams
         Int("targetFps", 15, 60, rgb => rgb.TargetFps, (rgb, v) => rgb.TargetFps = v),
         Int("firmwareSpeed", 1, 10, rgb => rgb.FirmwareSpeed, (rgb, v) => rgb.FirmwareSpeed = v),
         Bool("firmwareReverse", rgb => rgb.FirmwareReverse, (rgb, v) => rgb.FirmwareReverse = v),
-        ColorParam("rogColor", rgb => rgb.RogColor, (rgb, c) => rgb.RogColor = c),
-        Bool("rogRandom", rgb => rgb.RogRandom, (rgb, v) => rgb.RogRandom = v),
-        Int("rogSpeed", 1, 20, rgb => rgb.RogSpeed, (rgb, v) => rgb.RogSpeed = v),
+        ColorParam("effectColor", rgb => rgb.EffectColor, (rgb, c) => rgb.EffectColor = c),
+        Bool("effectRandom", rgb => rgb.EffectRandom, (rgb, v) => rgb.EffectRandom = v),
+        Int("effectSpeed", 1, 20, rgb => rgb.EffectSpeed, (rgb, v) => rgb.EffectSpeed = v),
         Bool("inputGlobal", rgb => rgb.UseGlobalInput, (rgb, v) => rgb.UseGlobalInput = v)
     };
 

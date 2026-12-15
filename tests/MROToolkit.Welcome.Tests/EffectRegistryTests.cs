@@ -86,7 +86,7 @@ public class EffectRegistryTests
     }
 
     [Fact]
-    public void RogExtraLocalStylesAreRegistered()
+    public void ExtraLocalStylesAreRegistered()
     {
         int[] modes = { 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 37, 38, 40, 41, 44, 45, 46, 47, 48, 49, 50 };
         Assert.All(modes, m =>
