@@ -2041,6 +2041,12 @@ public partial class KeyboardRgb : IDisposable
 			case 50:
 				EffectRotateAllKeys(generation);
 				break;
+			case 51:
+				EffectMarqueeAurora(generation);
+				break;
+			case 52:
+				EffectRippleAurora(generation);
+				break;
 			case 29:
 				EffectFullRainbow(generation);
 				break;

@@ -277,6 +277,78 @@ public partial class KeyboardRgb
 		});
 	}
 
+	private void EffectRippleAurora(int gen)
+	{
+		const int MaxEvents = 20;
+		var events = new TouchRippleEvent[MaxEvents];
+		for (int i = 0; i < MaxEvents; i++) events[i] = new TouchRippleEvent();
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++) vk[i] = VirtualKeyFor(Keymap[i].Name);
+		var wasDown = new bool[Keymap.Length];
+		int nextSlot = 0;
+		double speed = 2.4 + TouchRippleSpeed * 1.5;
+		double width = 1.4 + TouchRippleWidth * 0.35;
+		double lifetime = Math.Max(0.4, (2200.0 - TouchRippleSpeed * 110.0) / 1000.0);
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (down && !wasDown[i])
+				{
+					TouchRippleEvent ev = events[nextSlot];
+					ev.Active = true;
+					ev.X = GetKeyX(Keymap[i]);
+					ev.Y = GetKeyY(Keymap[i]);
+					ev.Elapsed = 0.0;
+					nextSlot = (nextSlot + 1) % MaxEvents;
+				}
+				wasDown[i] = down;
+			}
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double keyX = GetKeyX(Keymap[i]);
+				double keyY = GetKeyY(Keymap[i]);
+				double outR = 0.0, outG = 0.0, outB = 0.0;
+				for (int e = 0; e < MaxEvents; e++)
+				{
+					TouchRippleEvent ev = events[e];
+					if (!ev.Active) continue;
+					if (ev.Elapsed >= lifetime)
+					{
+						ev.Active = false;
+						continue;
+					}
+					double dx = keyX - ev.X;
+					double dy = keyY - ev.Y;
+					double radius = ev.Elapsed * speed;
+					double dist = Math.Sqrt(dx * dx + dy * dy);
+					double band = 1.0 - Math.Abs(dist - radius) / width;
+					if (band <= 0.0) continue;
+					double fade = 1.0 - ev.Elapsed / lifetime;
+					double intensity = band * band * fade;
+					double hue = 150.0 + Math.Clamp(dist / 14.0, 0.0, 1.0) * 110.0;
+					HsvToRgb(hue, out byte r, out byte g, out byte b);
+					outR += r * intensity;
+					outG += g * intensity;
+					outB += b * intensity;
+				}
+				if (outR + outG + outB <= 0.0) continue;
+				EffectMixColor(buf, Keymap[i].Offset, outR, outG, outB);
+			}
+		}, step =>
+		{
+			double dt = step / 30.0;
+			for (int e = 0; e < MaxEvents; e++)
+			{
+				if (events[e].Active) events[e].Elapsed += dt;
+			}
+		});
+	}
+
 	private sealed class TouchCurrentEvent
 	{
 		internal bool Active;

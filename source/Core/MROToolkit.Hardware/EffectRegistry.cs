@@ -20,11 +20,13 @@ internal enum EffectColorBehavior
 
 internal enum EffectGroup
 {
-    Basic,
-    Key,
+    Panel,
     Waves,
-    Flow,
-    Dynamic,
+    Rings,
+    Stream,
+    Key,
+    Particles,
+    Audio,
     Firmware
 }
 
@@ -37,18 +39,20 @@ internal enum EffectDirectionKind
 
 internal static class EffectFamilies
 {
-    internal const string Basic = "basic";
-    internal const string Flow = "flow";
+    internal const string Panel = "panel";
+    internal const string Waves = "waves";
+    internal const string Rings = "rings";
+    internal const string Stream = "stream";
     internal const string Key = "key";
-    internal const string Dynamic = "dynamic";
-    internal const string Ambient = "ambient";
+    internal const string Particles = "particles";
+    internal const string Audio = "audio";
     internal const string Firmware = "firmware";
     internal const string Custom = "custom";
 }
 
 /// <summary>
 /// 效果注册表：本地模式（0..23）与固件码（1000+码）的唯一数据源。
-/// <para>FamilyId/EffectId/StyleId 是界面条目与样式归属；SchemaId 是参数表键。</para>
+/// <para>FamilyId/EffectId/StyleId 是界面条目与样式归属；SchemaId 是参数表键；Aspect 用于共用 mode 的样式（矩阵）。</para>
 /// </summary>
 internal sealed record EffectVariant(
     string Id,
@@ -64,7 +68,8 @@ internal sealed record EffectVariant(
     bool EditableColor,
     bool Speed,
     EffectDirectionKind Direction,
-    bool RequiresPerKeyHid = false);
+    bool RequiresPerKeyHid = false,
+    int Aspect = 0);
 
 internal static class EffectRegistry
 {
@@ -128,51 +133,58 @@ internal static class EffectRegistry
     {
         var list = new List<EffectVariant>
         {
-            Local(EffectFamilies.Basic, "static", "solid", EffectGroup.Basic, 9, EffectColorBehavior.Single, editableColor: true, speed: false),
-            Local(EffectFamilies.Basic, "static", "lively", EffectGroup.Basic, 25, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Basic, "breathing", "single", EffectGroup.Basic, 0, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Basic, "breathing", "rainbow", EffectGroup.Basic, 29, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Basic, "breathing", "vivid", EffectGroup.Basic, 31, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Basic, "strobe", "sync", EffectGroup.Basic, 24, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Panel, "static", "steady", EffectGroup.Panel, 9, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Local(EffectFamilies.Panel, "lively", "lively", EffectGroup.Panel, 25, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Panel, "breathing", "single", EffectGroup.Panel, 0, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Panel, "breathing", "rainbow", EffectGroup.Panel, 29, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Panel, "breathing", "vivid", EffectGroup.Panel, 31, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Panel, "strobe", "color", EffectGroup.Panel, 24, EffectColorBehavior.Single, editableColor: true, speed: true),
 
-            Local(EffectFamilies.Flow, "wave", "single", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "wave", "angle-rainbow", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Flow, "wave", "rainbow", EffectGroup.Waves, 47, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "wave", "spectrum", EffectGroup.Waves, 26, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "wave", "dual", EffectGroup.Waves, 35, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "wave", "neon", EffectGroup.Waves, 46, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "wave", "quicksand", EffectGroup.Waves, 36, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "aurora", "basic", EffectGroup.Flow, 21, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Flow, "rainbow", "center-k", EffectGroup.Waves, 4, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Flow, "rainbow", "rotate", EffectGroup.Waves, 50, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "rainbow", "pulse", EffectGroup.Waves, 49, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "marquee", "comet-tail", EffectGroup.Flow, 20, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Flow, "marquee", "comet", EffectGroup.Flow, 27, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "marquee", "laser", EffectGroup.Flow, 34, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "marquee", "snake", EffectGroup.Flow, 37, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "marquee", "current", EffectGroup.Flow, 39, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Flow, "ripple", "continuous", EffectGroup.Waves, 19, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "single", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "angle", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Waves, "wave", "rainbow", EffectGroup.Waves, 47, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "spectrum", EffectGroup.Waves, 26, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "dual", EffectGroup.Waves, 35, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "neon", EffectGroup.Waves, 46, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "quicksand", EffectGroup.Waves, 36, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "wave", "aurora", EffectGroup.Waves, 21, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Waves, "ice", "ice", EffectGroup.Waves, 41, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Waves, "flame", "flame", EffectGroup.Waves, 6, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Waves, "ripple", "ripple", EffectGroup.Waves, 19, EffectColorBehavior.Single, editableColor: true, speed: true),
+
+            Local(EffectFamilies.Rings, "rainbow", "center", EffectGroup.Rings, 4, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Rings, "rainbow", "rotate", EffectGroup.Rings, 50, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Rings, "rainbow", "pulse", EffectGroup.Rings, 49, EffectColorBehavior.Single, editableColor: true, speed: true),
+
+            Local(EffectFamilies.Stream, "marquee", "comet-tail", EffectGroup.Stream, 20, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Stream, "marquee", "comet", EffectGroup.Stream, 27, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Stream, "marquee", "laser", EffectGroup.Stream, 34, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Stream, "marquee", "snake", EffectGroup.Stream, 37, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Stream, "marquee", "current", EffectGroup.Stream, 39, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Stream, "marquee", "aurora", EffectGroup.Stream, 51, EffectColorBehavior.Single, editableColor: true, speed: true),
 
             Local(EffectFamilies.Key, "reactive", "light-up", EffectGroup.Key, 3, EffectColorBehavior.Single, editableColor: true, speed: false),
-            Local(EffectFamilies.Key, "reactive", "typewarm", EffectGroup.Key, 48, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Key, "ripple", "key-ring", EffectGroup.Key, 10, EffectColorBehavior.None, editableColor: false, speed: false),
+            Local(EffectFamilies.Key, "reactive", "warm", EffectGroup.Key, 48, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Key, "ripple", "key", EffectGroup.Key, 10, EffectColorBehavior.None, editableColor: false, speed: false),
             Local(EffectFamilies.Key, "ripple", "touch", EffectGroup.Key, 30, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Key, "touch-current", "basic", EffectGroup.Key, 42, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Key, "ripple", "aurora", EffectGroup.Key, 52, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Key, "current", "current", EffectGroup.Key, 42, EffectColorBehavior.Single, editableColor: true, speed: true),
 
-            Local(EffectFamilies.Dynamic, "blink", "random-dot", EffectGroup.Dynamic, 23, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "blink", "particles", EffectGroup.Dynamic, 2, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "blink", "starfield", EffectGroup.Dynamic, 33, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Dynamic, "raindrop", "basic", EffectGroup.Flow, 7, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "raindrop", "dots", EffectGroup.Flow, 32, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Dynamic, "raindrop", "ice", EffectGroup.Flow, 41, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Dynamic, "lightning", "basic", EffectGroup.Dynamic, 5, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "flame", "basic", EffectGroup.Dynamic, 6, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "flame", "blaze", EffectGroup.Dynamic, 40, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Dynamic, "matrix", "auto", EffectGroup.Dynamic, 8, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local(EffectFamilies.Dynamic, "crosshair", "basic", EffectGroup.Dynamic, 44, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Particles, "blink", "single", EffectGroup.Particles, 23, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "blink", "particles", EffectGroup.Particles, 2, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "blink", "starfield", EffectGroup.Particles, 33, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Particles, "raindrop", "dots", EffectGroup.Particles, 32, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Particles, "raindrop", "light-rain", EffectGroup.Particles, 7, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "blaze", "blaze", EffectGroup.Particles, 40, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Particles, "lightning", "lightning", EffectGroup.Particles, 5, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "matrix", "diagonal", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 0),
+            Local(EffectFamilies.Particles, "matrix", "column", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 1),
+            Local(EffectFamilies.Particles, "matrix", "laser", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 2),
+            Local(EffectFamilies.Particles, "matrix", "diffuse", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 3),
+            Local(EffectFamilies.Particles, "crosshair", "crosshair", EffectGroup.Particles, 44, EffectColorBehavior.Single, editableColor: true, speed: true),
 
-            Local(EffectFamilies.Ambient, "audio", "realtime", EffectGroup.Dynamic, 11, EffectColorBehavior.None, editableColor: false, speed: false),
-            Local(EffectFamilies.Ambient, "audio", "spectrum", EffectGroup.Dynamic, 38, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Audio, "audio", "realtime", EffectGroup.Audio, 11, EffectColorBehavior.None, editableColor: false, speed: false),
+            Local(EffectFamilies.Audio, "audio", "spectrum", EffectGroup.Audio, 38, EffectColorBehavior.Single, editableColor: true, speed: true),
 
             Firmware(1, EffectColorBehavior.Single, editableColor: true, speed: false),
             Firmware(2, EffectColorBehavior.Single, editableColor: true, speed: true),
@@ -192,9 +204,9 @@ internal static class EffectRegistry
     }
 
     private static EffectVariant Local(string family, string effect, string style, EffectGroup group, int mode,
-        EffectColorBehavior color, bool editableColor, bool speed) =>
-        new("local:" + mode, family, effect, style, family + "." + effect, group, EffectBackend.Local, mode, 0,
-            color, editableColor, speed, EffectDirectionKind.None);
+        EffectColorBehavior color, bool editableColor, bool speed, int aspect = 0) =>
+        new("local:" + mode + (aspect == 0 ? "" : ":" + aspect), family, effect, style, family + "." + effect, group,
+            EffectBackend.Local, mode, 0, color, editableColor, speed, EffectDirectionKind.None, false, aspect);
 
     private static EffectVariant Firmware(int code, EffectColorBehavior color, bool editableColor,
         bool speed, EffectDirectionKind direction = EffectDirectionKind.None, bool requiresPerKeyHid = false) =>
@@ -207,7 +219,10 @@ internal static class EffectRegistry
         var map = new Dictionary<int, EffectVariant>(AllVariants.Length);
         foreach (EffectVariant variant in AllVariants)
         {
-            map.Add(variant.Mode, variant);
+            if (!map.ContainsKey(variant.Mode))
+            {
+                map.Add(variant.Mode, variant);
+            }
         }
         return map;
     }

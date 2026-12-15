@@ -383,6 +383,33 @@ public partial class KeyboardRgb
 	}
 
 	/// <summary>极光：青绿到蓝紫的宽色带沿对角缓慢漂移。</summary>
+	private void EffectMarqueeAurora(int gen)
+	{
+		double t = 0.0;
+		const double Period = 28.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double head = t % Period;
+			foreach (KeyEntry key in Keymap)
+			{
+				double x = GetKeyX(key);
+				double d = x - head;
+				if (d > Period / 2) d -= Period;
+				if (d < -Period / 2) d += Period;
+				double level = d <= 0.0
+					? Math.Exp(d / 3.6)
+					: Math.Exp(-d / 1.1);
+				if (d < -11.0 || level < 0.02) continue;
+				double hue = 150.0 + Math.Clamp((d + 10.0) / 11.0, 0.0, 1.0) * 110.0;
+				HsvToRgb(hue, out byte r, out byte g, out byte b);
+				EffectMixColor(buf, key.Offset, r * level, g * level, b * level);
+			}
+		}, step =>
+		{
+			t += EffectPhase(0.34, 10.0, step);
+		});
+	}
+
 	private void EffectAurora(int gen)
 	{
 		FrameLoop(gen, (byte[] buf) =>

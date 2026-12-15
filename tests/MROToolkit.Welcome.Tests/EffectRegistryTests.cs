@@ -15,11 +15,13 @@ public class EffectRegistryTests
         var localModes = EffectRegistry.Variants
             .Where(v => v.Backend == EffectBackend.Local)
             .Select(v => v.Mode)
+            .Distinct()
             .OrderBy(m => m)
             .ToArray();
         int[] expectedLocal = Enumerable.Range(0, 12)
             .Concat(new[] { 18, 19, 20, 21 })
             .Concat(Enumerable.Range(23, 28).Where(m => m is not (28 or 43 or 45)))
+            .Concat(new[] { 51, 52 })
             .OrderBy(m => m)
             .ToArray();
         Assert.Equal(expectedLocal, localModes);
@@ -30,7 +32,7 @@ public class EffectRegistryTests
             .OrderBy(c => c)
             .ToArray();
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21, 51 }, firmwareCodes);
-        Assert.Equal(53, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(58, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
     [Fact]
@@ -137,12 +139,12 @@ public class EffectRegistryTests
         });
 
         EffectVariant rainbow = EffectRegistry.Find(4)!;
-        Assert.Equal(EffectFamilies.Flow, rainbow.FamilyId);
+        Assert.Equal(EffectFamilies.Rings, rainbow.FamilyId);
         Assert.Equal("rainbow", rainbow.EffectId);
-        Assert.Equal("center-k", rainbow.StyleId);
+        Assert.Equal("center", rainbow.StyleId);
         Assert.Equal(EffectFamilies.Firmware, EffectRegistry.Find(Mode(3))!.FamilyId);
-        Assert.Equal(EffectFamilies.Ambient, EffectRegistry.Find(11)!.FamilyId);
-        Assert.Equal(EffectFamilies.Dynamic, EffectRegistry.Find(23)!.FamilyId);
+        Assert.Equal(EffectFamilies.Audio, EffectRegistry.Find(11)!.FamilyId);
+        Assert.Equal(EffectFamilies.Particles, EffectRegistry.Find(23)!.FamilyId);
     }
 
     [Fact]

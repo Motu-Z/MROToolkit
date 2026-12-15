@@ -46,6 +46,10 @@ public partial class HidKeyboardWindow : Window
                     selectedEffect = e;
                     selectedStyle = s;
                 }
+                if (savedMode == 8 && _groups[g].Items[e].Styles.Length > 1)
+                {
+                    selectedStyle = Math.Clamp(_rgb.MatrixStyle, 0, _groups[g].Items[e].Styles.Length - 1);
+                }
             }
         }
         CategoryCombo.SelectedIndex = selectedGroup;
@@ -124,7 +128,7 @@ public partial class HidKeyboardWindow : Window
         }
         foreach (LightingCatalog.HidStyleItem style in effect.Styles)
         {
-            StyleCombo.Items.Add(new ComboBoxItem { Content = style.StyleName, Tag = style.Mode });
+            StyleCombo.Items.Add(new ComboBoxItem { Content = style.StyleName, Tag = style });
         }
         StyleRow.Visibility = effect.Styles.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (StyleCombo.Items.Count > 0)
@@ -144,7 +148,7 @@ public partial class HidKeyboardWindow : Window
             ? _groups[group].Items[effect]
             : null;
 
-    private static bool IsNewLocal(int mode) => mode >= 24 && mode <= 50;
+    private static bool IsNewLocal(int mode) => mode >= 24 && mode <= 52;
 
     private static bool UsesEffectColor(int mode) => IsNewLocal(mode) && mode is not (29 or 30 or 36 or 39 or 42 or 43);
 
@@ -160,6 +164,7 @@ public partial class HidKeyboardWindow : Window
                 36 => (1, 10, _rgb.QuicksandSpeed),
                 39 => (1, 10, _rgb.CurrentSpeed),
                 42 => (1, 10, _rgb.TouchCurrentSpeed),
+                52 => (1, 10, _rgb.TouchRippleSpeed),
                 43 => (1, 10, 5),
                 _ => (1, 20, _rgb.EffectSpeed)
             };
@@ -312,8 +317,6 @@ public partial class HidKeyboardWindow : Window
             case 8:
                 Extra1Row.Visibility = Visibility.Visible;
                 ConfigureExtra(Extra1Slider, Extra1Label, Extra1Text, WpfStrings.HidExtraDensity, 1, 5, _rgb.MatrixDensity);
-                Extra2Row.Visibility = Visibility.Visible;
-                ConfigureExtra(Extra2Slider, Extra2Label, Extra2Text, WpfStrings.HidExtraStyle, 0, 3, _rgb.MatrixStyle);
                 break;
             case 9:
                 Extra1Row.Visibility = Visibility.Visible;
@@ -552,6 +555,7 @@ public partial class HidKeyboardWindow : Window
                 case 36: _rgb.QuicksandSpeed = speed; break;
                 case 39: _rgb.CurrentSpeed = speed; break;
                 case 42: _rgb.TouchCurrentSpeed = speed; break;
+                case 52: _rgb.TouchRippleSpeed = speed; break;
                 default:
                     _rgb.EffectSpeed = speed;
                     break;
@@ -656,7 +660,7 @@ public partial class HidKeyboardWindow : Window
                 break;
             case 8:
                 _rgb.MatrixDensity = extra1;
-                _rgb.MatrixStyle = extra2;
+                _rgb.MatrixStyle = SelectedAspect;
                 _rgb.MatrixColorCount = Math.Clamp((int)ColorCountSlider.Value, 1, 3);
                 break;
             case 9:
@@ -666,10 +670,14 @@ public partial class HidKeyboardWindow : Window
         }
     }
 
+    private LightingCatalog.HidStyleItem? SelectedStyleItem =>
+        StyleCombo.SelectedItem is ComboBoxItem { Tag: LightingCatalog.HidStyleItem style } ? style : null;
+
+    private int SelectedAspect => SelectedStyleItem?.Aspect ?? 0;
+
     private int SelectedMode =>
-        StyleCombo.SelectedItem is ComboBoxItem { Tag: int mode }
-            ? mode
-            : SelectedEffect?.Styles[0].Mode ?? _groups[0].Items[0].Styles[0].Mode;
+        SelectedStyleItem?.Mode
+            ?? SelectedEffect?.Styles[0].Mode ?? _groups[0].Items[0].Styles[0].Mode;
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {

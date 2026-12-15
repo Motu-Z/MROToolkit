@@ -152,94 +152,83 @@ internal static class LightingCatalog
 
     private static string CategoryLabel(string category) => category switch
     {
-        "Basic" or EffectFamilies.Basic => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
-        "Key" or EffectFamilies.Key => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key"),
-        "Waves" => MROToolkit.Desktop.Resources.WpfStrings.L("波浪", "Waves"),
-        "Ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
-        "Flow" or EffectFamilies.Flow => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
-        "Dynamic" or EffectFamilies.Dynamic => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
-        EffectFamilies.Ambient => MROToolkit.Desktop.Resources.WpfStrings.L("音频", "Audio"),
-        "Firmware" or EffectFamilies.Firmware => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
+        EffectFamilies.Panel => MROToolkit.Desktop.Resources.WpfStrings.L("整板", "Panel"),
+        EffectFamilies.Waves => MROToolkit.Desktop.Resources.WpfStrings.L("波纹", "Waves"),
+        EffectFamilies.Rings => MROToolkit.Desktop.Resources.WpfStrings.L("色环", "Rings"),
+        EffectFamilies.Stream => MROToolkit.Desktop.Resources.WpfStrings.L("流光", "Stream"),
+        EffectFamilies.Key => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key"),
+        EffectFamilies.Particles => MROToolkit.Desktop.Resources.WpfStrings.L("粒子", "Particles"),
+        EffectFamilies.Audio => MROToolkit.Desktop.Resources.WpfStrings.L("音频", "Audio"),
+        EffectFamilies.Firmware => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
         "UserCustom" => MROToolkit.Desktop.Resources.WpfStrings.L("用户自定义", "User effects"),
         _ => category
     };
 
-    internal sealed record HidStyleItem(int Mode, string StyleName);
+    internal sealed record HidStyleItem(int Mode, string StyleName, int Aspect = 0);
 
     internal sealed record HidEffectItem(string EffectId, string Name, HidStyleItem[] Styles);
 
     private static readonly string[] LocalFamilyOrder =
     {
-        EffectFamilies.Basic, EffectFamilies.Flow, EffectFamilies.Key, EffectFamilies.Dynamic, EffectFamilies.Ambient
+        EffectFamilies.Panel, EffectFamilies.Waves, EffectFamilies.Rings, EffectFamilies.Stream,
+        EffectFamilies.Key, EffectFamilies.Particles, EffectFamilies.Audio
     };
 
     private static string EffectLabel(string effectId) => effectId switch
     {
-        "static" => MROToolkit.Desktop.Resources.WpfStrings.L("静态", "Static"),
+        "static" => MROToolkit.Desktop.Resources.WpfStrings.L("常亮", "Steady"),
+        "lively" => MROToolkit.Desktop.Resources.WpfStrings.L("律动", "Lively"),
         "breathing" => MROToolkit.Desktop.Resources.WpfStrings.L("呼吸", "Breathing"),
         "strobe" => MROToolkit.Desktop.Resources.WpfStrings.L("频闪", "Strobe"),
         "wave" => MROToolkit.Desktop.Resources.WpfStrings.L("波浪", "Wave"),
-        "rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("彩虹", "Rainbow"),
-        "rotate" => MROToolkit.Desktop.Resources.WpfStrings.L("旋转", "Rotate"),
-        "marquee" => MROToolkit.Desktop.Resources.WpfStrings.L("跑马", "Marquee"),
-        "quicksand" => MROToolkit.Desktop.Resources.WpfStrings.L("流沙", "Quicksand"),
-        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
-        "reactive" => MROToolkit.Desktop.Resources.WpfStrings.L("按键反应", "Reactive"),
+        "ice" => MROToolkit.Desktop.Resources.WpfStrings.L("冰晶", "Ice"),
+        "flame" => MROToolkit.Desktop.Resources.WpfStrings.L("火焰", "Flame"),
         "ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
-        "touch-current" => MROToolkit.Desktop.Resources.WpfStrings.L("触控电流", "Touch current"),
+        "rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("彩虹", "Rainbow"),
+        "marquee" => MROToolkit.Desktop.Resources.WpfStrings.L("跑马", "Marquee"),
+        "reactive" => MROToolkit.Desktop.Resources.WpfStrings.L("点亮", "Light up"),
+        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
         "blink" => MROToolkit.Desktop.Resources.WpfStrings.L("闪烁", "Blink"),
         "raindrop" => MROToolkit.Desktop.Resources.WpfStrings.L("雨滴", "Raindrop"),
+        "blaze" => MROToolkit.Desktop.Resources.WpfStrings.L("烈焰", "Blaze"),
         "lightning" => MROToolkit.Desktop.Resources.WpfStrings.L("闪电", "Lightning"),
-        "flame" => MROToolkit.Desktop.Resources.WpfStrings.L("火焰", "Flame"),
         "matrix" => MROToolkit.Desktop.Resources.WpfStrings.L("矩阵", "Matrix"),
-        "audio" => MROToolkit.Desktop.Resources.WpfStrings.L("音频律动", "Audio reactive"),
-        "screen" => MROToolkit.Desktop.Resources.WpfStrings.L("环境取色", "Screen ambient"),
         "crosshair" => MROToolkit.Desktop.Resources.WpfStrings.L("准星", "Crosshair"),
-        "aurora" => MROToolkit.Desktop.Resources.WpfStrings.L("极光", "Aurora"),
+        "audio" => MROToolkit.Desktop.Resources.WpfStrings.L("频谱", "Spectrum"),
         _ => effectId
     };
 
     private static string StyleLabel(string styleId) => styleId switch
     {
-        "solid" => MROToolkit.Desktop.Resources.WpfStrings.L("常亮", "Solid"),
         "single" => MROToolkit.Desktop.Resources.WpfStrings.L("单色", "Single"),
-        "random-dot" => MROToolkit.Desktop.Resources.WpfStrings.L("随机点", "Random dots"),
-        "lively" => MROToolkit.Desktop.Resources.WpfStrings.L("律动", "Lively"),
         "rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("彩虹", "Rainbow"),
-        "sync" => MROToolkit.Desktop.Resources.WpfStrings.L("同步", "Sync"),
-        "neon" => MROToolkit.Desktop.Resources.WpfStrings.L("霓虹", "Neon"),
-        "light-up" => MROToolkit.Desktop.Resources.WpfStrings.L("点亮", "Light up"),
-        "key-ring" => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key ring"),
-        "angle-rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("角度", "Angle"),
-        "center-k" => MROToolkit.Desktop.Resources.WpfStrings.L("中心", "Center"),
-        "continuous" => MROToolkit.Desktop.Resources.WpfStrings.L("持续", "Continuous"),
-        "comet-tail" => MROToolkit.Desktop.Resources.WpfStrings.L("彗尾", "Comet tail"),
-        "basic" => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
-        "aurora" => MROToolkit.Desktop.Resources.WpfStrings.L("极光", "Aurora"),
-        "particles" => MROToolkit.Desktop.Resources.WpfStrings.L("粒子", "Particles"),
-        "auto" => MROToolkit.Desktop.Resources.WpfStrings.L("自动", "Auto"),
-        "realtime" => MROToolkit.Desktop.Resources.WpfStrings.L("实时", "Real time"),
-        "uniform" => MROToolkit.Desktop.Resources.WpfStrings.L("整板", "Uniform"),
         "vivid" => MROToolkit.Desktop.Resources.WpfStrings.L("炫彩", "Vivid"),
-        "touch" => MROToolkit.Desktop.Resources.WpfStrings.L("触控", "Touch"),
+        "angle" => MROToolkit.Desktop.Resources.WpfStrings.L("斜纹", "Diagonal"),
         "spectrum" => MROToolkit.Desktop.Resources.WpfStrings.L("频谱", "Spectrum"),
-        "dual" => MROToolkit.Desktop.Resources.WpfStrings.L("双向", "Dual"),
-        "all-keys" => MROToolkit.Desktop.Resources.WpfStrings.L("全键", "All keys"),
-        "rotate" => MROToolkit.Desktop.Resources.WpfStrings.L("旋转", "Rotate"),
+        "dual" => MROToolkit.Desktop.Resources.WpfStrings.L("双波", "Dual"),
+        "neon" => MROToolkit.Desktop.Resources.WpfStrings.L("霓虹", "Neon"),
         "quicksand" => MROToolkit.Desktop.Resources.WpfStrings.L("流沙", "Quicksand"),
-        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
+        "aurora" => MROToolkit.Desktop.Resources.WpfStrings.L("极光", "Aurora"),
+        "center" => MROToolkit.Desktop.Resources.WpfStrings.L("中心", "Center"),
+        "rotate" => MROToolkit.Desktop.Resources.WpfStrings.L("旋转", "Rotate"),
+        "pulse" => MROToolkit.Desktop.Resources.WpfStrings.L("脉冲", "Pulse"),
+        "comet-tail" => MROToolkit.Desktop.Resources.WpfStrings.L("彗尾", "Comet tail"),
         "comet" => MROToolkit.Desktop.Resources.WpfStrings.L("彗星", "Comet"),
         "laser" => MROToolkit.Desktop.Resources.WpfStrings.L("激光", "Laser"),
-        "snake" => MROToolkit.Desktop.Resources.WpfStrings.L("贪吃蛇", "Snake"),
-        "spread" => MROToolkit.Desktop.Resources.WpfStrings.L("扩散", "Spread"),
-        "typewarm" => MROToolkit.Desktop.Resources.WpfStrings.L("暖光", "Warm"),
-        "pulse" => MROToolkit.Desktop.Resources.WpfStrings.L("脉冲", "Pulse"),
-        "dots" => MROToolkit.Desktop.Resources.WpfStrings.L("雨点", "Dots"),
-        "ice" => MROToolkit.Desktop.Resources.WpfStrings.L("冰晶", "Ice"),
+        "snake" => MROToolkit.Desktop.Resources.WpfStrings.L("蛇行", "Snake"),
+        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
+        "light-up" => MROToolkit.Desktop.Resources.WpfStrings.L("标准", "Standard"),
+        "warm" => MROToolkit.Desktop.Resources.WpfStrings.L("暖光", "Warm"),
+        "key" => MROToolkit.Desktop.Resources.WpfStrings.L("点按", "Key press"),
+        "touch" => MROToolkit.Desktop.Resources.WpfStrings.L("触控", "Touch"),
+        "particles" => MROToolkit.Desktop.Resources.WpfStrings.L("闪点", "Flash"),
         "starfield" => MROToolkit.Desktop.Resources.WpfStrings.L("星空", "Starfield"),
-        "blaze" => MROToolkit.Desktop.Resources.WpfStrings.L("烈焰", "Blaze"),
-        "crosshair" => MROToolkit.Desktop.Resources.WpfStrings.L("准星", "Crosshair"),
-        "screen" => MROToolkit.Desktop.Resources.WpfStrings.L("屏幕", "Screen"),
+        "dots" => MROToolkit.Desktop.Resources.WpfStrings.L("雨点", "Dots"),
+        "light-rain" => MROToolkit.Desktop.Resources.WpfStrings.L("光雨", "Light rain"),
+        "diagonal" => MROToolkit.Desktop.Resources.WpfStrings.L("斜线", "Diagonal"),
+        "column" => MROToolkit.Desktop.Resources.WpfStrings.L("列雨", "Column"),
+        "diffuse" => MROToolkit.Desktop.Resources.WpfStrings.L("扩散", "Diffuse"),
+        "realtime" => MROToolkit.Desktop.Resources.WpfStrings.L("实时", "Realtime"),
         _ => styleId
     };
 
@@ -253,10 +242,10 @@ internal static class LightingCatalog
         {
             var basic = new[]
             {
-                new HidEffectItem("static", EffectLabel("static"), new[] { new HidStyleItem(9, StyleLabel("solid")) }),
+                new HidEffectItem("static", EffectLabel("static"), new[] { new HidStyleItem(9, EffectLabel("static")) }),
                 new HidEffectItem("breathing", EffectLabel("breathing"), new[] { new HidStyleItem(0, StyleLabel("single")) })
             };
-            return new[] { (CategoryLabel(EffectFamilies.Basic), basic) };
+            return new[] { (CategoryLabel(EffectFamilies.Panel), basic) };
         }
         var groups = new System.Collections.Generic.List<(string Category, HidEffectItem[] Items)>();
         foreach (string family in LocalFamilyOrder)
@@ -265,7 +254,7 @@ internal static class LightingCatalog
             foreach (EffectVariant variant in EffectRegistry.Variants)
             {
                 if (variant.Backend != EffectBackend.Local || variant.FamilyId != family) continue;
-                HidStyleItem style = new(variant.Mode, StyleLabel(variant.StyleId));
+                HidStyleItem style = new(variant.Mode, StyleLabel(variant.StyleId), variant.Aspect);
                 int index = effects.FindIndex(e => e.EffectId == variant.EffectId);
                 if (index < 0)
                 {

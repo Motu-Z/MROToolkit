@@ -548,9 +548,9 @@ public partial class KeyboardRgb
 		double curStep = 1.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double speed = 0.05 + (double)RainSpeed * 0.03;
+			double speed = 0.03 + (double)RainSpeed * 0.02;
 			int colorCount = Math.Clamp(RainColorCount, 1, 5);
-			int activeDrops = Math.Min(MaxDrops, Math.Clamp(RainDensity, 1, 5) * 3);
+			int activeDrops = Math.Max(1, Math.Clamp(RainDensity, 1, 5));
 			Array.Clear(targetR);
 			Array.Clear(targetG);
 			Array.Clear(targetB);
@@ -560,13 +560,14 @@ public partial class KeyboardRgb
 				double cr = SrgbToLinear(col.R);
 				double cg = SrgbToLinear(col.G);
 				double cb = SrgbToLinear(col.B);
+				const double slant = 0.62;
 				for (int i = 0; i < Keymap.Length; i++)
 				{
-					double dx = (GetKeyX(Keymap[i]) - dropX[d]) / 0.46;
 					double dy = dropRow[d] - GetKeyY(Keymap[i]);
+					double dx = (GetKeyX(Keymap[i]) - (dropX[d] - dy * slant)) / 0.32;
 					double horizontal = Math.Exp(-0.5 * dx * dx);
-					double head = Math.Exp(-0.5 * (dy / 0.34) * (dy / 0.34));
-					double tail = dy > 0.0 ? 0.52 * Math.Exp(-dy / 1.15) : 0.0;
+					double head = Math.Exp(-0.5 * (dy / 0.30) * (dy / 0.30));
+					double tail = dy > 0.0 ? 0.34 * Math.Exp(-dy / 0.85) : 0.0;
 					double intensity = horizontal * (head + tail);
 					targetR[i] += cr * intensity;
 					targetG[i] += cg * intensity;
@@ -576,7 +577,7 @@ public partial class KeyboardRgb
 				if (dropRow[d] > 8.0)
 				{
 					dropRow[d] = -Random.Shared.Next(5);
-					dropX[d] = Random.Shared.Next(20);
+					dropX[d] = Random.Shared.Next(8, 17);
 					dropColorIdx[d] = Random.Shared.Next(colorCount);
 				}
 			}
@@ -584,7 +585,7 @@ public partial class KeyboardRgb
 			{
 				double targetLevel = targetR[i] + targetG[i] + targetB[i];
 				double previousLevel = previousR[i] + previousG[i] + previousB[i];
-				double coefficient = targetLevel > previousLevel ? 0.42 : 0.19;
+				double coefficient = targetLevel > previousLevel ? 0.30 : 0.14;
 				double alpha = 1.0 - Math.Pow(1.0 - coefficient, curStep);
 				previousR[i] += (targetR[i] - previousR[i]) * alpha;
 				previousG[i] += (targetG[i] - previousG[i]) * alpha;
