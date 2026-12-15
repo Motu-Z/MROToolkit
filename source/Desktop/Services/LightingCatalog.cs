@@ -158,7 +158,7 @@ internal static class LightingCatalog
         "Ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
         "Flow" or EffectFamilies.Flow => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
         "Dynamic" or EffectFamilies.Dynamic => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
-        EffectFamilies.Ambient => MROToolkit.Desktop.Resources.WpfStrings.L("环境", "Ambient"),
+        EffectFamilies.Ambient => MROToolkit.Desktop.Resources.WpfStrings.L("音频", "Audio"),
         "Firmware" or EffectFamilies.Firmware => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
         "UserCustom" => MROToolkit.Desktop.Resources.WpfStrings.L("用户自定义", "User effects"),
         _ => category
@@ -194,6 +194,8 @@ internal static class LightingCatalog
         "matrix" => MROToolkit.Desktop.Resources.WpfStrings.L("矩阵", "Matrix"),
         "audio" => MROToolkit.Desktop.Resources.WpfStrings.L("音频律动", "Audio reactive"),
         "screen" => MROToolkit.Desktop.Resources.WpfStrings.L("环境取色", "Screen ambient"),
+        "crosshair" => MROToolkit.Desktop.Resources.WpfStrings.L("准星", "Crosshair"),
+        "aurora" => MROToolkit.Desktop.Resources.WpfStrings.L("极光", "Aurora"),
         _ => effectId
     };
 
@@ -218,10 +220,14 @@ internal static class LightingCatalog
         "auto" => MROToolkit.Desktop.Resources.WpfStrings.L("自动", "Auto"),
         "realtime" => MROToolkit.Desktop.Resources.WpfStrings.L("实时", "Real time"),
         "uniform" => MROToolkit.Desktop.Resources.WpfStrings.L("整板", "Uniform"),
+        "vivid" => MROToolkit.Desktop.Resources.WpfStrings.L("炫彩", "Vivid"),
         "touch" => MROToolkit.Desktop.Resources.WpfStrings.L("触控", "Touch"),
         "spectrum" => MROToolkit.Desktop.Resources.WpfStrings.L("频谱", "Spectrum"),
         "dual" => MROToolkit.Desktop.Resources.WpfStrings.L("双向", "Dual"),
         "all-keys" => MROToolkit.Desktop.Resources.WpfStrings.L("全键", "All keys"),
+        "rotate" => MROToolkit.Desktop.Resources.WpfStrings.L("旋转", "Rotate"),
+        "quicksand" => MROToolkit.Desktop.Resources.WpfStrings.L("流沙", "Quicksand"),
+        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
         "comet" => MROToolkit.Desktop.Resources.WpfStrings.L("彗星", "Comet"),
         "laser" => MROToolkit.Desktop.Resources.WpfStrings.L("激光", "Laser"),
         "snake" => MROToolkit.Desktop.Resources.WpfStrings.L("贪吃蛇", "Snake"),

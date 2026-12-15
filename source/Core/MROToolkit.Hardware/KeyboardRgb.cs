@@ -2179,26 +2179,25 @@ public partial class KeyboardRgb : IDisposable
 		return step * (1000.0 / ms) / 30.0;
 	}
 
-	// 非随机色分支：out_c = pix_c*(1-base_c/255) + luma*(base_c/255)（BT.601 luma）。
+	// 随机模式输出原色；固定色按亮度乘到选定颜色上，白色视为不染色。
 	private void EffectMixColor(byte[] buf, int offset, double r, double g, double b)
 	{
-		byte pr = (byte)(int)r;
-		byte pg = (byte)(int)g;
-		byte pb = (byte)(int)b;
+		byte pr = (byte)Math.Clamp((int)r, 0, 255);
+		byte pg = (byte)Math.Clamp((int)g, 0, 255);
+		byte pb = (byte)Math.Clamp((int)b, 0, 255);
 		if (EffectRandom)
 		{
 			SetKey(buf, offset, pr, pg, pb);
 			return;
 		}
-		double y = 0.299 * pr + 0.587 * pg + 0.114 * pb;
 		Color c = EffectColor;
-		double kr = c.R / 255.0;
-		double kg = c.G / 255.0;
-		double kb = c.B / 255.0;
-		SetKey(buf, offset,
-			(byte)(int)(pr * (1.0 - kr) + y * kr),
-			(byte)(int)(pg * (1.0 - kg) + y * kg),
-			(byte)(int)(pb * (1.0 - kb) + y * kb));
+		if (c.R == 255 && c.G == 255 && c.B == 255)
+		{
+			SetKey(buf, offset, pr, pg, pb);
+			return;
+		}
+		double peak = Math.Max(pr, Math.Max(pg, pb)) / 255.0;
+		SetKey(buf, offset, (byte)(c.R * peak), (byte)(c.G * peak), (byte)(c.B * peak));
 	}
 
 	internal static void SamplePaletteLinear(Color[] colors, double phase, out double r, out double g, out double b)

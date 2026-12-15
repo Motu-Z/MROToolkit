@@ -15,7 +15,10 @@ internal static class LegacyModeMap
         [15] = 26,
         [16] = 26,
         [17] = 26,
-        [22] = 28
+        [22] = 3,
+        [28] = 3,
+        [43] = 9,
+        [45] = 9
     };
 
     internal static IReadOnlyDictionary<int, int> Entries => Redirects;

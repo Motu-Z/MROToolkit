@@ -19,7 +19,7 @@ public class EffectRegistryTests
             .ToArray();
         int[] expectedLocal = Enumerable.Range(0, 12)
             .Concat(new[] { 18, 19, 20, 21 })
-            .Concat(Enumerable.Range(23, 28))
+            .Concat(Enumerable.Range(23, 28).Where(m => m is not (28 or 43 or 45)))
             .OrderBy(m => m)
             .ToArray();
         Assert.Equal(expectedLocal, localModes);
@@ -30,7 +30,7 @@ public class EffectRegistryTests
             .OrderBy(c => c)
             .ToArray();
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21, 51 }, firmwareCodes);
-        Assert.Equal(56, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(53, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class EffectRegistryTests
     [Fact]
     public void ExtraLocalStylesAreRegistered()
     {
-        int[] modes = { 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 37, 38, 40, 41, 44, 45, 46, 47, 48, 49, 50 };
+        int[] modes = { 24, 25, 26, 27, 31, 32, 33, 34, 35, 37, 38, 40, 41, 44, 46, 47, 48, 49, 50 };
         Assert.All(modes, m =>
         {
             var variant = EffectRegistry.Find(m);
@@ -154,13 +154,20 @@ public class EffectRegistryTests
         Assert.Equal(26, LegacyModeMap.Entries[15]);
         Assert.Equal(26, LegacyModeMap.Entries[16]);
         Assert.Equal(26, LegacyModeMap.Entries[17]);
-        Assert.Equal(28, LegacyModeMap.Entries[22]);
+        Assert.Equal(3, LegacyModeMap.Entries[22]);
+        Assert.Equal(3, LegacyModeMap.Entries[28]);
+        Assert.Equal(9, LegacyModeMap.Entries[43]);
+        Assert.Equal(9, LegacyModeMap.Entries[45]);
 
         Assert.Equal(18, LegacyModeMap.Resolve(12));
         Assert.Equal(19, LegacyModeMap.Resolve(13));
         Assert.Equal(18, LegacyModeMap.Resolve(14));
         Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(15)));
         Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(22)));
+        Assert.Equal(3, LegacyModeMap.Resolve(28));
+        Assert.Null(EffectRegistry.Find(28));
+        Assert.Equal(9, LegacyModeMap.Resolve(43));
+        Assert.Equal(9, LegacyModeMap.Resolve(45));
         Assert.Equal(23, LegacyModeMap.Resolve(23));
         Assert.Equal(2, LegacyModeMap.Resolve(2));
     }

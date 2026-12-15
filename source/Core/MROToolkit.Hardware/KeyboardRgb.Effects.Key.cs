@@ -115,9 +115,9 @@ public partial class KeyboardRgb
 					double br = EffectColor.R / 255.0;
 					double bg = EffectColor.G / 255.0;
 					double bb = EffectColor.B / 255.0;
-					byte r = (byte)(int)(br * 5.884 + (1.0 - br) * 3.0);
-					byte g = (byte)(int)(bg * 5.884 + (1.0 - bg) * 5.0);
-					byte b = (byte)(int)(bb * 5.884 + (1.0 - bb) * 18.0);
+					byte r = (byte)(int)(br * 34.0);
+					byte g = (byte)(int)(bg * 34.0);
+					byte b = (byte)(int)(bb * 34.0);
 					SetKey(buf, Keymap[i].Offset, r, g, b);
 				}
 			}
@@ -207,7 +207,7 @@ public partial class KeyboardRgb
 		for (int i = 0; i < Keymap.Length; i++) vk[i] = VirtualKeyFor(Keymap[i].Name);
 		var wasDown = new bool[Keymap.Length];
 		int nextSlot = 0;
-		double speed = 0.006 + TouchRippleSpeed * 0.0015;
+		double speed = 2.0 + TouchRippleSpeed * 1.4;
 		double width = 0.35 + TouchRippleWidth * 0.25;
 		double lifetime = Math.Max(0.2, (2300.0 - TouchRippleSpeed * 120.0) / 1000.0);
 		FrameLoop(gen, (byte[] buf) =>

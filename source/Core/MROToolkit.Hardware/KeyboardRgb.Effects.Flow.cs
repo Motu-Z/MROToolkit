@@ -234,7 +234,7 @@ public partial class KeyboardRgb
 			foreach (KeyEntry key in Keymap)
 			{
 				HsvToRgb(hue, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, r, g, b);
+				EffectMixColor(buf, key.Offset, r, g, b);
 			}
 		}, step =>
 		{

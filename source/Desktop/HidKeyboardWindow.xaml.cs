@@ -174,7 +174,8 @@ public partial class HidKeyboardWindow : Window
             6 => _rgb.FlameSpeed,
             7 => _rgb.RainSpeed,
             8 => _rgb.MatrixSpeed,
-            18 or 19 or 20 or 21 or 23 => _rgb.WaveSpeed,
+            19 => _rgb.RippleOSpeed,
+            18 or 20 or 21 or 23 => _rgb.WaveSpeed,
             _ => 5
         };
         (double min, double max) = mode switch
@@ -217,14 +218,10 @@ public partial class HidKeyboardWindow : Window
             if (mode == 30)
             {
                 _color = _rgb.RippleColor;
-                RandomCheck.Visibility = Visibility.Visible;
-                RandomCheck.IsChecked = _rgb.RippleRandom;
             }
             else if (IsNewLocal(mode))
             {
                 _color = _rgb.EffectColor;
-                RandomCheck.Visibility = Visibility.Visible;
-                RandomCheck.IsChecked = _rgb.EffectRandom;
             }
             else
             {
@@ -363,12 +360,24 @@ public partial class HidKeyboardWindow : Window
             MultiColorLabel.Text = WpfStrings.HidKeyboardWindow_xaml_Text_6;
             BuildMultiColors(_rgb.StaticColors, 10);
         }
+        else if (mode is 36 or 39 or 42)
+        {
+            MultiColorPanel.Visibility = Visibility.Visible;
+            MultiColorLabel.Text = WpfStrings.L("颜色", "Colors");
+            System.Drawing.Color[] colors = mode switch
+            {
+                36 => _rgb.QuicksandColors,
+                39 => _rgb.CurrentColors,
+                _ => _rgb.TouchCurrentColors
+            };
+            BuildMultiColors(colors, 3, 3);
+        }
     }
 
-    private void BuildMultiColors(System.Drawing.Color[] colors, int max)
+    private void BuildMultiColors(System.Drawing.Color[] colors, int max, int? countOverride = null)
     {
         MultiColorGrid.Children.Clear();
-        int count = Math.Clamp((int)ColorCountSlider.Value, 1, max);
+        int count = countOverride ?? Math.Clamp((int)ColorCountSlider.Value, 1, max);
         for (int i = 0; i < count; i++)
         {
             int index = i;
@@ -419,29 +428,23 @@ public partial class HidKeyboardWindow : Window
             return;
         }
         int mode = SelectedMode;
-        System.Drawing.Color current = mode switch
+        System.Drawing.Color[] palette = mode switch
         {
-            7 => _rgb.RainColors[Math.Clamp(index, 0, _rgb.RainColors.Length - 1)],
-            8 => _rgb.MatrixColors[Math.Clamp(index, 0, _rgb.MatrixColors.Length - 1)],
-            _ => _rgb.StaticColors[Math.Clamp(index, 0, _rgb.StaticColors.Length - 1)]
+            7 => _rgb.RainColors,
+            8 => _rgb.MatrixColors,
+            36 => _rgb.QuicksandColors,
+            39 => _rgb.CurrentColors,
+            42 => _rgb.TouchCurrentColors,
+            _ => _rgb.StaticColors
         };
+        int paletteIndex = Math.Clamp(index, 0, palette.Length - 1);
+        System.Drawing.Color current = palette[paletteIndex];
         ColorPickerWindow picker = new(current) { Owner = this };
         if (picker.ShowDialog() != true || picker.Result is not System.Drawing.Color picked)
         {
             return;
         }
-        if (mode == 7)
-        {
-            _rgb.RainColors[Math.Clamp(index, 0, _rgb.RainColors.Length - 1)] = picked;
-        }
-        else if (mode == 8)
-        {
-            _rgb.MatrixColors[Math.Clamp(index, 0, _rgb.MatrixColors.Length - 1)] = picked;
-        }
-        else
-        {
-            _rgb.StaticColors[Math.Clamp(index, 0, _rgb.StaticColors.Length - 1)] = picked;
-        }
+        palette[paletteIndex] = picked;
         button.Background = new System.Windows.Media.SolidColorBrush(
             System.Windows.Media.Color.FromArgb(picked.A, picked.R, picked.G, picked.B));
     }
@@ -544,20 +547,19 @@ public partial class HidKeyboardWindow : Window
                 case 30:
                     _rgb.TouchRippleSpeed = speed;
                     _rgb.RippleColor = _color;
-                    _rgb.RippleRandom = RandomCheck.IsChecked == true;
+                    _rgb.RippleRandom = false;
                     break;
                 case 36: _rgb.QuicksandSpeed = speed; break;
                 case 39: _rgb.CurrentSpeed = speed; break;
                 case 42: _rgb.TouchCurrentSpeed = speed; break;
-                case 43: break;
                 default:
                     _rgb.EffectSpeed = speed;
-                    if (HidStreamerEffects.HasColor(mode))
-                    {
-                        _rgb.EffectColor = _color;
-                        _rgb.EffectRandom = RandomCheck.IsChecked == true;
-                    }
                     break;
+            }
+            if (HidStreamerEffects.HasColor(mode) && mode is not (36 or 39 or 42))
+            {
+                _rgb.EffectColor = _color;
+                _rgb.EffectRandom = false;
             }
             return;
         }

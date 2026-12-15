@@ -147,6 +147,12 @@ public sealed class PerKeyRgbView
         set => _rgb.TouchCurrentSpeed = value;
     }
 
+    public System.Drawing.Color[] QuicksandColors => _rgb.QuicksandColors;
+
+    public System.Drawing.Color[] CurrentColors => _rgb.CurrentColors;
+
+    public System.Drawing.Color[] TouchCurrentColors => _rgb.TouchCurrentColors;
+
     public System.Drawing.Color RippleColor
     {
         get => _rgb.RippleColor;
