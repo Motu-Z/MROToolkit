@@ -16,7 +16,7 @@ public class EffectRegistryTests
             .Select(v => v.Mode)
             .OrderBy(m => m)
             .ToArray();
-        Assert.Equal(Enumerable.Range(0, 24).Where(m => m != 13).ToArray(), localModes);
+        Assert.Equal(Enumerable.Range(0, 24).Where(m => m != 13 && m != 12 && m != 14 && m != 15 && m != 16 && m != 17 && m != 22).Concat(new[] { 29, 30, 36, 39, 42, 43 }).OrderBy(m => m).ToArray(), localModes);
 
         var firmwareCodes = EffectRegistry.Variants
             .Where(v => v.Backend == EffectBackend.Firmware)
@@ -77,7 +77,7 @@ public class EffectRegistryTests
         Assert.False(EffectRegistry.IsVerified(Mode(163)));
         Assert.True(EffectRegistry.IsVerified(Mode(3)));
         Assert.True(EffectRegistry.IsVerified(0));
-        Assert.False(EffectRegistry.IsVerified(2));
+        Assert.True(EffectRegistry.IsVerified(2));
     }
 
     [Fact]

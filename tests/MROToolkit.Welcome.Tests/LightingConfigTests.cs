@@ -157,6 +157,51 @@ public class LightingConfigTests
     }
 
     [Fact]
+    public void PortedExtraEffectsRoundTripThroughConfig()
+    {
+        var source = new KeyboardRgb("unused.cfg")
+        {
+            RippleColor = Color.FromArgb(255, 7, 8, 9),
+            RippleRandom = false,
+            TouchRippleSpeed = 9,
+            TouchRippleWidth = 3,
+            RainbowSpeed = 17,
+            QuicksandSpeed = 8,
+            QuicksandScale = 6,
+            CurrentSpeed = 7,
+            CurrentWidth = 5,
+            TouchCurrentSpeed = 4,
+            TouchCurrentWidth = 3,
+            AmbientBlur = 6,
+            AmbientResponse = 9
+        };
+        source.QuicksandColors[1] = Color.FromArgb(255, 1, 2, 3);
+        source.CurrentColors[2] = Color.FromArgb(255, 4, 5, 6);
+        source.TouchCurrentColors[0] = Color.FromArgb(255, 10, 11, 12);
+
+        string text = source.SerializeConfig();
+        var loaded = new KeyboardRgb("unused.cfg");
+        loaded.LoadConfigLines(text.Split('\n'));
+
+        Assert.Equal(source.RippleColor.ToArgb(), loaded.RippleColor.ToArgb());
+        Assert.False(loaded.RippleRandom);
+        Assert.Equal(9, loaded.TouchRippleSpeed);
+        Assert.Equal(3, loaded.TouchRippleWidth);
+        Assert.Equal(17, loaded.RainbowSpeed);
+        Assert.Equal(8, loaded.QuicksandSpeed);
+        Assert.Equal(6, loaded.QuicksandScale);
+        Assert.Equal(7, loaded.CurrentSpeed);
+        Assert.Equal(5, loaded.CurrentWidth);
+        Assert.Equal(4, loaded.TouchCurrentSpeed);
+        Assert.Equal(3, loaded.TouchCurrentWidth);
+        Assert.Equal(6, loaded.AmbientBlur);
+        Assert.Equal(9, loaded.AmbientResponse);
+        Assert.Equal(source.QuicksandColors[1].ToArgb(), loaded.QuicksandColors[1].ToArgb());
+        Assert.Equal(source.CurrentColors[2].ToArgb(), loaded.CurrentColors[2].ToArgb());
+        Assert.Equal(source.TouchCurrentColors[0].ToArgb(), loaded.TouchCurrentColors[0].ToArgb());
+    }
+
+    [Fact]
     public void ParamKeysAreUnique()
     {
         var keys = LightingParams.All.Select(p => p.Key).ToArray();

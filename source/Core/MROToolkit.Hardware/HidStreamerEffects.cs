@@ -24,17 +24,17 @@ internal static class HidStreamerEffects
             // OpenRevo BetterRGB streamer 100+
             100 => 0,   // Breath
             101 => 1,   // Wave
-            102 => 3,   // Ripple → 按键扩散
-            103 => 1,   // Quicksand → 波浪
-            104 => 3,   // Current → 扩散
+            102 => 30,  // Ripple
+            103 => 36,  // Quicksand
+            104 => 39,  // Current
             105 => 4,   // Wheel
-            106 => 4,   // Rainbow → Wheel
+            106 => 29,  // Rainbow
             107 => 8,   // Matrix
             108 => 5,   // Lightning
             109 => 6,   // Flame
             110 => 7,   // Rain
             111 => 2,   // Sparkle
-            112 => 3,   // Touch Current → 扩散
+            112 => 42,  // Touch Current
             113 => 9,   // Static
 
             // OpenRevo 硬件 MCU 1..21

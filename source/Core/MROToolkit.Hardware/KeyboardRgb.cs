@@ -188,6 +188,18 @@ public class KeyboardRgb : IDisposable
 
 	public const int ModeRandomDot = 23;
 
+	public const int ModeFullRainbow = 29;
+
+	public const int ModeTouchRipple = 30;
+
+	public const int ModeQuicksand = 36;
+
+	public const int ModeCurrent = 39;
+
+	public const int ModeTouchCurrent = 42;
+
+	public const int ModeScreenAmbient = 43;
+
 	private HidDeviceWin? _stream;
 
 	private readonly object _lock = new object();
@@ -593,6 +605,53 @@ public class KeyboardRgb : IDisposable
 
 	public volatile int MatrixColorCount = 1;
 
+	public Color RippleColor = Color.FromArgb(0, 180, 255);
+
+	public volatile bool RippleRandom = true;
+
+	public volatile int TouchRippleSpeed = 5;
+
+	public volatile int TouchRippleWidth = 2;
+
+	public volatile int RainbowSpeed = 6;
+
+	public volatile int QuicksandSpeed = 5;
+
+	public volatile int QuicksandScale = 5;
+
+	public Color[] QuicksandColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int CurrentSpeed = 5;
+
+	public volatile int CurrentWidth = 4;
+
+	public Color[] CurrentColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int TouchCurrentSpeed = 5;
+
+	public volatile int TouchCurrentWidth = 2;
+
+	public Color[] TouchCurrentColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int AmbientBlur = 3;
+
+	public volatile int AmbientResponse = 5;
+
 	public Color[] MatrixColors = new Color[3]
 	{
 		Color.FromArgb(0, 255, 60),
@@ -663,8 +722,6 @@ public class KeyboardRgb : IDisposable
 	private double WaveState;
 
 	private double WheelState;
-	private double MixState;
-	private double ThinkState;
 
 	private double MarqueeState;
 
@@ -1814,22 +1871,6 @@ public class KeyboardRgb : IDisposable
 			case 11:
 				EffectAudioReactive(generation);
 				break;
-			// 固件对 163/164/165 与普通波浪渲染相同，可改走本地渲染（config: firmware_wave_render=1）。
-			case 15:
-				EffectWaveVariant(generation, 163);
-				break;
-			case 16:
-				EffectWaveVariant(generation, 164);
-				break;
-			case 17:
-				EffectWaveVariant(generation, 165);
-				break;
-			case 12:
-				EffectMix(generation);
-				break;
-			case 14:
-				EffectThinking(generation);
-				break;
 			case 18:
 				EffectLocalWave(generation);
 				break;
@@ -1842,11 +1883,26 @@ public class KeyboardRgb : IDisposable
 			case 21:
 				EffectAurora(generation);
 				break;
-			case 22:
-				EffectDawn(generation);
-				break;
 			case 23:
 				EffectRandomDot(generation);
+				break;
+			case 29:
+				EffectFullRainbow(generation);
+				break;
+			case 30:
+				EffectTouchRipple(generation);
+				break;
+			case 36:
+				EffectQuicksand(generation);
+				break;
+			case 39:
+				EffectCurrent(generation);
+				break;
+			case 42:
+				EffectTouchCurrent(generation);
+				break;
+			case 43:
+				EffectScreenAmbient(generation);
 				break;
 			}
 		}
@@ -1988,67 +2044,6 @@ public class KeyboardRgb : IDisposable
 		});
 	}
 
-	/// <summary>本地渲染的正弦/交织/斜向：163 正弦、164 交织、165 斜向。</summary>
-	private void EffectWaveVariant(int gen, int style)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double row = key.Row;
-				double phase = style switch
-				{
-					163 => Math.Sin(x * 0.42 + row * 0.18) * 60.0,
-					164 => (Math.Sin((x + row) * 0.34) + Math.Sin((x - row) * 0.34)) * 42.0,
-					_ => (x + row) * 24.0
-				};
-				HsvToRgb(WaveState + phase, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			double pace = 1.0 + (FirmwareSpeed - 5) * 0.25;
-			WaveState -= WaveSpeed * pace * 0.45 * (style == 165 ? 1.6 : 1.0) * step;
-		});
-	}
-
-	/// <summary>混合：两色交界随色相缓慢扫过整块键盘。</summary>
-	private void EffectMix(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double wave = Math.Sin(x * 0.34 + key.Row * 0.55 + MixState * 0.09);
-				double blend = (wave + 1.0) / 2.0;
-				HsvToRgb(MixState + blend * 200.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			MixState += (2.5 + (MixSpeed - 4) * 0.5) * step;
-		});
-	}
-
-	/// <summary>思维：低饱和的缓慢色相漂移，沿对角线缓慢流动。</summary>
-	private void EffectThinking(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double flow = Math.Sin(GetKeyX(key) * 0.16 - key.Row * 0.1 + ThinkState * 0.045);
-				HsvToRgb(ThinkState * 0.55 + flow * 22.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), 0.55 + 0.3 * flow);
-			}
-		}, step =>
-		{
-			ThinkState += (1.2 + (ThinkSpeed - 4) * 0.2) * step;
-		});
-	}
-
 	/// <summary>随机单点：整块键盘上同一时刻只亮一个随机键，短促渐灭后换下一个。</summary>
 	private void EffectRandomDot(int gen)
 	{
@@ -2076,29 +2071,49 @@ public class KeyboardRgb : IDisposable
 		}, _ => { });
 	}
 
-	/// <summary>曙光：一条暖色横带自下而上逐行升起，整行同时亮起。</summary>
-	private sealed class DawnWave
+	/// <summary>整板单色色相旋转（BetterRGB mode 11）。</summary>
+	private void EffectFullRainbow(int gen)
 	{
-		internal double OriginX { get; init; }
-		internal int Row { get; init; }
-		internal double Age { get; set; }
-	}
-
-	/// <summary>曙光：按键后该键所在行从按键位置向左右依次点亮，暖色，约 1.2 秒淡出。</summary>
-	private void EffectDawn(int gen)
-	{
-		var wasDown = new bool[Keymap.Length];
-		var vk = new int[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
-		{
-			vk[i] = VirtualKeyFor(Keymap[i].Name);
-		}
-		var waves = new List<DawnWave>(8);
-		_reactiveTick = 0;
+		double hue = 0.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double progress = ReactiveProgress();
-			double seconds = progress / Math.Max(1, TargetFps);
+			foreach (KeyEntry key in Keymap)
+			{
+				HsvToRgb(hue, out byte r, out byte g, out byte b);
+				SetKey(buf, key.Offset, r, g, b);
+			}
+		}, step =>
+		{
+			hue = (hue + step / 30.0 * (4.0 + RainbowSpeed * 2.0)) % 360.0;
+		});
+	}
+
+	private sealed class TouchRippleEvent
+	{
+		internal bool Active;
+		internal double X;
+		internal double Y;
+		internal byte R;
+		internal byte G;
+		internal byte B;
+		internal double Elapsed;
+	}
+
+	/// <summary>按键触发环带扩散并随寿命淡出（BetterRGB mode 10）。</summary>
+	private void EffectTouchRipple(int gen)
+	{
+		const int MaxEvents = 20;
+		var events = new TouchRippleEvent[MaxEvents];
+		for (int i = 0; i < MaxEvents; i++) events[i] = new TouchRippleEvent();
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++) vk[i] = VirtualKeyFor(Keymap[i].Name);
+		var wasDown = new bool[Keymap.Length];
+		int nextSlot = 0;
+		double speed = 0.006 + TouchRippleSpeed * 0.0015;
+		double width = 0.35 + TouchRippleWidth * 0.25;
+		double lifetime = Math.Max(0.2, (2300.0 - TouchRippleSpeed * 120.0) / 1000.0);
+		FrameLoop(gen, (byte[] buf) =>
+		{
 			for (int i = 0; i < Keymap.Length; i++)
 			{
 				if (vk[i] <= 0) continue;
@@ -2107,41 +2122,332 @@ public class KeyboardRgb : IDisposable
 					: BuiltInKeyDownProvider(vk[i]);
 				if (down && !wasDown[i])
 				{
-					waves.Add(new DawnWave { OriginX = GetKeyX(Keymap[i]), Row = Keymap[i].Row });
-					if (waves.Count > 8) waves.RemoveAt(0);
+					TouchRippleEvent ev = events[nextSlot];
+					ev.Active = true;
+					ev.X = GetKeyX(Keymap[i]);
+					ev.Y = GetKeyY(Keymap[i]);
+					ev.Elapsed = 0.0;
+					if (RippleRandom)
+					{
+						HsvToRgb(Random.Shared.Next(360), out ev.R, out ev.G, out ev.B);
+					}
+					else
+					{
+						ev.R = RippleColor.R;
+						ev.G = RippleColor.G;
+						ev.B = RippleColor.B;
+					}
+					nextSlot = (nextSlot + 1) % MaxEvents;
 				}
 				wasDown[i] = down;
 			}
-
-			for (int w = waves.Count - 1; w >= 0; w--)
+			for (int i = 0; i < Keymap.Length; i++)
 			{
-				waves[w].Age += seconds;
-				if (waves[w].Age > 1.2) waves.RemoveAt(w);
-			}
-
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double best = 0.0;
-				double origin = 0.0;
-				foreach (DawnWave wave in waves)
+				double keyX = GetKeyX(Keymap[i]);
+				double keyY = GetKeyY(Keymap[i]);
+				double outR = 0.0, outG = 0.0, outB = 0.0;
+				for (int e = 0; e < MaxEvents; e++)
 				{
-					if (wave.Row != key.Row) continue;
-					double front = wave.Age * 22.0;      // 每秒向左右各扩 22 个 x 单位
-					double dx = Math.Abs(x - wave.OriginX);
-					double edge = Math.Clamp((front - dx) / 1.5, 0.0, 1.0);  // 前沿柔化
-					double level = edge * Math.Clamp(1.0 - wave.Age / 1.2, 0.0, 1.0);
-					if (level > best)
+					TouchRippleEvent ev = events[e];
+					if (!ev.Active) continue;
+					if (ev.Elapsed >= lifetime)
 					{
-						best = level;
-						origin = wave.OriginX;
+						ev.Active = false;
+						continue;
+					}
+					double dx = keyX - ev.X;
+					double dy = keyY - ev.Y;
+					double radius = ev.Elapsed * speed;
+					double band = 1.0 - Math.Abs(Math.Sqrt(dx * dx + dy * dy) - radius) / width;
+					if (band <= 0.0) continue;
+					double fade = 1.0 - ev.Elapsed / lifetime;
+					double intensity = band * fade;
+					outR += ev.R * intensity;
+					outG += ev.G * intensity;
+					outB += ev.B * intensity;
+				}
+				SetKey(buf, Keymap[i].Offset,
+					(byte)Math.Min(255.0, outR), (byte)Math.Min(255.0, outG), (byte)Math.Min(255.0, outB));
+			}
+		}, step =>
+		{
+			double dt = step / 30.0;
+			for (int e = 0; e < MaxEvents; e++)
+			{
+				if (events[e].Active) events[e].Elapsed += dt;
+			}
+		});
+	}
+
+	internal static void SamplePaletteLinear(Color[] colors, double phase, out double r, out double g, out double b)
+	{
+		double scaled = WrapUnit(phase) * 3.0;
+		int first = (int)Math.Floor(scaled);
+		if (first > 2) first = 2;
+		int second = (first + 1) % 3;
+		double mix = SmoothUnit(scaled - Math.Floor(scaled));
+		Color a = colors[first];
+		Color z = colors[second];
+		r = SrgbToLinear(a.R) * (1.0 - mix) + SrgbToLinear(z.R) * mix;
+		g = SrgbToLinear(a.G) * (1.0 - mix) + SrgbToLinear(z.G) * mix;
+		b = SrgbToLinear(a.B) * (1.0 - mix) + SrgbToLinear(z.B) * mix;
+	}
+
+	private void EffectQuicksand(int gen)
+	{
+		const int Samples = 4;
+		double[] sampleX = { -0.28, 0.28, -0.28, 0.28 };
+		double[] sampleY = { -0.22, -0.22, 0.22, 0.22 };
+		double seconds = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double speed = 0.22 + QuicksandSpeed * 0.16;
+			double wavelength = 1.15 + QuicksandScale * 0.42;
+			double flow = seconds * speed;
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+				for (int s = 0; s < Samples; s++)
+				{
+					double x = GetKeyX(Keymap[i]) + sampleX[s];
+					double y = GetKeyY(Keymap[i]) + sampleY[s];
+					double warpedY = y - flow
+						+ 0.24 * Math.Sin(x * 0.68 + flow * 0.55)
+						+ 0.10 * Math.Sin(x * 1.73 - flow * 0.31);
+					double band = warpedY / wavelength;
+					double phase = band + x * 0.035;
+					double curtain = (Math.Sin(band * 2.0 * Math.PI) + 1.0) * 0.5;
+					double intensity = 0.08 + 0.92 * SmoothUnit(curtain);
+					double grain = 0.90 + 0.10 * Math.Sin(x * 2.41 + y * 3.17 + flow * 1.2);
+					SamplePaletteLinear(QuicksandColors, phase, out double r, out double g, out double b);
+					sumR += r * intensity * grain;
+					sumG += g * intensity * grain;
+					sumB += b * intensity * grain;
+				}
+				SetKeyLinear(buf, Keymap[i].Offset, sumR / Samples, sumG / Samples, sumB / Samples);
+			}
+		}, step =>
+		{
+			seconds += step / 30.0;
+		});
+	}
+
+	private static int EffectVisualRow(KeyEntry key)
+	{
+		return key.Name switch
+		{
+			"Enter" => 3,
+			"Backslash" => 2,
+			"ArrowLeft" or "ArrowDown" or "ArrowRight" => 6,
+			_ => key.Row
+		};
+	}
+
+	private sealed class TouchCurrentEvent
+	{
+		internal bool Active;
+		internal int Row;
+		internal double OriginX;
+		internal double PalettePhase;
+		internal double Elapsed;
+	}
+
+	/// <summary>按行并行的电流条带（BetterRGB mode 13）。</summary>
+	private void EffectCurrent(int gen)
+	{
+		double[] sampleX = { -0.44, -0.31, -0.19, -0.06, 0.06, 0.19, 0.31, 0.44 };
+		var prevR = new double[Keymap.Length];
+		var prevG = new double[Keymap.Length];
+		var prevB = new double[Keymap.Length];
+		double seconds = 0.0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			double travelSpeed = 0.50 + CurrentSpeed * 0.40;
+			double width = CurrentWidth;
+			double cycle = 22.0 + width;
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				int row = EffectVisualRow(Keymap[i]);
+				double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+				for (int s = 0; s < 8; s++)
+				{
+					double x = GetKeyX(Keymap[i]) + sampleX[s];
+					double travelX = (row & 1) != 0 ? 19.0 - x : x;
+					double head = (seconds * travelSpeed + row * 3.35) % cycle - width;
+					double behind = head - travelX;
+					double intensity = 0.0;
+					if (behind > -0.75 && behind < width + 0.75)
+					{
+						double headCover = behind < 0.0 ? SmoothUnit((behind + 0.75) / 0.75) : 1.0;
+						double tailCover = behind > width ? SmoothUnit((width + 0.75 - behind) / 0.75) : 1.0;
+						double decay = behind > 0.0 ? behind : 0.0;
+						intensity = Math.Exp(-decay / (0.42 * width + 0.45)) * headCover * tailCover;
+					}
+					double phase = (double)row / 7.0 + travelX * 0.045 + seconds * 0.075;
+					SamplePaletteLinear(CurrentColors, phase, out double r, out double g, out double b);
+					sumR += r * intensity;
+					sumG += g * intensity;
+					sumB += b * intensity;
+				}
+				double targetR = sumR / 8.0;
+				double targetG = sumG / 8.0;
+				double targetB = sumB / 8.0;
+				double targetLevel = targetR + targetG + targetB;
+				double previousLevel = prevR[i] + prevG[i] + prevB[i];
+				double smoothing = targetLevel > previousLevel ? 0.30 : 0.14;
+				prevR[i] += (targetR - prevR[i]) * smoothing;
+				prevG[i] += (targetG - prevG[i]) * smoothing;
+				prevB[i] += (targetB - prevB[i]) * smoothing;
+				SetKeyLinear(buf, Keymap[i].Offset, prevR[i], prevG[i], prevB[i]);
+			}
+		}, step =>
+		{
+			seconds += step / 30.0;
+		});
+	}
+
+	/// <summary>按键所在行向两侧扩散的电流（BetterRGB mode 14）。</summary>
+	private void EffectTouchCurrent(int gen)
+	{
+		const int MaxEvents = 20;
+		const int Samples = 4;
+		double[] sampleX = { -0.28, 0.28, -0.28, 0.28 };
+		var events = new TouchCurrentEvent[MaxEvents];
+		for (int i = 0; i < MaxEvents; i++) events[i] = new TouchCurrentEvent();
+		var vk = new int[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++) vk[i] = VirtualKeyFor(Keymap[i].Name);
+		var wasDown = new bool[Keymap.Length];
+		int nextSlot = 0;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
+					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
+					: BuiltInKeyDownProvider(vk[i]);
+				if (down && !wasDown[i])
+				{
+					TouchCurrentEvent ev = events[nextSlot];
+					ev.Active = true;
+					ev.Row = EffectVisualRow(Keymap[i]);
+					ev.OriginX = GetKeyX(Keymap[i]);
+					ev.PalettePhase = Random.Shared.NextDouble();
+					ev.Elapsed = 0.0;
+					nextSlot = (nextSlot + 1) % MaxEvents;
+				}
+				wasDown[i] = down;
+			}
+			double travelSpeed = 0.75 + TouchCurrentSpeed * 0.58;
+			double sigma = 0.20 + TouchCurrentWidth * 0.20;
+			double lifetime = (21.0 + sigma * 3.0) / travelSpeed;
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double sumR = 0.0, sumG = 0.0, sumB = 0.0;
+				int row = EffectVisualRow(Keymap[i]);
+				for (int s = 0; s < Samples; s++)
+				{
+					double sampleR = 0.0, sampleG = 0.0, sampleB = 0.0;
+					double x = GetKeyX(Keymap[i]) + sampleX[s];
+					for (int e = 0; e < MaxEvents; e++)
+					{
+						TouchCurrentEvent ev = events[e];
+						if (!ev.Active || ev.Row != row) continue;
+						if (ev.Elapsed >= lifetime)
+						{
+							ev.Active = false;
+							continue;
+						}
+						double radius = ev.Elapsed * travelSpeed;
+						double delta = Math.Abs(Math.Abs(x - ev.OriginX) - radius);
+						double intensity = Math.Exp(-(delta * delta) / (2.0 * sigma * sigma));
+						double edgeFade = 1.0 - SmoothUnit(ev.Elapsed / lifetime);
+						double phase = ev.PalettePhase + (x - ev.OriginX) * 0.045 + ev.Elapsed * 0.12;
+						SamplePaletteLinear(TouchCurrentColors, phase, out double r, out double g, out double b);
+						sampleR += r * intensity * edgeFade;
+						sampleG += g * intensity * edgeFade;
+						sampleB += b * intensity * edgeFade;
+					}
+					sumR += Math.Min(1.0, sampleR);
+					sumG += Math.Min(1.0, sampleG);
+					sumB += Math.Min(1.0, sampleB);
+				}
+				SetKeyLinear(buf, Keymap[i].Offset, sumR / Samples, sumG / Samples, sumB / Samples);
+			}
+		}, step =>
+		{
+			double dt = step / 30.0;
+			for (int e = 0; e < MaxEvents; e++)
+			{
+				if (events[e].Active) events[e].Elapsed += dt;
+			}
+		});
+	}
+
+	private void EffectScreenAmbient(int gen)
+	{
+		using var capture = new ScreenAmbientCapture();
+		var prevR = new double[Keymap.Length];
+		var prevG = new double[Keymap.Length];
+		var prevB = new double[Keymap.Length];
+		bool initialized = false;
+		if (!capture.Ready)
+		{
+			_stream?.SetFeature(new byte[512]);
+			return;
+		}
+		int radius = Math.Clamp(AmbientBlur, 1, 8);
+		double response = 0.08 + Math.Clamp(AmbientResponse, 1, 10) * 0.052;
+		FrameLoop(gen, (byte[] buf) =>
+		{
+			if (!capture.Capture())
+			{
+				return;
+			}
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double keyX = GetKeyX(Keymap[i]);
+				double keyY = GetKeyY(Keymap[i]);
+				int centerX = (int)(keyX / 19.0 * (ScreenAmbientCapture.Width - 1) + 0.5);
+				int centerY = (int)(keyY / 5.25 * (ScreenAmbientCapture.Height - 1) + 0.5);
+				centerX = Math.Clamp(centerX, 0, ScreenAmbientCapture.Width - 1);
+				centerY = Math.Clamp(centerY, 0, ScreenAmbientCapture.Height - 1);
+				double sumR = 0.0, sumG = 0.0, sumB = 0.0, sumWeight = 0.0;
+				for (int dy = -radius; dy <= radius; dy++)
+				{
+					int sy = centerY + dy;
+					if (sy < 0 || sy >= ScreenAmbientCapture.Height) continue;
+					for (int dx = -radius; dx <= radius; dx++)
+					{
+						int sx = centerX + dx;
+						if (sx < 0 || sx >= ScreenAmbientCapture.Width) continue;
+						double weight = 1.0 - Math.Sqrt(dx * dx + dy * dy) / (radius + 1.0);
+						if (weight <= 0.0) continue;
+						capture.Sample(sx, sy, out byte b, out byte g, out byte r);
+						sumR += SrgbToLinear(r) * weight;
+						sumG += SrgbToLinear(g) * weight;
+						sumB += SrgbToLinear(b) * weight;
+						sumWeight += weight;
 					}
 				}
-				if (best <= 0.02) continue;
-				// 离按键越远越偏金黄，近处偏暖白。
-				HsvToRgb(26.0 + Math.Abs(x - origin) * 1.1, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), best);
+				double targetR = sumWeight > 0.0 ? sumR / sumWeight : 0.0;
+				double targetG = sumWeight > 0.0 ? sumG / sumWeight : 0.0;
+				double targetB = sumWeight > 0.0 ? sumB / sumWeight : 0.0;
+				if (!initialized)
+				{
+					prevR[i] = targetR;
+					prevG[i] = targetG;
+					prevB[i] = targetB;
+				}
+				else
+				{
+					prevR[i] += (targetR - prevR[i]) * response;
+					prevG[i] += (targetG - prevG[i]) * response;
+					prevB[i] += (targetB - prevB[i]) * response;
+				}
+				SetKeyLinear(buf, Keymap[i].Offset, prevR[i], prevG[i], prevB[i]);
 			}
+			initialized = true;
 		}, _ => { });
 	}
 
@@ -3633,6 +3939,22 @@ public class KeyboardRgb : IDisposable
 		handler.AppendLiteral("inputGlobal=");
 		handler.AppendFormatted(UseGlobalInput ? 1 : 0);
 		stringBuilder39.AppendLine(ref handler);
+		stringBuilder.AppendLine($"rippleColor={RippleColor.ToArgb()}");
+		stringBuilder.AppendLine($"rippleRandom={(RippleRandom ? 1 : 0)}");
+		stringBuilder.AppendLine($"rippleSpeed={TouchRippleSpeed}");
+		stringBuilder.AppendLine($"rippleWidth={TouchRippleWidth}");
+		stringBuilder.AppendLine($"rainbowSpeed={RainbowSpeed}");
+		stringBuilder.AppendLine($"quicksandSpeed={QuicksandSpeed}");
+		stringBuilder.AppendLine($"quicksandScale={QuicksandScale}");
+		stringBuilder.AppendLine($"quicksandColors={Colors(QuicksandColors)}");
+		stringBuilder.AppendLine($"currentSpeed={CurrentSpeed}");
+		stringBuilder.AppendLine($"currentWidth={CurrentWidth}");
+		stringBuilder.AppendLine($"currentColors={Colors(CurrentColors)}");
+		stringBuilder.AppendLine($"touchCurrentSpeed={TouchCurrentSpeed}");
+		stringBuilder.AppendLine($"touchCurrentWidth={TouchCurrentWidth}");
+		stringBuilder.AppendLine($"touchCurrentColors={Colors(TouchCurrentColors)}");
+		stringBuilder.AppendLine($"ambientBlur={AmbientBlur}");
+		stringBuilder.AppendLine($"ambientResponse={AmbientResponse}");
 		stringBuilder.AppendLine($"archiveMode={_archiveMode}");
 		stringBuilder.AppendLine($"archiveSpeed={_archiveSpeed}");
 		stringBuilder.AppendLine($"archiveLight={_archiveLight}");
@@ -3733,6 +4055,15 @@ public class KeyboardRgb : IDisposable
 				continue;
 			case "archiveColors":
 				LoadColors(text2, _archiveColors);
+				continue;
+			case "quicksandColors":
+				LoadColors(text2, QuicksandColors);
+				continue;
+			case "currentColors":
+				LoadColors(text2, CurrentColors);
+				continue;
+			case "touchCurrentColors":
+				LoadColors(text2, TouchCurrentColors);
 				continue;
 			}
 			if (int.TryParse(text2, out var result))
@@ -3861,12 +4192,51 @@ public class KeyboardRgb : IDisposable
 				case "staticColor":
 					StaticColor = Color.FromArgb(result);
 					break;
+				case "rippleColor":
+					RippleColor = Color.FromArgb(result);
+					break;
+				case "rippleRandom":
+					RippleRandom = result != 0;
+					break;
+				case "rippleSpeed":
+					TouchRippleSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "rippleWidth":
+					TouchRippleWidth = Math.Clamp(result, 1, 4);
+					break;
+				case "rainbowSpeed":
+					RainbowSpeed = Math.Clamp(result, 1, 20);
+					break;
+				case "quicksandSpeed":
+					QuicksandSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "quicksandScale":
+					QuicksandScale = Math.Clamp(result, 1, 10);
+					break;
+				case "currentSpeed":
+					CurrentSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "currentWidth":
+					CurrentWidth = Math.Clamp(result, 2, 8);
+					break;
+				case "touchCurrentSpeed":
+					TouchCurrentSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "touchCurrentWidth":
+					TouchCurrentWidth = Math.Clamp(result, 1, 5);
+					break;
+				case "ambientBlur":
+					AmbientBlur = Math.Clamp(result, 1, 8);
+					break;
+				case "ambientResponse":
+					AmbientResponse = Math.Clamp(result, 1, 10);
+					break;
 				case "closeTimer":
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
 				{
-					int localMode = Math.Clamp(result, 0, 23);
+					int localMode = Math.Clamp(result, 0, 43);
 					KbHidMode = HidStreamerEffects.IsFirmware(result)
 						? HidStreamerEffects.ResolveSavedMode(result)
 						: LegacyModeMap.Resolve(localMode);
