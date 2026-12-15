@@ -99,6 +99,66 @@ public sealed class PerKeyRgbView
 
     public (int Effect, int Speed, int Brightness, int Direction)? ReadStoredFirmware() => _rgb.ReadStoredFirmware();
 
+    public System.Drawing.Color EffectColor
+    {
+        get => _rgb.EffectColor;
+        set => _rgb.EffectColor = value;
+    }
+
+    public bool EffectRandom
+    {
+        get => _rgb.EffectRandom;
+        set => _rgb.EffectRandom = value;
+    }
+
+    public int EffectSpeed
+    {
+        get => _rgb.EffectSpeed;
+        set => _rgb.EffectSpeed = value;
+    }
+
+    public int RainbowSpeed
+    {
+        get => _rgb.RainbowSpeed;
+        set => _rgb.RainbowSpeed = value;
+    }
+
+    public int TouchRippleSpeed
+    {
+        get => _rgb.TouchRippleSpeed;
+        set => _rgb.TouchRippleSpeed = value;
+    }
+
+    public int QuicksandSpeed
+    {
+        get => _rgb.QuicksandSpeed;
+        set => _rgb.QuicksandSpeed = value;
+    }
+
+    public int CurrentSpeed
+    {
+        get => _rgb.CurrentSpeed;
+        set => _rgb.CurrentSpeed = value;
+    }
+
+    public int TouchCurrentSpeed
+    {
+        get => _rgb.TouchCurrentSpeed;
+        set => _rgb.TouchCurrentSpeed = value;
+    }
+
+    public System.Drawing.Color RippleColor
+    {
+        get => _rgb.RippleColor;
+        set => _rgb.RippleColor = value;
+    }
+
+    public bool RippleRandom
+    {
+        get => _rgb.RippleRandom;
+        set => _rgb.RippleRandom = value;
+    }
+
     public int WaveSpeed
     {
         get => _rgb.WaveSpeed;

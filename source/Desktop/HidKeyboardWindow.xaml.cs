@@ -16,14 +16,14 @@ public partial class HidKeyboardWindow : Window
     private bool _powerEditPending;
     private bool _applying;
 
-    private readonly (string Category, (int Mode, string Name)[] Items)[] _groups;
+    private readonly (string Category, LightingCatalog.HidEffectItem[] Items)[] _groups;
     private System.Drawing.Color _color = System.Drawing.Color.FromArgb(0, 120, 255);
 
     public HidKeyboardWindow(MROToolkit.Desktop.Services.PerKeyRgbView rgb)
     {
         InitializeComponent();
         _rgb = rgb;
-        _groups = FilterGroups(LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram));
+        _groups = FilterFamilies(LightingCatalog.VisibleHidEffectFamilies(WpfBackend.HwOrProgram));
         PowerCheck.IsChecked = _rgb.KbPowerOn;
         PowerCheck.Click += (_, _) => _powerEditPending = true;
         InputSourceCombo.SelectedIndex = _rgb.UseGlobalInput ? 0 : 1;
@@ -32,21 +32,30 @@ public partial class HidKeyboardWindow : Window
         BrightnessSlider.ValueChanged += (_, e) => BrightnessText.Text = ((int)e.NewValue) + "%";
         int savedMode = _rgb.KbHidMode;
         int selectedGroup = 0;
-        int selectedItem = 0;
+        int selectedEffect = 0;
+        int selectedStyle = 0;
         for (int g = 0; g < _groups.Length; g++)
         {
             CategoryCombo.Items.Add(new ComboBoxItem { Content = _groups[g].Category, Tag = g });
-            for (int i = 0; i < _groups[g].Items.Length; i++)
+            for (int e = 0; e < _groups[g].Items.Length; e++)
             {
-                if (_groups[g].Items[i].Mode != savedMode) continue;
-                selectedGroup = g;
-                selectedItem = i;
+                for (int s = 0; s < _groups[g].Items[e].Styles.Length; s++)
+                {
+                    if (_groups[g].Items[e].Styles[s].Mode != savedMode) continue;
+                    selectedGroup = g;
+                    selectedEffect = e;
+                    selectedStyle = s;
+                }
             }
         }
         CategoryCombo.SelectedIndex = selectedGroup;
-        if (EffectCombo.Items.Count > selectedItem)
+        if (EffectCombo.Items.Count > selectedEffect)
         {
-            EffectCombo.SelectedIndex = selectedItem;
+            EffectCombo.SelectedIndex = selectedEffect;
+        }
+        if (StyleCombo.Items.Count > selectedStyle)
+        {
+            StyleCombo.SelectedIndex = selectedStyle;
         }
         int targetFps = _rgb.TargetFps;
         foreach (ComboBoxItem item in FpsCombo.Items)
@@ -60,12 +69,15 @@ public partial class HidKeyboardWindow : Window
         RefreshParams();
     }
 
-    private static (string Category, (int Mode, string Name)[] Items)[] FilterGroups((string Category, (int Mode, string Name)[] Items)[] groups)
+    private static (string Category, LightingCatalog.HidEffectItem[] Items)[] FilterFamilies(
+        (string Category, LightingCatalog.HidEffectItem[] Items)[] families)
     {
-        var list = new List<(string, (int, string)[])>();
-        foreach ((string category, (int Mode, string Name)[] items) in groups)
+        var list = new List<(string, LightingCatalog.HidEffectItem[])>();
+        foreach ((string category, LightingCatalog.HidEffectItem[] items) in families)
         {
-            (int Mode, string Name)[] kept = items.Where(item => !LightingCatalog.IsNewUserEffect(item.Mode)).ToArray();
+            var kept = items
+                .Where(effect => !effect.Styles.Any(style => LightingCatalog.IsNewUserEffect(style.Mode)))
+                .ToArray();
             if (kept.Length > 0) list.Add((category, kept));
         }
         return list.ToArray();
@@ -90,9 +102,10 @@ public partial class HidKeyboardWindow : Window
             return;
         }
         EffectCombo.Items.Clear();
-        foreach ((int Mode, string Name) item in _groups[group].Items)
+        LightingCatalog.HidEffectItem[] effects = _groups[group].Items;
+        for (int i = 0; i < effects.Length; i++)
         {
-            EffectCombo.Items.Add(new ComboBoxItem { Content = item.Name, Tag = item.Mode });
+            EffectCombo.Items.Add(new ComboBoxItem { Content = effects[i].Name, Tag = i });
         }
         if (EffectCombo.Items.Count > 0)
         {
@@ -102,7 +115,76 @@ public partial class HidKeyboardWindow : Window
 
     private void Effect_Changed(object sender, SelectionChangedEventArgs e)
     {
+        LightingCatalog.HidEffectItem? effect = SelectedEffect;
+        StyleCombo.Items.Clear();
+        if (effect == null)
+        {
+            StyleRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+        foreach (LightingCatalog.HidStyleItem style in effect.Styles)
+        {
+            StyleCombo.Items.Add(new ComboBoxItem { Content = style.StyleName, Tag = style.Mode });
+        }
+        StyleRow.Visibility = effect.Styles.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (StyleCombo.Items.Count > 0)
+        {
+            StyleCombo.SelectedIndex = 0;
+        }
+    }
+
+    private void Style_Changed(object sender, SelectionChangedEventArgs e)
+    {
         RefreshParams();
+    }
+
+    private LightingCatalog.HidEffectItem? SelectedEffect =>
+        CategoryCombo.SelectedItem is ComboBoxItem { Tag: int group } && group >= 0 && group < _groups.Length
+        && EffectCombo.SelectedItem is ComboBoxItem { Tag: int effect } && effect >= 0 && effect < _groups[group].Items.Length
+            ? _groups[group].Items[effect]
+            : null;
+
+    private static bool IsNewLocal(int mode) => mode >= 24 && mode <= 50;
+
+    private static bool UsesEffectColor(int mode) => IsNewLocal(mode) && mode is not (29 or 30 or 36 or 39 or 42 or 43);
+
+    private (double Min, double Max, int Value) ReadSpeed(int mode, bool firmware)
+    {
+        if (firmware) return (1, 10, _rgb.FirmwareSpeed);
+        if (IsNewLocal(mode))
+        {
+            return mode switch
+            {
+                29 => (1, 20, _rgb.RainbowSpeed),
+                30 => (1, 10, _rgb.TouchRippleSpeed),
+                36 => (1, 10, _rgb.QuicksandSpeed),
+                39 => (1, 10, _rgb.CurrentSpeed),
+                42 => (1, 10, _rgb.TouchCurrentSpeed),
+                43 => (1, 10, 5),
+                _ => (1, 20, _rgb.EffectSpeed)
+            };
+        }
+        int speed = mode switch
+        {
+            0 => _rgb.BreathSpeed,
+            1 => _rgb.WaveSpeed,
+            2 => _rgb.SparkleSpeed,
+            4 => _rgb.WheelSpeed,
+            5 => _rgb.LightningSpeed,
+            6 => _rgb.FlameSpeed,
+            7 => _rgb.RainSpeed,
+            8 => _rgb.MatrixSpeed,
+            18 or 19 or 20 or 21 or 23 => _rgb.WaveSpeed,
+            _ => 5
+        };
+        (double min, double max) = mode switch
+        {
+            0 => (1, 30),
+            3 => (5, 60),
+            2 or 1 or 4 or 5 or 6 or 7 or 8 or 18 or 19 or 20 or 21 or 23 => (1, 20),
+            _ => (1, 10)
+        };
+        return (min, max, speed);
     }
 
     private void RefreshParams()
@@ -111,7 +193,8 @@ public partial class HidKeyboardWindow : Window
         bool customFrame = LightingCatalog.IsCustomFrame(mode);
         CustomFrameEditButton.Visibility = customFrame ? Visibility.Visible : Visibility.Collapsed;
         CustomEffectEditButton.Visibility = LightingCatalog.IsUserEffectMode(mode) ? Visibility.Visible : Visibility.Collapsed;
-        ColorRow.Visibility = HidStreamerEffects.HasColor(mode) ? Visibility.Visible : Visibility.Collapsed;
+        bool paletteOnly = mode is 36 or 39 or 42;
+        ColorRow.Visibility = HidStreamerEffects.HasColor(mode) && !paletteOnly ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = HidStreamerEffects.HasSpeed(mode) ? Visibility.Visible : Visibility.Collapsed;
         bool firmware = HidStreamerEffects.IsFirmware(mode);
         FpsRow.Visibility = firmware ? Visibility.Collapsed : Visibility.Visible;
@@ -127,45 +210,34 @@ public partial class HidKeyboardWindow : Window
                 : 0;
             DirectionCombo.SelectedIndex = directionIndex;
         }
-        if (HidStreamerEffects.HasColor(mode))
+        RandomCheck.Visibility = Visibility.Collapsed;
+        RandomCheck.IsChecked = false;
+        if (ColorRow.Visibility == Visibility.Visible)
         {
-            _color = mode switch
+            if (mode == 30)
             {
-                0 => _rgb.BreathColor,
-                3 => _rgb.ReactiveColor,
-                _ => _rgb.StaticColor
-            };
+                _color = _rgb.RippleColor;
+                RandomCheck.Visibility = Visibility.Visible;
+                RandomCheck.IsChecked = _rgb.RippleRandom;
+            }
+            else if (IsNewLocal(mode))
+            {
+                _color = _rgb.EffectColor;
+                RandomCheck.Visibility = Visibility.Visible;
+                RandomCheck.IsChecked = _rgb.EffectRandom;
+            }
+            else
+            {
+                _color = mode switch
+                {
+                    0 => _rgb.BreathColor,
+                    3 => _rgb.ReactiveColor,
+                    _ => _rgb.StaticColor
+                };
+            }
             UpdateColorButton();
         }
-        int speed = mode switch
-        {
-            0 => _rgb.BreathSpeed,
-            1 => _rgb.WaveSpeed,
-            2 => _rgb.SparkleSpeed,
-            4 => _rgb.WheelSpeed,
-            5 => _rgb.LightningSpeed,
-            6 => _rgb.FlameSpeed,
-            7 => _rgb.RainSpeed,
-            8 => _rgb.MatrixSpeed,
-            12 => _rgb.MixSpeed,
-            13 => _rgb.RippleOSpeed,
-            14 => _rgb.ThinkSpeed,
-            15 or 16 or 17 => _rgb.WaveSpeed,
-            _ => 5
-        };
-        (double speedMin, double speedMax) = mode switch
-        {
-            0 => (1, 30),
-            1 => (1, 20),
-            2 => (1, 20),
-            3 => (5, 60),
-            4 => (1, 20),
-            5 => (1, 20),
-            6 => (1, 20),
-            7 => (1, 20),
-            8 or 12 or 13 or 14 or 15 or 16 or 17 => (1, 20),
-            _ => (1, 10)
-        };
+        (double speedMin, double speedMax, int speed) = ReadSpeed(mode, firmware);
         SpeedSlider.Minimum = speedMin;
         SpeedSlider.Maximum = speedMax;
         SpeedSlider.Value = Math.Clamp(speed, speedMin, speedMax);
@@ -464,6 +536,31 @@ public partial class HidKeyboardWindow : Window
                 _rgb.FirmwareReverse = ExtraCheck.IsChecked == true;
             return;
         }
+        if (IsNewLocal(mode))
+        {
+            switch (mode)
+            {
+                case 29: _rgb.RainbowSpeed = speed; break;
+                case 30:
+                    _rgb.TouchRippleSpeed = speed;
+                    _rgb.RippleColor = _color;
+                    _rgb.RippleRandom = RandomCheck.IsChecked == true;
+                    break;
+                case 36: _rgb.QuicksandSpeed = speed; break;
+                case 39: _rgb.CurrentSpeed = speed; break;
+                case 42: _rgb.TouchCurrentSpeed = speed; break;
+                case 43: break;
+                default:
+                    _rgb.EffectSpeed = speed;
+                    if (HidStreamerEffects.HasColor(mode))
+                    {
+                        _rgb.EffectColor = _color;
+                        _rgb.EffectRandom = RandomCheck.IsChecked == true;
+                    }
+                    break;
+            }
+            return;
+        }
         switch (mode)
         {
             case 0:
@@ -568,7 +665,9 @@ public partial class HidKeyboardWindow : Window
     }
 
     private int SelectedMode =>
-        EffectCombo.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : _groups[0].Items[0].Mode;
+        StyleCombo.SelectedItem is ComboBoxItem { Tag: int mode }
+            ? mode
+            : SelectedEffect?.Styles[0].Mode ?? _groups[0].Items[0].Styles[0].Mode;
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {

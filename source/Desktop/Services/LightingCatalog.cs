@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using MROToolkit;
+using MROToolkit.Contracts;
 using MROToolkit.Hardware;
 using MROToolkit.Properties;
 
@@ -151,41 +152,133 @@ internal static class LightingCatalog
 
     private static string CategoryLabel(string category) => category switch
     {
-        "Basic" => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
-        "Key" => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key"),
+        "Basic" or EffectFamilies.Basic => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
+        "Key" or EffectFamilies.Key => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key"),
         "Waves" => MROToolkit.Desktop.Resources.WpfStrings.L("波浪", "Waves"),
         "Ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
-        "Flow" => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
-        "Dynamic" => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
-        "Firmware" => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
+        "Flow" or EffectFamilies.Flow => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
+        "Dynamic" or EffectFamilies.Dynamic => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
+        EffectFamilies.Ambient => MROToolkit.Desktop.Resources.WpfStrings.L("环境", "Ambient"),
+        "Firmware" or EffectFamilies.Firmware => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
         "UserCustom" => MROToolkit.Desktop.Resources.WpfStrings.L("用户自定义", "User effects"),
         _ => category
     };
 
-    /// <summary>类别 + 变体（下拉两级结构）；单区/2 区/4 区只给能用的两项。</summary>
-    internal static (string Category, (int Mode, string Name)[] Items)[] VisibleHidEffectGroups(MechrevoHw? hw)
+    internal sealed record HidStyleItem(int Mode, string StyleName);
+
+    internal sealed record HidEffectItem(string EffectId, string Name, HidStyleItem[] Styles);
+
+    private static readonly string[] LocalFamilyOrder =
     {
-        // 能力位可能把独立单键 HID 报成单分区（GM6IX8B、耀世一类机型）：只要能打开逐键 HID
-        // 接口就照常给全部分组，否则真单区/2 区/4 区键盘只给固定两项。
+        EffectFamilies.Basic, EffectFamilies.Flow, EffectFamilies.Key, EffectFamilies.Dynamic, EffectFamilies.Ambient
+    };
+
+    private static string EffectLabel(string effectId) => effectId switch
+    {
+        "static" => MROToolkit.Desktop.Resources.WpfStrings.L("静态", "Static"),
+        "breathing" => MROToolkit.Desktop.Resources.WpfStrings.L("呼吸", "Breathing"),
+        "strobe" => MROToolkit.Desktop.Resources.WpfStrings.L("频闪", "Strobe"),
+        "wave" => MROToolkit.Desktop.Resources.WpfStrings.L("波浪", "Wave"),
+        "rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("彩虹", "Rainbow"),
+        "rotate" => MROToolkit.Desktop.Resources.WpfStrings.L("旋转", "Rotate"),
+        "marquee" => MROToolkit.Desktop.Resources.WpfStrings.L("跑马", "Marquee"),
+        "quicksand" => MROToolkit.Desktop.Resources.WpfStrings.L("流沙", "Quicksand"),
+        "current" => MROToolkit.Desktop.Resources.WpfStrings.L("电流", "Current"),
+        "reactive" => MROToolkit.Desktop.Resources.WpfStrings.L("按键反应", "Reactive"),
+        "ripple" => MROToolkit.Desktop.Resources.WpfStrings.L("涟漪", "Ripple"),
+        "touch-current" => MROToolkit.Desktop.Resources.WpfStrings.L("触控电流", "Touch current"),
+        "blink" => MROToolkit.Desktop.Resources.WpfStrings.L("闪烁", "Blink"),
+        "raindrop" => MROToolkit.Desktop.Resources.WpfStrings.L("雨滴", "Raindrop"),
+        "lightning" => MROToolkit.Desktop.Resources.WpfStrings.L("闪电", "Lightning"),
+        "flame" => MROToolkit.Desktop.Resources.WpfStrings.L("火焰", "Flame"),
+        "matrix" => MROToolkit.Desktop.Resources.WpfStrings.L("矩阵", "Matrix"),
+        "audio" => MROToolkit.Desktop.Resources.WpfStrings.L("音频律动", "Audio reactive"),
+        "screen" => MROToolkit.Desktop.Resources.WpfStrings.L("环境取色", "Screen ambient"),
+        _ => effectId
+    };
+
+    private static string StyleLabel(string styleId) => styleId switch
+    {
+        "solid" => MROToolkit.Desktop.Resources.WpfStrings.L("常亮", "Solid"),
+        "single" => MROToolkit.Desktop.Resources.WpfStrings.L("单色", "Single"),
+        "random-dot" => MROToolkit.Desktop.Resources.WpfStrings.L("随机点", "Random dots"),
+        "lively" => MROToolkit.Desktop.Resources.WpfStrings.L("律动", "Lively"),
+        "rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("彩虹", "Rainbow"),
+        "sync" => MROToolkit.Desktop.Resources.WpfStrings.L("同步", "Sync"),
+        "neon" => MROToolkit.Desktop.Resources.WpfStrings.L("霓虹", "Neon"),
+        "light-up" => MROToolkit.Desktop.Resources.WpfStrings.L("点亮", "Light up"),
+        "key-ring" => MROToolkit.Desktop.Resources.WpfStrings.L("按键", "Key ring"),
+        "angle-rainbow" => MROToolkit.Desktop.Resources.WpfStrings.L("角度", "Angle"),
+        "center-k" => MROToolkit.Desktop.Resources.WpfStrings.L("中心", "Center"),
+        "continuous" => MROToolkit.Desktop.Resources.WpfStrings.L("持续", "Continuous"),
+        "comet-tail" => MROToolkit.Desktop.Resources.WpfStrings.L("彗尾", "Comet tail"),
+        "basic" => MROToolkit.Desktop.Resources.WpfStrings.L("基础", "Basic"),
+        "aurora" => MROToolkit.Desktop.Resources.WpfStrings.L("极光", "Aurora"),
+        "particles" => MROToolkit.Desktop.Resources.WpfStrings.L("粒子", "Particles"),
+        "auto" => MROToolkit.Desktop.Resources.WpfStrings.L("自动", "Auto"),
+        "realtime" => MROToolkit.Desktop.Resources.WpfStrings.L("实时", "Real time"),
+        "uniform" => MROToolkit.Desktop.Resources.WpfStrings.L("整板", "Uniform"),
+        "touch" => MROToolkit.Desktop.Resources.WpfStrings.L("触控", "Touch"),
+        "spectrum" => MROToolkit.Desktop.Resources.WpfStrings.L("频谱", "Spectrum"),
+        "dual" => MROToolkit.Desktop.Resources.WpfStrings.L("双向", "Dual"),
+        "all-keys" => MROToolkit.Desktop.Resources.WpfStrings.L("全键", "All keys"),
+        "comet" => MROToolkit.Desktop.Resources.WpfStrings.L("彗星", "Comet"),
+        "laser" => MROToolkit.Desktop.Resources.WpfStrings.L("激光", "Laser"),
+        "snake" => MROToolkit.Desktop.Resources.WpfStrings.L("贪吃蛇", "Snake"),
+        "spread" => MROToolkit.Desktop.Resources.WpfStrings.L("扩散", "Spread"),
+        "typewarm" => MROToolkit.Desktop.Resources.WpfStrings.L("暖光", "Warm"),
+        "pulse" => MROToolkit.Desktop.Resources.WpfStrings.L("脉冲", "Pulse"),
+        "dots" => MROToolkit.Desktop.Resources.WpfStrings.L("雨点", "Dots"),
+        "ice" => MROToolkit.Desktop.Resources.WpfStrings.L("冰晶", "Ice"),
+        "starfield" => MROToolkit.Desktop.Resources.WpfStrings.L("星空", "Starfield"),
+        "blaze" => MROToolkit.Desktop.Resources.WpfStrings.L("烈焰", "Blaze"),
+        "crosshair" => MROToolkit.Desktop.Resources.WpfStrings.L("准星", "Crosshair"),
+        "screen" => MROToolkit.Desktop.Resources.WpfStrings.L("屏幕", "Screen"),
+        _ => styleId
+    };
+
+    /// <summary>家族 → 效果 → 样式（样式即内部 mode；固件/用户自定义每组项为单样式）。</summary>
+    internal static (string Category, HidEffectItem[] Items)[] VisibleHidEffectFamilies(MechrevoHw? hw)
+    {
         bool perKeyHardware = KeyboardChannelPolicy.IsIndependentHidKeyboard(hw) || KeyboardRgb.HasPerKeyHidDevice();
         bool singleZone = !perKeyHardware
             && KeyboardFirmwareEffects.IsSingleZoneRgb(hw?.Capabilities.KeyboardType ?? 0);
         if (singleZone)
         {
-            return new[]
+            var basic = new[]
             {
-                (CategoryLabel("Basic"), new[] { (9, Strings.EffectStatic), (0, Strings.EffectBreathing) })
+                new HidEffectItem("static", EffectLabel("static"), new[] { new HidStyleItem(9, StyleLabel("solid")) }),
+                new HidEffectItem("breathing", EffectLabel("breathing"), new[] { new HidStyleItem(0, StyleLabel("single")) })
             };
+            return new[] { (CategoryLabel(EffectFamilies.Basic), basic) };
         }
-        var groups = new System.Collections.Generic.List<(string Category, (int Mode, string Name)[] Items)>();
-        foreach (var group in HidEffectRows.GroupBy(row => row.Category))
+        var groups = new System.Collections.Generic.List<(string Category, HidEffectItem[] Items)>();
+        foreach (string family in LocalFamilyOrder)
         {
-            groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
+            var effects = new System.Collections.Generic.List<HidEffectItem>();
+            foreach (EffectVariant variant in EffectRegistry.Variants)
+            {
+                if (variant.Backend != EffectBackend.Local || variant.FamilyId != family) continue;
+                HidStyleItem style = new(variant.Mode, StyleLabel(variant.StyleId));
+                int index = effects.FindIndex(e => e.EffectId == variant.EffectId);
+                if (index < 0)
+                {
+                    effects.Add(new HidEffectItem(variant.EffectId, EffectLabel(variant.EffectId), new[] { style }));
+                }
+                else
+                {
+                    var styles = new System.Collections.Generic.List<HidStyleItem>(effects[index].Styles) { style };
+                    effects[index] = effects[index] with { Styles = styles.ToArray() };
+                }
+            }
+            if (effects.Count > 0)
+            {
+                groups.Add((CategoryLabel(family), effects.ToArray()));
+            }
         }
-        // 用户自定义效果：已保存的效果 + 「新建…」；仅逐键 HID 设备可见。
         if (KeyboardRgb.HasPerKeyHidDevice())
         {
-            var userItems = new System.Collections.Generic.List<(int Mode, string Name)>();
+            var userItems = new System.Collections.Generic.List<HidEffectItem>();
             KeyboardRgb? rgb = WpfBackend.rgb;
             if (rgb != null)
             {
@@ -196,20 +289,34 @@ internal static class LightingCatalog
                     string name = string.IsNullOrWhiteSpace(effect.Name)
                         ? MROToolkit.Desktop.Resources.WpfStrings.L("未命名", "Untitled")
                         : effect.Name;
-                    userItems.Add((KeyboardRgb.CustomModeBase + slot, name));
+                    userItems.Add(new HidEffectItem("user:" + slot, name, new[] { new HidStyleItem(KeyboardRgb.CustomModeBase + slot, "") }));
                     slot++;
                 }
             }
-            userItems.Add((NewUserEffectItem, MROToolkit.Desktop.Resources.WpfStrings.L("新建…", "New…")));
+            userItems.Add(new HidEffectItem("user:new", MROToolkit.Desktop.Resources.WpfStrings.L("新建…", "New…"),
+                new[] { new HidStyleItem(NewUserEffectItem, "") }));
             groups.Add((CategoryLabel("UserCustom"), userItems.ToArray()));
         }
-        // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
         var firmware = VisibleFirmwareEffects(includeCustom: true);
         if (firmware.Length > 0)
         {
-            groups.Add((CategoryLabel("Firmware"), firmware));
+            groups.Add((CategoryLabel(EffectFamilies.Firmware),
+                firmware.Select(item => new HidEffectItem("fw:" + item.Mode, item.Name, new[] { new HidStyleItem(item.Mode, "") })).ToArray()));
         }
         return groups.ToArray();
+    }
+
+    /// <summary>扁平列表（旧界面按单下拉用）：多样式效果以「效果·样式」命名。</summary>
+    internal static (string Category, (int Mode, string Name)[] Items)[] VisibleHidEffectGroups(MechrevoHw? hw)
+    {
+        return VisibleHidEffectFamilies(hw)
+            .Select(group => (group.Category, group.Items
+                .SelectMany(effect => effect.Styles.Select(style =>
+                    (style.Mode, effect.Styles.Length <= 1 || string.IsNullOrEmpty(style.StyleName)
+                        ? effect.Name
+                        : effect.Name + "·" + style.StyleName)))
+                .ToArray()))
+            .ToArray();
     }
 
     /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用；存档窗口不含「自定义」。</summary>
