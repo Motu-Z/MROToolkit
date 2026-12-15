@@ -79,9 +79,8 @@ internal static class HidStreamerEffects
         return EffectRegistry.Allows(mode - FirmwareBase, perKeyHid);
     }
 
-    internal static bool IsFirmware(int mode) =>
-        EffectRegistry.IsFirmwareMode(mode)
-        || (mode >= FirmwareBase && FirmwareProtocol.IsRetired(mode - FirmwareBase));
+    /// <summary>1000+ 均为固件域（含已退役/未知码），不可用项由 IsFirmwareAllowed 拒绝并回落 1003。</summary>
+    internal static bool IsFirmware(int mode) => mode >= FirmwareBase;
     internal static bool HasFirmwareDirection(int mode) => EffectRegistry.HasDirection(mode);
 
     internal static EffectDirectionKind FirmwareDirectionKind(int mode) => EffectRegistry.DirectionOf(mode);

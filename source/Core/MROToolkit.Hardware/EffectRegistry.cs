@@ -28,19 +28,11 @@ internal enum EffectGroup
     Firmware
 }
 
-internal enum EffectStatus
-{
-    Verified,
-    Disabled,
-    Pending
-}
-
 internal enum EffectDirectionKind
 {
     None,
     Binary,
-    Wave4,
-    ExtendedWave
+    Wave4
 }
 
 internal static class EffectFamilies
@@ -72,7 +64,6 @@ internal sealed record EffectVariant(
     bool EditableColor,
     bool Speed,
     EffectDirectionKind Direction,
-    EffectStatus Status,
     bool RequiresPerKeyHid = false);
 
 internal static class EffectRegistry
@@ -100,7 +91,7 @@ internal static class EffectRegistry
     internal static bool Allows(int code, bool? perKeyHid = null)
     {
         EffectVariant? variant = FindFirmwareCode(code);
-        if (variant == null || variant.Status != EffectStatus.Verified) return false;
+        if (variant == null) return false;
         if (variant.RequiresPerKeyHid && !(perKeyHid ?? KeyboardRgb.HasPerKeyHidDevice())) return false;
         return true;
     }
@@ -130,8 +121,6 @@ internal static class EffectRegistry
     internal static EffectDirectionKind DirectionOf(int mode) => Find(mode)?.Direction ?? EffectDirectionKind.None;
 
     internal static bool HasDirection(int mode) => DirectionOf(mode) != EffectDirectionKind.None;
-
-    internal static bool IsVerified(int mode) => Find(mode)?.Status == EffectStatus.Verified;
 
     internal static int FallbackFirmwareMode => FirmwareBase + 3;
 
@@ -203,16 +192,15 @@ internal static class EffectRegistry
     }
 
     private static EffectVariant Local(string family, string effect, string style, EffectGroup group, int mode,
-        EffectColorBehavior color, bool editableColor, bool speed, EffectStatus status = EffectStatus.Verified) =>
+        EffectColorBehavior color, bool editableColor, bool speed) =>
         new("local:" + mode, family, effect, style, family + "." + effect, group, EffectBackend.Local, mode, 0,
-            color, editableColor, speed, EffectDirectionKind.None, status);
+            color, editableColor, speed, EffectDirectionKind.None);
 
     private static EffectVariant Firmware(int code, EffectColorBehavior color, bool editableColor,
-        bool speed, EffectDirectionKind direction = EffectDirectionKind.None, EffectStatus status = EffectStatus.Verified,
-        bool requiresPerKeyHid = false) =>
+        bool speed, EffectDirectionKind direction = EffectDirectionKind.None, bool requiresPerKeyHid = false) =>
         new("fw:" + code, EffectFamilies.Firmware, "firmware-default", "code-" + code, "firmware.default",
             EffectGroup.Firmware, EffectBackend.Firmware, FirmwareBase + code, code,
-            color, editableColor, speed, direction, status, requiresPerKeyHid);
+            color, editableColor, speed, direction, requiresPerKeyHid);
 
     private static Dictionary<int, EffectVariant> IndexByMode()
     {

@@ -26,7 +26,6 @@ internal static class LegacyModeMap
     {
         int target = mode;
         for (int i = 0; i < 8 && Redirects.TryGetValue(target, out int next); i++) target = next;
-        if (EffectRegistry.IsVerified(target)) return target;
-        return EffectRegistry.IsVerified(DefaultLocalMode) ? DefaultLocalMode : target;
+        return EffectRegistry.Find(target) != null ? target : DefaultLocalMode;
     }
 }

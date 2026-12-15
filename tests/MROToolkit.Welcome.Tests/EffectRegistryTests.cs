@@ -57,16 +57,17 @@ public class EffectRegistryTests
     [Fact]
     public void RetiredFirmwareFallsBackOnLoadAndBuildsFallbackFrame()
     {
-        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(7)));
-        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(163)));
-        Assert.False(KeyboardFirmwareEffects.AllowsEffect(163));
-        Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(163), 80, 5, 1)[3]);
-        Assert.All(FirmwareProtocol.RetiredCodes, code =>
+        int[] retired = { 7, 18, 19, 22, 33, 52, 163, 164, 165 };
+        Assert.All(retired, code =>
         {
-            Assert.True(FirmwareProtocol.IsRetired(code));
             Assert.Null(EffectRegistry.FindFirmwareCode(code));
             Assert.False(EffectRegistry.Allows(code, perKeyHid: true));
+            Assert.False(KeyboardFirmwareEffects.AllowsEffect(code));
+            Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(code)));
+            Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(code), 80, 5, 1)[3]);
         });
+        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(99)));
+        Assert.False(HidStreamerEffects.IsFirmwareAllowed(Mode(99)));
     }
 
     [Fact]
@@ -103,10 +104,9 @@ public class EffectRegistryTests
         Assert.Null(EffectRegistry.Find(Mode(7)));
         Assert.Null(EffectRegistry.Find(Mode(18)));
         Assert.Null(EffectRegistry.Find(Mode(163)));
-        Assert.False(EffectRegistry.IsVerified(Mode(7)));
-        Assert.True(EffectRegistry.IsVerified(Mode(3)));
-        Assert.True(EffectRegistry.IsVerified(0));
-        Assert.True(EffectRegistry.IsVerified(2));
+        Assert.NotNull(EffectRegistry.Find(Mode(3)));
+        Assert.NotNull(EffectRegistry.Find(0));
+        Assert.NotNull(EffectRegistry.Find(2));
     }
 
     [Fact]
@@ -118,7 +118,6 @@ public class EffectRegistryTests
             var variant = EffectRegistry.Find(m);
             Assert.NotNull(variant);
             Assert.Equal(EffectBackend.Local, variant!.Backend);
-            Assert.True(EffectRegistry.IsVerified(m));
         });
     }
 
@@ -168,8 +167,8 @@ public class EffectRegistryTests
         Assert.Equal(18, LegacyModeMap.Resolve(12));
         Assert.Equal(19, LegacyModeMap.Resolve(13));
         Assert.Equal(18, LegacyModeMap.Resolve(14));
-        Assert.True(EffectRegistry.IsVerified(LegacyModeMap.Resolve(15)));
-        Assert.True(EffectRegistry.IsVerified(LegacyModeMap.Resolve(22)));
+        Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(15)));
+        Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(22)));
         Assert.Equal(23, LegacyModeMap.Resolve(23));
         Assert.Equal(2, LegacyModeMap.Resolve(2));
     }
