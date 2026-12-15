@@ -77,15 +77,16 @@ public class FirmwareArchiveTests
     [Theory]
     [InlineData(1007)]
     [InlineData(1018)]
+    [InlineData(1051)]
     [InlineData(5)]
     [InlineData(0)]
-    public void DisabledOrLocalModeIsRejected(int mode)
+    public void RetiredCustomOrLocalModeIsRejected(int mode)
     {
         var archive = new FirmwareArchive { Mode = mode };
 
-        Assert.Null(FirmwareArchive.Resolve(archive, 0x20));
+        Assert.Null(FirmwareArchive.Resolve(archive));
         Assert.Throws<ArgumentException>(() => FirmwareFrameSet.FromArchive(archive, 0x20, persist: true));
-        Assert.Equal(1003, HidStreamerEffects.ResolveArchiveMode(mode));
+        Assert.Equal(1003, HidStreamerEffects.ResolveArchiveMode(mode, perKeyHid: true));
     }
 
     [Fact]
@@ -100,7 +101,7 @@ public class FirmwareArchiveTests
             Colors = new[] { Color.FromArgb(10, 20, 30) }
         };
 
-        FirmwareArchive valid = FirmwareArchive.Resolve(archive, 0x20);
+        FirmwareArchive valid = FirmwareArchive.Resolve(archive);
 
         Assert.NotNull(valid);
         Assert.Equal(1, valid.Direction);
@@ -114,10 +115,15 @@ public class FirmwareArchiveTests
     [Fact]
     public void VisibleFirmwareListOnlyContainsVerifiedCodes()
     {
-        var visible = new[] { 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 17, 18, 19, 21, 22, 33, 52, 163, 164, 165 }
-            .Where(code => HidStreamerEffects.IsFirmwareAllowed(1000 + code, 0x20))
+        var visible = new[] { 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 17, 18, 19, 21, 22, 33, 51, 52, 163, 164, 165 }
+            .Where(code => HidStreamerEffects.IsFirmwareAllowed(1000 + code, perKeyHid: true))
             .ToArray();
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21 }, visible);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21, 51 }, visible);
+
+        var singleZone = new[] { 1, 2, 3, 51 }
+            .Where(code => HidStreamerEffects.IsFirmwareAllowed(1000 + code, perKeyHid: false))
+            .ToArray();
+        Assert.Equal(new[] { 1, 2, 3 }, singleZone);
     }
 }

@@ -162,7 +162,7 @@ public partial class HidKeyboardWindow : Window
         {
             SpeedSlider.Value = _rgb.FirmwareSpeed;
             if (HidStreamerEffects.HasFirmwareDirection(mode)
-                && HidStreamerEffects.FirmwareDirectionKind(mode) is EffectDirectionKind.Wave4 or EffectDirectionKind.ExtendedWave)
+                && HidStreamerEffects.FirmwareDirectionKind(mode) == EffectDirectionKind.Wave4)
             {
                 ExtraCheck.Content = "反向播放";
                 ExtraCheck.IsChecked = _rgb.FirmwareReverse;
@@ -445,7 +445,7 @@ public partial class HidKeyboardWindow : Window
         {
             if (HidStreamerEffects.HasColor(mode)) _rgb.StaticColor = _color;
             if (HidStreamerEffects.HasSpeed(mode)) _rgb.FirmwareSpeed = speed;
-            if (HidStreamerEffects.FirmwareDirectionKind(mode) is EffectDirectionKind.Wave4 or EffectDirectionKind.ExtendedWave)
+            if (HidStreamerEffects.FirmwareDirectionKind(mode) == EffectDirectionKind.Wave4)
                 _rgb.FirmwareReverse = ExtraCheck.IsChecked == true;
             return;
         }

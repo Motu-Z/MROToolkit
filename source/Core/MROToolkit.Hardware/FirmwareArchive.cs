@@ -22,11 +22,12 @@ public sealed class FirmwareArchive
 		Color.Red, Color.FromArgb(255, 128, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta
 	};
 
-	/// <summary>校验并归一行参数；模式不可用返回 null。</summary>
-	internal static FirmwareArchive? Resolve(FirmwareArchive? archive, byte? firmware, bool? supportsExtendedWaves = null)
+	/// <summary>校验并归一行参数；模式不可用返回 null。自定义画面（1051）不写进存档。</summary>
+	internal static FirmwareArchive? Resolve(FirmwareArchive? archive, bool? perKeyHid = null)
 	{
 		if (archive == null) return null;
-		if (!HidStreamerEffects.IsFirmwareAllowed(archive.Mode, firmware, supportsExtendedWaves)) return null;
+		if (FirmwareProtocol.IsCustomFrameMode(archive.Mode)) return null;
+		if (!HidStreamerEffects.IsFirmwareAllowed(archive.Mode, perKeyHid)) return null;
 		Color[] colors = archive.Colors is { Length: > 0 } source
 			? (Color[])source.Clone()
 			: (Color[])DefaultColors.Clone();

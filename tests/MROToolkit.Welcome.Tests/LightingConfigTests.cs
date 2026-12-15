@@ -179,6 +179,10 @@ public class LightingConfigTests
         var local = new KeyboardRgb("unused.cfg");
         local.LoadConfigLines(new[] { "archiveMode=7" });
         Assert.Equal(HidStreamerEffects.FirmwareBase + 3, local.Archive!.Mode);
+
+        var custom = new KeyboardRgb("unused.cfg");
+        custom.LoadConfigLines(new[] { "archiveMode=1051" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, custom.Archive!.Mode);
     }
 
     [Fact]
@@ -195,6 +199,10 @@ public class LightingConfigTests
         var disabled = new KeyboardRgb("unused.cfg");
         disabled.LoadConfigLines(new[] { "kbHidMode=2" });
         Assert.Equal(2, disabled.KbHidMode);
+
+        var custom = new KeyboardRgb("unused.cfg");
+        custom.LoadConfigLines(new[] { "kbHidMode=1051" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, custom.KbHidMode);
     }
 
     [Fact]

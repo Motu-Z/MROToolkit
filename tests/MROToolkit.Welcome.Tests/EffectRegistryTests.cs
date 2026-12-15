@@ -1,5 +1,6 @@
 using System.Linq;
 using MROToolkit.Contracts;
+using MROToolkit.Hardware;
 using Xunit;
 
 namespace MROToolkit.Tests;
@@ -28,8 +29,8 @@ public class EffectRegistryTests
             .Select(v => v.FirmwareCode)
             .OrderBy(c => c)
             .ToArray();
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 17, 18, 19, 21, 22, 33, 52, 163, 164, 165 }, firmwareCodes);
-        Assert.Equal(64, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21, 51 }, firmwareCodes);
+        Assert.Equal(56, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
     [Theory]
@@ -41,12 +42,12 @@ public class EffectRegistryTests
     {
         Assert.Equal(EffectColorBehavior.Palette7, EffectRegistry.ColorOf(Mode(code)));
         Assert.True(HidStreamerEffects.IsPalette(Mode(code)));
-        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 0x20, 80, 5, 1)[6]);
+        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 80, 5, 1)[6]);
     }
 
     [Theory]
     [InlineData(5)]
-    [InlineData(52)]
+    [InlineData(51)]
     public void FixedPaletteEffectsDoNotAskForColorSlots(int code)
     {
         Assert.Equal(EffectColorBehavior.None, EffectRegistry.ColorOf(Mode(code)));
@@ -54,12 +55,34 @@ public class EffectRegistryTests
     }
 
     [Fact]
-    public void DisabledFirmwareFallsBackOnLoadButStillBuildsFrames()
+    public void RetiredFirmwareFallsBackOnLoadAndBuildsFallbackFrame()
     {
         Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(7)));
-        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(163), supportsExtendedWaves: true));
-        Assert.False(KeyboardFirmwareEffects.AllowsEffect(163, supportsExtendedWaves: true));
-        Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(163), 0x20, 80, 5, 1, supportsExtendedWaves: true)[3]);
+        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(163)));
+        Assert.False(KeyboardFirmwareEffects.AllowsEffect(163));
+        Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(163), 80, 5, 1)[3]);
+        Assert.All(FirmwareProtocol.RetiredCodes, code =>
+        {
+            Assert.True(FirmwareProtocol.IsRetired(code));
+            Assert.Null(EffectRegistry.FindFirmwareCode(code));
+            Assert.False(EffectRegistry.Allows(code, perKeyHid: true));
+        });
+    }
+
+    [Fact]
+    public void CustomFrameEntryRequiresPerKeyHid()
+    {
+        EffectVariant variant = EffectRegistry.Find(FirmwareProtocol.CustomFrameMode);
+        Assert.NotNull(variant);
+        Assert.Equal(EffectBackend.Firmware, variant.Backend);
+        Assert.Equal(EffectColorBehavior.None, variant.Color);
+        Assert.False(variant.Speed);
+        Assert.True(variant.RequiresPerKeyHid);
+        Assert.False(HidStreamerEffects.IsFirmwareAllowed(FirmwareProtocol.CustomFrameMode, perKeyHid: false));
+        Assert.True(HidStreamerEffects.IsFirmwareAllowed(FirmwareProtocol.CustomFrameMode, perKeyHid: true));
+        Assert.True(HidStreamerEffects.IsFirmwareAllowed(Mode(3), perKeyHid: false));
+        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(FirmwareProtocol.CustomFrameMode, perKeyHid: true));
+        Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(FirmwareProtocol.CustomFrameMode, perKeyHid: false));
     }
 
     [Fact]
@@ -75,11 +98,12 @@ public class EffectRegistryTests
     }
 
     [Fact]
-    public void StatusHidesDisabledItems()
+    public void RetiredCodesAreAbsentFromRegistry()
     {
+        Assert.Null(EffectRegistry.Find(Mode(7)));
+        Assert.Null(EffectRegistry.Find(Mode(18)));
+        Assert.Null(EffectRegistry.Find(Mode(163)));
         Assert.False(EffectRegistry.IsVerified(Mode(7)));
-        Assert.False(EffectRegistry.IsVerified(Mode(18)));
-        Assert.False(EffectRegistry.IsVerified(Mode(163)));
         Assert.True(EffectRegistry.IsVerified(Mode(3)));
         Assert.True(EffectRegistry.IsVerified(0));
         Assert.True(EffectRegistry.IsVerified(2));

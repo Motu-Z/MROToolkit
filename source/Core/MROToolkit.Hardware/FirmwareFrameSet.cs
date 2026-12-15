@@ -11,25 +11,30 @@ internal readonly record struct FirmwareWrite(bool Output, byte[] Data);
 internal sealed class FirmwareFrameSet
 {
     private static readonly byte[] InitFeature = { 0, 0x12, 0, 3, 0, 0, 0, 0, 0 };
+    private static readonly byte[] FrameFeature = { 0, 0x12, 0, 0, 8, 0, 0, 0, 0 };
 
     private readonly List<FirmwareWrite> _writes;
+    private readonly byte[] _effectFrame;
 
     internal int Mode { get; }
     internal bool Persist { get; }
     internal IReadOnlyList<FirmwareWrite> Writes => _writes;
-    internal byte[] EffectFrame => _writes[^1].Data;
+    internal byte[] EffectFrame => _effectFrame;
 
-    private FirmwareFrameSet(int mode, bool persist, List<FirmwareWrite> writes)
+    private FirmwareFrameSet(int mode, bool persist, List<FirmwareWrite> writes, byte[] effectFrame)
     {
         Mode = mode;
         Persist = persist;
         _writes = writes;
+        _effectFrame = effectFrame;
     }
 
     internal static FirmwareFrameSet Build(int mode, byte? firmware, int brightness, int speed, int direction,
-        Color[]? colors, bool persist, bool? supportsExtendedWaves = null)
+        Color[]? colors, bool persist, bool? perKeyHid = null)
     {
-        if (!HidStreamerEffects.IsFirmwareAllowed(mode, firmware, supportsExtendedWaves))
+        if (FirmwareProtocol.IsCustomFrameMode(mode))
+            throw new ArgumentException("自定义画面请使用 BuildCustom", nameof(mode));
+        if (!HidStreamerEffects.IsFirmwareAllowed(mode, perKeyHid))
             throw new ArgumentException("灯效不可用或未通过验证", nameof(mode));
         var writes = new List<FirmwareWrite>
         {
@@ -50,17 +55,39 @@ internal sealed class FirmwareFrameSet
                 writes.Add(new FirmwareWrite(false, new byte[] { 0, 0x14, 0, (byte)slot, item.R, item.G, item.B, 0, save }));
             }
         }
-        writes.Add(new FirmwareWrite(false, HidStreamerEffects.FirmwareFrame(mode, firmware, brightness, speed, direction,
-            supportsExtendedWaves, persist)));
-        return new FirmwareFrameSet(mode, persist, writes);
+        byte[] effect = HidStreamerEffects.FirmwareFrame(mode, brightness, speed, direction, persist);
+        writes.Add(new FirmwareWrite(false, effect));
+        return new FirmwareFrameSet(mode, persist, writes, effect);
+    }
+
+    /// <summary>自定义逐键画面（eff=51）：初始化 → 零 OUT → 启用帧 → 帧特征 → 8×64B 帧分块。</summary>
+    internal static FirmwareFrameSet BuildCustom(byte[] frame, int brightness, bool persist)
+    {
+        if (frame == null || frame.Length != 512)
+            throw new ArgumentException("自定义画面帧长度必须为 512", nameof(frame));
+        byte[] effect = HidStreamerEffects.FirmwareFrame(FirmwareProtocol.CustomFrameMode, brightness, 0, 0, persist);
+        var writes = new List<FirmwareWrite>
+        {
+            new(false, (byte[])InitFeature.Clone()),
+            new(true, new byte[65]),
+            new(false, effect),
+            new(false, (byte[])FrameFeature.Clone())
+        };
+        for (int i = 0; i < 8; i++)
+        {
+            var chunk = new byte[65];
+            Buffer.BlockCopy(frame, i * 64, chunk, 1, 64);
+            writes.Add(new FirmwareWrite(true, chunk));
+        }
+        return new FirmwareFrameSet(FirmwareProtocol.CustomFrameMode, persist, writes, effect);
     }
 
     internal static FirmwareFrameSet FromArchive(FirmwareArchive archive, byte? firmware, bool persist,
-        bool? supportsExtendedWaves = null)
+        bool? perKeyHid = null)
     {
-        FirmwareArchive? valid = FirmwareArchive.Resolve(archive, firmware, supportsExtendedWaves)
+        FirmwareArchive? valid = FirmwareArchive.Resolve(archive, perKeyHid)
             ?? throw new ArgumentException("灯效不可用或参数无效", nameof(archive));
-        return Build(valid.Mode, firmware, valid.Brightness, valid.Speed, valid.Direction, valid.Colors, persist, supportsExtendedWaves);
+        return Build(valid.Mode, firmware, valid.Brightness, valid.Speed, valid.Direction, valid.Colors, persist, perKeyHid);
     }
 
     /// <summary>按序写出；首次失败即停。返回已成功写出的条数。</summary>

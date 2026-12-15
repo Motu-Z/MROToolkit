@@ -87,20 +87,13 @@ internal static class LightingCatalog
         ("Basic", 23, 4, Strings.EffectRandomDot),
         ("Key", 3, 0, Strings.EffectReactive),
         ("Key", 10, 0, Strings.EffectColorfulRipple),
-        ("Key", 22, 7, Strings.EffectDawn),
         ("Waves", 18, 3, Strings.EffectWave),
         ("Waves", 1, 5, Strings.EffectFlowRainbow),
-        ("Waves", 15, 163, Strings.EffectSmoothSine),
-        ("Waves", 16, 164, Strings.EffectSmoothInterlace),
-        ("Waves", 17, 165, Strings.EffectSmoothDiagonal),
-        ("Waves", 12, 19, Strings.EffectMix),
-        ("Waves", 14, 33, Strings.EffectThinking),
         ("Waves", 4, 0, Strings.EffectRainbowWheel),
         ("Waves", 19, 6, Strings.EffectRippleContinuous),
         ("Flow", 20, 9, Strings.EffectMarquee),
         ("Flow", 7, 10, Strings.EffectRaindrop),
         ("Flow", 21, 14, Strings.EffectAurora),
-        ("Dynamic", 2, 18, Strings.EffectBlink),
         ("Dynamic", 5, 0, Strings.EffectLightning),
         ("Dynamic", 6, 0, Strings.EffectFlame),
         ("Dynamic", 8, 0, Strings.EffectMatrix),
@@ -116,20 +109,11 @@ internal static class LightingCatalog
         (4, "按键反应", "Reactive"),
         (5, "彩虹", "Rainbow"),
         (6, "涟漪", "Ripple"),
-        (7, "曙光", "Dawn"),
         (9, "跑马", "Marquee"),
         (10, "雨滴", "Raindrop"),
         (14, "极光", "Aurora"),
         (17, "星光", "Spark"),
-        (18, "闪烁", "Flash"),
-        (19, "混合", "Mix"),
-        (21, "电竞", "Gaming"),
-        (22, "涟漪 O", "Ripple O"),
-        (33, "思维", "Thinking"),
-        (52, "多彩波浪", "Colorful wave"),
-        (163, "正弦", "Sine"),
-        (164, "交织", "Interlace"),
-        (165, "斜向", "Diagonal")
+        (21, "电竞", "Gaming")
     };
 
     private static string CategoryLabel(string category) => category switch
@@ -178,18 +162,16 @@ internal static class LightingCatalog
     /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用。</summary>
     internal static (int Mode, string Name)[] VisibleFirmwareEffects()
     {
-        byte? version = WpfBackend.rgb?.LightingFirmware;
         var firmware = new System.Collections.Generic.List<(int Mode, string Name)>();
         foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
         {
             if (!KeyboardFirmwareEffects.AllowsEffect(row.Code)) continue;
-            if (row.Code == 52 && version != 0x20) continue;
             firmware.Add((HidStreamerEffects.FirmwareBase + row.Code, MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En)));
         }
         return firmware.ToArray();
     }
 
-    /// <summary>固件码对应的名字；回读时 52 会以 34 返回。</summary>
+    /// <summary>固件码对应的名字。</summary>
     internal static string FirmwareName(int code)
     {
         if (code == 34) return MROToolkit.Desktop.Resources.WpfStrings.L("多彩波浪", "Colorful wave");

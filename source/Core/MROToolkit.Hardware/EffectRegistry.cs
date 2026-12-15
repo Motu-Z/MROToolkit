@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MROToolkit.Hardware;
 
 namespace MROToolkit.Contracts;
 
@@ -72,8 +73,7 @@ internal sealed record EffectVariant(
     bool Speed,
     EffectDirectionKind Direction,
     EffectStatus Status,
-    bool ExtendedWavesOnly = false,
-    bool RequiresFirmware20 = false);
+    bool RequiresPerKeyHid = false);
 
 internal static class EffectRegistry
 {
@@ -97,21 +97,19 @@ internal static class EffectRegistry
 
     internal static bool IsFirmwareMode(int mode) => Find(mode)?.Backend == EffectBackend.Firmware;
 
-    internal static bool Allows(int code, bool? supportsExtendedWaves = null)
+    internal static bool Allows(int code, bool? perKeyHid = null)
     {
         EffectVariant? variant = FindFirmwareCode(code);
         if (variant == null || variant.Status != EffectStatus.Verified) return false;
-        if (variant.ExtendedWavesOnly && !(supportsExtendedWaves ?? KeyboardFirmwareEffects.SupportsExtendedWaves)) return false;
+        if (variant.RequiresPerKeyHid && !(perKeyHid ?? KeyboardRgb.HasPerKeyHidDevice())) return false;
         return true;
     }
 
-    /// <summary>纯帧构造能力（不看 Status）：供 Frame/协议层使用，旧码仍可构造帧做探测或兼容。</summary>
-    internal static bool SupportsFrame(int mode, bool? supportsExtendedWaves = null)
+    /// <summary>纯帧构造能力（不看 Status）：供 Frame/协议层使用，退役码回落默认波浪。</summary>
+    internal static bool SupportsFrame(int mode)
     {
         EffectVariant? variant = Find(mode);
-        if (variant == null || variant.Backend != EffectBackend.Firmware) return false;
-        if (variant.ExtendedWavesOnly && !(supportsExtendedWaves ?? KeyboardFirmwareEffects.SupportsExtendedWaves)) return false;
-        return true;
+        return variant != null && variant.Backend == EffectBackend.Firmware;
     }
 
     internal static EffectColorBehavior ColorOf(int mode) => Find(mode)?.Color ?? EffectColorBehavior.None;
@@ -193,20 +191,13 @@ internal static class EffectRegistry
             Firmware(4, EffectColorBehavior.Single, editableColor: true, speed: false, direction: EffectDirectionKind.Binary),
             Firmware(5, EffectColorBehavior.None, editableColor: false, speed: true),
             Firmware(6, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
-            Firmware(7, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware(9, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
             Firmware(10, EffectColorBehavior.Single, editableColor: true, speed: true),
             Firmware(14, EffectColorBehavior.Palette7, editableColor: false, speed: true),
             Firmware(17, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
-            Firmware(18, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware(19, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware(21, EffectColorBehavior.Palette7, editableColor: false, speed: false),
-            Firmware(22, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware(33, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware(52, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled, requiresFirmware20: true),
-            Firmware(163, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware(164, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware(165, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true)
+            Firmware(FirmwareProtocol.CustomFrameCode, EffectColorBehavior.None, editableColor: false, speed: false,
+                requiresPerKeyHid: true)
         };
         return list.ToArray();
     }
@@ -218,10 +209,10 @@ internal static class EffectRegistry
 
     private static EffectVariant Firmware(int code, EffectColorBehavior color, bool editableColor,
         bool speed, EffectDirectionKind direction = EffectDirectionKind.None, EffectStatus status = EffectStatus.Verified,
-        bool extendedWavesOnly = false, bool requiresFirmware20 = false) =>
+        bool requiresPerKeyHid = false) =>
         new("fw:" + code, EffectFamilies.Firmware, "firmware-default", "code-" + code, "firmware.default",
             EffectGroup.Firmware, EffectBackend.Firmware, FirmwareBase + code, code,
-            color, editableColor, speed, direction, status, extendedWavesOnly, requiresFirmware20);
+            color, editableColor, speed, direction, status, requiresPerKeyHid);
 
     private static Dictionary<int, EffectVariant> IndexByMode()
     {

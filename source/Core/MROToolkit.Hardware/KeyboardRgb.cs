@@ -313,7 +313,7 @@ public partial class KeyboardRgb : IDisposable
 	private bool PlayFirmware(int mode, bool persist = false)
 	{
 		if (_stream == null || _reconnecting || !LightingFirmware.HasValue) return false;
-		if (!HidStreamerEffects.IsFirmwareAllowed(mode, LightingFirmware))
+		if (!HidStreamerEffects.IsFirmwareAllowed(mode))
 		{
 			Logger.WriteError($"[hid-fx] 固件效果不可用 mode={mode}");
 			return false;
@@ -336,8 +336,50 @@ public partial class KeyboardRgb : IDisposable
 		}
 	}
 
+	private byte[]? _firmwareCustomFrame;
+
+	/// <summary>把 512 字节逐键静态画面写到键盘（固件自定义画面 1051）；默认不写闪存，仅逐键 HID 机型可用。</summary>
+	public bool PlayFirmwareCustomFrame(byte[] frame, bool persist = false)
+	{
+		if (frame == null || frame.Length != 512)
+		{
+			Logger.WriteError("[hid-fx] 自定义画面帧长度必须为 512");
+			return false;
+		}
+		if (!HasPerKeyHidDevice())
+		{
+			Logger.WriteError("[hid-fx] 当前机型无逐键 HID，不支持固件自定义画面");
+			return false;
+		}
+		lock (_startLock)
+		{
+			if (_disposed || _ending) return false;
+			_firmwareCustomFrame = (byte[])frame.Clone();
+			if (_firmwareWriting)
+			{
+				_deferredFirmwareMode = FirmwareProtocol.CustomFrameMode;
+				return true;
+			}
+			StopEffectInternal(sendOffFrame: false);
+			lock (_lock)
+			{
+				if (PlayFirmware(FirmwareProtocol.CustomFrameMode, persist))
+				{
+					_activeMode = FirmwareProtocol.CustomFrameMode;
+					return true;
+				}
+				return false;
+			}
+		}
+	}
+
 	private FirmwareFrameSet BuildLiveFirmwareSet(int mode, bool persist)
 	{
+		if (FirmwareProtocol.IsCustomFrameMode(mode))
+		{
+			if (_firmwareCustomFrame == null) throw new InvalidOperationException("没有自定义画面帧");
+			return FirmwareFrameSet.BuildCustom(_firmwareCustomFrame, Brightness, persist);
+		}
 		Color[] colors = EffectRegistry.ColorOf(mode) switch
 		{
 			EffectColorBehavior.Single => new[] { StaticColor },
@@ -382,7 +424,7 @@ public partial class KeyboardRgb : IDisposable
 	/// <summary>把一套固件灯效写进键盘闪存（保存位=1），写完立刻顶回当前播放帧。</summary>
 	public bool SaveArchive(FirmwareArchive archive)
 	{
-		FirmwareArchive? valid = FirmwareArchive.Resolve(archive, _lightingFirmware);
+		FirmwareArchive? valid = FirmwareArchive.Resolve(archive);
 		if (valid == null)
 		{
 			Logger.WriteError("[kb-archive] 拒绝保存：灯效不可用或参数无效");
@@ -404,7 +446,7 @@ public partial class KeyboardRgb : IDisposable
 	/// <summary>在键盘上试播一套固件灯效（不写闪存），播完切回当前效果。</summary>
 	public bool PreviewArchive(FirmwareArchive archive, int seconds = 3)
 	{
-		FirmwareArchive? valid = FirmwareArchive.Resolve(archive, _lightingFirmware);
+		FirmwareArchive? valid = FirmwareArchive.Resolve(archive);
 		if (valid == null)
 		{
 			Logger.WriteError("[kb-archive] 拒绝预览：灯效不可用或参数无效");
@@ -1737,7 +1779,7 @@ public partial class KeyboardRgb : IDisposable
 			lock (_lock)
 			{
 				if (_stream == null) return false;
-				if (Archive is { } archive && FirmwareArchive.Resolve(archive, _lightingFirmware) is { } validArchive)
+				if (Archive is { } archive && FirmwareArchive.Resolve(archive) is { } validArchive)
 				{
 					// 存档优先：退出后键盘自己跑存档的那套。带保存位，保证关机再开机也是它。
 					FirmwareFrameSet set = FirmwareFrameSet.FromArchive(validArchive, _lightingFirmware, persist: true);
@@ -1745,7 +1787,7 @@ public partial class KeyboardRgb : IDisposable
 					Logger.WriteError($"[kb-archive] 退出交还存档（mode={set.Mode} · 保存=1 · 帧 {written}/{set.Writes.Count}）");
 					return written == set.Writes.Count;
 				}
-				if (HidStreamerEffects.IsFirmwareAllowed(previous, _lightingFirmware))
+				if (HidStreamerEffects.IsFirmwareAllowed(previous) && !(FirmwareProtocol.IsCustomFrameMode(previous) && _firmwareCustomFrame == null))
 				{
 					// 退出后键盘自己跑当前固件效果：重发一次（闪存在应用时已保存，这里不写 eFlash）。
 					FirmwareFrameSet set = BuildLiveFirmwareSet(previous, persist: false);
@@ -1755,7 +1797,7 @@ public partial class KeyboardRgb : IDisposable
 					return ok;
 				}
 				// 本地渲染效果无法留驻：回落为固件呼吸（不写 eFlash）。
-				byte[] fallback = HidStreamerEffects.FirmwareFrame(HidStreamerEffects.FirmwareBase + 2, _lightingFirmware, light, 5, 0);
+				byte[] fallback = HidStreamerEffects.FirmwareFrame(HidStreamerEffects.FirmwareBase + 2, light, 5, 0);
 				ok = _stream.SetFeature(fallback);
 			}
 			Logger.WriteError("[hid-fx] 退出交还固件（原效果=" + previous + " · 呼吸 · light=" + light + "）⇒ " + (ok ? "OK" : "FAIL"));
