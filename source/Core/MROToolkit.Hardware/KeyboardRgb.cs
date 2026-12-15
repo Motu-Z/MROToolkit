@@ -21,7 +21,8 @@ public class KeyboardRgb : IDisposable
 
 	private record KeyEntry(string Name, int Offset, int Row, int Col)
 	{
-		internal double X { get; } = ComputeKeyX(Name, Col);
+		internal double X { get; } = ComputeKeyX(Name, Row, Col);
+		internal double Y { get; } = ComputeKeyY(Name, Row);
 	}
 
 	private enum ConnectOutcome
@@ -1274,66 +1275,83 @@ public class KeyboardRgb : IDisposable
 
 	private static double GetKeyX(KeyEntry k) => k.X;
 
-	private static double ComputeKeyX(string name, int col)
+	private static double GetKeyY(KeyEntry k) => k.Y;
+
+	// 键心物理坐标（键距单位），与 BetterRGB get_key_x/get_key_y 一致。
+	internal static double ComputeKeyX(string name, int row, int col)
 	{
-		if (name == "AltGr")
+		return name switch
 		{
-			return 10.5;
-		}
-		if (name == "CopilotKey")
-		{
-			return 11.5;
-		}
-		if (name == "ArrowUp")
-		{
-			return 13.0;
-		}
-		if (name == "ArrowLeft")
-		{
-			return 12.0;
-		}
-		if (name == "ArrowDown")
-		{
-			return 13.0;
-		}
-		if (name == "ArrowRight")
-		{
-			return 14.0;
-		}
-		if (name == "Numpad0")
-		{
-			return 15.0;
-		}
-		if (name == "NumpadDecimal")
-		{
-			return 16.0;
-		}
-		if (name.StartsWith("Numpad") || name == "NumLock")
-		{
-			return (double)col + 1.5;
-		}
-		bool flag;
-		switch (name)
-		{
-		case "Del":
-		case "End":
-		case "PgDn":
-		case "PgUp":
-		case "Home":
-		case "FnLockCam":
-		case "PrtSc":
-			flag = true;
-			break;
-		default:
-			flag = false;
-			break;
-		}
-		if (flag)
-		{
-			return (double)col + 1.5;
-		}
-		return col;
+			"NumLock" or "Numpad7" or "Numpad4" or "Numpad1" => 15.5,
+			"NumpadDiv" or "Numpad8" or "Numpad5" or "Numpad2" => 16.5,
+			"NumpadMul" or "Numpad9" or "Numpad6" or "Numpad3" or "NumpadDecimal" => 17.5,
+			"NumpadMinus" or "NumpadPlus" or "NumpadEnter" => 18.5,
+			"Numpad0" => 16.0,
+			"Backspace" or "Enter" => 13.5,
+			"ShiftL" => 0.125,
+			"ShiftR" => 13.375,
+			"CtrlL" => 0.125,
+			"Fn" => 1.25,
+			"Windows" => 2.25,
+			"AltL" => 3.25,
+			"Space" => 6.25,
+			"AltGr" => 9.5,
+			"CopilotKey" => 10.75,
+			"ArrowUp" or "ArrowDown" => 12.75,
+			"ArrowLeft" => 12.25,
+			"ArrowRight" => 13.25,
+			_ => row switch
+			{
+				2 => col + 0.25,
+				3 => col + 0.375,
+				4 => col + 0.25,
+				_ => col
+			}
+		};
 	}
+
+	internal static double ComputeKeyY(string name, int row)
+	{
+		return name switch
+		{
+			"Enter" or "NumpadPlus" => 2.5,
+			"NumpadEnter" => 4.5,
+			"ArrowUp" => 4.75,
+			"ArrowLeft" or "ArrowDown" or "ArrowRight" => 5.25,
+			_ => row
+		};
+	}
+
+	internal static double WrapUnit(double value)
+	{
+		value %= 1.0;
+		return value < 0.0 ? value + 1.0 : value;
+	}
+
+	internal static double SmoothUnit(double value)
+	{
+		if (value <= 0.0) return 0.0;
+		if (value >= 1.0) return 1.0;
+		return value * value * (3.0 - 2.0 * value);
+	}
+
+	internal static double SrgbToLinear(byte value)
+	{
+		double c = value / 255.0;
+		return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+	}
+
+	internal static byte LinearToSrgb(double value)
+	{
+		if (value <= 0.0) return 0;
+		if (value >= 1.0) return 255;
+		double c = value <= 0.0031308 ? value * 12.92 : 1.055 * Math.Pow(value, 1.0 / 2.4) - 0.055;
+		int result = (int)(c * 255.0 + 0.5);
+		return (byte)Math.Clamp(result, 0, 255);
+	}
+
+	private static void SetKeyLinear(byte[] buf, int offset, double r, double g, double b) =>
+		SetKey(buf, offset, LinearToSrgb(r), LinearToSrgb(g), LinearToSrgb(b));
 
 	/// <summary>
 	/// ⭐ 2026-10-19（同方单键 RGB 开机闪烁诊断）：HID 帧流 start/stop 时序日志（仅开机前 15s、非宝龙达）✅。
@@ -1935,15 +1953,13 @@ public class KeyboardRgb : IDisposable
 	{
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double raw = (Math.Sin(BreathState - Math.PI / 2.0) + 1.0) / 2.0;
-			// BreathSmooth = 量化档位数，1 档为连续正弦。
-			int steps = Math.Max(1, BreathSmooth);
-			double level = steps == 1 ? raw : Math.Floor(raw * (double)steps) / (double)steps;
-			byte r = (byte)((double)(int)BreathColor.R * level);
-			byte g = (byte)((double)(int)BreathColor.G * level);
-			byte b = (byte)((double)(int)BreathColor.B * level);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
+			double raw = (Math.Sin(BreathState) + 1.0) / 2.0;
+			int levels = Math.Max(2, BreathSmooth);
+			double level = Math.Floor(raw * levels) / levels;
+			byte r = (byte)(BreathColor.R * level);
+			byte g = (byte)(BreathColor.G * level);
+			byte b = (byte)(BreathColor.B * level);
+			foreach (KeyEntry keyEntry in Keymap)
 			{
 				SetKey(buf, keyEntry.Offset, r, g, b);
 			}
@@ -1957,20 +1973,18 @@ public class KeyboardRgb : IDisposable
 	{
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double num = (double)WaveAngle * Math.PI / 180.0;
-			double num2 = Math.Cos(num);
-			double num3 = Math.Sin(num);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
+			double angle = (double)WaveAngle * Math.PI / 180.0;
+			double dirX = Math.Cos(angle);
+			double dirY = Math.Sin(angle);
+			foreach (KeyEntry keyEntry in Keymap)
 			{
-				double num4 = GetKeyX(keyEntry) * num2 + (double)keyEntry.Row * num3;
-				HsvToRgb(WaveState + num4 * 15.0, out var r, out var g, out var b);
+				double proj = GetKeyX(keyEntry) * dirX + GetKeyY(keyEntry) * dirY;
+				HsvToRgb(WaveState + proj * 15.0, out byte r, out byte g, out byte b);
 				SetKey(buf, keyEntry.Offset, r, g, b);
 			}
 		}, step =>
 		{
-			// 空间相位沿选定方向递增，时间相位递减才能让同一条色带向该方向移动。
-			WaveState -= WaveSpeed * step;
+			WaveState += WaveSpeed * step;
 		});
 	}
 
@@ -2272,73 +2286,86 @@ public class KeyboardRgb : IDisposable
 		var (cx, cy) = GetWheelCenter();
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double num = (WheelReverse ? (-1.0) : 1.0);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
+			double dirMul = WheelReverse ? -1.0 : 1.0;
+			foreach (KeyEntry keyEntry in Keymap)
 			{
-				double num2 = Math.Atan2((double)keyEntry.Row - cy, GetKeyX(keyEntry) - cx) * 180.0 / Math.PI;
-				HsvToRgb(WheelState * num + num2, out var r, out var g, out var b);
+				double x = GetKeyX(keyEntry) - cx;
+				double y = GetKeyY(keyEntry) - cy;
+				double angleDeg = Math.Atan2(y, x) * 180.0 / Math.PI;
+				HsvToRgb(WheelState * dirMul + angleDeg, out byte r, out byte g, out byte b);
 				SetKey(buf, keyEntry.Offset, r, g, b);
 			}
 		}, step =>
 		{
-			WheelState += (double)WheelSpeed * step;
+			WheelState += WheelSpeed * step;
 		});
 	}
 
 	internal static (double X, double Y) GetWheelCenter()
 	{
-		KeyEntry keyEntry = Keymap.First((KeyEntry key) => key.Name == "K");
-		return (X: GetKeyX(keyEntry), Y: keyEntry.Row);
+		double x = 0.0;
+		double y = 0.0;
+		foreach (KeyEntry key in Keymap)
+		{
+			x += GetKeyX(key);
+			y += GetKeyY(key);
+		}
+		return (x / Keymap.Length, y / Keymap.Length);
 	}
 
 	private void EffectSparkle(int gen)
 	{
-		double[] life = new double[Keymap.Length];
-		double[] maxLife = new double[Keymap.Length];
+		double[] age = new double[Keymap.Length];
+		double[] duration = new double[Keymap.Length];
 		byte[] rr = new byte[Keymap.Length];
 		byte[] gg = new byte[Keymap.Length];
 		byte[] bb = new byte[Keymap.Length];
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			int num = Math.Clamp(SparkleDensity, 1, 20);
-			double num2 = Math.Max(8, 50 - SparkleSpeed * 4);
-			int num3 = life.Count((double l) => l > 0);
-			for (int num4 = 0; num4 < num - num3; num4++)
+			int target = Math.Clamp(SparkleDensity, 0, 20);
+			int speed = SparkleSpeed;
+			double lifeDuration = 70.0 - speed * 5.0;
+			if (lifeDuration < 18.0) lifeDuration = 18.0;
+			int aliveCount = 0;
+			for (int i = 0; i < Keymap.Length; i++)
 			{
-				int num5 = -1;
-				for (int num6 = 0; num6 < 20; num6++)
+				if (age[i] > 0.0) aliveCount++;
+			}
+			for (int n = 0; n < target - aliveCount; n++)
+			{
+				int idx = -1;
+				for (int attempt = 0; attempt < 20; attempt++)
 				{
-					int num7 = Random.Shared.Next(Keymap.Length);
-					if (life[num7] <= 0.0)
+					int c = Random.Shared.Next(Keymap.Length);
+					if (age[c] == 0.0)
 					{
-						num5 = num7;
+						idx = c;
 						break;
 					}
 				}
-				if (num5 < 0)
-				{
-					break;
-				}
-				life[num5] = num2;
-				maxLife[num5] = num2;
-				rr[num5] = (byte)Random.Shared.Next(256);
-				gg[num5] = (byte)Random.Shared.Next(256);
-				bb[num5] = (byte)Random.Shared.Next(256);
+				if (idx < 0) break;
+				age[idx] = 1.0;
+				duration[idx] = lifeDuration + Random.Shared.Next(12);
+				HsvToRgb(Random.Shared.Next(360), out rr[idx], out gg[idx], out bb[idx]);
 			}
-			for (int num8 = 0; num8 < Keymap.Length; num8++)
+			for (int i = 0; i < Keymap.Length; i++)
 			{
-				if (life[num8] > 0.0)
-				{
-					double num9 = life[num8] / maxLife[num8];
-					SetKey(buf, Keymap[num8].Offset, (byte)((double)(int)rr[num8] * num9), (byte)((double)(int)gg[num8] * num9), (byte)((double)(int)bb[num8] * num9));
-				}
+				if (age[i] <= 0.0) continue;
+				double progress = age[i] / duration[i];
+				double envelope = Math.Sin(Math.PI * progress);
+				envelope *= envelope;
+				SetKeyLinear(buf, Keymap[i].Offset,
+					SrgbToLinear(rr[i]) * envelope,
+					SrgbToLinear(gg[i]) * envelope,
+					SrgbToLinear(bb[i]) * envelope);
 			}
-		}, scale =>
+		}, step =>
 		{
 			for (int i = 0; i < Keymap.Length; i++)
 			{
-				if (life[i] > 0.0) life[i] = Math.Max(0.0, life[i] - scale);
+				if (age[i] <= 0.0) continue;
+				age[i] += step;
+				if (age[i] >= duration[i]) age[i] = 0.0;
 			}
 		});
 	}
@@ -2351,14 +2378,15 @@ public class KeyboardRgb : IDisposable
 		{
 			vk[i] = VirtualKeyFor(Keymap[i].Name);
 		}
-		var life = new double[Keymap.Length];
-		var colors = new Color[Keymap.Length];
-		// 按帧线性衰减：默认 ReactiveDuration 帧走完，帧率波动由 progress 归一。
-		double decay = 1.0 / Math.Max(5, ReactiveDuration);
+		var fadeLife = new double[Keymap.Length];
+		var rr = new byte[Keymap.Length];
+		var gg = new byte[Keymap.Length];
+		var bb = new byte[Keymap.Length];
+		double curStep = 1.0;
 		_reactiveTick = 0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double progress = ReactiveProgress();
+			double duration = Math.Max(1, ReactiveDuration);
 			for (int i = 0; i < Keymap.Length; i++)
 			{
 				if (vk[i] <= 0) continue;
@@ -2367,21 +2395,47 @@ public class KeyboardRgb : IDisposable
 					: BuiltInKeyDownProvider(vk[i]);
 				if (keyDown)
 				{
-					if (!wasDown[i]) colors[i] = HueToColor(Random.Shared.NextDouble() * 360.0);
+					if (!wasDown[i])
+					{
+						if (ReactiveRandom)
+						{
+							rr[i] = (byte)Random.Shared.Next(256);
+							gg[i] = (byte)Random.Shared.Next(256);
+							bb[i] = (byte)Random.Shared.Next(256);
+						}
+						else
+						{
+							rr[i] = ReactiveColor.R;
+							gg[i] = ReactiveColor.G;
+							bb[i] = ReactiveColor.B;
+						}
+					}
 					wasDown[i] = true;
-					life[i] = 1.0;
+					fadeLife[i] = duration;
 				}
 				else
 				{
 					wasDown[i] = false;
-					if (life[i] > 0.0) life[i] = Math.Max(0.0, life[i] - decay * progress);
-				}
-				if (life[i] > 0.02)
-				{
-					SetKey(buf, Keymap[i].Offset, ReactiveRandom ? colors[i] : ReactiveColor, life[i]);
 				}
 			}
-		}, _ => { });
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				if (vk[i] <= 0) continue;
+				if (wasDown[i])
+				{
+					SetKey(buf, Keymap[i].Offset, rr[i], gg[i], bb[i]);
+				}
+				else if (fadeLife[i] > 0.0)
+				{
+					double fade = fadeLife[i] / duration;
+					SetKey(buf, Keymap[i].Offset, (byte)(rr[i] * fade), (byte)(gg[i] * fade), (byte)(bb[i] * fade));
+					fadeLife[i] = Math.Max(0.0, fadeLife[i] - curStep);
+				}
+			}
+		}, step =>
+		{
+			curStep = step;
+		});
 	}
 
 	private long _reactiveTick;
@@ -2646,81 +2700,72 @@ public class KeyboardRgb : IDisposable
 	{
 		double[] headPos = new double[4];
 		double[] boltX = new double[4];
-		int[] countdown = new int[4];
-		var array = new double[Keymap.Length];
-		double boltAcc = 0.0;
-		double boltStep = 1.0;
-		int boltWhole = 0;
+		double[] bendSeed = new double[4];
+		double[] countdown = new double[4];
 		for (int i = 0; i < 4; i++)
 		{
 			headPos[i] = 100.0;
 			boltX[i] = 10.0;
+			bendSeed[i] = Random.Shared.Next(628) / 100.0;
 			countdown[i] = 10 + Random.Shared.Next(30);
 		}
+		double[] bright = new double[Keymap.Length];
+		double[] previous = new double[Keymap.Length];
+		double curStep = 1.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double num = 0.05 + (double)LightningSpeed * 0.08;
-			double num2 = (0.4 + (double)LightningSmooth * 0.15) * 2.5;
-			double num3 = 6.0 + num2 + 0.5;
-			double num4 = 0.35 + ((double)LightningWidth - 1.0) * 0.383;
-			int num5 = Math.Clamp(LightningConcurrent, 1, 4);
-			Array.Clear(array);
-			for (int j = 0; j < num5; j++)
+			double speed = 0.05 + (double)LightningSpeed * 0.08;
+			double bandWidth = 0.4 + (double)LightningSmooth * 0.15;
+			double tailLen = bandWidth * 2.5;
+			double finishPos = 6.0 + tailLen + 0.5;
+			double xSigma = 0.18 + (double)LightningWidth * 0.10;
+			int concurrent = Math.Clamp(LightningConcurrent, 1, 4);
+			Array.Clear(bright);
+			for (int s = 0; s < concurrent; s++)
 			{
-				if (headPos[j] > num3 && (countdown[j] -= boltWhole) <= 0)
+				if (headPos[s] > finishPos)
 				{
-					headPos[j] = -2.0;
-					boltX[j] = Random.Shared.Next(20);
-					countdown[j] = 20 + Random.Shared.Next(40);
-				}
-				if (headPos[j] <= num3)
-				{
-					for (int k = 0; k < Keymap.Length; k++)
+					countdown[s] -= curStep;
+					if (countdown[s] <= 0.0)
 					{
-						double num6 = headPos[j] - (double)Keymap[k].Row;
-						if (!(num6 < -0.3) && !(num6 > num2))
-						{
-							double num7 = Math.Abs(GetKeyX(Keymap[k]) - boltX[j]);
-							if (!(num7 > num4))
-							{
-								double num8 = ((num6 < 0.0) ? 1.0 : (1.0 - num6 / num2));
-								double num9 = 1.0 - num7 / num4;
-								if (num8 < 0.0)
-								{
-									num8 = 0.0;
-								}
-								if (num9 < 0.0)
-								{
-									num9 = 0.0;
-								}
-								double num10 = num8 * num9;
-								if (num10 > array[k])
-								{
-									array[k] = num10;
-								}
-							}
-						}
+						headPos[s] = -2.0;
+						boltX[s] = (double)Random.Shared.Next(1900) / 100.0;
+						bendSeed[s] = (double)Random.Shared.Next(628) / 100.0;
+						countdown[s] = 20 + Random.Shared.Next(40);
 					}
-					headPos[j] += num * boltStep;
 				}
+				if (headPos[s] > finishPos) continue;
+				for (int i = 0; i < Keymap.Length; i++)
+				{
+					double y = GetKeyY(Keymap[i]);
+					double dv = headPos[s] - y;
+					double centerX = boltX[s] + Math.Sin(y * 2.35 + bendSeed[s]) * 0.32;
+					double dh = GetKeyX(Keymap[i]) - centerX;
+					double front = dv < 0.0 ? SmoothUnit((dv + 0.85) / 0.85) : 1.0;
+					double tail = dv > 0.0 ? Math.Exp(-dv / (tailLen * 0.52)) : 1.0;
+					double h = dh / xSigma;
+					double horizontal = Math.Exp(-0.5 * h * h);
+					if (horizontal < 0.02) continue;
+					double b = front * tail * horizontal;
+					if (b > bright[i]) bright[i] = b;
+				}
+				headPos[s] += speed * curStep;
 			}
-			for (int l = 0; l < Keymap.Length; l++)
+			double smooth = LightningSmooth;
+			double attack = 0.62 / (1.0 + smooth * 0.065);
+			double release = 0.24 / (1.0 + smooth * 0.055);
+			for (int i = 0; i < Keymap.Length; i++)
 			{
-				if (array[l] > 0.0)
-				{
-					SetKey(buf, Keymap[l].Offset, (byte)(array[l] * 255.0), (byte)(array[l] * 255.0), byte.MaxValue);
-				}
-				else
-				{
-					SetKey(buf, Keymap[l].Offset, 4, 4, 14);
-				}
+				double target = bright[i] < 0.002 ? 0.0 : bright[i];
+				double coefficient = target > previous[i] ? attack : release;
+				double alpha = 1.0 - Math.Pow(1.0 - coefficient, curStep);
+				previous[i] += (target - previous[i]) * alpha;
+				double glow = previous[i];
+				SetKeyLinear(buf, Keymap[i].Offset, 0.0012 + glow * 0.90, 0.0012 + glow * 0.90, 0.0044 + glow);
 			}
-		}, scale =>
+		}, step =>
 		{
-			boltStep = scale;
-			boltAcc += scale;
-			boltWhole = (int)boltAcc;
-			boltAcc -= boltWhole;
+			curStep = step;
 		});
 	}
 
@@ -2746,7 +2791,7 @@ public class KeyboardRgb : IDisposable
 				{
 					double num4 = (double)Keymap[j].Row / 6.0;
 					double num5 = 40.0 * num4;
-					double num6 = 90.0 + num5 + (Random.Shared.NextDouble() * num2 - num2 / 2.0);
+					double num6 = 90.0 + num5 + ((double)Random.Shared.Next((int)num2) - num2 / 2.0);
 					heat[j] = Math.Clamp(heat[j] * (1.0 - num) + num6 * num, 0.0, 255.0);
 				}
 			}
@@ -2784,65 +2829,71 @@ public class KeyboardRgb : IDisposable
 
 	private void EffectRain(int gen)
 	{
-		double[] dropX = new double[20];
-		double[] dropRow = new double[20];
-		int[] dropColor = new int[20];
-		double rainStep = 1.0;
-		for (int i = 0; i < 20; i++)
+		const int MaxDrops = 20;
+		double[] dropX = new double[MaxDrops];
+		double[] dropRow = new double[MaxDrops];
+		int[] dropColorIdx = new int[MaxDrops];
+		for (int i = 0; i < MaxDrops; i++)
 		{
 			dropX[i] = Random.Shared.Next(20);
 			dropRow[i] = -Random.Shared.Next(8);
-			dropColor[i] = Random.Shared.Next(Math.Max(1, RainColorCount));
+			dropColorIdx[i] = Random.Shared.Next(Math.Max(1, RainColorCount));
 		}
+		double[] previousR = new double[Keymap.Length];
+		double[] previousG = new double[Keymap.Length];
+		double[] previousB = new double[Keymap.Length];
+		double[] targetR = new double[Keymap.Length];
+		double[] targetG = new double[Keymap.Length];
+		double[] targetB = new double[Keymap.Length];
+		double curStep = 1.0;
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double num = 0.05 + (double)RainSpeed * 0.03;
-			int num2 = Math.Clamp(RainColorCount, 1, 5);
-			int num3 = Math.Min(20, Math.Clamp(RainDensity, 1, 5) * 3);
-			for (int j = 0; j < num3; j++)
+			double speed = 0.05 + (double)RainSpeed * 0.03;
+			int colorCount = Math.Clamp(RainColorCount, 1, 5);
+			int activeDrops = Math.Min(MaxDrops, Math.Clamp(RainDensity, 1, 5) * 3);
+			Array.Clear(targetR);
+			Array.Clear(targetG);
+			Array.Clear(targetB);
+			for (int d = 0; d < activeDrops; d++)
 			{
-				Color color = RainColors[dropColor[j] % num2];
-				for (int k = 0; k <= 6; k++)
+				Color col = RainColors[dropColorIdx[d] % colorCount];
+				double cr = SrgbToLinear(col.R);
+				double cg = SrgbToLinear(col.G);
+				double cb = SrgbToLinear(col.B);
+				for (int i = 0; i < Keymap.Length; i++)
 				{
-					double num4 = dropRow[j] - (double)k;
-					if (!(num4 < -0.3) && !(num4 > 1.8))
-					{
-						double num5 = ((num4 < 0.0) ? 1.0 : (1.0 - num4 / 1.8));
-						if (num5 < 0.0)
-						{
-							num5 = 0.0;
-						}
-						int num6 = -1;
-						double num7 = 1000000000.0;
-						for (int l = 0; l < Keymap.Length; l++)
-						{
-							if (Keymap[l].Row == k)
-							{
-								double num8 = Math.Abs(GetKeyX(Keymap[l]) - dropX[j]);
-								if (num8 < num7)
-								{
-									num7 = num8;
-									num6 = l;
-								}
-							}
-						}
-						if (num6 >= 0 && num7 < 1.2)
-						{
-							SetKey(buf, Keymap[num6].Offset, (byte)((double)(int)color.R * num5), (byte)((double)(int)color.G * num5), (byte)((double)(int)color.B * num5));
-						}
-					}
+					double dx = (GetKeyX(Keymap[i]) - dropX[d]) / 0.46;
+					double dy = dropRow[d] - GetKeyY(Keymap[i]);
+					double horizontal = Math.Exp(-0.5 * dx * dx);
+					double head = Math.Exp(-0.5 * (dy / 0.34) * (dy / 0.34));
+					double tail = dy > 0.0 ? 0.52 * Math.Exp(-dy / 1.15) : 0.0;
+					double intensity = horizontal * (head + tail);
+					targetR[i] += cr * intensity;
+					targetG[i] += cg * intensity;
+					targetB[i] += cb * intensity;
 				}
-				dropRow[j] += num * rainStep;
-				if (dropRow[j] > 8.0)
+				dropRow[d] += speed * curStep;
+				if (dropRow[d] > 8.0)
 				{
-					dropRow[j] = -Random.Shared.Next(5);
-					dropX[j] = Random.Shared.Next(20);
-					dropColor[j] = Random.Shared.Next(num2);
+					dropRow[d] = -Random.Shared.Next(5);
+					dropX[d] = Random.Shared.Next(20);
+					dropColorIdx[d] = Random.Shared.Next(colorCount);
 				}
 			}
-		}, scale =>
+			for (int i = 0; i < Keymap.Length; i++)
+			{
+				double targetLevel = targetR[i] + targetG[i] + targetB[i];
+				double previousLevel = previousR[i] + previousG[i] + previousB[i];
+				double coefficient = targetLevel > previousLevel ? 0.42 : 0.19;
+				double alpha = 1.0 - Math.Pow(1.0 - coefficient, curStep);
+				previousR[i] += (targetR[i] - previousR[i]) * alpha;
+				previousG[i] += (targetG[i] - previousG[i]) * alpha;
+				previousB[i] += (targetB[i] - previousB[i]) * alpha;
+				SetKeyLinear(buf, Keymap[i].Offset, previousR[i], previousG[i], previousB[i]);
+			}
+		}, step =>
 		{
-			rainStep = scale;
+			curStep = step;
 		});
 	}
 
