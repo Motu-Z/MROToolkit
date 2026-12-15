@@ -8405,7 +8405,11 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 string expectedHidTag = "hid:" + MROToolkit.Desktop.Services.WpfBackend.rgb.KbHidMode;
                 bool firmwareChanged = _listedKeyboardFirmware != WpfBackend.rgb?.LightingFirmware;
-                if (firmwareChanged || !string.Equals(selectedHidTag, expectedHidTag, StringComparison.Ordinal))
+                int selectedMode = selectedHidTag != null && selectedHidTag.StartsWith("hid:", StringComparison.Ordinal)
+                    && int.TryParse(selectedHidTag.AsSpan(4), out int parsedSelected) ? parsedSelected : -1;
+                // 自定义画面（1051）不写 KbHidMode：选中期间不把下拉拉回旧效果。
+                bool keepCustomSelection = LightingCatalog.IsCustomFrame(selectedMode);
+                if (firmwareChanged || (!keepCustomSelection && !string.Equals(selectedHidTag, expectedHidTag, StringComparison.Ordinal)))
                 {
                     FillKeyboardEffects();
                     if (firmwareChanged) WideUiVisibilityChanged?.Invoke();
@@ -13191,6 +13195,21 @@ return;
         if (effect.StartsWith("hid:", StringComparison.Ordinal))
         {
             int hidMode = int.TryParse(effect.AsSpan(4), out int parsedHidMode) ? parsedHidMode : 1;
+            if (LightingCatalog.IsCustomFrame(hidMode))
+            {
+                if (KeyboardLightSwitch.IsChecked != true)
+                {
+                    var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                    if (perKeyView != null)
+                    {
+                        var editor = new CustomFrameWindow(perKeyView) { Owner = this };
+                        editor.ShowDialog();
+                    }
+                    return;
+                }
+                await ApplyKeyboardLightAsync();
+                return;
+            }
             if (KeyboardLightSwitch.IsChecked != true)
             {
                 if (MROToolkit.Desktop.Services.WpfBackend.rgb != null)
@@ -13339,6 +13358,32 @@ return;
             }
             rgb.Brightness = Math.Clamp(rgb.Brightness, 1, 100);
             MROToolkit.Desktop.Services.WpfBackend.NotifyLightingUserIntent();
+            if (LightingCatalog.IsCustomFrame(mode))
+            {
+                if (!rgb.HasSavedCustomFrame)
+                {
+                    var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                    if (perKeyView != null)
+                    {
+                        var editor = new CustomFrameWindow(perKeyView) { Owner = this };
+                        editor.ShowDialog();
+                        if (showStatus) StatusText.Text = "已打开自定义键盘画面编辑窗口";
+                    }
+                    return true;
+                }
+                var customColors = rgb.LoadSavedCustomFrame(out string customError);
+                if (customColors == null)
+                {
+                    if (showStatus) StatusText.Text = "自定义画面存档读取失败：" + customError;
+                    return true;
+                }
+                bool customOk = await Task.Run(() => rgb.PlayFirmwareCustomFrame(customColors, persist: false));
+                if (showStatus)
+                {
+                    StatusText.Text = customOk ? "已预览自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
+                }
+                return customOk;
+            }
             if (HidStreamerEffects.IsFirmware(mode))
             {
                 if (!await Task.Run(() => rgb.RestartMode(mode, persist: true)))

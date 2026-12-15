@@ -96,6 +96,8 @@ public partial class HidKeyboardWindow : Window
     private void RefreshParams()
     {
         int mode = HidStreamerEffects.ToLocalModeFromSelection(SelectedMode);
+        bool customFrame = LightingCatalog.IsCustomFrame(mode);
+        CustomFrameEditButton.Visibility = customFrame ? Visibility.Visible : Visibility.Collapsed;
         ColorRow.Visibility = HidStreamerEffects.HasColor(mode) ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = HidStreamerEffects.HasSpeed(mode) ? Visibility.Visible : Visibility.Collapsed;
         bool firmware = HidStreamerEffects.IsFirmware(mode);
@@ -595,6 +597,12 @@ public partial class HidKeyboardWindow : Window
             }
             if (HidStreamerEffects.IsFirmware(localMode))
             {
+                if (LightingCatalog.IsCustomFrame(localMode))
+                {
+                    await ApplyCustomFrameAsync();
+                    PublishAppliedPower(power, powerWasOn);
+                    return;
+                }
                 if (!await Task.Run(() => _rgb.RestartMode(localMode, persist: true)))
                 {
                     StatusText.Text = "键盘未接受固件灯效";
@@ -651,6 +659,36 @@ public partial class HidKeyboardWindow : Window
             _powerOwner?.ShowAppliedLightPower(LightingTopics.Keyboard, power);
         }
     }
+
+    private async Task ApplyCustomFrameAsync()
+    {
+        if (!_rgb.HasSavedCustomFrame)
+        {
+            StatusText.Text = "还没有保存过自定义画面，已打开编辑窗口。";
+            OpenCustomFrameEditor();
+            return;
+        }
+        var colors = _rgb.LoadSavedCustomFrame(out string loadError);
+        if (colors == null)
+        {
+            StatusText.Text = "自定义画面存档读取失败：" + loadError;
+            return;
+        }
+        bool ok = await Task.Run(() => _rgb.PlayFirmwareCustomFrame(colors, persist: false));
+        StatusText.Text = ok ? "已预览自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
+    }
+
+    private void OpenCustomFrameEditor()
+    {
+        var editor = new CustomFrameWindow(_rgb) { Owner = this };
+        editor.ShowDialog();
+        if (_rgb.HasSavedCustomFrame)
+        {
+            StatusText.Text = "自定义画面已保存，可点「应用」预览到键盘。";
+        }
+    }
+
+    private void CustomFrameEdit_Click(object sender, RoutedEventArgs e) => OpenCustomFrameEditor();
 
     private void Close_Click(object sender, RoutedEventArgs e)
     {

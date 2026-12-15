@@ -327,6 +327,7 @@ public partial class KeyboardRgb : IDisposable
 			byte[]? applied = KeyboardWelcomeProtocol.ReadLighting(_stream, Logger.WriteError, "固件效果");
 			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 保存={(persist ? 1 : 0)} 回读={(applied == null ? "无效" : applied[3].ToString())}");
 			_firmwarePlayback = true;
+			InvalidateLocalFrame();
 			return true;
 		}
 		catch (Exception ex)
@@ -1867,6 +1868,7 @@ public partial class KeyboardRgb : IDisposable
 			Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
 		}
 		_stop = true;
+		if (sendOffFrame) InvalidateLocalFrame();
 		Interlocked.Increment(ref _generation);
 		_stopSignal.Set();
 		Interlocked.Exchange(ref _pendingMode, -1);
@@ -2110,6 +2112,7 @@ public partial class KeyboardRgb : IDisposable
 		{
 			Array.Clear(cur);
 			fill(cur);
+			SnapshotLocalFrame(cur);
 			int brightness = Brightness;
 			bool brightnessChanged = brightness != lastBrightness;
 			if (staticFrame)
@@ -2448,7 +2451,12 @@ public partial class KeyboardRgb : IDisposable
 		StringBuilder stringBuilder3 = stringBuilder2;
 		StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(5, 1, stringBuilder2);
 		handler.AppendLiteral("mode=");
-		handler.AppendFormatted((_activeMode >= 0) ? _activeMode : Math.Max(0, _lastSavedMode));
+		int persistedMode = (_activeMode >= 0) ? _activeMode : Math.Max(0, _lastSavedMode);
+		if (FirmwareProtocol.IsCustomFrameMode(persistedMode))
+		{
+			persistedMode = _lastSavedMode >= 0 && !FirmwareProtocol.IsCustomFrameMode(_lastSavedMode) ? _lastSavedMode : 0;
+		}
+		handler.AppendFormatted(persistedMode);
 		stringBuilder3.AppendLine(ref handler);
 		stringBuilder2 = stringBuilder;
 		StringBuilder stringBuilder4 = stringBuilder2;
@@ -2825,7 +2833,10 @@ public partial class KeyboardRgb : IDisposable
 				switch (text)
 				{
 				case "mode":
-					_lastSavedMode = result;
+					if (!FirmwareProtocol.IsCustomFrameMode(result))
+					{
+						_lastSavedMode = result;
+					}
 					break;
 				case "archiveMode":
 					_archiveMode = result;

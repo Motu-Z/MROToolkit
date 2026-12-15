@@ -287,6 +287,18 @@ public sealed class PerKeyRgbView
 
     public void SaveConfig() => _rgb.SaveConfig();
 
+    public IReadOnlyList<string> CustomKeyNames => _rgb.CustomKeyNames;
+
+    public bool HasSavedCustomFrame => _rgb.HasSavedCustomFrame;
+
+    public System.Drawing.Color[]? LoadSavedCustomFrame(out string error) => _rgb.LoadSavedCustomFrame(out error);
+
+    public bool SaveCustomFrame(IReadOnlyList<System.Drawing.Color> colors, out string error) => _rgb.SaveCustomFrame(colors, out error);
+
+    public bool TryCaptureLocalFrame(out System.Drawing.Color[] colors) => _rgb.TryCaptureLocalFrame(out colors);
+
+    public bool PlayFirmwareCustomFrame(IReadOnlyList<System.Drawing.Color> colors, bool persist = false) => _rgb.PlayFirmwareCustomFrame(colors, persist);
+
     public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
 
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();

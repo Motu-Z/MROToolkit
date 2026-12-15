@@ -100,6 +100,13 @@ internal static class LightingCatalog
         ("Dynamic", 11, 0, Strings.EffectAudioReactive)
     };
 
+    /// <summary>固件自定义逐键画面（eff=51）：只在主界面固件组出现，不进固件存档窗口。</summary>
+    internal const int CustomFirmwareCode = 51;
+
+    internal static int CustomFirmwareMode => HidStreamerEffects.FirmwareBase + CustomFirmwareCode;
+
+    internal static bool IsCustomFrame(int mode) => mode == CustomFirmwareMode;
+
     // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。
     private static readonly (int Code, string Zh, string En)[] FirmwareEffectRows =
     {
@@ -149,7 +156,7 @@ internal static class LightingCatalog
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }
         // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
-        var firmware = VisibleFirmwareEffects();
+        var firmware = VisibleFirmwareEffects(includeCustom: true);
         if (firmware.Length > 0)
         {
             groups.Add((CategoryLabel("Firmware"), firmware));
@@ -157,14 +164,18 @@ internal static class LightingCatalog
         return groups.ToArray();
     }
 
-    /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用。</summary>
-    internal static (int Mode, string Name)[] VisibleFirmwareEffects()
+    /// <summary>固件效果可见项（1000+ 码）：主界面固件组与存档窗口共用；存档窗口不含「自定义」。</summary>
+    internal static (int Mode, string Name)[] VisibleFirmwareEffects(bool includeCustom = false)
     {
         var firmware = new System.Collections.Generic.List<(int Mode, string Name)>();
         foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
         {
             if (!KeyboardFirmwareEffects.AllowsEffect(row.Code)) continue;
             firmware.Add((HidStreamerEffects.FirmwareBase + row.Code, MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En)));
+        }
+        if (includeCustom && KeyboardRgb.HasPerKeyHidDevice())
+        {
+            firmware.Add((CustomFirmwareMode, MROToolkit.Desktop.Resources.WpfStrings.L("自定义", "Custom")));
         }
         return firmware.ToArray();
     }
@@ -173,6 +184,7 @@ internal static class LightingCatalog
     internal static string FirmwareName(int code)
     {
         if (code == 34) return MROToolkit.Desktop.Resources.WpfStrings.L("多彩波浪", "Colorful wave");
+        if (code == CustomFirmwareCode) return MROToolkit.Desktop.Resources.WpfStrings.L("自定义", "Custom");
         foreach ((int Code, string Zh, string En) row in FirmwareEffectRows)
         {
             if (row.Code == code) return MROToolkit.Desktop.Resources.WpfStrings.L(row.Zh, row.En);
