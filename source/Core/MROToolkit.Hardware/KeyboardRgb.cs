@@ -594,17 +594,32 @@ public class KeyboardRgb : IDisposable
 
 	private static bool _timerPeriodActive;
 
-	private double BreathState;
+	// 按本地模式隔离的相位状态：切换效果不继承上一个效果的相位。
+	private readonly double[] _effectState = new double[24];
 
-	private double WaveState;
+	private double GetPhase() => _activeMode >= 0 && _activeMode < _effectState.Length ? _effectState[_activeMode] : 0.0;
 
-	private double WheelState;
-	private double MixState;
-	private double ThinkState;
+	private void SetPhase(double value)
+	{
+		if (_activeMode >= 0 && _activeMode < _effectState.Length)
+		{
+			_effectState[_activeMode] = value;
+		}
+	}
 
-	private double MarqueeState;
+	private double BreathState { get => GetPhase(); set => SetPhase(value); }
 
-	private double AuroraState;
+	private double WaveState { get => GetPhase(); set => SetPhase(value); }
+
+	private double WheelState { get => GetPhase(); set => SetPhase(value); }
+
+	private double MixState { get => GetPhase(); set => SetPhase(value); }
+
+	private double ThinkState { get => GetPhase(); set => SetPhase(value); }
+
+	private double MarqueeState { get => GetPhase(); set => SetPhase(value); }
+
+	private double AuroraState { get => GetPhase(); set => SetPhase(value); }
 
 
 	private const int MaxStrikes = 4;
@@ -3254,260 +3269,32 @@ public class KeyboardRgb : IDisposable
 
 	internal string SerializeConfig()
 	{
-		StringBuilder stringBuilder2;
-		StringBuilder stringBuilder = (stringBuilder2 = new StringBuilder());
-		StringBuilder stringBuilder3 = stringBuilder2;
-		StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(5, 1, stringBuilder2);
-		handler.AppendLiteral("mode=");
-		handler.AppendFormatted((_activeMode >= 0) ? _activeMode : Math.Max(0, _lastSavedMode));
-		stringBuilder3.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder4 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-		handler.AppendLiteral("brightness=");
-		handler.AppendFormatted(Brightness);
-		stringBuilder4.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder5 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("targetFps=");
-		handler.AppendFormatted(TargetFps);
-		stringBuilder5.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder6 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("breathColor=");
-		handler.AppendFormatted(BreathColor.ToArgb());
-		stringBuilder6.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder7 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("breathSpeed=");
-		handler.AppendFormatted(BreathSpeed);
-		stringBuilder7.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder8 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("breathSmooth=");
-		handler.AppendFormatted(BreathSmooth);
-		stringBuilder8.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder9 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("waveAngle=");
-		handler.AppendFormatted(WaveAngle);
-		stringBuilder9.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder10 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("waveSpeed=");
-		handler.AppendFormatted(WaveSpeed);
-		stringBuilder10.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilderMix = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("mixSpeed=");
-		handler.AppendFormatted(MixSpeed);
-		stringBuilderMix.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilderRippleO = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("rippleOSpeed=");
-		handler.AppendFormatted(RippleOSpeed);
-		stringBuilderRippleO.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilderThink = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("thinkSpeed=");
-		handler.AppendFormatted(ThinkSpeed);
-		stringBuilderThink.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder11 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("sparkleSpeed=");
-		handler.AppendFormatted(SparkleSpeed);
-		stringBuilder11.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder12 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("sparkleDensity=");
-		handler.AppendFormatted(SparkleDensity);
-		stringBuilder12.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder13 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(14, 1, stringBuilder2);
-		handler.AppendLiteral("reactiveColor=");
-		handler.AppendFormatted(ReactiveColor.ToArgb());
-		stringBuilder13.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder14 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("reactiveRandom=");
-		handler.AppendFormatted(ReactiveRandom ? 1 : 0);
-		stringBuilder14.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder15 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(17, 1, stringBuilder2);
-		handler.AppendLiteral("reactiveDuration=");
-		handler.AppendFormatted(ReactiveDuration);
-		stringBuilder15.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder16 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("wheelReverse=");
-		handler.AppendFormatted(WheelReverse ? 1 : 0);
-		stringBuilder16.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder17 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-		handler.AppendLiteral("wheelSpeed=");
-		handler.AppendFormatted(WheelSpeed);
-		stringBuilder17.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder18 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("lightningSpeed=");
-		handler.AppendFormatted(LightningSpeed);
-		stringBuilder18.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder19 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(16, 1, stringBuilder2);
-		handler.AppendLiteral("lightningSmooth=");
-		handler.AppendFormatted(LightningSmooth);
-		stringBuilder19.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder20 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("lightningWidth=");
-		handler.AppendFormatted(LightningWidth);
-		stringBuilder20.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder21 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(20, 1, stringBuilder2);
-		handler.AppendLiteral("lightningConcurrent=");
-		handler.AppendFormatted(LightningConcurrent);
-		stringBuilder21.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder22 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-		handler.AppendLiteral("flameSpeed=");
-		handler.AppendFormatted(FlameSpeed);
-		stringBuilder22.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder23 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("flameSmooth=");
-		handler.AppendFormatted(FlameSmooth);
-		stringBuilder23.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder24 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("rainSpeed=");
-		handler.AppendFormatted(RainSpeed);
-		stringBuilder24.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder25 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("rainDensity=");
-		handler.AppendFormatted(RainDensity);
-		stringBuilder25.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder26 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(15, 1, stringBuilder2);
-		handler.AppendLiteral("rainColorCount=");
-		handler.AppendFormatted(RainColorCount);
-		stringBuilder26.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder27 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-		handler.AppendLiteral("rainColors=");
-		handler.AppendFormatted(Colors(RainColors));
-		stringBuilder27.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder28 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("matrixSpeed=");
-		handler.AppendFormatted(MatrixSpeed);
-		stringBuilder28.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder29 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("matrixStyle=");
-		handler.AppendFormatted(MatrixStyle);
-		stringBuilder29.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder30 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(14, 1, stringBuilder2);
-		handler.AppendLiteral("matrixDensity=");
-		handler.AppendFormatted(MatrixDensity);
-		stringBuilder30.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder31 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(17, 1, stringBuilder2);
-		handler.AppendLiteral("matrixColorCount=");
-		handler.AppendFormatted(MatrixColorCount);
-		stringBuilder31.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder32 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("matrixColors=");
-		handler.AppendFormatted(Colors(MatrixColors));
-		stringBuilder32.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder33 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("staticLayout=");
-		handler.AppendFormatted(StaticLayout);
-		stringBuilder33.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder34 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(12, 1, stringBuilder2);
-		handler.AppendLiteral("staticZones=");
-		handler.AppendFormatted(StaticZones);
-		stringBuilder34.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder35 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder2);
-		handler.AppendLiteral("staticColors=");
-		handler.AppendFormatted(Colors(StaticColors));
-		stringBuilder35.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder36 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-		handler.AppendLiteral("closeTimer=");
-		handler.AppendFormatted(CloseTimerMinutes);
-		stringBuilder36.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder37 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(10, 1, stringBuilder2);
-		handler.AppendLiteral("kbHidMode=");
-		handler.AppendFormatted(KbHidMode);
-		stringBuilder37.AppendLine(ref handler);
-		stringBuilder.AppendLine($"firmwareSpeed={FirmwareSpeed}");
-		stringBuilder.AppendLine($"firmwareReverse={(FirmwareReverse ? 1 : 0)}");
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder38 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(8, 1, stringBuilder2);
-		handler.AppendLiteral("kbPower=");
-		handler.AppendFormatted(KbPowerOn ? 1 : 0);
-		stringBuilder38.AppendLine(ref handler);
-		stringBuilder2 = stringBuilder;
-		StringBuilder stringBuilder39 = stringBuilder2;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(14, 1, stringBuilder2);
-		handler.AppendLiteral("inputGlobal=");
-		handler.AppendFormatted(UseGlobalInput ? 1 : 0);
-		stringBuilder39.AppendLine(ref handler);
-		stringBuilder.AppendLine($"archiveMode={_archiveMode}");
-		stringBuilder.AppendLine($"archiveSpeed={_archiveSpeed}");
-		stringBuilder.AppendLine($"archiveLight={_archiveLight}");
-		stringBuilder.AppendLine($"archiveReverse={(_archiveReverse ? 1 : 0)}");
-		stringBuilder.AppendLine("archiveColors=" + Colors(_archiveColors));
-		return stringBuilder.ToString();
-		static string Colors(IEnumerable<Color> values)
+		StringBuilder sb = new StringBuilder();
+		sb.AppendLine("mode=" + (_activeMode >= 0 ? _activeMode : Math.Max(0, _lastSavedMode)));
+		sb.AppendLine("brightness=" + Brightness);
+		foreach (LightingParam param in LightingParams.All)
 		{
-			return string.Join(',', values.Select((Color color) => color.ToArgb()));
+			if (param.Serialize)
+			{
+				sb.AppendLine(param.Key + "=" + param.Write(this));
+			}
 		}
+		sb.AppendLine("rainColors=" + FormatColors(RainColors));
+		sb.AppendLine("matrixColors=" + FormatColors(MatrixColors));
+		sb.AppendLine("staticColors=" + FormatColors(StaticColors));
+		sb.AppendLine("kbHidMode=" + KbHidMode);
+		sb.AppendLine("kbPower=" + (KbPowerOn ? 1 : 0));
+		sb.AppendLine($"archiveMode={_archiveMode}");
+		sb.AppendLine($"archiveSpeed={_archiveSpeed}");
+		sb.AppendLine($"archiveLight={_archiveLight}");
+		sb.AppendLine($"archiveReverse={(_archiveReverse ? 1 : 0)}");
+		sb.AppendLine("archiveColors=" + FormatColors(_archiveColors));
+		return sb.ToString();
+
+		static string FormatColors(IEnumerable<Color> values) =>
+			string.Join(',', values.Select(color => color.ToArgb()));
 	}
+
 
 	public void QueueSaveConfig()
 	{
@@ -3577,186 +3364,80 @@ public class KeyboardRgb : IDisposable
 			{
 				continue;
 			}
-			string text = line.Substring(0, num);
-			string text2 = line.Substring(num + 1).Trim();
-			switch (text)
+			string key = line.Substring(0, num);
+			string value = line.Substring(num + 1).Trim();
+			switch (key)
 			{
 			case "rainColors":
-				LoadColors(text2, RainColors);
+				LoadColors(value, RainColors);
 				continue;
 			case "matrixColors":
-				LoadColors(text2, MatrixColors);
+				LoadColors(value, MatrixColors);
 				continue;
 			case "staticColors":
-				LoadColors(text2, StaticColors);
+				LoadColors(value, StaticColors);
 				continue;
 			case "archiveColors":
-				LoadColors(text2, _archiveColors);
+				LoadColors(value, _archiveColors);
 				continue;
 			}
-			if (int.TryParse(text2, out var result))
+			if (LightingParams.TryGet(key, out LightingParam? param))
 			{
-				switch (text)
+				param.Apply(this, value);
+				continue;
+			}
+			if (!int.TryParse(value, out int result))
+			{
+				continue;
+			}
+			switch (key)
+			{
+			case "mode":
+				_lastSavedMode = result;
+				break;
+			case "archiveMode":
+				_archiveMode = result;
+				break;
+			case "archiveSpeed":
+				_archiveSpeed = Math.Clamp(result, 1, 10);
+				break;
+			case "archiveLight":
+				_archiveLight = Math.Clamp(result, 1, 100);
+				break;
+			case "archiveReverse":
+				_archiveReverse = result != 0;
+				break;
+			case "brightness":
+				Brightness = Math.Clamp(result, 0, 100);
+				LatchLastNonZeroBrightness(Brightness);
+				break;
+			case "kbHidMode":
+				KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : (Math.Clamp(result, 0, 23) == 13 ? ModeLocalRipple : Math.Clamp(result, 0, 23));
+				break;
+			case "kbPower":
+				KbPowerOn = result != 0;
+				KbPowerExplicitOff = result == 0;
+				if (result == 0)
 				{
-				case "mode":
-					_lastSavedMode = result;
-					break;
-				case "archiveMode":
-					_archiveMode = result;
-					break;
-				case "archiveSpeed":
-					_archiveSpeed = Math.Clamp(result, 1, 10);
-					break;
-				case "archiveLight":
-					_archiveLight = Math.Clamp(result, 1, 100);
-					break;
-				case "archiveReverse":
-					_archiveReverse = result != 0;
-					break;
-				case "brightness":
-					Brightness = Math.Clamp(result, 0, 100);
-
-					LatchLastNonZeroBrightness(Brightness);
-					break;
-				case "targetFps":
-					TargetFps = Math.Clamp(result, 15, 60);
-					break;
-				case "breathColor":
-					BreathColor = Color.FromArgb(result);
-					break;
-				case "breathSpeed":
-					BreathSpeed = Math.Clamp(result, 1, 100);
-					break;
-				case "breathSmooth":
-					BreathSmooth = Math.Clamp(result, 0, 100);
-					break;
-				case "waveAngle":
-					WaveAngle = Math.Clamp(result, 0, 360);
-					break;
-				case "waveSpeed":
-					WaveSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "mixSpeed":
-					MixSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "rippleOSpeed":
-					RippleOSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "thinkSpeed":
-					ThinkSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "sparkleSpeed":
-					SparkleSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "sparkleDensity":
-					SparkleDensity = Math.Clamp(result, 1, 20);
-					break;
-				case "reactiveColor":
-					ReactiveColor = Color.FromArgb(result);
-					break;
-				case "reactiveRandom":
-					ReactiveRandom = result != 0;
-					break;
-				case "reactiveDuration":
-					ReactiveDuration = Math.Clamp(result, 5, 60);
-					break;
-				case "wheelReverse":
-					WheelReverse = result != 0;
-					break;
-				case "wheelSpeed":
-					WheelSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "lightningSpeed":
-					LightningSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "lightningSmooth":
-					LightningSmooth = Math.Clamp(result, 1, 40);
-					break;
-				case "lightningWidth":
-					LightningWidth = Math.Clamp(result, 1, 4);
-					break;
-				case "lightningConcurrent":
-					LightningConcurrent = Math.Clamp(result, 1, 4);
-					break;
-				case "flameSpeed":
-					FlameSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "flameSmooth":
-					FlameSmooth = Math.Clamp(result, 1, 40);
-					break;
-				case "rainSpeed":
-					RainSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "rainDensity":
-					RainDensity = Math.Clamp(result, 1, 5);
-					break;
-				case "rainColorCount":
-					RainColorCount = Math.Clamp(result, 1, 5);
-					break;
-				case "matrixSpeed":
-					MatrixSpeed = Math.Clamp(result, 1, 20);
-					break;
-				case "matrixStyle":
-					MatrixStyle = Math.Clamp(result, 0, 3);
-					break;
-				case "matrixDensity":
-					MatrixDensity = Math.Clamp(result, 1, 5);
-					break;
-				case "matrixColorCount":
-					MatrixColorCount = Math.Clamp(result, 1, 3);
-					break;
-				case "staticLayout":
-					StaticLayout = Math.Clamp(result, 0, 1);
-					break;
-				case "staticZones":
-					StaticZones = Math.Clamp(result, 1, 10);
-					break;
-				case "staticColor":
-					StaticColor = Color.FromArgb(result);
-					break;
-				case "closeTimer":
-					CloseTimerMinutes = Math.Clamp(result, 0, 180);
-					break;
-				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : (Math.Clamp(result, 0, 23) == 13 ? ModeLocalRipple : Math.Clamp(result, 0, 23));
-					break;
-				case "firmwareSpeed":
-					FirmwareSpeed = Math.Clamp(result, 1, 10);
-					break;
-				case "firmwareReverse":
-					FirmwareReverse = result != 0;
-					break;
-				case "inputGlobal":
-					UseGlobalInput = result != 0;
-					break;
-				case "kbPower":
-					KbPowerOn = result != 0;
-
-					// 必须在 _loadingConfig 期间也记上 —— 它决定"硬件报 On 也不能自动开灯"。
-					KbPowerExplicitOff = result == 0;
-
-					// （SerializeConfig 的缺省写出恒为 1，退出时那次无条件 SaveConfig 也只会写 1），
-
-					if (result == 0)
-					{
-						LightingSettingsStore.MarkUserLightingIntent("rgb.cfg kbPower=0（用户明确关过键盘灯）");
-					}
-					break;
+					LightingSettingsStore.MarkUserLightingIntent("rgb.cfg kbPower=0（用户明确关过键盘灯）");
 				}
+				break;
 			}
 		}
-		static void LoadColors(string text3, Color[] target)
+
+		static void LoadColors(string value, Color[] target)
 		{
-			string[] array = text3.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+			string[] array = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 			for (int i = 0; i < target.Length && i < array.Length; i++)
 			{
-				if (int.TryParse(array[i], out var result2))
+				if (int.TryParse(array[i], out int rgb))
 				{
-					target[i] = Color.FromArgb(result2);
+					target[i] = Color.FromArgb(rgb);
 				}
 			}
 		}
 	}
+
 
 	public void Dispose()
 	{

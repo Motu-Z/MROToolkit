@@ -54,26 +54,23 @@ internal static class HidStreamerEffects
     }
 
     // 分离本地帧模式、旧存档别名和直接播放的固件模式。
-    internal const int FirmwareBase = 1000;
-    private static readonly (string Id, int Code)[] Firmware =
-    {
-        ("Single", 1), ("Breathing", 2), ("Wave", 3), ("Reactive", 4), ("Rainbow", 5),
-        ("Ripple", 6), ("Raindrop", 10), ("Marquee", 9), ("Spark", 17), ("Aurora", 14),
-        ("Gaming", 21), ("Dawn", 7), ("Flash", 18), ("Mix", 19), ("RippleO", 22),
-        ("Thinking", 33), ("Sine", 163), ("Interlace", 164), ("Diagonal", 165), ("ColorfulWave", 52)
-    };
+    internal const int FirmwareBase = EffectRegistry.FirmwareBase;
 
     internal static int ResolveSavedMode(int mode, bool? supportsExtendedWaves = null) =>
-        KeyboardFirmwareEffects.AllowsEffect(mode - FirmwareBase, supportsExtendedWaves) ? mode : FirmwareBase + 3;
+        !IsFirmware(mode) || EffectRegistry.Allows(mode - FirmwareBase, supportsExtendedWaves)
+            ? mode
+            : EffectRegistry.FallbackFirmwareMode;
 
-    internal static bool IsFirmware(int mode) => Array.Exists(Firmware, item => FirmwareBase + item.Code == mode);
-    internal static bool HasFirmwareDirection(int mode) => mode - FirmwareBase is 3 or 9 or 163 or 165;
+    internal static bool IsFirmware(int mode) => EffectRegistry.IsFirmwareMode(mode);
+    internal static bool HasFirmwareDirection(int mode) => EffectRegistry.HasDirection(mode);
 
     internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse,
         bool? supportsExtendedWaves = null, bool persist = false)
     {
         if (!IsFirmware(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
-        int effect = ResolveSavedMode(mode, supportsExtendedWaves) - FirmwareBase;
+        int effect = EffectRegistry.SupportsFrame(mode, supportsExtendedWaves)
+            ? mode - FirmwareBase
+            : EffectRegistry.FallbackFirmwareMode - FirmwareBase;
         int direction = effect switch
         {
             163 => reverse ? 0x11 : 0x10,
@@ -94,14 +91,10 @@ internal static class HidStreamerEffects
             (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, (byte)(persist ? 1 : 0) };
     }
 
-    internal static bool HasColor(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (5 or 14 or 21 or 52 or 163 or 164 or 165) : localMode is 0 or 3 or 9 or 13 or 18 or 19 or 20;
+    internal static bool HasColor(int localMode) => EffectRegistry.HasColor(localMode);
 
     /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
-    internal static bool IsPalette(int localMode) => IsFirmware(localMode)
-        && localMode - FirmwareBase is 14 or 21;
+    internal static bool IsPalette(int localMode) => EffectRegistry.IsPalette(localMode);
 
-    internal static bool HasSpeed(int localMode) => IsFirmware(localMode)
-        ? localMode - FirmwareBase is not (1 or 4 or 21)
-        : localMode is 0 or 1 or 2 or 4 or 5 or 6 or 7 or 8 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 23;
+    internal static bool HasSpeed(int localMode) => EffectRegistry.HasSpeed(localMode);
 }
