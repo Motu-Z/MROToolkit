@@ -86,8 +86,9 @@ public partial class App : Application
         {
             return;
         }
-        double target = scroll.VerticalOffset - e.Delta;
-        if (target < 0 || target > scroll.ScrollableHeight)
+        double max = scroll.ScrollableHeight;
+        double target = Math.Clamp(scroll.VerticalOffset - e.Delta, 0, max);
+        if (target == scroll.VerticalOffset)
         {
             return;
         }

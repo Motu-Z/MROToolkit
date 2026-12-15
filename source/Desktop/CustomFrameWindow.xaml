@@ -84,7 +84,7 @@
         </StackPanel>
         <Border Grid.Row="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardBorderBrush}"
                 BorderThickness="1" CornerRadius="10" Padding="8" HorizontalAlignment="Center">
-            <Canvas x:Name="KeyboardCanvas" Width="560" Height="196" Background="Transparent" />
+            <Canvas x:Name="KeyboardCanvas" Width="560" Height="168" Background="Transparent" />
         </Border>
         <Grid Grid.Row="3" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>

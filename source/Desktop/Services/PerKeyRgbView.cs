@@ -289,6 +289,8 @@ public sealed class PerKeyRgbView
 
     public IReadOnlyList<string> CustomKeyNames => _rgb.CustomKeyNames;
 
+    public IReadOnlyList<(string Name, double X, double Y)> CustomKeyCenters() => _rgb.CustomKeyCenters();
+
     public bool HasSavedCustomFrame => _rgb.HasSavedCustomFrame;
 
     public System.Drawing.Color[]? LoadSavedCustomFrame(out string error) => _rgb.LoadSavedCustomFrame(out error);

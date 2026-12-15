@@ -40,6 +40,17 @@ public partial class KeyboardRgb
 		}
 	}
 
+	/// <summary>102 键物理中心坐标（键距单位，x 0..19、y 0..5；方向键与主键区同处底行）。</summary>
+	public IReadOnlyList<(string Name, double X, double Y)> CustomKeyCenters()
+	{
+		var list = new (string, double, double)[Keymap.Length];
+		for (int i = 0; i < Keymap.Length; i++)
+		{
+			list[i] = (Keymap[i].Name, Keymap[i].X, Keymap[i].Y);
+		}
+		return list;
+	}
+
 	/// <summary>按键颜色数组（Keymap 顺序）→ 512 字节逐键画面帧；未着色键为黑。</summary>
 	public static byte[] BuildCustomFrame(IReadOnlyList<Color> colors)
 	{

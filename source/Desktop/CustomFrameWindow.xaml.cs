@@ -25,8 +25,18 @@ public partial class CustomFrameWindow : Window
 
     private sealed record KeyLayout(string Name, double X, double Y, double Width, double Height);
 
-    private static readonly KeyLayout[] Layout = BuildLayout();
+    private sealed class LayoutRect
+    {
+        internal string Name = "";
+        internal double X;
+        internal double Y;
+        internal double Left;
+        internal double Top;
+        internal double Right;
+        internal double Bottom;
+    }
 
+    private readonly KeyLayout[] _layout;
     private readonly PerKeyRgbView _rgb;
     private readonly string[] _names;
     private readonly Border?[] _keyViews;
@@ -48,6 +58,7 @@ public partial class CustomFrameWindow : Window
     {
         _rgb = rgb;
         InitializeComponent();
+        _layout = BuildLayout(rgb.CustomKeyCenters());
         _names = rgb.CustomKeyNames.ToArray();
         _keyViews = new Border?[_names.Length];
         _colors = new DrawingColor[_names.Length];
@@ -73,49 +84,89 @@ public partial class CustomFrameWindow : Window
         Closed += (_, _) => _closed = true;
     }
 
-    private static KeyLayout[] BuildLayout()
+    // 以 KeyboardRgb 键位表的物理中心坐标为基准排布（画布 20×6 键距）；
+    // 方向键物理上是底行右侧的半高键，这里按实机位置归位；宽键按标称宽度绘制。
+    private static KeyLayout[] BuildLayout(IReadOnlyList<(string Name, double X, double Y)> centers)
     {
-        var keys = new List<KeyLayout>();
-        void Row(double y, params (string Name, double Width, double Height)[] items)
+        var rects = new List<LayoutRect>(centers.Count);
+        foreach ((string name, double rawX, double rawY) in centers)
         {
-            double x = 0;
-            foreach ((string name, double width, double height) in items)
+            double cx = rawX;
+            double cy = rawY;
+            if (name == "ArrowLeft") { cx = 12.0; cy = 5.25; }
+            else if (name == "ArrowUp") { cx = 13.0; cy = 4.75; }
+            else if (name == "ArrowDown") { cx = 13.0; cy = 5.25; }
+            else if (name == "ArrowRight") { cx = 14.0; cy = 5.25; }
+
+            double width = name switch
             {
-                if (name.Length == 0)
+                "Backspace" => 2.0,
+                "Tab" => 1.5,
+                "CapsLock" => 1.75,
+                "Enter" => 1.5,
+                "ShiftL" => 1.25,
+                "ShiftR" => 2.25,
+                "Space" => 4.75,
+                "Numpad0" => 2.0,
+                "CtrlL" or "AltL" => 1.25,
+                "Backslash" => 0.75,
+                _ => 1.0
+            };
+            double height = name switch
+            {
+                "Enter" or "NumpadPlus" or "NumpadEnter" => 2.0,
+                "ArrowLeft" or "ArrowUp" or "ArrowDown" or "ArrowRight" => 0.5,
+                _ => 1.0
+            };
+            rects.Add(new LayoutRect
+            {
+                Name = name,
+                X = cx,
+                Y = cy,
+                Left = cx - width / 2,
+                Right = cx + width / 2,
+                Top = cy - height / 2,
+                Bottom = cy + height / 2
+            });
+        }
+
+        // 同一水平带内相邻键若重叠，在两者中心中点处切分，保证不互相压盖。
+        for (int i = 0; i < rects.Count; i++)
+        {
+            for (int j = i + 1; j < rects.Count; j++)
+            {
+                LayoutRect a = rects[i];
+                LayoutRect b = rects[j];
+                if (!(a.Top < b.Bottom - 1e-6 && b.Top < a.Bottom - 1e-6)) continue;
+                if (!(a.Left < b.Right - 1e-6 && b.Left < a.Right - 1e-6)) continue;
+                double mid = (a.X + b.X) / 2;
+                if (a.X <= b.X)
                 {
-                    x += width;
-                    continue;
+                    a.Right = mid;
+                    b.Left = mid;
                 }
-                keys.Add(new KeyLayout(name, x, y, width, height <= 0 ? 1 : height));
-                x += width;
+                else
+                {
+                    a.Left = mid;
+                    b.Right = mid;
+                }
             }
         }
-        Row(0, ("Esc", 1, 0), ("F1", 1, 0), ("F2", 1, 0), ("F3", 1, 0), ("F4", 1, 0), ("F5", 1, 0),
-            ("F6", 1, 0), ("F7", 1, 0), ("F8", 1, 0), ("F9", 1, 0), ("F10", 1, 0), ("F11", 1, 0), ("F12", 1, 0),
-            ("FnLockCam", 1, 0), ("PrtSc", 1, 0), ("Del", 1, 0), ("Home", 1, 0), ("PgUp", 1, 0), ("PgDn", 1, 0), ("End", 1, 0));
-        Row(1, ("Grave", 1, 0), ("1", 1, 0), ("2", 1, 0), ("3", 1, 0), ("4", 1, 0), ("5", 1, 0), ("6", 1, 0),
-            ("7", 1, 0), ("8", 1, 0), ("9", 1, 0), ("0", 1, 0), ("Minus", 1, 0), ("Equals", 1, 0), ("Backspace", 2, 0),
-            ("NumLock", 1, 0), ("NumpadDiv", 1, 0), ("NumpadMul", 1, 0), ("NumpadMinus", 1, 0));
-        Row(2, ("Tab", 1.5, 0), ("Q", 1, 0), ("W", 1, 0), ("E", 1, 0), ("R", 1, 0), ("T", 1, 0), ("Y", 1, 0),
-            ("U", 1, 0), ("I", 1, 0), ("O", 1, 0), ("P", 1, 0), ("BracketL", 1, 0), ("BracketR", 1, 0),
-            ("Enter", 1.5, 2), ("Numpad7", 1, 0), ("Numpad8", 1, 0), ("Numpad9", 1, 0), ("NumpadPlus", 1, 2));
-        Row(3, ("CapsLock", 1.75, 0), ("A", 1, 0), ("S", 1, 0), ("D", 1, 0), ("F", 1, 0), ("G", 1, 0), ("H", 1, 0),
-            ("J", 1, 0), ("K", 1, 0), ("L", 1, 0), ("Semicolon", 1, 0), ("Quote", 1, 0), ("Backslash", 0.75, 0),
-            ("", 1.5, 0), ("Numpad4", 1, 0), ("Numpad5", 1, 0), ("Numpad6", 1, 0));
-        Row(4, ("ShiftL", 2.25, 0), ("ISO_Backslash", 1, 0), ("Z", 1, 0), ("X", 1, 0), ("C", 1, 0), ("V", 1, 0),
-            ("B", 1, 0), ("N", 1, 0), ("M", 1, 0), ("Comma", 1, 0), ("Period", 1, 0), ("Slash", 1, 0),
-            ("ShiftR", 1.75, 0), ("Numpad1", 1, 0), ("Numpad2", 1, 0), ("Numpad3", 1, 0), ("NumpadEnter", 1, 2));
-        Row(5, ("CtrlL", 1.25, 0), ("Fn", 1, 0), ("Windows", 1, 0), ("AltL", 1.25, 0), ("Space", 4.75, 0),
-            ("AltGr", 1, 0), ("CopilotKey", 1, 0), ("", 1, 0), ("ArrowUp", 1, 0), ("", 1.75, 0),
-            ("Numpad0", 2, 0), ("NumpadDecimal", 1, 0));
-        Row(6, ("", 11.25, 0), ("ArrowLeft", 1, 0), ("ArrowDown", 1, 0), ("ArrowRight", 1, 0));
-        return keys.ToArray();
+
+        // 物理坐标左边界 -0.5 对应画布 0。
+        var result = new KeyLayout[rects.Count];
+        for (int i = 0; i < rects.Count; i++)
+        {
+            LayoutRect r = rects[i];
+            result[i] = new KeyLayout(r.Name, r.Left + 0.5, r.Top + 0.5, r.Right - r.Left, r.Bottom - r.Top);
+        }
+        return result;
     }
 
     private void BuildCanvas()
     {
         var layoutByName = new Dictionary<string, KeyLayout>(StringComparer.Ordinal);
-        foreach (KeyLayout layout in Layout) layoutByName[layout.Name] = layout;
+        foreach (KeyLayout layout in _layout) layoutByName[layout.Name] = layout;
         for (int i = 0; i < _names.Length; i++)
         {
             if (!layoutByName.TryGetValue(_names[i], out KeyLayout? layout)) continue;

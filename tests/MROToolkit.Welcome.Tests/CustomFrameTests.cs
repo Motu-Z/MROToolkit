@@ -44,6 +44,9 @@ public class CustomFrameTests
         Assert.Contains("NumpadEnter", names);
         Assert.Contains("ArrowUp", names);
         Assert.Contains("FnLockCam", names);
+        IReadOnlyList<(string Name, double X, double Y)> centers = rgb.CustomKeyCenters();
+        Assert.Equal(102, centers.Count);
+        Assert.Equal(names.ToArray(), centers.Select(c => c.Name).ToArray());
     }
 
     [Fact]
