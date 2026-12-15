@@ -150,7 +150,6 @@ public partial class HidKeyboardWindow : Window
 
     private static bool IsNewLocal(int mode) => mode >= 24 && mode <= 52;
 
-    private static bool UsesEffectColor(int mode) => IsNewLocal(mode) && mode is not (29 or 30 or 36 or 39 or 42 or 43);
 
     private (double Min, double Max, int Value) ReadSpeed(int mode, bool firmware)
     {
@@ -199,10 +198,10 @@ public partial class HidKeyboardWindow : Window
         bool customFrame = LightingCatalog.IsCustomFrame(mode);
         CustomFrameEditButton.Visibility = customFrame ? Visibility.Visible : Visibility.Collapsed;
         CustomEffectEditButton.Visibility = LightingCatalog.IsUserEffectMode(mode) ? Visibility.Visible : Visibility.Collapsed;
-        bool paletteOnly = mode is 36 or 39 or 42;
+        bool firmware = HidStreamerEffects.IsFirmware(mode);
+        bool paletteOnly = mode is 36 or 39 or 42 || (firmware && HidStreamerEffects.IsPalette(mode));
         ColorRow.Visibility = HidStreamerEffects.HasColor(mode) && !paletteOnly ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = HidStreamerEffects.HasSpeed(mode) ? Visibility.Visible : Visibility.Collapsed;
-        bool firmware = HidStreamerEffects.IsFirmware(mode);
         FpsRow.Visibility = firmware ? Visibility.Collapsed : Visibility.Visible;
         InputSourceRow.Visibility = mode == 3 ? Visibility.Visible : Visibility.Collapsed;
         bool wave = mode is 1 or 18;
