@@ -133,11 +133,13 @@ internal static class DiagnosticBackendRouteInfo
 			if (probed)
 			{
 				BackendRoute decisionRoute = runtimeDecision == null ? BackendRoute.None : BackendRouter.ToRoute(runtimeDecision.Backend);
-				BackendRoute actualRoute = BackendRouter.ToRoute(actual);
+				BackendRoute actualRoute = ecOnly
+					? BackendRouter.ToRoute(MechrevoBackendKind.TongfangEc)
+					: BackendRouter.ToRoute(actual);
 				bool expectedEcLocal = ecOnly && runtimeDecision.Backend == MechrevoBackendKind.Gcu
-					&& runtimeDecision.RuleIndex == 5;
+					&& (runtimeDecision.RuleIndex is 6 or 8);
 				string compare = expectedEcLocal
-					? "一致 ✅（rule #5：无 GCU 时由本地 EC 接管）"
+					? "一致 ✅（rule #" + runtimeDecision.RuleIndex + "：无 GCU 时由本地 EC 接管）"
 					: decisionRoute == actualRoute
 						? "一致 ✅"
 						: "⚠️ **不一致**（声明 " + decisionRoute + " · 实际 " + actualRoute + "）；已按实际后端运行，不静默换后端";
