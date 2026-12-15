@@ -16,6 +16,9 @@ public partial class FirmwareArchiveWindow : Window
     private readonly DrawingColor[] _colors = (DrawingColor[])FirmwareArchive.DefaultColors.Clone();
     private PerKeyRgbView? _rgb;
     private bool _busy;
+    private bool _loading;
+    private int _direction;
+    private EffectDirectionKind _directionKind;
 
     public FirmwareArchiveWindow()
     {
@@ -24,8 +27,15 @@ public partial class FirmwareArchiveWindow : Window
             EffectChoice.Items.Add(new ComboBoxItem { Content = name, Tag = mode });
         SpeedChoice.ItemsSource = Enumerable.Range(1, 10).Select(level => level.ToString()).ToArray();
         SpeedChoice.SelectedIndex = 4;
-        DirectionChoice.SelectedIndex = 0;
-        EffectChoice.SelectionChanged += (_, _) => UpdateControls();
+        EffectChoice.SelectionChanged += (_, _) =>
+        {
+            if (!_loading) _direction = 0;
+            UpdateControls();
+        };
+        DirectionChoice.SelectionChanged += (_, _) =>
+        {
+            if (!_loading && DirectionChoice.SelectedItem is ComboBoxItem { Tag: int value }) _direction = value;
+        };
         Loaded += async (_, _) => await InitAsync();
         Closing += (_, e) => e.Cancel = _busy;
         UpdateControls();
@@ -41,6 +51,37 @@ public partial class FirmwareArchiveWindow : Window
 
     private int SelectedMode => EffectChoice.SelectedItem is ComboBoxItem { Tag: int mode } ? mode : 0;
 
+    private void SyncDirectionChoice(int mode)
+    {
+        EffectDirectionKind kind = HidStreamerEffects.FirmwareDirectionKind(mode);
+        if (kind != _directionKind || DirectionChoice.Items.Count == 0)
+        {
+            _directionKind = kind;
+            _loading = true;
+            DirectionChoice.Items.Clear();
+            if (kind == EffectDirectionKind.Wave4)
+            {
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "向右", Tag = 1 });
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "向左", Tag = 2 });
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "向上", Tag = 3 });
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "向下", Tag = 4 });
+            }
+            else if (kind == EffectDirectionKind.Binary)
+            {
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "随机", Tag = 0 });
+                DirectionChoice.Items.Add(new ComboBoxItem { Content = "按键", Tag = 1 });
+            }
+            _loading = false;
+        }
+        _direction = HidStreamerEffects.NormalizeDirection(mode, _direction);
+        _loading = true;
+        int index = DirectionChoice.Items.Count > 0 ? 0 : -1;
+        for (int i = 0; i < DirectionChoice.Items.Count; i++)
+            if (DirectionChoice.Items[i] is ComboBoxItem { Tag: int value } && value == _direction) { index = i; break; }
+        DirectionChoice.SelectedIndex = index;
+        _loading = false;
+    }
+
     private void UpdateControls()
     {
         bool ready = !_busy && _rgb is { IsConnected: true };
@@ -48,6 +89,7 @@ public partial class FirmwareArchiveWindow : Window
         bool hasEffect = mode > 0;
         SpeedChoice.IsEnabled = ready && hasEffect;
         LightSlider.IsEnabled = ready && hasEffect;
+        SyncDirectionChoice(mode);
         DirectionChoice.IsEnabled = ready && hasEffect && HidStreamerEffects.HasFirmwareDirection(mode);
         SaveButton.IsEnabled = ready && hasEffect;
         PreviewButton.IsEnabled = ready && hasEffect;
@@ -91,12 +133,13 @@ public partial class FirmwareArchiveWindow : Window
         Mode = SelectedMode,
         Speed = Math.Clamp(SpeedChoice.SelectedIndex + 1, 1, 10),
         Brightness = (int)Math.Round(LightSlider.Value),
-        Reverse = DirectionChoice.SelectedIndex == 1,
+        Direction = HidStreamerEffects.NormalizeDirection(SelectedMode, _direction),
         Colors = (DrawingColor[])_colors.Clone()
     };
 
     private void Display(FirmwareArchive archive)
     {
+        _loading = true;
         for (int i = 0; i < EffectChoice.Items.Count; i++)
         {
             if (EffectChoice.Items[i] is ComboBoxItem { Tag: int mode } && mode == archive.Mode)
@@ -105,9 +148,10 @@ public partial class FirmwareArchiveWindow : Window
                 break;
             }
         }
+        _direction = archive.Direction;
+        _loading = false;
         SpeedChoice.SelectedIndex = Math.Clamp(archive.Speed, 1, 10) - 1;
         LightSlider.Value = Math.Clamp(archive.Brightness, 1, 100);
-        DirectionChoice.SelectedIndex = archive.Reverse ? 1 : 0;
         Array.Copy(archive.Colors, _colors, Math.Min(archive.Colors.Length, _colors.Length));
     }
 

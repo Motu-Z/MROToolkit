@@ -124,6 +124,23 @@ public class LightingConfigTests
     }
 
     [Fact]
+    public void ArchiveConfigSanitizesDisabledModeAndDirection()
+    {
+        var rgb = new KeyboardRgb("unused.cfg");
+        rgb.LoadConfigLines(new[] { "archiveMode=1007", "archiveReverse=1" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, rgb.Archive!.Mode);
+        Assert.Equal(2, rgb.Archive.Direction);
+
+        var wave = new KeyboardRgb("unused.cfg");
+        wave.LoadConfigLines(new[] { "archiveMode=1003", "archiveDirection=4" });
+        Assert.Equal(4, wave.Archive!.Direction);
+
+        var local = new KeyboardRgb("unused.cfg");
+        local.LoadConfigLines(new[] { "archiveMode=7" });
+        Assert.Equal(HidStreamerEffects.FirmwareBase + 3, local.Archive!.Mode);
+    }
+
+    [Fact]
     public void ParamKeysAreUnique()
     {
         var keys = LightingParams.All.Select(p => p.Key).ToArray();

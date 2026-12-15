@@ -36,7 +36,7 @@ public class EffectRegistryTests
     {
         Assert.Equal(EffectColorBehavior.Palette7, EffectRegistry.ColorOf(Mode(code)));
         Assert.True(HidStreamerEffects.IsPalette(Mode(code)));
-        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 0x20, 80, 5, false)[6]);
+        Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 0x20, 80, 5, 1)[6]);
     }
 
     [Theory]
@@ -54,7 +54,30 @@ public class EffectRegistryTests
         Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(7)));
         Assert.Equal(Mode(3), HidStreamerEffects.ResolveSavedMode(Mode(163), supportsExtendedWaves: true));
         Assert.False(KeyboardFirmwareEffects.AllowsEffect(163, supportsExtendedWaves: true));
-        Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(163), 0x20, 80, 5, false, supportsExtendedWaves: true)[3]);
+        Assert.Equal((byte)3, HidStreamerEffects.FirmwareFrame(Mode(163), 0x20, 80, 5, 1, supportsExtendedWaves: true)[3]);
+    }
+
+    [Fact]
+    public void DirectionCapabilityMatchesCapture()
+    {
+        Assert.Equal(EffectDirectionKind.Wave4, EffectRegistry.DirectionOf(Mode(3)));
+        Assert.Equal(EffectDirectionKind.Wave4, EffectRegistry.DirectionOf(Mode(9)));
+        Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(4)));
+        Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(6)));
+        Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(17)));
+        Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(1)));
+        Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(14)));
+    }
+
+    [Fact]
+    public void StatusHidesDisabledItems()
+    {
+        Assert.False(EffectRegistry.IsVerified(Mode(7)));
+        Assert.False(EffectRegistry.IsVerified(Mode(18)));
+        Assert.False(EffectRegistry.IsVerified(Mode(163)));
+        Assert.True(EffectRegistry.IsVerified(Mode(3)));
+        Assert.True(EffectRegistry.IsVerified(0));
+        Assert.False(EffectRegistry.IsVerified(2));
     }
 
     [Fact]

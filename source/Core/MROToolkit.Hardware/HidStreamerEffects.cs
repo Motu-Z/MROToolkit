@@ -61,29 +61,83 @@ internal static class HidStreamerEffects
     internal const int FirmwareBase = EffectRegistry.FirmwareBase;
 
     internal static int ResolveSavedMode(int mode, bool? supportsExtendedWaves = null) =>
-        !IsFirmware(mode) || EffectRegistry.Allows(mode - FirmwareBase, supportsExtendedWaves)
+        !IsFirmware(mode) || IsFirmwareAllowed(mode, null, supportsExtendedWaves)
             ? mode
             : EffectRegistry.FallbackFirmwareMode;
+
+    internal static int ResolveArchiveMode(int mode, byte? version = null, bool? supportsExtendedWaves = null) =>
+        IsFirmwareAllowed(mode, version, supportsExtendedWaves) ? mode : EffectRegistry.FallbackFirmwareMode;
+
+    internal static bool IsFirmwareAllowed(int mode, byte? version = null, bool? supportsExtendedWaves = null)
+    {
+        if (!IsFirmware(mode)) return false;
+        int code = mode - FirmwareBase;
+        if (!EffectRegistry.Allows(code, supportsExtendedWaves)) return false;
+        return !(EffectRegistry.FindFirmwareCode(code)?.RequiresFirmware20 == true && version is not null && version != 0x20);
+    }
 
     internal static bool IsFirmware(int mode) => EffectRegistry.IsFirmwareMode(mode);
     internal static bool HasFirmwareDirection(int mode) => EffectRegistry.HasDirection(mode);
 
-    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, bool reverse,
+    internal static EffectDirectionKind FirmwareDirectionKind(int mode) => EffectRegistry.DirectionOf(mode);
+
+    internal static int DefaultDirection(int mode) => FirmwareDirectionKind(mode) switch
+    {
+        EffectDirectionKind.Wave4 => 1,
+        _ => 0
+    };
+
+    internal static int NormalizeDirection(int mode, int direction) => FirmwareDirectionKind(mode) switch
+    {
+        EffectDirectionKind.Wave4 => direction is >= 1 and <= 4 ? direction : 1,
+        EffectDirectionKind.Binary => direction is 0 or 1 ? direction : 0,
+        EffectDirectionKind.ExtendedWave => direction == 2 ? 2 : 1,
+        _ => 0
+    };
+
+    internal static int DirectionFromReverse(int mode, bool reverse)
+    {
+        return FirmwareDirectionKind(mode) switch
+        {
+            EffectDirectionKind.Wave4 => reverse ? 2 : 1,
+            EffectDirectionKind.ExtendedWave => reverse ? 2 : 1,
+            _ => 0
+        };
+    }
+
+    /// <summary>速度档 1..10 → 固件 4 档（1..4）；抓包实测 sp = 9 - 2×档位。</summary>
+    internal static int SpeedLevel(int speed) => Math.Clamp((Math.Clamp(speed, 1, 10) + 2) / 3, 1, 4);
+
+    internal static byte SpeedByte(int speed) => (byte)(9 - 2 * SpeedLevel(speed));
+
+    internal static int SpeedFromByte(int speedByte)
+    {
+        int level = Math.Clamp((9 - Math.Clamp(speedByte, 1, 10) + 1) / 2, 1, 4);
+        return level == 4 ? 10 : level * 3 - 1;
+    }
+
+    /// <summary>亮度 0..100 → 固件 0..50（抓包最大 50）。</summary>
+    internal static byte BrightnessByte(int brightness) => (byte)((Math.Clamp(brightness, 0, 100) + 1) / 2);
+
+    internal static int BrightnessFromByte(int brightnessByte) => Math.Clamp(Math.Clamp(brightnessByte, 0, 50) * 2, 0, 100);
+
+    internal static byte[] FirmwareFrame(int mode, byte? version, int brightness, int speed, int direction,
         bool? supportsExtendedWaves = null, bool persist = false)
     {
         if (!IsFirmware(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         int effect = EffectRegistry.SupportsFrame(mode, supportsExtendedWaves)
             ? mode - FirmwareBase
             : EffectRegistry.FallbackFirmwareMode - FirmwareBase;
-        int direction = effect switch
+        int directionByte = effect switch
         {
-            163 => reverse ? 0x11 : 0x10,
+            163 => direction == 2 ? 0x11 : 0x10,
             164 => 0x13,
-            165 => reverse ? 0x20 : 0x21,
-            3 or 9 => reverse ? 2 : 1,
+            165 => direction == 2 ? 0x20 : 0x21,
+            3 or 9 => Math.Clamp(direction, 1, 4),
+            4 or 6 or 17 => Math.Clamp(direction, 0, 1),
             _ => 0
         };
-        int index = IsPalette(mode) ? 8 : HasColor(mode) ? 1 : 0;
+        int index = 8;
         if (effect == 52)
         {
             if (version != 0x20) throw new InvalidOperationException("当前键盘固件不支持多彩波浪");
@@ -91,13 +145,13 @@ internal static class HidStreamerEffects
             index = 7;
         }
         if (effect is 163 or 164 or 165) effect = 3;
-        return new byte[] { 0, 8, 2, (byte)effect, (byte)(11 - Math.Clamp(speed, 1, 10)),
-            (byte)Math.Clamp(brightness, 0, 100), (byte)index, (byte)direction, (byte)(persist ? 1 : 0) };
+        return new byte[] { 0, 8, 2, (byte)effect, SpeedByte(speed),
+            BrightnessByte(brightness), (byte)index, (byte)directionByte, (byte)(persist ? 1 : 0) };
     }
 
     internal static bool HasColor(int localMode) => EffectRegistry.HasColor(localMode);
 
-    /// <summary>多色效果需要七个色槽 + 色索引 8；单槽会被固件当成单色而压成同一画面。</summary>
+    /// <summary>多色效果需要七个色槽；单色效果按固件实测填七槽同色。</summary>
     internal static bool IsPalette(int localMode) => EffectRegistry.IsPalette(localMode);
 
     internal static bool HasSpeed(int localMode) => EffectRegistry.HasSpeed(localMode);

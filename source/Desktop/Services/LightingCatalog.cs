@@ -160,7 +160,9 @@ internal static class LightingCatalog
             };
         }
         var groups = new System.Collections.Generic.List<(string Category, (int Mode, string Name)[] Items)>();
-        foreach (var group in HidEffectRows.GroupBy(row => row.Category))
+        foreach (var group in HidEffectRows
+            .Where(row => MROToolkit.Contracts.EffectRegistry.IsVerified(row.Mode))
+            .GroupBy(row => row.Category))
         {
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
         }

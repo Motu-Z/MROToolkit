@@ -34,6 +34,14 @@ internal enum EffectStatus
     Pending
 }
 
+internal enum EffectDirectionKind
+{
+    None,
+    Binary,
+    Wave4,
+    ExtendedWave
+}
+
 /// <summary>
 /// 效果家族/变体注册表：本地模式（0..23）与固件码（1000+码）的唯一数据源。
 /// <para>EditableColor 是界面颜色行兼容标记；Color 是下发/存档实际使用的配色行为。</para>
@@ -48,7 +56,7 @@ internal sealed record EffectVariant(
     EffectColorBehavior Color,
     bool EditableColor,
     bool Speed,
-    bool Direction,
+    EffectDirectionKind Direction,
     EffectStatus Status,
     bool ExtendedWavesOnly = false,
     bool RequiresFirmware20 = false);
@@ -107,7 +115,11 @@ internal static class EffectRegistry
 
     internal static bool HasSpeed(int mode) => Find(mode)?.Speed ?? false;
 
-    internal static bool HasDirection(int mode) => Find(mode)?.Direction ?? false;
+    internal static EffectDirectionKind DirectionOf(int mode) => Find(mode)?.Direction ?? EffectDirectionKind.None;
+
+    internal static bool HasDirection(int mode) => DirectionOf(mode) != EffectDirectionKind.None;
+
+    internal static bool IsVerified(int mode) => Find(mode)?.Status == EffectStatus.Verified;
 
     internal static int FallbackFirmwareMode => FirmwareBase + 3;
 
@@ -141,34 +153,34 @@ internal static class EffectRegistry
 
             Firmware("static", 1, EffectColorBehavior.Single, editableColor: true, speed: false),
             Firmware("breathing", 2, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Firmware("wave", 3, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: true),
-            Firmware("random-dot", 4, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Firmware("wave", 3, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
+            Firmware("random-dot", 4, EffectColorBehavior.Single, editableColor: true, speed: false, direction: EffectDirectionKind.Binary),
             Firmware("flow-rainbow", 5, EffectColorBehavior.None, editableColor: false, speed: true),
-            Firmware("ripple", 6, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Firmware("ripple", 6, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
             Firmware("dawn", 7, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("marquee", 9, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: true),
+            Firmware("marquee", 9, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
             Firmware("raindrop", 10, EffectColorBehavior.Single, editableColor: true, speed: true),
             Firmware("aurora", 14, EffectColorBehavior.Palette7, editableColor: false, speed: true),
-            Firmware("spark", 17, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Firmware("spark", 17, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
             Firmware("blink", 18, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware("mix", 19, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware("gaming", 21, EffectColorBehavior.Palette7, editableColor: false, speed: false),
             Firmware("ripple-o", 22, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware("thinking", 33, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
             Firmware("colorful-wave", 52, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled, requiresFirmware20: true),
-            Firmware("smooth-sine", 163, EffectColorBehavior.None, editableColor: false, speed: true, direction: true, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware("smooth-interlace", 164, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware("smooth-diagonal", 165, EffectColorBehavior.None, editableColor: false, speed: true, direction: true, status: EffectStatus.Disabled, extendedWavesOnly: true)
+            Firmware("smooth-sine", 163, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
+            Firmware("smooth-interlace", 164, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
+            Firmware("smooth-diagonal", 165, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true)
         };
         return list.ToArray();
     }
 
     private static EffectVariant Local(string family, EffectGroup group, int mode, EffectColorBehavior color,
         bool editableColor, bool speed, EffectStatus status = EffectStatus.Verified) =>
-        new("local:" + mode, family, group, EffectBackend.Local, mode, 0, color, editableColor, speed, false, status);
+        new("local:" + mode, family, group, EffectBackend.Local, mode, 0, color, editableColor, speed, EffectDirectionKind.None, status);
 
     private static EffectVariant Firmware(string family, int code, EffectColorBehavior color, bool editableColor,
-        bool speed, bool direction = false, EffectStatus status = EffectStatus.Verified,
+        bool speed, EffectDirectionKind direction = EffectDirectionKind.None, EffectStatus status = EffectStatus.Verified,
         bool extendedWavesOnly = false, bool requiresFirmware20 = false) =>
         new("fw:" + code, family, EffectGroup.Firmware, EffectBackend.Firmware, FirmwareBase + code, code,
             color, editableColor, speed, direction, status, extendedWavesOnly, requiresFirmware20);

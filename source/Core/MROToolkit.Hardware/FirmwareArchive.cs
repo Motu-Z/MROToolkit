@@ -1,8 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
-using MROToolkit.Contracts;
-using MROToolkit.Hardware.KeyboardWelcome;
 
 namespace MROToolkit.Hardware;
 
@@ -15,7 +12,8 @@ public sealed class FirmwareArchive
 
 	public int Brightness { get; init; } = 50;
 
-	public bool Reverse { get; init; }
+	/// <summary>方向字节：波浪/跑马 1..4，按键类 0/1；其余按模式归一为 0。</summary>
+	public int Direction { get; init; }
 
 	public Color[] Colors { get; init; } = DefaultColors;
 
@@ -24,19 +22,28 @@ public sealed class FirmwareArchive
 		Color.Red, Color.FromArgb(255, 128, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta
 	};
 
-	/// <summary>清 08H 通道 → 色槽 → 效果帧；persist=true 时末字节为保存位，写进键盘闪存。</summary>
-	internal static byte[][] BuildFrames(FirmwareArchive archive, byte? firmware, bool persist)
+	/// <summary>校验并归一行参数；模式不可用返回 null。</summary>
+	internal static FirmwareArchive? Resolve(FirmwareArchive? archive, byte? firmware, bool? supportsExtendedWaves = null)
 	{
-		if (archive == null || archive.Colors.Length == 0) throw new ArgumentException("存档至少要有一个颜色", nameof(archive));
-		var frames = new List<byte[]> { new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 } };
-		byte save = (byte)(persist ? 1 : 0);
-		int slots = HidStreamerEffects.IsPalette(archive.Mode) ? 7 : HidStreamerEffects.HasColor(archive.Mode) ? 1 : 0;
-		for (int slot = 0; slot < slots; slot++)
+		if (archive == null) return null;
+		if (!HidStreamerEffects.IsFirmwareAllowed(archive.Mode, firmware, supportsExtendedWaves)) return null;
+		Color[] colors = archive.Colors is { Length: > 0 } source
+			? (Color[])source.Clone()
+			: (Color[])DefaultColors.Clone();
+		if (colors.Length < DefaultColors.Length)
 		{
-			Color item = KeyboardWelcomeProtocol.DeviceColor(archive.Colors[Math.Min(slot, archive.Colors.Length - 1)], firmware);
-			frames.Add(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, save });
+			var padded = new Color[DefaultColors.Length];
+			for (int i = 0; i < padded.Length; i++)
+				padded[i] = i < colors.Length ? colors[i] : DefaultColors[i];
+			colors = padded;
 		}
-		frames.Add(HidStreamerEffects.FirmwareFrame(archive.Mode, firmware, archive.Brightness, archive.Speed, archive.Reverse, persist: persist));
-		return frames.ToArray();
+		return new FirmwareArchive
+		{
+			Mode = archive.Mode,
+			Speed = Math.Clamp(archive.Speed, 1, 10),
+			Brightness = Math.Clamp(archive.Brightness, 1, 100),
+			Direction = HidStreamerEffects.NormalizeDirection(archive.Mode, archive.Direction),
+			Colors = colors
+		};
 	}
 }

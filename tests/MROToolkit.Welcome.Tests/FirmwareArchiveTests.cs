@@ -1,4 +1,7 @@
+using System;
 using System.Drawing;
+using System.Linq;
+using MROToolkit.Contracts;
 using MROToolkit.Hardware;
 using Xunit;
 
@@ -14,44 +17,107 @@ public class FirmwareArchiveTests
         Colors = colors.Length == 0 ? FirmwareArchive.DefaultColors : colors
     };
 
-    // 存档帧序：清 08H → 色槽（保存位 1）→ 效果帧（保存位 1）。
+    // 写序：初始化（Feature + 64B 零 OUT）→ 色槽 7→1 → 效果帧。
     [Fact]
-    public void PaletteArchive_WritesSevenSlotsAndStoreFrame()
+    public void PaletteArchive_WritesInitSlotsAndStoreFrame()
     {
-        byte[][] frames = FirmwareArchive.BuildFrames(Archive(14), 0x20, persist: true);
+        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(14), 0x20, persist: true);
 
-        Assert.Equal(9, frames.Length);
-        Assert.Equal(new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 }, frames[0]);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 255, 0, 0, 0, 1 }, frames[1]);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 255, 0, 255, 0, 1 }, frames[7]);
-        Assert.Equal(new byte[] { 0, 8, 2, 14, 6, 50, 8, 0, 1 }, frames[8]);
+        Assert.Equal(10, set.Writes.Count);
+        Assert.False(set.Writes[0].Output);
+        Assert.Equal(new byte[] { 0, 0x12, 0, 3, 0, 0, 0, 0, 0 }, set.Writes[0].Data);
+        Assert.True(set.Writes[1].Output);
+        Assert.Equal(65, set.Writes[1].Data.Length);
+        Assert.All(set.Writes[1].Data, b => Assert.Equal(0, b));
+        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 255, 0, 255, 0, 1 }, set.Writes[2].Data);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 255, 0, 0, 0, 1 }, set.Writes[8].Data);
+        Assert.Equal(new byte[] { 0, 8, 2, 14, 5, 25, 8, 0, 1 }, set.Writes[9].Data);
     }
 
     [Fact]
-    public void SingleColorArchive_WritesOneSlot()
+    public void SingleColorArchive_FillsSevenSameColorSlots()
     {
-        byte[][] frames = FirmwareArchive.BuildFrames(Archive(1, Color.FromArgb(0, 255, 0)), null, persist: true);
+        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(1, Color.FromArgb(0, 255, 0)), null, persist: true);
 
-        Assert.Equal(3, frames.Length);
-        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 255, 0, 0, 1 }, frames[1]);
-        Assert.Equal(new byte[] { 0, 8, 2, 1, 6, 50, 1, 0, 1 }, frames[2]);
+        Assert.Equal(10, set.Writes.Count);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 0, 255, 0, 0, 1 }, set.Writes[2].Data);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 255, 0, 0, 1 }, set.Writes[8].Data);
+        Assert.Equal(new byte[] { 0, 8, 2, 1, 5, 25, 8, 0, 1 }, set.Writes[9].Data);
     }
 
     [Fact]
-    public void NoColorArchive_WritesEffectFrameOnly()
+    public void NoColorArchive_WritesInitAndEffectFrameOnly()
     {
-        byte[][] frames = FirmwareArchive.BuildFrames(Archive(5), null, persist: true);
+        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(5), null, persist: true);
 
-        Assert.Equal(2, frames.Length);
-        Assert.Equal(new byte[] { 0, 8, 2, 5, 6, 50, 0, 0, 1 }, frames[1]);
+        Assert.Equal(3, set.Writes.Count);
+        Assert.Equal(new byte[] { 0, 8, 2, 5, 5, 25, 8, 0, 1 }, set.Writes[2].Data);
     }
 
     // 预览与退出交还不能写闪存：保存位恒为 0。
     [Fact]
     public void PreviewArchive_NeverSetsSaveByte()
     {
-        byte[][] frames = FirmwareArchive.BuildFrames(Archive(14), null, persist: false);
+        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(Archive(14), null, persist: false);
 
-        Assert.All(frames, frame => Assert.Equal(0, frame[8]));
+        Assert.All(set.Writes, write => Assert.Equal(0, write.Data[^1]));
+    }
+
+    [Fact]
+    public void WaveDirectionRoundTripsThroughSlots()
+    {
+        var archive = new FirmwareArchive { Mode = 1003, Direction = 4, Speed = 7, Brightness = 80 };
+        FirmwareFrameSet set = FirmwareFrameSet.FromArchive(archive, 0x20, persist: false);
+
+        Assert.Equal((byte)4, set.EffectFrame[7]);
+        Assert.Equal((byte)3, set.EffectFrame[4]);
+        Assert.Equal((byte)40, set.EffectFrame[5]);
+    }
+
+    [Theory]
+    [InlineData(1007)]
+    [InlineData(1018)]
+    [InlineData(5)]
+    [InlineData(0)]
+    public void DisabledOrLocalModeIsRejected(int mode)
+    {
+        var archive = new FirmwareArchive { Mode = mode };
+
+        Assert.Null(FirmwareArchive.Resolve(archive, 0x20));
+        Assert.Throws<ArgumentException>(() => FirmwareFrameSet.FromArchive(archive, 0x20, persist: true));
+        Assert.Equal(1003, HidStreamerEffects.ResolveArchiveMode(mode));
+    }
+
+    [Fact]
+    public void ResolveNormalizesDirectionColorsAndClamps()
+    {
+        var archive = new FirmwareArchive
+        {
+            Mode = 1003,
+            Direction = 9,
+            Speed = 99,
+            Brightness = 200,
+            Colors = new[] { Color.FromArgb(10, 20, 30) }
+        };
+
+        FirmwareArchive valid = FirmwareArchive.Resolve(archive, 0x20);
+
+        Assert.NotNull(valid);
+        Assert.Equal(1, valid.Direction);
+        Assert.Equal(10, valid.Speed);
+        Assert.Equal(100, valid.Brightness);
+        Assert.Equal(7, valid.Colors.Length);
+        Assert.Equal(Color.FromArgb(10, 20, 30).ToArgb(), valid.Colors[0].ToArgb());
+        Assert.Equal(FirmwareArchive.DefaultColors[1].ToArgb(), valid.Colors[1].ToArgb());
+    }
+
+    [Fact]
+    public void VisibleFirmwareListOnlyContainsVerifiedCodes()
+    {
+        var visible = new[] { 1, 2, 3, 4, 5, 6, 7, 9, 10, 14, 17, 18, 19, 21, 22, 33, 52, 163, 164, 165 }
+            .Where(code => HidStreamerEffects.IsFirmwareAllowed(1000 + code, 0x20))
+            .ToArray();
+
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21 }, visible);
     }
 }

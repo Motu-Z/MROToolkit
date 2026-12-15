@@ -6,7 +6,7 @@ namespace MROToolkit.Tests;
 
 public class PersistFrameTests
 {
-    private static byte[] Frame(bool persist) => HidStreamerEffects.FirmwareFrame(1000 + 3, 0x20, 80, 5, false, persist: persist);
+    private static byte[] Frame(bool persist) => HidStreamerEffects.FirmwareFrame(1000 + 3, 0x20, 80, 5, 2, persist: persist);
 
     [Fact]
     public void FirmwareFrame_SaveByteFollowsPersist()
