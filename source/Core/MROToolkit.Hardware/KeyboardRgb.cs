@@ -312,9 +312,9 @@ public class KeyboardRgb : IDisposable
 		byte save = (byte)(persist ? 1 : 0);
 		if (HidStreamerEffects.IsPalette(mode))
 		{
-			for (int slot = 0; slot < FirmwarePalette.Length; slot++)
+			for (int slot = 0; slot < FirmwareColors.Length; slot++)
 			{
-				Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwarePalette[slot], _lightingFirmware);
+				Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwareColors[slot], _lightingFirmware);
 				if (!stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, save })) return false;
 			}
 		}
@@ -326,11 +326,82 @@ public class KeyboardRgb : IDisposable
 		return true;
 	}
 
-	/// <summary>多色固件效果（极光/游戏）的七个色槽，与欢迎模式默认配色一致。</summary>
-	private static readonly Color[] FirmwarePalette =
+	/// <summary>多色固件效果（极光/电竞）的七个色槽；应用内下发与存档共用。</summary>
+	public Color[] FirmwareColors = (Color[])FirmwareArchive.DefaultColors.Clone();
+
+	private int _archiveMode;
+	private int _archiveSpeed = 5;
+	private int _archiveLight = 50;
+	private bool _archiveReverse;
+	private readonly Color[] _archiveColors = (Color[])FirmwareArchive.DefaultColors.Clone();
+
+	/// <summary>存档的固件灯效；没有存档返回 null。</summary>
+	public FirmwareArchive? Archive => _archiveMode > 0
+		? new FirmwareArchive
+		{
+			Mode = _archiveMode,
+			Speed = _archiveSpeed,
+			Brightness = _archiveLight,
+			Reverse = _archiveReverse,
+			Colors = (Color[])_archiveColors.Clone()
+		}
+		: null;
+
+	/// <summary>把一套固件灯效写进键盘闪存（保存位=1），写完立刻顶回当前播放帧。</summary>
+	public bool SaveArchive(FirmwareArchive archive)
 	{
-		Color.Red, Color.FromArgb(255, 128, 0), Color.Yellow, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta
-	};
+		if (archive == null || archive.Colors.Length == 0) return false;
+		bool sent = RunFirmwareWelcomeCommand(stream =>
+		{
+			byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: true);
+			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
+			_firmwarePlayback = true;
+			Logger.WriteError($"[kb-archive] 存档 mode={archive.Mode} 保存=1 帧 {written}/{frames.Length}");
+			return written == frames.Length;
+		}, resumePreviousMode: true, holdMs: 0);
+		if (!sent) return false;
+		_archiveMode = archive.Mode;
+		_archiveSpeed = Math.Clamp(archive.Speed, 1, 10);
+		_archiveLight = Math.Clamp(archive.Brightness, 1, 100);
+		_archiveReverse = archive.Reverse;
+		Array.Copy(archive.Colors, _archiveColors, Math.Min(archive.Colors.Length, _archiveColors.Length));
+		SaveConfig();
+		return true;
+	}
+
+	/// <summary>在键盘上试播一套固件灯效（不写闪存），播完切回当前效果。</summary>
+	public bool PreviewArchive(FirmwareArchive archive, int seconds = 3)
+	{
+		if (archive == null || archive.Colors.Length == 0) return false;
+		return RunFirmwareWelcomeCommand(stream =>
+		{
+			byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: false);
+			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
+			_firmwarePlayback = true;
+			Logger.WriteError($"[kb-archive] 预览 mode={archive.Mode} 保存=0 帧 {written}/{frames.Length}");
+			return written == frames.Length;
+		}, resumePreviousMode: true, holdMs: Math.Clamp(seconds, 1, 10) * 1000);
+	}
+
+	/// <summary>丢掉本机存档记录；键盘闪存里那份要靠下一次保存覆盖。</summary>
+	public void ClearArchive()
+	{
+		_archiveMode = 0;
+		SaveConfig();
+	}
+
+	/// <summary>回读键盘当前固件灯效（0x88）：效果码、速度档、亮度、方向字节；读不到返回 null。</summary>
+	public (int Effect, int Speed, int Brightness, int Direction)? ReadStoredFirmware()
+	{
+		byte[]? read = null;
+		bool ok = RunFirmwareWelcomeCommand(stream =>
+		{
+			read = KeyboardWelcomeProtocol.ReadLighting(stream, Logger.WriteError, "灯效存档");
+			return read != null;
+		}, resumePreviousMode: true, holdMs: 0);
+		if (!ok || read == null || read.Length < 8) return null;
+		return (read[3], 11 - Math.Clamp((int)read[4], 1, 10), read[5], read[7]);
+	}
 
 	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。</summary>
 	public volatile bool UseGlobalInput = true;
@@ -1390,7 +1461,7 @@ public class KeyboardRgb : IDisposable
 	}
 
 	/// <summary>暂停帧流，串行发送固件帧，再按最新意图恢复。</summary>
-	internal bool RunFirmwareWelcomeCommand(Func<HidDeviceWin, bool> command, bool resumePreviousMode)
+	internal bool RunFirmwareWelcomeCommand(Func<HidDeviceWin, bool> command, bool resumePreviousMode, int holdMs = 1500)
 	{
 		if (!Monitor.TryEnter(_firmwareWriteGate)) return false;
 		try
@@ -1416,7 +1487,7 @@ public class KeyboardRgb : IDisposable
 					sent = !_ending && !_reconnecting && commandStream != null && command(commandStream);
 				}
 				// Keep software frames paused while the keyboard handles the welcome command.
-				if (sent) Thread.Sleep(1500);
+				if (sent && holdMs > 0) Thread.Sleep(holdMs);
 				return sent;
 			}
 			catch (Exception ex)
@@ -1476,7 +1547,9 @@ public class KeyboardRgb : IDisposable
 		lock (_startLock)
 		{
 			if (_disposed) return false;
-			if (_handedBackToFirmware || _firmwarePlayback) return true;
+			if (_handedBackToFirmware) return true;
+			// 有存档时即使当前跑的是固件效果也要切到存档：存档才是「退出后留下的那套」。
+			if (_firmwarePlayback && _archiveMode <= 0) return true;
 			bool handedBack = HandBackToFirmwareCore();
 			if (handedBack) _handedBackToFirmware = true;
 			return handedBack;
@@ -1505,6 +1578,14 @@ public class KeyboardRgb : IDisposable
 			lock (_lock)
 			{
 				if (_stream == null) return false;
+				if (Archive is { } archive)
+				{
+					// 存档优先：退出后键盘自己跑存档的那套（闪存已存，这里不再写 eFlash）。
+					byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: false);
+					int written = KeyboardWelcomeProtocol.WriteFrames(frames, _stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
+					Logger.WriteError($"[kb-archive] 退出交还存档（mode={archive.Mode} · 保存=0 · 帧 {written}/{frames.Length}）");
+					return written == frames.Length;
+				}
 				if (HidStreamerEffects.IsFirmware(previous))
 				{
 					// 退出后键盘自己跑当前固件效果：重发一次（闪存在应用时已保存，这里不写 eFlash）。
@@ -3388,6 +3469,11 @@ public class KeyboardRgb : IDisposable
 		handler.AppendLiteral("inputGlobal=");
 		handler.AppendFormatted(UseGlobalInput ? 1 : 0);
 		stringBuilder39.AppendLine(ref handler);
+		stringBuilder.AppendLine($"archiveMode={_archiveMode}");
+		stringBuilder.AppendLine($"archiveSpeed={_archiveSpeed}");
+		stringBuilder.AppendLine($"archiveLight={_archiveLight}");
+		stringBuilder.AppendLine($"archiveReverse={(_archiveReverse ? 1 : 0)}");
+		stringBuilder.AppendLine("archiveColors=" + Colors(_archiveColors));
 		return stringBuilder.ToString();
 		static string Colors(IEnumerable<Color> values)
 		{
@@ -3476,6 +3562,9 @@ public class KeyboardRgb : IDisposable
 			case "staticColors":
 				LoadColors(text2, StaticColors);
 				continue;
+			case "archiveColors":
+				LoadColors(text2, _archiveColors);
+				continue;
 			}
 			if (int.TryParse(text2, out var result))
 			{
@@ -3483,6 +3572,18 @@ public class KeyboardRgb : IDisposable
 				{
 				case "mode":
 					_lastSavedMode = result;
+					break;
+				case "archiveMode":
+					_archiveMode = result;
+					break;
+				case "archiveSpeed":
+					_archiveSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "archiveLight":
+					_archiveLight = Math.Clamp(result, 1, 100);
+					break;
+				case "archiveReverse":
+					_archiveReverse = result != 0;
 					break;
 				case "brightness":
 					Brightness = Math.Clamp(result, 0, 100);
