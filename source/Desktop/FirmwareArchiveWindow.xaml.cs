@@ -126,8 +126,11 @@ public partial class FirmwareArchiveWindow : Window
         await ReadAsync();
     }
 
-    private void Light_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) =>
-        LightText.Text = ((int)Math.Round(e.NewValue)).ToString();
+    private void Light_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (LightText != null)
+            LightText.Text = ((int)Math.Round(e.NewValue)).ToString();
+    }
 
     private async void Read_Click(object sender, RoutedEventArgs e) => await ReadAsync();
 
