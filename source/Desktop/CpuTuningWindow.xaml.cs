@@ -254,7 +254,7 @@ public partial class CpuTuningWindow : Window
 
     private void AddPerCoreSection(CpuTuningProbe probe, bool useCurrent)
     {
-
+        // 即使本机 SKU 锁了 CO 写入，也把每核输入框铺出来（置灰但可见）；
         // 不再用 PerCoreWrite 作为“是否显示”的唯一条件。
         CpuTuningOption? option = probe.Options.FirstOrDefault(o => o.Id == "amd-co")
             ?? probe.Options.FirstOrDefault(o => o.PerCoreWrite);

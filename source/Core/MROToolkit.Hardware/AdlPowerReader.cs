@@ -85,10 +85,13 @@ internal static class AdlPowerReader
 	[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 	private static extern int ADL2_New_QueryPMLogData_Get(IntPtr context, int adapterIndex, ref PmLogOutput data);
 
+	/// <summary>⭐ ADL 是否可用（初始化成功；只读）✅</summary>
 	internal static bool Available => EnsureInitialized();
 
+	/// <summary>⭐ 最近一次读数是否被冻结判据判定为「疑似冻结」✅</summary>
 	internal static bool Frozen => _frozen;
 
+	/// <summary>⭐ 只读读取一次 AMD 核显功耗（W）；不可用/读不到返回 false。⛔ 不做任何写操作。</summary>
 	internal static bool TryRead(out float watts, out string source)
 	{
 		watts = 0f;
@@ -165,7 +168,7 @@ internal static class AdlPowerReader
 			{
 				continue;
 			}
-
+			// ADL PMLog 不同代际单位不同：>1000 视为 mW，否则视为 W（两种都打印原始值便于本机核对）✅
 			float raw = bestValue;
 			float normalized = (raw > 1000f) ? (raw / 1000f) : raw;
 			watts = normalized;

@@ -7,6 +7,13 @@ using MROToolkit.Diagnostics;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 界面线程相位计时：包裹指定代码块，超过阈值时记录耗时；
+/// 另起后台心跳向界面线程投递空操作，回包延迟超过阈值时记录当时正在执行的相位。
+/// 有可见界面且 log_level=all 时采集相位和心跳数据。
+/// <para>⚠️ 测量本身不能变成负担：界面线程一旦排不过来，心跳空操作会堆积、日志行会暴增，
+/// 反过来把界面压得更死。所以这里投递有心跳上限、日志按时间限流、并定期给一条汇总。</para>
+/// </summary>
 internal static class UiTrace
 {
     private const int PhaseThresholdMs = 40;
@@ -24,6 +31,11 @@ internal static class UiTrace
     private static int _enabledCached;
     private static long _enabledCheckedAt;
 
+    /// <summary>
+    /// 是否开启相位计时：读 log_level=all，按 3 秒缓存。
+    /// 以前是启动时只读一次，改了配置必须重启才生效（本机为了抓一次数据要多退一次）；
+    /// 现在改完配置几秒内自动生效，抓完调回 error 也立即停止计时。
+    /// </summary>
     private static bool Enabled
     {
         get

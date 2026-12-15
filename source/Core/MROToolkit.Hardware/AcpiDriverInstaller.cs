@@ -105,7 +105,7 @@ internal static class AcpiDriverInstaller
 			AppConfig.Flush();
 			Logger.WriteError("[acpi-drv] 设备打不开 ⇒ 用安装目录里的驱动装一次：" + inf);
 			int code = RunPnputil(inf, out string output);
-
+			// 只导入驱动包不会创建设备节点（控制台卸载时用 devcon 删过 ACPI\INOU0000），
 			// 所以导入后再让 PnP 重新枚举一次，节点才会回来并绑定驱动。
 			bool scanned = false;
 			if (!WaitForDevice(3))

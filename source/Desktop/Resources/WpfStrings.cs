@@ -713,6 +713,7 @@ public static class WpfStrings
     public static string PawnInstallReturn => Get("PawnInstallReturn");
     public static string PawnInstallFailed => Get("PawnInstallFailed");
 
+    // 2026-10-26（task-33）：快捷开关/更多开关动态中文收口（磁贴标签与 开/关/自动/未知 状态、下发结果）。
     public static string QuickTileToggled => Get("QuickTileToggled");
     public static string QuickTileToggleFailed => Get("QuickTileToggleFailed");
     public static string MoreSwitchToggled => Get("MoreSwitchToggled");
@@ -737,6 +738,7 @@ public static class WpfStrings
     public static string IgpuSavingCurrentUnsupported => Get("IgpuSavingCurrentUnsupported");
     public static string AutoOption => Get("AutoOption");
 
+    // 2026-10-26（task-35）：P2 动态中文收口（页面状态 / 后端状态 / 灯光 / 悬浮窗 / 屏幕与会话状态）。
     public static string PageStatusHome => Get("PageStatusHome");
     public static string PageStatusScreen => Get("PageStatusScreen");
     public static string PageStatusLighting => Get("PageStatusLighting");
@@ -783,6 +785,7 @@ public static class WpfStrings
     public static string StatusLightSavedOffline => Get("StatusLightSavedOffline");
     public static string StatusLightEditFailed => Get("StatusLightEditFailed");
 
+    // 2026-10-26（task-37）：自定义模式/快捷磁贴/首启窗口英文资源收口。
     public static string CustomUnsetMark => Get("CustomUnsetMark");
     public static string CustomPowerWallUnsetHint => Get("CustomPowerWallUnsetHint");
     public static string CustomConfigSuffixFormat => Get("CustomConfigSuffixFormat");
@@ -795,6 +798,7 @@ public static class WpfStrings
     public static string QuickTilePickerMaxFormat => Get("QuickTilePickerMaxFormat");
     public static string QuickTilePickerMaxCurrentFormat => Get("QuickTilePickerMaxCurrentFormat");
 
+    // task-38: ServiceResult.Detail / remaining interactive status strings
     public static string StatusReadbackSuffix => Get("StatusReadbackSuffix");
     public static string UnitMinutesSuffix => Get("UnitMinutesSuffix");
     public static string UnitDevicesSuffix => Get("UnitDevicesSuffix");
@@ -928,6 +932,7 @@ public static class WpfStrings
     public static string OverlayUsbCPower => Get("OverlayUsbCPower");
     public static string OverlayExternalPower => Get("OverlayExternalPower");
 
+    // task-38 pass 2
     public static string SettingsLoadExceptionPrefix => Get("SettingsLoadExceptionPrefix");
     public static string OverlayStateToggled => Get("OverlayStateToggled");
     public static string OverlayPositionReset => Get("OverlayPositionReset");
@@ -965,6 +970,7 @@ public static class WpfStrings
     public static string PowerSourceChangedReason => Get("PowerSourceChangedReason");
     public static string BatteryInfoDash => Get("BatteryInfoDash");
 
+    // task-38 pass 3
     public static string LightTitleLogo => Get("LightTitleLogo");
     public static string LightTitleLightbar => Get("LightTitleLightbar");
     public static string LightTitleHinge => Get("LightTitleHinge");
@@ -995,6 +1001,7 @@ public static class WpfStrings
     public static string LightSingleWhiteBacklight => Get("LightSingleWhiteBacklight");
     public static string ClosingParen => Get("ClosingParen");
 
+    // 2026-10-26（task-39）：剩余窗口英文资源收口（CPU 调优/键盘/灯编辑器/反馈/GPU 重启/显示效果/更新/外设来源）。
     public static string CpuFmaxPrefix => Get("CpuFmaxPrefix");
     public static string CpuAutoApplyConfirm => Get("CpuAutoApplyConfirm");
     public static string CpuAutoApplyOn => Get("CpuAutoApplyOn");

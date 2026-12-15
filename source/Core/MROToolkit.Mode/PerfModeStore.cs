@@ -13,6 +13,7 @@ public static class PerfModeStore
 
 	internal const string LastCustomKey = "perf_last_custom";
 
+	// （开机档位重放）：用户最后一次明确选的档位，与 perf_active 分开保存。
 	internal const string BootIntentKey = "perf_boot_intent";
 
 	// 工作模式（办公档）的两个预设：标准 / 节能。两者在 EC 上写的是同一个档位值，
@@ -90,6 +91,7 @@ public static class PerfModeStore
 		}
 	}
 
+	// （开机档位重放）：把"用户意图"与"当前状态"分开。启动对账会按固件回读改写 ActiveModeId，
 	// 若意图只存在那里，固件一旦回默认档，重启后就没有依据可重放了。
 	public static string? BootIntentId
 	{
@@ -159,6 +161,10 @@ public static class PerfModeStore
 		return AppConfig.Get(name);
 	}
 
+	/// <summary>
+	/// 一次性清理旧版本留下的强冷配置键（自定义档的 fanboost 与基准键）。
+	/// <para>强冷现在只有快捷开关一个入口，这些键已不再读取，留着只会让人误会"配置里有强冷"。</para>
+	/// </summary>
 	internal static void CleanupLegacyFanBoostKeys()
 	{
 		try
@@ -238,6 +244,7 @@ public static class PerfModeStore
 		}
 	}
 
+	/// <summary>曲线温度轴：新键优先；缺失时回退到旧的外部配置键（老版本存过的曲线不会丢）。</summary>
 	private static byte[]? GetCurveTemps(string id, string field, string legacyKey)
 	{
 		int[]? values = GetCurve(id, field);
@@ -325,7 +332,7 @@ public static class PerfModeStore
 			GpuOverclockOn = GetBool(id, "ocon"),
 			GpuCoreOffset = GetInt(id, "occore"),
 			GpuMemoryOffset = GetInt(id, "ocmem"),
-
+			// 强冷只有快捷开关一个入口（2026-11-27 已定）：任何档位都不再读写这一项，旧存档值一律忽略。
 			FanBoost = null,
 			FanSwitchSpeedOn = GetBool(id, "fsson"),
 			FanSwitchSpeedMs = GetInt(id, "fss"),
@@ -607,11 +614,11 @@ public static class PerfModeStore
 		{
 			string text4 = AppConfig.Get("performance_mode") switch
 			{
-				0 => PerfModeDefinition.BuiltInId(PerfModeKind.Balanced),
-				1 => PerfModeDefinition.BuiltInId(PerfModeKind.Turbo),
-				2 => PerfModeDefinition.BuiltInId(PerfModeKind.Silent),
-				3 => text3,
-				_ => null,
+				0 => PerfModeDefinition.BuiltInId(PerfModeKind.Balanced), 
+				1 => PerfModeDefinition.BuiltInId(PerfModeKind.Turbo), 
+				2 => PerfModeDefinition.BuiltInId(PerfModeKind.Silent), 
+				3 => text3, 
+				_ => null, 
 			};
 			if (text4 != null)
 			{

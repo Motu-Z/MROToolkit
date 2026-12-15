@@ -9,6 +9,11 @@ using System.Threading;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 免 GCU 的核显省电热切：root\WMI AcpiTest_MULong GetSetULong。
+/// cmd=3 addr=3 支持位（85 支持/170 不支持），addr=2 状态位，addr=1 ON/OFF。
+/// 写入前停 NVIDIA 显示容器；写入后三重校验，失败回滚。
+/// </summary>
 internal static class AcpiGpuHotSwitch
 {
     private const string WmiClass = "root\\WMI";
@@ -341,7 +346,7 @@ internal static class AcpiGpuHotSwitch
             }
             if (instances.Count == 0)
             {
-
+                // 本机根本没有独显设备：不写待办标记，免得每次开机都白跑一遍。
                 detail = "保底拉回跳过 · 未发现 NVIDIA 显示设备";
                 Logger.WriteError("[pnp-gpu] " + detail);
                 return false;
@@ -361,6 +366,7 @@ internal static class AcpiGpuHotSwitch
             }
             log.Append(" · 设备实例=").Append(instances.Count).Append(" 新启用=").Append(enabledCount);
 
+            // 第 4 步：启动 NVIDIA 容器服务（用户态驱动）
             RestoreContainers(new[] { "NVDisplay.ContainerLocalSystem", "NVContainerLocalSystem" });
 
             // 第 5 步：校验，未就绪时每 5 秒补一次重新扫描
@@ -597,6 +603,7 @@ internal static class AcpiGpuHotSwitch
         }
         return killed;
     }
+
 
     private static bool TryReadRaw(ulong raw, out ulong value)
     {

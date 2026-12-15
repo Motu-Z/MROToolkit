@@ -538,7 +538,7 @@ internal static class UpdateInstaller
 				UseShellExecute = false,
 				CreateNoWindow = true,
 				WorkingDirectory = text,
-				ArgumentList =
+				ArgumentList = 
 				{
 					"--apply-update",
 					newExePath,

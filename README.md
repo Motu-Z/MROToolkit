@@ -1,144 +1,297 @@
-# MROToolkit
+# MROToolkit (MRT)
+MROToolkit 基于 [L-Mechrevo-Next](https://github.com/xmsjx/L-Mechrevo-Next) 开发。
+**中文** | [English](README.en.md)
 
-[![Windows CI](https://github.com/xmsjx/MROToolkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xmsjx/MROToolkit/actions/workflows/ci.yml) ![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+MROToolkit（MRT）是一个适配机械革命等多机型的开源控制台。集成多种控制接口和方式，把性能模式、自定义功耗、键盘灯效、屏幕与电池等常用控制收进一个轻量窗口；机型不支持的入口会自动隐藏。
 
-**中文** · [English](README.en.md)
+## 界面总览
 
-**MROToolkit（MRT）** 是一款免费开源的 Windows 笔记本控制工具，面向机械革命及部分兼容机型。你可以在同一个窗口里切换性能模式、调整风扇曲线、管理充电上限，也可以在游戏时用悬浮窗查看温度、功耗和风扇转速。
+主界面同时提供**迷你窗**和**宽屏**两种形态，内容一致，只改变布局与信息密度：
 
-[下载与版本记录](https://github.com/xmsjx/MROToolkit/releases) · [机型兼容性](#机型兼容性) · [反馈问题](https://github.com/xmsjx/MROToolkit/issues) · [从源码构建](#从源码构建)
+- 迷你窗：紧凑纵向布局，适合日常驻留。
+- 宽屏：横向仪表盘，适合放在桌面侧边查看完整遥测与设置。
+- 两种形态都支持折叠分组、快捷键、悬浮窗和托盘操作。
 
-<a href="docs/images/dashboard-wide.png"><img src="docs/images/dashboard-wide.png" alt="dashboard wide" width="620"></a>
+<p>
+<img src="docs/images/1-dashboard-mini.png" width="330" alt="迷你窗">
+<img src="docs/images/1-dashboard-wide.png" width="760" alt="宽屏主页">
+</p>
 
-## 安装与上手
+### 外观自定义
 
-1. 在 [Releases](https://github.com/xmsjx/MROToolkit/releases) 中展开对应版本的 **Assets**，下载名称以 `-setup.exe` 结尾的安装包。若尚无安装包，可按下文从源码构建。
-2. 在 Windows 10 或 11 的 x64 系统上运行安装包。若系统提示缺少运行时，请安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0)。
-3. 启动 MRT，等左上角显示 **已就绪**。在首页选择性能模式，点击右上角的 **小窗** 或 **宽屏** 切换布局。
+界面不只有深色/浅色两套固定主题，还可以按自己的桌面环境调整：
 
-MRT 免费提供全部功能。你可以在软件内点击 **检查更新** 获取新版本。
+- **浅色 / 深色 / 跟随系统** 三种模式。
+- **强调色**：预设色板或自定义颜色。
+- **背景图**：迷你窗和宽屏分别选择背景图。
+- **透明度**：背景图、背板、底栏、卡片和按钮的不透明度可分别调整。
+- **背景遮罩**：独立调节背景图上的遮罩强度，保证文字可读。
+- **宽屏专用背景**：宽屏可以使用与迷你窗不同的背景图。
 
-## 三种方式查看和控制电脑
+<img src="docs/images/settings-appearance.png" width="380" alt="外观与设置">
 
-**宽屏** 适合把温度、功耗和转速放在一起看。需要精细调整时，从左侧导航进入自定义性能、风扇曲线、屏幕或灯光页面。
 
-**迷你窗** 集中了常用档位和快捷开关。点击快捷开关区的 **自定义**，可以把常用操作放到手边。
+## 源码
 
-<details>
-<summary>查看迷你窗</summary>
+当前源码在仓库根目录：
 
-<a href="docs/images/dashboard-mini.png"><img src="docs/images/dashboard-mini.png" alt="MROToolkit 迷你窗" width="260"></a>
+- `source/Core/`：共享硬件与业务代码
+- `source/Contracts/`：跨层数据契约
+- `source/Desktop/`：WPF 界面
+- `source/Dependencies/`：编译所需的第三方引用程序集
+- `source/Build/`：分层检查与语言资源整理
+- `installer-src/`：安装脚本与资源
 
-</details>
+## 本地编译
 
-**悬浮窗** 可以在主窗口收起后继续显示选定的传感器数据。CPU 和 GPU 分行排列，便于对照负载变化时的温度和风扇响应。
+使用 .NET 10 SDK，首次完整构建会还原测试依赖。详见[开发指南](docs/ARCHITECTURE.md)。
 
-<a href="docs/images/sensor-overlay.png"><img src="docs/images/sensor-overlay.png" alt="sensor overlay" width="320"></a>
-
-## 功能一览
-
-### 性能与散热
-
-在首页切换静音、平衡、狂暴或自定义模式。支持双狂暴的机型还可分别选择静音狂暴和高能狂暴。显卡模式支持核显、混合或独显直连，具体选项由设备决定。
-
-* **自定义性能**　为不同场景保存配置，组合 Windows 电源模式、CPU 功耗与温度限制、GPU 动态加速和超频偏移。
-* **风扇曲线**　选择要编辑的配置，拖动温度节点调整风扇占空比。顶部实时显示温度、功耗和转速，方便比较调整前后的变化。
-* **强冷**　点击快捷开关或按默认快捷键 `Ctrl + Shift + Q` 开启或关闭强冷。
-
-<details>
-<summary>查看自定义性能和风扇曲线</summary>
-
-<a href="docs/images/custom-performance.png"><img src="docs/images/custom-performance.png" alt="自定义性能配置" width="400"></a>
-
-<a href="docs/images/fan-curve.png"><img src="docs/images/fan-curve.png" alt="fan curve" width="620"></a>
-
-</details>
-
-### 屏幕与灯光
-
-* **屏幕参数**　选择分辨率、刷新率和 DPI 缩放。切换分辨率或刷新率后，请在 15 秒内确认，超时将恢复原设置。Windows 自定义缩放可能需要注销后生效。
-* **校色与色彩增强**　导入 ICC 配置文件，选择色彩预设，调整色温、饱和度和伽马等参数。
-* **灯光**　按键盘类型调整亮度、颜色和灯效。支持的机型还可控制灯带和 Logo 灯，设置空闲关灯时间或离电自动关灯。
-
-<details>
-<summary>查看屏幕和灯光设置</summary>
-
-<a href="docs/images/display-settings.png"><img src="docs/images/display-settings.png" alt="display settings" width="620"></a>
-
-<a href="docs/images/lighting.png"><img src="docs/images/lighting.png" alt="lighting" width="620"></a>
-
-</details>
-
-### 电池与快捷开关
-
-电池卡片显示可读取的电量、供电方式和充放电信息。支持限充的机型可选择电池保护档位，部分机型还可自定义充电上限。
-
-在 **更多开关** 中可以控制触摸板、摄像头、麦克风、Fn 键锁和 Win 键等。屏幕提示（OSD）跟随软件的深浅色主题。
-
-<details>
-<summary>查看输入设备和键盘快捷开关</summary>
-
-<a href="docs/images/more-switches.png"><img src="docs/images/more-switches.png" alt="more switches" width="620"></a>
-
-</details>
-
-## 机型兼容性
-
-MRT 已为同方（Uniwill）、宝龙达、英众（IP3）及星耀等平台的部分机型提供适配。同一系列也可能使用不同主板、键盘控制器或固件，截图中的可用功能和参数范围以实际设备为准。
-
-|你看到的界面|适用情况|
-|-|-|
-|性能模式占满整行|设备未提供显卡切换功能，按可用档位排列按钮|
-|狂暴按钮右上角出现 OC|独显在位且当前档位支持 GPU 超频|
-|电池卡片只显示状态|设备未提供可用的电池限充控制|
-|设置中可选择 GCU 或 EC|部分同方机型支持两种控制方式，切换后按提示重启 MRT|
-
-部分同方机型可使用以下两种控制模式：
-
-* **GCU 模式**　通过 GCU 服务控制硬件，可与官方控制台共存。MRT 复用兼容的 GCU 服务，不会停止该服务；开启界面隔离时仅关闭官方控制台界面。
-* **EC 模式**　由 MRT 通过系统驱动直接接管设备支持的 EC 功能，不依赖官方控制台。为避免控制冲突，MRT 会关闭官方控制台界面并停止相关 GCU 服务，切回 GCU 模式时会将已安装的 GCU 服务设为 Windows 自动启动。
-
-不同机型提供的模式和功能可能不同，以设置页实际显示的选项为准。
-
-> 调整电压、频率或功耗前，请先保存稳定配置并退出其他同类调节工具。截图中的参数仅用于展示界面。
-
-## 反馈问题与申请适配
-
-请先在 [Issues](https://github.com/xmsjx/MROToolkit/issues) 搜索相同机型或现象。新建问题时，以下信息有助于复现问题。
-
-* **设备**　完整型号、主板编号、CPU、GPU 和 BIOS 版本。
-* **环境**　MRT 版本、Windows 版本、供电状态，以及当前控制方式（如有）。
-* **复现过程**　从哪个页面开始、执行了什么操作、预期结果和实际表现。
-* **诊断信息**　复现后点击 **诊断** 导出诊断包。公开上传前请检查附件中的个人信息。
-
-## 从源码构建
-
-使用 Windows 10 或 11 x64 和 .NET 10 SDK。在仓库根目录运行以下命令。
-
-~~~powershell
+```powershell
+# 完整解决方案
 dotnet build MROToolkit.slnx -c Release
-~~~
 
-可执行文件位于 `source/Desktop/bin/Release/net10.0-windows10.0.19041.0/MROToolkit.exe`。Windows CI 在 `main` 和 `dev` 上执行构建、分层检查与单元测试。工程结构和新机型适配流程见[开发指南](docs/ARCHITECTURE.md)。
+# WPF 界面（会连带构建 Core）
+dotnet build source\MROToolkit.slnx -c Release -p:RunLayerGuard=true
+```
 
-## 许可与致谢
+构建输出中的 `MROToolkit.exe` 为程序入口，主程序集与 `MROToolkit.Core.dll` 位于同一目录。
+需要 .NET 10 SDK（`net10.0-windows10.0.19041.0`）。
 
-MROToolkit 基于 [L-Mechrevo-Next](https://github.com/xmsjx/L-Mechrevo-Next) 重构版继续开发。重构版将 WPF 界面与硬件控制核心分离，提供了 EC 模式、多机型适配、灯光控制、色彩增强和屏幕校色等功能。
+打包成安装包还需本地准备 `installer-src\files\GCU\GCU.7z` 与 `7za.exe`（两者不入库；安装器会把 `7za.exe` 装到软件根目录与 `GCU` 子目录）。
 
-感谢早期项目 [L-Mechrevo](https://github.com/LiangyuLu-lly/L-Mechrevo) 的贡献者，也感谢参与机型测试、反馈问题和提交代码的社区成员。
+## 功能特性
 
-以下项目为 MRT 提供了基础组件或技术参考。
+### 性能模式
 
-|领域|项目|
-|-|-|
-|机型识别与硬件控制|[OpenRevo](https://github.com/faintonce/open-revo)、[JiaolongControl](https://github.com/GaoXanSheng/JiaolongControl)、[DOUZHANZHE-Control](https://github.com/KanzakiK/DOUZHANZHE-Control)、[coreboot](https://github.com/coreboot/coreboot)、[Linux](https://github.com/torvalds/linux)|
-|EC 协议与电池限充|[14XA Uniwill EC](https://github.com/Qxingyue/-14XA-Uniwill-EC-)、[mechrevo-wujie14-ec](https://github.com/viewv/mechrevo-wujie14-ec)、[JiaoLong16Pro-Battery-threshold](https://github.com/Zcodeoooo/JiaoLong16Pro-Battery-threshold)、[uniwill-ec-charge-limit](https://github.com/losewayy/uniwill-ec-charge-limit)|
-|风扇与水冷|[wujie-fan-control](https://github.com/jpy794/wujie-fan-control)、[watercooler-manager](https://github.com/tomups/watercooler-manager)|
-|硬件访问与性能调节|[G-Helper](https://github.com/seerge/g-helper)、[PawnIO](https://github.com/namazso/PawnIO)、[PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)、[intel-undervolt](https://github.com/kitsunyan/intel-undervolt)|
-|AMD SMU|[SMUDebugTool](https://github.com/irusanov/SMUDebugTool)、[ZenStates-Core](https://github.com/irusanov/ZenStates-Core)、[ryzen\_smu](https://github.com/leogx9r/ryzen_smu)、[Universal-x86-Tuning-Utility](https://github.com/JamesCJ60/Universal-x86-Tuning-Utility)、[RyzenAdj](https://github.com/FlyGoat/RyzenAdj)|
-|键盘灯效与显示控制|[BetterRGB](https://github.com/EpicYamo/BetterRGB)、[BetterRGB-ITE8291-Adaptive](https://github.com/ZavierChen/BetterRGB-ITE8291-Adaptive)、[NullSignal](https://github.com/IYATT-yx/NullSignal)|
-|传感器与设备信息|[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)、[NvAPIWrapper](https://github.com/falahati/NvAPIWrapper)、[BlackSharp](https://github.com/Blacktempel/BlackSharp)、[DiskInfoToolkit](https://github.com/Blacktempel/DiskInfoToolkit)、[RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit)|
-|通信与数据处理|[MQTTnet](https://github.com/dotnet/MQTTnet)、[HidSharp](https://github.com/IntergatedCircuits/HidSharp)、[Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json)|
-|界面与系统集成|[WPF](https://github.com/dotnet/wpf)、[.NET Runtime](https://github.com/dotnet/runtime)、[C#/WinRT](https://github.com/microsoft/CsWinRT)、[TaskScheduler](https://github.com/dahall/TaskScheduler)|
+主界面「性能模式」分组提供分段按钮，点按即切换，当前档位高亮：
 
-项目采用 [GPL-3.0-only](LICENSE) 许可证。各组件的许可与贡献说明见[第三方声明](THIRD-PARTY-NOTICES.md)。
+| 模式 | 说明 | 可用性 |
+|---|---|---|
+| 静音 | 限制功耗与风扇转速，噪音最低 | 全部机型 |
+| 平衡 | 默认档，性能与噪音均衡 | 全部机型 |
+| 静音狂暴 | 狂暴性能搭配更安静的风扇策略 | 仅在机型能力确认支持时显示，不支持的机器上自动隐藏 |
+| 高能狂暴/狂暴 | 解锁更高功耗墙 | 全部机型 |
+| 自定义 | 打开自定义性能模式窗口 | 全部机型 |
+
+托盘右键菜单同样可以切换性能模式，菜单项为「静音」「平衡」「狂暴」「自定义」，当前档位带勾选标记。
+
+### 自定义性能模式（多配置）
+
+在主界面点「自定义」打开独立窗口。窗口顶部可以用下拉框创建和管理多个配置槽位（自定义 1、2、3…），每个槽位保存一套完整参数，点选即切换整套参数，当前槽位会显示「自定义 N 已激活」。
+
+<img src="docs/images/2-custom-mode.png" width="420" alt="自定义性能模式">
+
+每个槽位可设置：
+
+- **电源计划**：Windows 电源计划下拉，按槽位独立保存与应用。
+- **睿频模式**：禁用睿频 / 启用睿频 / 激进睿频 / 效率睿频，按槽位独立保存。
+- **CPU 功耗墙 PL1 / PL2 / PL4**：滑条 + 数值框 + 步进按钮。PL1、PL2 是持续与短时功耗墙，PL4 是瞬时功耗墙；可选范围由 GCU 按机型回读。PL4 不是所有机型都上报，范围无效时该行自动隐藏。
+- **GPU TGP 目标**：以瓦数限制显卡总功耗，范围按机型回读。
+- **GPU 动态加速**：开关 + 动态加速值（W），对应 GPU Dynamic Boost。
+- **风扇转换灵敏度**：开关 + 换挡延迟（ms），控制风扇转速档位切换的快慢。
+- **GPU 超频**：开关 + 核心频率偏移（MHz）+ 显存频率偏移（MHz）。走 NVIDIA 驱动直连或 GCU 通道，任一可用时显示；可选范围由驱动实时回读。
+- **恢复当前档默认**：一键把当前槽位的全部参数恢复默认。
+- **风扇曲线**：打开曲线编辑器，见下节。
+
+窗口底部提示「参数保存到当前选中的自定义档。」，改动即时写入当前选中的槽位。
+
+#### 风扇曲线
+
+在自定义模式窗口点「风扇曲线」打开编辑器。CPU 与 GPU 各一条曲线，横轴是温度（°C），纵轴是风扇占空比（%），共 16 个固定温度档，鼠标拖动曲线点即实时保存。窗口内可开「风扇独立控制」：关 = 双风扇跟随 GPU 曲线（默认），开 = CPU / GPU 各自独立。改完点「保存」。
+
+<img src="docs/images/5-fan-curve.png" width="760" alt="风扇曲线">
+
+### 灯光
+
+主界面「灯光」分组按灯通道分行：键盘、灯条、Logo。每行有电源开关、效果下拉和「编辑」按钮：下拉直接切换效果，「编辑」打开对应窗口调参数。灯条与 Logo 两行只在机器带对应硬件时显示；分组标题右侧实时显示摘要（如「3 通道 · 1 开启」）。
+
+<img src="docs/images/3-keyboard.png" width="480" alt="键盘灯效">
+
+- **键盘灯效**：10 种软件渲染效果：流畅彩虹、静态、呼吸、闪烁、按键反应、彩虹轮、闪电、火焰、雨滴、矩阵。每种效果带专属参数（亮度、帧率、角度、速度、颜色等，随效果不同而不同）。效果由程序内置渲染器逐帧写入键盘 HID，不依赖固件灯效。
+- **灯条灯效**：单色、呼吸、波浪、冲击、流星，带亮度（4 档）、速度（慢 / 中 / 快）与单色颜色。
+- **Logo 灯效**：单色、呼吸、混合，参数同灯条。
+
+<img src="docs/images/4-lightbar.png" width="520" alt="灯条灯效">
+
+灯光分组顶部还有两个全局设置：
+
+- **离电自动关闭全部灯效**：拔掉电源后自动熄灭所有灯，接回电源恢复。
+- **睡眠时间**：关闭 / 10 秒 / 15 秒 / 20 秒 / 30 秒 / 45 秒 / 1 分钟～3 小时。空闲无输入达到设定时间后所有灯自动熄灭，检测到输入立即恢复。
+
+### 液冷系统（外接水冷机）
+
+连接外接水冷机后，「液冷系统」分组标题右侧显示连接状态摘要（如「已连接 · 泵最大 · 风扇最大」）。分组内可调：
+
+- **泵速**：自动 / 45% / 60% / 最大。
+- **风扇**：自动与多档手动。
+- **水冷灯光**：打开液冷灯效菜单（水冷头 / 风扇灯效，依赖 Mk2 风扇灯能力）。
+
+未连接时分组显示「未连接」，可尝试重新连接；GCU 通道不可用时支持蓝牙直连。整组只在检测到水冷机时显示。
+
+<img src="docs/images/6-liquid.png" width="420" alt="液冷系统">
+
+### 屏幕
+
+「屏幕」分组集中了屏幕相关控制：
+
+- **刷新率**：按机型支持的频率列表生成分段按钮（如 240 / 60），点按即切换。
+- **自动刷新率**：开关，开启后按负载自动在高刷新率与省电刷新率之间切换。
+- **屏幕校色**：下拉，默认 / sRGB 两档色域切换。
+- **亮度**：Windows 标准亮度滑条。
+- **响应加速（Overdrive）**：在底部工具条「设置」弹窗中，机型支持时显示。
+
+<img src="docs/images/7-screen.png" width="420" alt="屏幕">
+
+另有「息屏（不睡眠）」开关，位于「更多开关 → 电源与系统」：一次性压暗屏幕并顶住待机，动鼠标或键盘即恢复亮屏，系统不会进入睡眠。
+
+### 显卡模式
+
+「显卡模式」分组提供分段按钮：集显模式（节能）、标准模式、独显直连，部分机型还有自动等模式，按机型能力显示。切换独显直连、集显这类需要重启的模式时，程序会提示重启后生效。
+
+### 电池
+
+「电池」分组显示电池循环次数，并提供：
+
+- **限充滑条**：连续滑条设置充电上限百分比（1% 步进），命令确认前滑条短暂禁用。
+- **充满**：临时把充电上限恢复到 100%，适合出门前充满电。
+
+### 更多开关
+
+「更多开关」分组按三个子组收纳 22 个开关，标题右侧显示「N/22 开启」：
+
+- **输入设备**：触摸板、触摸板切换键、WiFi、蓝牙、摄像头、小键盘锁。
+- **键盘与热键**：Win键锁、Fn键锁、Copilot键锁、OSD提示。
+- **电源与系统**：USB充电、来电自启、高性能电源、风扇增强、深度睡眠、游戏白名单、CPU高级性能、任务栏自动隐藏、透明效果、深色主题、息屏（不睡眠）、开机自启动。
+
+<img src="docs/images/8-more-switches-1.png" width="520" alt="更多开关">
+
+
+
+每个开关点按即下发命令，命令确认前开关短暂禁用。深度睡眠改动需重启才生效，程序会弹窗提示。所有开关按机型能力显示：服务端没有上报对应字段的项整项隐藏，整组都没有可见项时连组标题一起收起。
+
+### 其他
+
+- **实时遥测**：性能模式下方的遥测行显示 CPU / GPU 温度、功耗、风扇转速与占空比。
+- **悬浮窗**：桌面硬件悬浮窗，四种形态可点击切换，可直接拖动（底部工具条「悬浮窗」开关）。
+- **外观自定义**：浅色 / 深色 / 跟随系统、强调色、背景图、背景透明度、宽屏背景，详见「界面总览 → 外观自定义」。
+- **官方控制台**：检测官方控制台是否在运行，可一键「隔离官方界面与托盘」，随时可恢复。
+- **程序内更新**：静默检测新版本，有新版时「检查更新」按钮出现角标；下载后自动校验 SHA-256 并拉起更新器。
+- **开机自启动**：以用户级计划任务实现，不依赖管理员权限（「设置 → 开机自启动」）。
+
+## 下载
+
+在 [Releases](https://github.com/xmsjx/MROToolkit/releases) 页面提供安装包：
+
+- `MRT-<版本>-setup.exe`：全新安装包，不包含 GCU 服务载荷
+- `MRT-<版本>-update.zip`：供已安装 MROToolkit 的版本更新使用。从 L-Mechrevo 首次迁移时，请运行 MROToolkit 安装包。
+- 现已支持控制台EC直控,可不依赖GCU服务
+- 可选：把 `GCU.7z` 放在安装包同目录，安装器会自动检测并安装 GCU。
+
+## 系统要求
+
+- Windows 10 / 11 64 位
+- 部分功能因机型硬件而异，不支持的入口会自动隐藏。
+
+## 安装与首次使用
+
+1. 从 Releases 下载 `MRT-<版本>-setup.exe`。
+2. 运行安装向导，按提示完成安装。
+3. GCU 服务和驱动由官方控制台或 GCU 包提供。无 GCU 服务时，MRT 默认使用 EC 模式。
+4. 安装完成后首次启动程序。
+5. 如安装器提示需要重启，请重启一次再使用。
+6. 程序常驻系统托盘，双击托盘图标打开主界面。
+7. 如需开机自启，在主界面「更多开关 → 电源与系统」里打开「开机自启动」。
+
+首次启动时程序会弹出引导窗口，介绍基本用法；如官方控制台正在运行，程序会提示可以隔离官方界面与托盘（不会卸载官方控制台，GCU 后台服务保留）。
+
+## 使用说明
+
+### 打开与关闭主界面
+
+程序常驻托盘。双击托盘图标打开或收起主界面；点主窗口右上角的 × 只是收起，程序继续在托盘运行。要彻底退出，用底部工具条的「退出」按钮或托盘菜单。
+
+### 切换性能模式
+
+主界面性能面板点按分段按钮即切换，当前档位高亮。静音狂暴只在机型支持时出现。托盘右键菜单里也能切换，当前档位带勾选标记。
+
+### 自定义模式槽位
+
+点「自定义」打开自定义性能模式窗口，顶部可创建和切换多个配置槽位（自定义 1、2、3…）。每个槽位可设置电源计划、睿频模式、CPU 功耗墙（PL1 / PL2，部分机型还有 PL4）、GPU TGP 目标、GPU 动态加速、风扇转换灵敏度、GPU 超频，以及「风扇曲线」按钮。改完即保存到当前选中的槽位；点「恢复当前档默认」可还原当前槽位。
+
+### 键盘灯效与灯带 Logo
+
+主界面「灯光」组有三行：键盘、灯条、Logo。每行有电源开关、效果下拉和「编辑」按钮。下拉直接选效果，「编辑」打开对应窗口调参数（键盘灯效的亮度 / 帧率 / 角度 / 速度 / 颜色，灯条与 Logo 的亮度 / 速度 / 单色颜色）。灯光组顶部还有「离电自动关闭全部灯效」开关和「睡眠时间」下拉。灯条与 Logo 两行只在机器带对应硬件时显示。
+
+### 液冷档位
+
+「液冷系统」组标题右侧显示连接状态。连接后可调「泵速」（自动 / 45% / 60% / 最大）与「风扇」档位，「水冷灯光」按钮打开液冷灯效菜单。
+
+### 屏幕刷新率与色域
+
+「屏幕」行按机型支持的频率显示分段按钮，点按切换；行头右侧有「屏幕校色」下拉（默认 / sRGB）和「自动刷新率」开关。亮度滑条在同一行。
+
+### GPU 模式
+
+显卡面板点按分段按钮切换。切换独显直连 / 集显这类需要重启的模式时，程序会提示重启。
+
+### 更多开关
+
+「更多开关」卡片分三组：输入设备、键盘与热键、电源与系统。每项是一个开关，点按即下发命令，命令确认前开关会短暂禁用。深度睡眠改动需重启才生效，程序会弹窗提示。
+
+### 程序内更新
+
+程序启动后会静默检测新版本，有新版时「检查更新」按钮出现角标。点开更新窗口可查看更新说明，点「下载并安装」自动下载、校验并拉起更新器；网盘发布的版本点「打开下载页」手动下载。
+
+<img src="docs/images/9-update.png" width="720" alt="检查更新">
+
+## 常见问题
+
+**提示 GCU 未连接怎么办？**
+GCU 硬件服务尚未连接时，涉及硬件的命令会提示「GCU 硬件服务尚未连接，请稍后再试」。请确认官方控制台已安装、GCU 服务在运行，稍等片刻后重试。
+若GCU始终不可用,可切换EC模式使用
+
+**某些功能入口看不到？**
+机型不支持的功能入口会自动隐藏，例如静音狂暴、灯带、Logo、PL4 功耗墙、水冷分组。这是按机型能力设计的，不是故障。
+
+**没收到更新提示？**
+更新检测需要当前版本已过期且网络可达。可以手动点底部工具条的「检查更新」，或到 Releases 页面下载。
+
+**用了「息屏（不睡眠）」后屏幕黑了怎么恢复？**
+动一下鼠标或键盘即可恢复亮屏。
+
+**自定义功耗 / 超频有风险吗？**
+有。功耗墙、超频、风扇曲线等操作可能影响稳定性与硬件寿命，请自行评估，风险自负。
+
+**安装或更新时被驱动 / 杀毒软件拦截？**
+安装器和程序目录可能被部分杀毒软件或系统策略拦截；请在杀软中放行安装器与程序目录后重试。该 NoGCU 包不会部署任何 GCU 服务载荷。
+
+## 鸣谢与引用
+
+本项目的实现离不开这些项目和社区资料：
+
+- **[G-Helper](https://github.com/seerge/g-helper)**：早期版本的代码基础（界面框架与部分硬件控制逻辑），本项目在其上重写了后端与界面（GPL-3.0-only）。
+- **[OpenRevo](https://github.com/faintonce/open-revo)**：机械革命机型识别、后端匹配与控制中心架构参考（GPL-3.0）。
+- **[viewv/mechrevo-wujie14-ec](https://github.com/viewv/mechrevo-wujie14-ec)** 为英众（IP3）ARN39 平台提供 EC 协议参考。
+- **[PawnIO](https://github.com/namazso/PawnIO) / [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)**：底层驱动与 SMU/MSR/EC 模块（驱动 GPL-2.0，模块 LGPL-2.1-or-later）。
+- **[irusanov/SMUDebugTool](https://github.com/irusanov/SMUDebugTool) / [ZenStates-Core](https://github.com/irusanov/ZenStates-Core)**：AMD SMU 协议参考（GPL-3.0）。
+- **[FlyGoat/RyzenAdj](https://github.com/FlyGoat/RyzenAdj)**：AMD SMU 命令与功耗参数参考（LGPL-3.0）。
+- **[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)**：传感器读取（MPL-2.0）。
+- **[MQTTnet](https://github.com/dotnet/MQTTnet)**、**[HidSharp](https://github.com/IntergatedCircuits/HidSharp)**、**[NvAPIWrapper](https://github.com/falahati/NvAPIWrapper)**、**[Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json)**：通信与硬件访问依赖。
+- **[BetterRGB](https://github.com/ZavierChen/BetterRGB-ITE8291-Adaptive)**：键盘灯 HID 协议参考。
+- **[IYATT-yx/NullSignal](https://github.com/IYATT-yx/NullSignal)**：虚拟显示息屏方案参考。
+- **[JiaolongControl](https://github.com/GaoXanSheng/JiaolongControl)**：宝龙达接口事实参考（MIT）。
+
+完整版本、许可证文本和“哪些是派生代码、哪些只是协议参考”的说明，以发布包中的 `THIRD_PARTY_NOTICES.txt` 和 `LICENSES\` 为准。
+
+## 许可与对应源码
+
+本程序包含自 [G-Helper](https://github.com/seerge/g-helper) 的代码（GPL-3.0-only），因此整体以 GNU GPL v3.0 授权发布。完整第三方声明见发布包内 `THIRD_PARTY_NOTICES.txt`。
+依据 GPLv3 §6(b)：自本版本分发之日起三年内，任何第三方均可通过 liangyulu781@gmail.com 索取你所收到版本的完整、机器可读的对应源码（仅收取介质与传输成本）。索取时请注明确切版本号（如 `0.289.0-beta14`）。
+
+## 反馈
+
+欢迎在本仓库 [Issues](https://github.com/xmsjx/MROToolkit/issues) 反馈问题。请附上：机型、程序版本号（主界面底部可见）、复现步骤、诊断包文件。
+
+## 免责声明
+
+本项目为个人作品，与机械革命官方无关。功耗、超频类操作存在风险，请自行评估后果。本程序按"现状"提供，不提供任何担保。

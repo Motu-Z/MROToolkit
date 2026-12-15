@@ -10,6 +10,10 @@ internal static class ScreenNative
 {
 	public const int ENUM_CURRENT_SETTINGS = -1;
 
+	/// <summary>
+	/// 内屏识别可信度（2026-10-09 多显示器刷新率修复）。
+	/// ⚠️ 只有 <see cref="F:InternalScreenConfidence.Embedded" /> 才允许被"刷新率校正"这类高风险逻辑使用。
+	/// </summary>
 	internal enum InternalScreenConfidence
 	{
 		/// <summary>没识别出内屏，或只能靠不可信的线索（含"退化为 primary"）。</summary>
@@ -20,6 +24,11 @@ internal static class ScreenNative
 		UniqueName = 2
 	}
 
+	/// <summary>
+	/// 不具识别力的"通用屏名"：外接屏、虚拟显示适配器也常叫这些名。
+	/// ⚠️ 空名/通用名**绝不能再当内屏线索** —— 旧实现把空名当通配符（`名字 == text` 且 `text == ""`），
+	/// 在"内屏 + 外接屏 + 虚拟显示适配器"组合下会选到没有型号名的外接屏/虚拟屏。
+	/// </summary>
 	private static readonly string[] GenericDisplayNames = new string[4] { "Generic PnP Monitor", "Generic Non-PnP Monitor", "通用即插即用监视器", "通用非即插即用监视器" };
 
 	/// <summary>输出技术是否为"物理内嵌屏"（eDP / INTERNAL）。</summary>
@@ -117,6 +126,15 @@ internal static class ScreenNative
 		return FindLaptopScreen(out _, log);
 	}
 
+	/// <summary>
+	/// 2026-10-09（多显示器修复）：识别"内屏"并同时给出可信度。
+	/// 两遍挑选：
+	/// ① 先只认输出技术明确为 INTERNAL / DISPLAYPORT_EMBEDDED（eDP）的屏 —— 最可信，正常机型都走这条；
+	/// ② 只有在**完全没有**这类输出时，才退化为"按已记录的型号名匹配"，且要求型号名非空、非通用名、
+	///    并且在所有活动屏里**唯一**匹配（否则返回 null，不猜）。
+	/// ⚠️ 旧实现（名字 == 记录名，含空名通配）在"内屏 + 外接屏（300Hz）+ 虚拟显示适配器"组合下
+	/// 可能选到外接屏/虚拟屏（症状：屏幕标签显示 300Hz，而 GCU 给的内屏档位只有 180）。
+	/// </summary>
 	public static string? FindLaptopScreen(out InternalScreenConfidence confidence, bool log = false)
 	{
 		return FindLaptopScreen(out confidence, out _, log);
@@ -166,7 +184,7 @@ internal static class ScreenNative
 				candidates.Add(new DisplayCandidate(deviceName.monitorFriendlyDeviceName, deviceName.monitorDevicePath, deviceName.outputTechnology.ToString(), gdi, IsEmbeddedOutput(deviceName), deviceName.outputTechnology == DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED));
 			}
 			// ①-a 先认 eDP（DISPLAYPORT_EMBEDDED）：外接屏物理上不可能是 eDP，最可靠；
-
+			// ①-b 再认 INTERNAL（0x80000000）：部分机型/虚拟显示适配器会用这个值，故排在 eDP 之后。
 			foreach (DisplayCandidate item in candidates)
 			{
 				if (item.Edp)
@@ -225,6 +243,11 @@ internal static class ScreenNative
 		}
 	}
 
+	/// <summary>
+	/// 把候选屏解析成 GDI 设备名（`\\.\DISPLAYx`），并落盘内屏型号名。
+	/// ⚠️ 取不到源设备名时保留旧判据（退化为 primary）供老调用方使用，但**把可信度降为 None**
+	/// ⇒ 刷新率校正这类高风险消费者不会据此动手（宁可不动，也不能作用在别的屏上）。
+	/// </summary>
 	private static (string? GdiDeviceName, InternalScreenConfidence Confidence, string Technology) ResolveCandidate(DisplayCandidate candidate, InternalScreenConfidence confidence, bool log)
 	{
 		string? text = candidate.GdiDeviceName;
@@ -245,6 +268,10 @@ internal static class ScreenNative
 		return (text, confidence, candidate.Technology);
 	}
 
+	/// <summary>
+	/// 重新解析"内屏 + 可信度"，并确认传进来的 GDI 设备名**就是**那块内屏；
+	/// 不是（或认不出）一律降为 <see cref="F:InternalScreenConfidence.None" /> ⇒ 调用方不得据此落盘。
+	/// </summary>
 	internal static InternalScreenConfidence ResolveConfidenceFor(string? laptopScreen)
 	{
 		if (laptopScreen == null)
@@ -265,6 +292,15 @@ internal static class ScreenNative
 		return InternalScreenConfidence.None;
 	}
 
+	/// <summary>
+	/// 只测量、**不落盘**的"该设备系统侧最大刷新率"。给纠正侧核对用。
+	/// 2026-10-10（无 GCU / 认不出内屏时刷新率仍要可用）：
+	/// `laptopScreen == null` 表示"**认不出**哪块是内屏"，**不等于**"读不到刷新率" ——
+	/// 此时改为把 null 交给 EnumDisplaySettingsEx（Win32 语义：null = **当前显示设备**）继续测量，
+	/// 于是无 GCU / 星耀类机型 / 内屏关闭只剩外接屏时也能量到值。
+	/// ⚠️ 代价：量到的可能是**外接屏**的值。所以本方法只允许喂给"显示"用，**绝不作为落盘依据**；
+	/// 落盘判据在 <see cref="M:GetMaxRefreshRate(System.String,InternalScreenConfidence)" />（只认 Embedded）。
+	/// </summary>
 	public static int MeasureMaxRefreshRate(string? laptopScreen)
 	{
 		// 认不出内屏（含内屏关闭 + 只枚举活动路径时找不到）→ 退化为"当前显示设备"，只读不写。
@@ -284,6 +320,15 @@ internal static class ScreenNative
 		return num;
 	}
 
+	/// <summary>
+	/// 2026-10-09（"双屏同开一次后刷新率永久不正确"根因修复 · 写入侧硬判据）：
+	/// 原实现只要量到 > 0 就把实测最大值写进 config 的 `screen_max`，**不区分这块屏是不是内屏** ——
+	/// 双屏同开时若取屏落到外接屏（极光X 外接 300Hz），就会把 300 当成"本机内屏上限"落盘；
+	/// 之后"单屏 → 单屏"的切换不会再走这条写路径，脏值被**永久沿用**
+	/// （本机原话：「好像是只要两个屏幕同时开过一次，后面刷新率就识别不到正确的了」）。
+	/// 现改为：**只有**输出技术明确是 INTERNAL / DISPLAYPORT_EMBEDDED（eDP，即 confidence == Embedded）
+	/// 时才允许落盘；判不出来就**保持 config 原值、不写**（不写空、不写 0），并把原因写进日志。
+	/// </summary>
 	public static int GetMaxRefreshRate(string? laptopScreen, InternalScreenConfidence confidence)
 	{
 		if (laptopScreen == null)
@@ -294,7 +339,7 @@ internal static class ScreenNative
 		int num2 = AppConfig.Get("screen_max");
 		if (num > 0 && confidence == InternalScreenConfidence.Embedded)
 		{
-
+			// 能确定是 eDP 内屏：实测值可信 → 落盘。config 里若是更大的旧值（被外接屏污染过），这里就是纠正点。
 			AppConfig.Set("screen_max", num);
 			if (num2 > num)
 			{
@@ -308,7 +353,7 @@ internal static class ScreenNative
 		}
 		if (num > 0)
 		{
-
+			// 非 eDP（外接屏/虚拟屏/认不出）：绝不落盘，返回 config 原值；原值也没有才回落实测值（仍不写盘）。
 			Logger.WriteLineIfChanged("screen-max-skip", $"screen metrics: source={confidence} measured_max={num} 未落盘（非 eDP，screen_max 保持 {num2}）");
 			return (num2 > 0) ? num2 : num;
 		}
@@ -320,11 +365,33 @@ internal static class ScreenNative
 		return GetMaxRefreshRate(laptopScreen, ResolveConfidenceFor(laptopScreen));
 	}
 
+	/// <summary>
+	/// 2026-10-09（多显示器刷新率修复）：枚举「当前活动屏」在系统侧可用的刷新率档位。
+	/// 只取与当前显示模式同分辨率（且位深一致，若系统给了位深）的档位，
+	/// 避免把 800x600@24Hz 之类的低分档位混进界面。
+	/// </summary>
 	public static IReadOnlyList<int> GetAvailableRefreshRates(string? laptopScreen)
 	{
 		return GetAvailableRefreshRates(laptopScreen, allowCurrentDeviceFallback: false);
 	}
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-16（宝龙达 · 「屏幕刷新率没显示」）：
+	/// <paramref name="laptopScreen" /> 为 <c>null</c>（**认不出内屏**）时，
+	/// 可选地**退化为「当前显示设备」**（Win32 语义：<c>EnumDisplaySettingsEx(null, …)</c> = 当前显示设备）
+	/// —— 与 <see cref="GetRefreshRate" /> 自 2026-10-10 起就有的那条兜底**同构**。
+	/// <para>⚠️ 为什么需要这个开关（真机诊断包实证 · 蛟龙16Pro / <c>MRID6-23</c>）：</para>
+	/// <para>那台机接着 HDMI 外接屏（<c>S2719DGF</c>）时，活动显示路径里**没有内屏**
+	/// ⇒ <see cref="FindLaptopScreen" /> 返回 <c>null</c>、confidence=None；</para>
+	/// <para>而 <see cref="GetRefreshRate" /> 因已有兜底 ⇒ **能读到 144Hz**；
+	/// 本方法却因首句 <c>if (laptopScreen == null) return list;</c> ⇒ **返回空列表**
+	/// ⇒ 界面 <c>_hzButtons.Count == 0</c> ⇒ **「刷新率」整行消失**（用户报「宝龙达屏幕刷新率没显示」）。</para>
+	/// <para>⚠️⚠️ 默认（<c>false</c>）**保持原行为逐位不变** —— 因为**落盘 / 档位校正**那条路
+	/// （<c>MechrevoHw</c> 里 eDP 门槛之后的实测最大值）**绝不能**把外接屏的档位当成内屏的
+	/// ⇒ 那边必须先过 <c>confidence == Embedded</c> 才调用本方法（现状已如此，故不受本改动影响）。</para>
+	/// <para>⭐ 目前只有**界面**那一处传 <c>true</c>，且只在 **宝龙达** 机型上 ——
+	/// 其余机型（GCU / 老接口）行为**逐位不变**。</para>
+	/// </summary>
 	public static IReadOnlyList<int> GetAvailableRefreshRates(string? laptopScreen, bool allowCurrentDeviceFallback)
 	{
 		List<int> list = new List<int>();
@@ -334,7 +401,8 @@ internal static class ScreenNative
 			{
 				return list;
 			}
-
+			// ⭐ 退化为「当前显示设备」——下面把 null 原样交给 EnumDisplaySettingsEx 即可
+			//   （⛔ 不在此处纠偏为某块具体屏：那是「猜」，宁可显示当前活动屏的真档位）。
 			Logger.WriteLineIfChanged("hz-rates-current-device-fallback",
 				"hz source: 未识别到内屏 -> 档位枚举退化为「当前显示设备」（只用于界面显示与即时切换，⛔ 不落盘）");
 		}
@@ -366,6 +434,12 @@ internal static class ScreenNative
 		return list;
 	}
 
+	/// <summary>
+	/// 读当前刷新率。2026-10-10：`laptopScreen == null`（认不出内屏）时不再直接放弃，
+	/// 而是把 null 交给 EnumDisplaySettingsEx（Win32 语义：null = **当前显示设备**）——
+	/// 这样"无 GCU / 星耀类 / 内屏关闭"时界面仍能显示真实刷新率并允许按钮操作。
+	/// ⚠️ 同样只用于显示与即时切换，**不作为落盘依据**（落盘只认 Embedded）。
+	/// </summary>
 	public static int GetRefreshRate(string? laptopScreen)
 	{
 		if (laptopScreen == null)
@@ -380,6 +454,12 @@ internal static class ScreenNative
 		return lpDevMode.dmDisplayFrequency;
 	}
 
+	/// <summary>
+	/// 切换刷新率。2026-10-10：参数放宽为 `string?` —— 调用方 <see cref="M:ScreenControl.SetScreen(System.Int32)" />
+	/// 传的是 `FindLaptopScreen()` 的结果，认不出内屏时就是 null；null 交给 EnumDisplaySettingsEx
+	/// 表示**当前显示设备**，于是"无 GCU / 内屏关闭"时按钮依然能生效。
+	/// ⚠️ 本方法**从不落盘**（不碰 AppConfig），只走 ChangeDisplaySettingsEx。
+	/// </summary>
 	public static int SetRefreshRate(string? laptopScreen, int frequency = 120)
 	{
 		// 认不出内屏 → 作用在"当前显示设备"上（只读当前模式 + 立即切换，不写 config）。

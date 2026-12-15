@@ -25,12 +25,15 @@ public static class IccHelper
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool WcsDisassociateColorProfileFromDevice(uint scope, string profileName, string deviceName);
 
+	/// <summary>云端官方 ICC 目录。</summary>
 	public static string OfficialIccDir => Path.Combine(
 		SettingsBackup.RoamingDirectory, "ICC");
 
+	/// <summary>用户自定义 ICC 目录。</summary>
 	public static string CustomIccDir => Path.Combine(
 		SettingsBackup.RoamingDirectory, "customICC");
 
+	/// <summary>旧版本放在程序根目录的 customICC（只用于一次性迁移）。</summary>
 	private static string LegacyCustomIccDir => Path.Combine(AppContext.BaseDirectory, "customICC");
 
 	public static void EnsureCustomIccDir()
@@ -47,6 +50,7 @@ public static class IccHelper
 		}
 	}
 
+	/// <summary>程序目录或程序目录\ICC 下自带的 ICC，首次发现时复制到用户 customICC。</summary>
 	private static void ImportBundledIccFromProgramDir()
 	{
 		try
@@ -86,7 +90,7 @@ public static class IccHelper
 		{
 		}
 	}
-
+	/// <summary>旧版 customICC（程序目录）里的文件迁移到用户数据目录；只做一次，失败不影响启动。</summary>
 	private static void MigrateLegacyCustomIccOnce()
 	{
 		try
@@ -113,6 +117,7 @@ public static class IccHelper
 		{
 		}
 	}
+
 
 	/// <summary>列出 customICC 目录下的全部 .icc/.icm 文件名（排序）。</summary>
 	/// <summary>多文件 ICC 包里的默认校色文件名；单文件包没有这个文件。</summary>
@@ -199,6 +204,7 @@ public static class IccHelper
 		return files.FirstOrDefault(IsDefaultIccName) ?? "";
 	}
 
+	/// <summary>只对“云端获取”的来源补登记官方默认；用户导入的 ICC 不能被误当成出厂校色。</summary>
 	public static string EnsureFactoryIccBound()
 	{
 		string configured = AppConfig.GetString("calib_factory_icc") ?? "";
@@ -208,7 +214,7 @@ public static class IccHelper
 		{
 			return configured;
 		}
-
+		// 配置指向的文件被删掉了（用户手动清理过目录）：按磁盘上真实存在的文件重绑，
 		// 否则注册表里的关联会一直挂在一个已经不存在的文件上。
 		if (!string.IsNullOrWhiteSpace(configured))
 		{
@@ -351,6 +357,7 @@ public static class IccHelper
 		}
 	}
 
+	/// <summary>手动云端获取成功后，用新包覆盖官方目录：删除不在新包里的旧文件。</summary>
 	public static void ReplaceOfficialIccSet(IEnumerable<string> fileNames)
 	{
 		try
@@ -446,7 +453,7 @@ public static class IccHelper
 			Logger.WriteLine("ICC 应用失败：ICC 文件不存在 - " + profilePath);
 			return false;
 		}
-
+		// 用户配置文件标记：复制到用户颜色目录 + HKCU RegisteredProfiles 空子键，
 		// 否则 Win11 设置-颜色管理页的配置文件列表为空（找不到配置文件）
 		string fileName = Path.GetFileName(profilePath);
 		try
@@ -517,6 +524,7 @@ public static class IccHelper
 		}
 	}
 
+	/// <summary>取消当前关联的 ICC：清理关联槽、注册项与用户颜色目录里的副本。</summary>
 	public static void ClearAllIcc()
 	{
 		try
@@ -566,7 +574,7 @@ public static class IccHelper
 				}
 				catch
 				{
-
+					// 用户目录文件删除失败不阻断（可能被系统占用）
 				}
 			}
 		}

@@ -10,6 +10,7 @@ internal static class EcFanFivePoint
 {
 	private const int PointCount = 5;
 
+	/// <summary>本机是否声明了五点曲线写法。</summary>
 	internal static bool InUse => DeclarationRuntime.Flag("fanCurve", "fivePoint");
 
 	internal static int Count => PointCount;

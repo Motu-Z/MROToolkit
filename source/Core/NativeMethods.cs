@@ -17,7 +17,7 @@ public static class NativeMethods
 
 		public uint DataLength;
 
-		public uint Data;
+		public uint Data; // 2026-10-22：真实语义是 DWORD（原 byte 靠小端碰巧对）
 	}
 
 	public class PowerSettingGuid

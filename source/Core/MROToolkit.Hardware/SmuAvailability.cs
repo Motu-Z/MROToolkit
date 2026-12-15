@@ -15,6 +15,7 @@ internal static class SmuAvailability
 	private static bool _driverMissing;
 	internal static bool DriverMissing => !IsReady && _driverMissing;
 
+	/// <summary>SMU 通路是否可用（首次访问时探测并缓存；⛔ 不会每次都读 SMU）。</summary>
 	internal static bool IsReady
 	{
 		get
@@ -31,6 +32,7 @@ internal static class SmuAvailability
 		}
 	}
 
+	/// <summary>不可用时的原因（给日志/报告用；可用时是"SMU 可用（代号/家族/版本）"）。</summary>
 	internal static string Reason
 	{
 		get
@@ -75,7 +77,7 @@ internal static class SmuAvailability
 				else
 				{
 					// SharedSmu = 进程内共享单例（未初始化时初始化一次；失败返回 null）。
-
+					// ⚠️ 它需要管理员权限（主程序清单本身是 requireAdministrator）。
 					PawnIO.RyzenSmuService smu = MROToolkit.Mode.ModeControl.SharedSmu;
 					if (smu == null)
 					{

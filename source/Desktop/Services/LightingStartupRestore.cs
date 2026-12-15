@@ -8,6 +8,13 @@ using MROToolkit.Desktop.Resources;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 开机灯光重放：把本机**磁盘上记得的**「效果 + 开关 + 亮度」重新下发一次。
+/// <para>⭐ 固件重启会把自己的默认灯效盖回来（与用户上次的选择无关）⇒ 只能由本机记住并重放。</para>
+/// <para>⛔ 用户从未在本机保存过灯光（磁盘无标记/无 .cfg）⇒ 什么都不下发，硬件状态可能来自官方控制台。</para>
+/// <para>⭐ 跳过规则（本机 2026-11-19 要求）：能力位**自动判定不支持**的通道、以及用户在设置里**强制隐藏**的通道，
+/// 既不记忆也不重放 —— 否则会给不存在的灯带/Logo 发帧，或者把用户故意藏起来的通道又点亮。</para>
+/// </summary>
 internal static class LightingStartupRestore
 {
     private const string KeyboardTopic = "Keyboard/Ctrl";
@@ -72,7 +79,7 @@ internal static class LightingStartupRestore
             }
             if (IsLightOffOnBatteryNow())
             {
-
+                // 实测反馈：离电自动关灯之后再重启，灯应该保持熄灭（插电/唤醒由电源事件恢复）。
                 Logger.WriteError("[light-restore] 离电自动关灯生效中 ⇒ 本次不点亮（保持熄灭）");
                 return;
             }
@@ -175,7 +182,7 @@ internal static class LightingStartupRestore
         }
         if (KeyboardChannelPolicy.IsHidKeyboard(hw))
         {
-
+            // ⭐ 只发帧不会把背光点起来：固件键盘电源还关着的时候，灯要等手动拨一次开关才亮。
             //    重放前按保存态先补一次电源，走与手动开关同一条路；NUC/UMI 键盘链路不动。
             if (!independentHid && hw.IsNucUmiFamily != true)
             {
@@ -203,9 +210,10 @@ internal static class LightingStartupRestore
                 + " 电源=" + (saved.PowerOn ? "开" : "关") + "）");
             return;
         }
-
+        // ⭐ 固件重启后「读回来的开关态」不可信（常常恒 false）⇒ 按保存态**无条件重发一次**；
+        //   不再像旧版那样 hw.KeyboardPower == saved.PowerOn 就跳过（实测反馈的「点了没反应/效果丢失」就出在这）。
         bool ok;
-
+        // ⭐ EC 单区键盘：关灯要连同颜色通道一起清，只写亮度字节会留下“灯还亮着”的颜色。
         //   开机时灯控还没初始化完（Active 可能还是 false），这里先按单区判据把通道路径定下来，
         //   保证记住的是“关”时启动也真的把灯关掉。
         bool singleZoneKeyboard = NucKeyboardLighting.IsSingleZone();
@@ -241,6 +249,7 @@ internal static class LightingStartupRestore
             + "（效果=" + saved.Effect + " 亮度=" + saved.Light + " 电源=" + (saved.PowerOn ? "开" : "关") + "）");
     }
 
+    /// <summary>灯带/Logo/铰链/同步：先过滤（不支持 / 用户隐藏 / 无保存 / 未显式），再按通道下发。</summary>
     private static async Task RestoreChannelAsync(MechrevoHw hw, string topic, FeatureId feature, string? uiModeKey, string label)
     {
         BackendChannel channel = FeatureGate.Get(feature, hw).Channel;
@@ -288,7 +297,7 @@ internal static class LightingStartupRestore
         {
             if (hw.IsNucUmiFamily && string.Equals(topic, LightbarTopic, StringComparison.Ordinal))
             {
-
+                // UMI 灯带：本机 EC/固件写 + 回读，先开关再效果（与 BackendProbe 同一顺序）。
                 bool powerOk = UmiLightbar.SetPower(saved.PowerOn);
                 if (powerOk && saved.PowerOn)
                 {

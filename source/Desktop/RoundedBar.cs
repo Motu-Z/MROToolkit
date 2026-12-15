@@ -20,6 +20,7 @@ internal sealed class RoundedBar : FrameworkElement
         set => _maximum = Math.Max(1, value);
     }
 
+    /// <summary>是否为这条指示条启用平滑过渡。默认关闭，由需要的界面显式打开。</summary>
     internal bool Animate { get; set; }
 
     internal void SetValue(double value, double maximum)

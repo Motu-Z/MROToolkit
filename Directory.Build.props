@@ -1,6 +1,14 @@
 <Project>
   <PropertyGroup>
-    <!-- The .NET 10 GitHub SourceLink provider rejects SHA-256 commit IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)local-only') and ($(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)source\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools\dev\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tests\')))">
+    <_BuildProject>$(MSBuildProjectName)</_BuildProject>
+    <!-- WPF 临时项目复用所属工程的 NuGet 还原结果。 -->
+    <_BuildProject Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '_[^_]+_wpftmp$', ''))</_BuildProject>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)local-only\build\bin\$(_BuildProject)\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)local-only\build\obj\$(_BuildProject)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;bin-alt\**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

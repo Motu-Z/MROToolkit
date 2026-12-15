@@ -72,11 +72,11 @@ internal sealed record UsageSnapshot(string Id, string Ver, string Event, string
 	{
 		return kind switch
 		{
-			DgpuGenerationKind.Gen30 => "30",
-			DgpuGenerationKind.Gen40 => "40",
-			DgpuGenerationKind.Gen50 => "50",
-			DgpuGenerationKind.NoDgpu => "none",
-			_ => "unknown",
+			DgpuGenerationKind.Gen30 => "30", 
+			DgpuGenerationKind.Gen40 => "40", 
+			DgpuGenerationKind.Gen50 => "50", 
+			DgpuGenerationKind.NoDgpu => "none", 
+			_ => "unknown", 
 		};
 	}
 }

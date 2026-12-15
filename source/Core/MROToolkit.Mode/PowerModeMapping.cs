@@ -4,7 +4,10 @@ namespace MROToolkit.Mode;
 
 public static class PowerModeMapping
 {
-
+	/// <summary>
+	/// 本机是否声明了「静音=工作模式节能 / 平衡=工作模式标准 / 狂暴=渲染模式」这套三档映射。
+	/// <para>未声明 ⇒ false，全部换算回到原有行为；声明位只在机型档案里写，代码不猜。</para>
+	/// </summary>
 	public static bool UsesOfficePresetMapping => MROToolkit.Hardware.DeclarationRuntime.Flag("officePreset", "enabled");
 
 	/// <summary>
@@ -28,6 +31,10 @@ public static class PowerModeMapping
 		}
 	}
 
+	/// <summary>
+	/// 带预设的视觉档 → 控制台模式换算：声明本映射时平衡/静音都落在办公档（差别在预设参数），狂暴落在渲染档；
+	/// 未声明时与 <see cref="FromVisualMode" /> 逐位一致。
+	/// </summary>
 	public static ConsoleOperatingMode FromVisualModeWithPreset(int visualMode)
 	{
 		if (!UsesOfficePresetMapping)
@@ -36,11 +43,11 @@ public static class PowerModeMapping
 		}
 		return visualMode switch
 		{
-			0 => ConsoleOperatingMode.Office,
-			1 => ConsoleOperatingMode.Gaming,
-			2 => ConsoleOperatingMode.Office,
-			3 => ConsoleOperatingMode.Customize,
-			_ => throw new ArgumentOutOfRangeException("visualMode", visualMode, "unknown visual mode"),
+			0 => ConsoleOperatingMode.Office, 
+			1 => ConsoleOperatingMode.Gaming, 
+			2 => ConsoleOperatingMode.Office, 
+			3 => ConsoleOperatingMode.Customize, 
+			_ => throw new ArgumentOutOfRangeException("visualMode", visualMode, "unknown visual mode"), 
 		};
 	}
 
@@ -48,11 +55,11 @@ public static class PowerModeMapping
 	{
 		return visualMode switch
 		{
-			0 => ConsoleOperatingMode.Gaming,
-			1 => ConsoleOperatingMode.Turbo,
-			2 => ConsoleOperatingMode.Office,
-			3 => ConsoleOperatingMode.Customize,
-			_ => throw new ArgumentOutOfRangeException("visualMode", visualMode, "unknown visual mode"),
+			0 => ConsoleOperatingMode.Gaming, 
+			1 => ConsoleOperatingMode.Turbo, 
+			2 => ConsoleOperatingMode.Office, 
+			3 => ConsoleOperatingMode.Customize, 
+			_ => throw new ArgumentOutOfRangeException("visualMode", visualMode, "unknown visual mode"), 
 		};
 	}
 
@@ -60,11 +67,11 @@ public static class PowerModeMapping
 	{
 		return mode switch
 		{
-			ConsoleOperatingMode.Office => 2,
-			ConsoleOperatingMode.Gaming => 0,
-			ConsoleOperatingMode.Turbo => 1,
-			ConsoleOperatingMode.Customize => 3,
-			_ => throw new ArgumentOutOfRangeException("mode", mode, "unknown console mode"),
+			ConsoleOperatingMode.Office => 2, 
+			ConsoleOperatingMode.Gaming => 0, 
+			ConsoleOperatingMode.Turbo => 1, 
+			ConsoleOperatingMode.Customize => 3, 
+			_ => throw new ArgumentOutOfRangeException("mode", mode, "unknown console mode"), 
 		};
 	}
 

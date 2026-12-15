@@ -13,6 +13,7 @@ internal sealed class BaolongdaFanBoostResponse(int targetRpm, int baselineFirst
 		return _consecutive >= 2;
 	}
 
+	/// <summary>只要看到转速相对基线有响应就算接管成功；目标值仅作理想值参考。</summary>
 	private const int MinResponseRpm = 120;
 
 	private bool Matches(int rpm, int baseline)

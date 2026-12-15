@@ -8,6 +8,11 @@ namespace MROToolkit.Hardware;
 
 // 机型适配参考：OpenRevo (https://github.com/faintonce/open-revo, GPL-3.0)。
 
+/// <summary>
+/// 同方 EC 通用快捷开关位：Fn 锁、摄像头、Win 键锁、关机 USB 给电、来电自启、强冷。
+/// <para>这套地址表同方机器和 NUC/UMI 是同一套（不是 NUC 独有），区别只在「这块 EC 是不是同方那一支」。</para>
+/// <para>宝龙达那支 EC 地址表不同，同一位不是同一个功能 ⇒ 走各自的厂商通道或声明为 none。</para>
+/// </summary>
 internal static class TongfangEcQuickSwitches
 {
     // 地址默认值就是同方 EC 那套；机型声明里给了地址（quickSwitch 通道的 params）就用声明表的值。
@@ -45,6 +50,10 @@ internal static class TongfangEcQuickSwitches
     /// <summary>声明表指定「关机 USB 给电」走本地 EC 通道（未声明 ⇒ 沿用原有通道）。</summary>
     internal static bool UsesEcUsbCharge => DeclarationRuntime.Flag("usbCharge", "ec");
 
+    /// <summary>
+    /// 关机 USB 给电的判据状态：这一位重启就丢，所以「想不想开」只能由软件记忆（持久化配置）回答；
+    /// EC 里的 bit4 只是这次开机会话里有没有真的落下，用来确认和回读，不能当唯一来源。
+    /// </summary>
     internal static bool TryGetUsbChargeMemory(out bool on)
     {
         on = AppConfig.Get("usb_charge", 0) != 0;
@@ -63,6 +72,11 @@ internal static class TongfangEcQuickSwitches
         return true;
     }
 
+    /// <summary>
+    /// 开机按保存的配置把关机 USB 给电重下发一次。
+    /// 这一位是常驻电平、开机后会被清掉，不重下发就会「上次设的开、这次开机就没了」。
+    /// EC 通道按保存值恢复；GCU 通道由 MQTT 连接就绪流程恢复。
+    /// </summary>
     internal static bool ApplyPersistedUsbCharge(MechrevoHw hw)
     {
         if (hw.IsGcuConnected)
@@ -149,7 +163,7 @@ internal static class TongfangEcQuickSwitches
         confirmed = TryRead(FnLockAddress, out int after) && ((after & FnLockBit) != 0) == on;
         if (confirmed)
         {
-
+            // 这一位重启会被固件清掉，用户想开/想关只能软件记忆。
             AppConfig.Set("fn_lock", on ? 1 : 0);
         }
         return confirmed;
@@ -249,7 +263,8 @@ internal static class TongfangEcQuickSwitches
     {
         confirmed = false;
         // ① 合成 Win+Ctrl+F24（由 Windows 的 Precision Touchpad 状态机执行开关）→ ② Windows 设置同款 API。
-
+        // ⛔ 触摸板开关不写 EC：0x7A6 bit3 不是开关位（开机就是 0x29，触摸板照样能用），
+        // 读改写它会改掉固件刚写好的位，Fn 组合会被判成别的功能（实测表现为麦克风静音）。
         bool known = ReadPtpRegistry(out bool ptpNow);
         if (known && ptpNow == on)
         {
@@ -280,11 +295,17 @@ internal static class TongfangEcQuickSwitches
             Logger.WriteLine($"[touchpad] Windows API PTP={confirmed}（{systemDetail}）· 不写 EC");
             return confirmed;
         }
-
+        // ⛔ 不再写 EC 兜底：触摸板没有 EC 开关位，写下去只会串掉固件位。
         Logger.WriteError($"[touchpad] 两路都不可用（{systemDetail}）· 不写 EC，放弃本次下发");
         return false;
     }
 
+    /// <summary>
+    /// 合成 <c>Win + Ctrl + F24</c>。
+    /// <para>官方控制台 <c>DeviceSwitchItem.TriggerTouchpad()</c> 就是发这个组合（同方机器通用），
+    /// 触摸板开关由 Windows 处理，结果会写回 <c>PTP Status\Enabled</c>，我们据此回读确认。</para>
+    /// <para>⚠️ 只调 Windows 公开 API，⛔ 不碰 EC、⛔ 不碰厂商寄存器。</para>
+    /// </summary>
     private static void SendTouchpadHotkey()
     {
         const byte VkLWin = 0x5B;
@@ -415,18 +436,24 @@ internal static class TongfangEcQuickSwitches
         {
             return false;
         }
-
+        // NUC/UMI 30 官方 SetEcFanBoost：开写 0x40，关写 0x00；
         // 保留同字节其它位，避免踩到 Q-Key/其它 clamp 状态。
-        if (!TryRead(FanBoostAddress, out int current))
+        lock (TongfangEcFanControlByte.Gate)
         {
-            return false;
+            if (!TryRead(FanBoostAddress, out int current))
+            {
+                return false;
+            }
+            int target = on
+                ? (current | TongfangEcFanControlByte.FanBoostBit)
+                : (current & ~TongfangEcFanControlByte.FanBoostBit);
+            if (target != current && !TryWrite(FanBoostAddress, target))
+            {
+                return false;
+            }
+            confirmed = TryRead(FanBoostAddress, out int after)
+                && ((after & TongfangEcFanControlByte.FanBoostBit) != 0) == on;
         }
-        int target = on ? (current | 0x40) : (current & ~0x40);
-        if (!TryWrite(FanBoostAddress, target))
-        {
-            return false;
-        }
-        confirmed = TryRead(FanBoostAddress, out int after) && ((after & 0x40) != 0) == on;
         return confirmed;
     }
 
@@ -546,7 +573,7 @@ internal static class TongfangEcQuickSwitches
         {
             hw.QuickSwitches["winkey"] = (win & WinKeyBit) != 0;
         }
-
+        // 触摸板状态：本机有厂商通道（功能号 12）时以它为准（见 BaolongdaStateSnapshot），
         // 否则只认 Windows PTP；0x7A6 bit3 不是触摸板开关位（见 TrySetTouchpad 注释）。
         if (!hw.UsesBaolongda && ReadPtpRegistry(out bool ptpEnabled))
         {
@@ -580,6 +607,7 @@ internal static class TongfangEcQuickSwitches
         return false;
     }
 
+    /// <summary>这个开关在本机是否允许写：声明为 none 或未适配机型一律不允许。</summary>
     private static bool Allowed(string feature)
     {
         // 未适配机型：EC 位一律不写（摄像头有 Windows PnP 主通道，入口照旧可用）。

@@ -15,6 +15,12 @@ internal enum LogoLightKind
 	Icon = 2
 }
 
+/// <summary>
+/// Logo 灯光形态判定，只在同方模具上做：非同方模具的灯光是固定声明，跳过这些判断。
+/// <para>判据顺序：① ITE 0xA2 能力字节里的 lettering 位；② 拿不到能力字节时按显卡代际参考
+/// （40 系及以前 = 字母形，50 系 = 图标形）；③ 都判不出来返回 <see cref="LogoLightKind.Unknown"/>，
+/// 由调用方回退到原有判据，保证探测失败时行为与改前一致。</para>
+/// </summary>
 internal static class LogoLightDetector
 {
 	internal static LogoLightKind Detect(MechrevoHw? hw)
@@ -30,6 +36,7 @@ internal static class LogoLightDetector
 				return kind;
 			}
 
+			// 没有能力字节才需要机型事实：先确认是同方模具，再按代际参考。
 			MachineIdentity identity = MachineIdentity.Collect();
 			if (!identity.TongfangFamily)
 			{
@@ -37,6 +44,7 @@ internal static class LogoLightDetector
 				return LogoLightKind.Unknown;
 			}
 
+			// 代际只作参考提示，不下结论：同代机型里两种形态都出现过，判错会把效果表也带错。
 			LogoLightKind hint = HintByGeneration(identity.GpuGeneration);
 			Logger.WriteLineIfChanged("logo-kind",
 				hint == LogoLightKind.Unknown
@@ -52,6 +60,10 @@ internal static class LogoLightDetector
 		}
 	}
 
+	/// <summary>
+	/// 代际参考（仅供日志与默认勾选，<b>不参与形态判定</b>）：实测 40 系见到字母形、50 系见到图标形，
+	/// 但同代机型里两种形态都出现过，40 系以前也可能有图标形，所以这里只给提示。
+	/// </summary>
 	internal static LogoLightKind HintByGeneration(string? generation)
 	{
 		if (string.IsNullOrWhiteSpace(generation))

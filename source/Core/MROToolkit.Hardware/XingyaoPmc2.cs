@@ -50,6 +50,7 @@ internal static partial class XingyaoPmc2
 		return false;
 	}
 
+	/// <summary>诊断包用：只读输出平台识别、驱动可用性、PMC2 限充状态（enabled/T1/T2）与参考语义。</summary>
 	internal static string Describe()
 	{
 		StringBuilder sb = new StringBuilder();

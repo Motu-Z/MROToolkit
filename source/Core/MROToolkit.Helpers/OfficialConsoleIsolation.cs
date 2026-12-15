@@ -74,6 +74,7 @@ public static class OfficialConsoleIsolation
 		public string DisabledPath { get; set; } = string.Empty;
 	}
 
+
 	private sealed class ServiceEntry
 	{
 		public string Name { get; set; } = string.Empty;
@@ -205,7 +206,7 @@ public static class OfficialConsoleIsolation
 		bool flag2 = IsOfficialUiInstalled();
 		if (!flag2)
 		{
-
+			// 2026-10-06：包未注册时，WindowsApps 下可能只剩旧目录残留 —— 判定仍是"未检测到"，
 			// 但把残留写进日志，避免与安装器 Install-Gcu.ps1 的 "no official console package found" 判据看起来矛盾。
 			LogWindowsAppsResidueIfAny();
 		}
@@ -374,7 +375,8 @@ public static class OfficialConsoleIsolation
 				Logger.WriteLine($"Official console restore: restored={restoreOutcome.Restored} skipped={restoreOutcome.Skipped} failed={restoreOutcome.Failed} expected={restoreOutcome.Expected}");
 				if (restoreOutcome.IsSilentNoOp)
 				{
-
+					// 已经没有实际被改动的项（原厂控制台重装过、启动项自己回来了等）时，隔离标记必须一起清掉：
+					// 否则按钮永远停在「取消隔离」，用户再也点不掉，状态文案也会一直挂着「GCU 服务已停用」。
 					snapshot.Isolated = false;
 					snapshot.Services.Clear();
 					snapshot.UpdatedUtc = DateTime.UtcNow;
@@ -1190,7 +1192,8 @@ public static class OfficialConsoleIsolation
 				}
 			}
 		}
-
+		// 名称对不上时再按可执行路径里的官方标记扫一遍：官方控制台更新后进程名可能变，
+		// 只认"路径里带官方标记"的进程，避免误杀其它同名软件。
 		foreach (Process process in Process.GetProcesses())
 		{
 			try
@@ -1342,7 +1345,8 @@ public static class OfficialConsoleIsolation
 
 	private static bool ProbeOfficialUiInstalled()
 	{
-
+		// 官方判定：安装注册状态，而不是文件/目录残留。
+		// 1) 官方 Inno Setup 卸载键（与安装器 UninstallOfficialConsole 的判据一致）
 		try
 		{
 			string[] uninstallRoots = new string[2]
@@ -1362,7 +1366,8 @@ public static class OfficialConsoleIsolation
 		{
 		}
 		// 2) MSIX 包**注册状态**：与安装器 Install-Gcu.ps1 的 Get-AppxPackage 同判据。
-
+		//    WindowsApps\CCU.WinUI_* 目录存在只说明有文件残留（旧版本没清干净），不代表包已注册，
+		//    所以不再拿"目录存在"当判据（2026-10-06 耀世 25 5080 实测反馈）。
 		bool? registered = null;
 		try
 		{
@@ -1410,6 +1415,11 @@ public static class OfficialConsoleIsolation
 		return OfficialMarkers.Any((string marker) => value.Contains(marker, StringComparison.OrdinalIgnoreCase));
 	}
 
+	/// <summary>
+	/// 2026-10-06：查询官方控制台（CCU.WinUI*）的 AppX **包注册状态**，等价于安装器脚本
+	/// Install-Gcu.ps1 里的 Get-AppxPackage。只有包真的已注册才算"仍有厂商 GCU 环境"；
+	/// WindowsApps 下的目录/文件残留一律不算。返回 null 表示本机拿不到 AppX 状态（调用方回退注册表）。
+	/// </summary>
 	private static bool? TryQueryRegisteredOfficialPackage()
 	{
 		try
@@ -1422,7 +1432,7 @@ public static class OfficialConsoleIsolation
 			}
 			catch (Exception)
 			{
-
+				// 非管理员时"所有用户"查询会被拒；退回当前用户（与 Get-AppxPackage 默认范围一致）。
 				packages = packageManager.FindPackagesForUser(string.Empty);
 			}
 			bool found = packages.Any((Package package) => IsOfficialPackageName(package.Id?.Name));
@@ -1441,6 +1451,9 @@ public static class OfficialConsoleIsolation
 		return !string.IsNullOrWhiteSpace(name) && name.StartsWith("CCU.WinUI", StringComparison.OrdinalIgnoreCase);
 	}
 
+	/// <summary>
+	/// 只读：WindowsApps 下是否有官方控制台的**目录残留**。只用于日志解释，不参与"是否已安装"判定。
+	/// </summary>
 	private static void LogWindowsAppsResidueIfAny()
 	{
 		try
@@ -1458,7 +1471,7 @@ public static class OfficialConsoleIsolation
 		}
 		catch
 		{
-
+			// WindowsApps 的 ACL 默认不允许普通用户枚举；读不到就当没有残留。
 		}
 	}
 
@@ -1533,13 +1546,19 @@ public static class OfficialConsoleIsolation
 		Path.GetDirectoryName(SnapshotPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
 		EcPauseFileName);
 
+	/// <summary>官方控制台界面进程是否还在跑。</summary>
 	public static bool OfficialUiRunning() => IsOfficialUiRunning();
 
 	/// <summary>GCU 服务/桥进程是否还在跑。</summary>
 	public static bool GcuRuntimeRunning() => IsProcessRunning("GCUBridge") || IsProcessRunning("GCUService");
 
+	/// <summary>当前是否处于官方控制台隔离状态。</summary>
 	public static bool IsIsolated => TryReadSnapshot()?.Isolated ?? false;
 
+	/// <summary>
+	/// EC 模式对齐（启动与运行期都可调用）：关掉官方界面进程，GCU 服务停止并把启动类型改为禁用（开机不再自启）。
+	/// <para>⛔ 不看"已经处理过"的标记：官方控制台会自己重启，这里每次都按实际状态核对。</para>
+	/// </summary>
 	public static (bool Ok, string Detail) EnsureEcModeIsolation()
 	{
 		lock (StateLock)
@@ -1579,6 +1598,7 @@ public static class OfficialConsoleIsolation
 		}
 	}
 
+	/// <summary>GCU 模式：已开启隔离时只关官方界面进程，不动 GCU 服务。</summary>
 	public static (bool Ok, string Detail) EnsureGcuModeUiIsolation()
 	{
 		if (!IsIsolated)

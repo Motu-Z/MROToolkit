@@ -5,14 +5,33 @@ using MROToolkit.Hardware.FanCurve;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 2026-10-22（无界风扇曲线）：无界（WUJIE14XA）EC 风扇曲线控制器。
+///
+/// <para>通道：ACPIDriver（\\.\ACPIDriver IOCTL）。温度 0x043E，
+/// 转速 0x0464/0x046C（大端）。</para>
+///
+/// <para>只走 **table 后端**：温度轴 0x0F00/0x0F10/0x0F30/0x0F40，占空比表 0x0F20（主扇 16 槽）/
+/// 0x0F50（副扇 13 槽），加上 0x0F5D/0x0F5E/0x0F5F 与 0x07C6 写 0x04 锁存；
+/// 目标不变时停写、EC 自己保持；旧的 25Hz 直写后端已删除。</para>
+///
+/// <para>安全：45℃ 以下不接管（EC 低温会停转）；副扇 5% 下限；≥85℃ 强制 100%；≥95℃ 停止交还 EC；
+/// 温度采样连续失败、写表连续失败到上限时停止并交还 EC。⛔ 停止时不做渐进降速。</para>
+/// </summary>
 internal sealed class WujieFanEcController : IDisposable
 {
 	private const int WriteIntervalMs = 40;
 
+	/// <summary>
+	/// 控制后端 —— <see cref="Table" />（曲线表+锁存，唯一路径）。旧 25Hz 直写后端已删除。
+	/// <para>⭐ table 优点：目标不变时稳态**零写入**（写表只在目标变化/10s 心跳漂移时），
+	/// 撕裂写暴露窗口从 ~50 次/秒 降到“每次目标变化 21 次写”；缺点：受 EC 软着陆斜坡限制
+	/// （目标变化时补写一次 0x1804/0x1809 跳坡）。</para>
+	/// </summary>
 	private enum ControlBackend
 	{
 		Table,
-
+		/// <summary>写表不可用时的显式失败态：⛔ 不回退 direct 直写，曲线不下发，由 EC 按原生曲线跑。</summary>
 		Unavailable
 	}
 
@@ -22,6 +41,7 @@ internal sealed class WujieFanEcController : IDisposable
 	/// <summary>table 后端温度连续读失败样本数（6 × 500ms ≈ 3s）⇒ 交还 EC。</summary>
 	private const int TableTempFailSamples = 6;
 
+	/// <summary>table 写表连续失败次数 ⇒ 记一条“连续失败”并放慢重试（⛔ 不回退 direct）。</summary>
 	private const int TableWriteFailLimit = 3;
 
 	/// <summary>写表失败后的首次重试间隔（ms）：不狂写，也不放弃。</summary>
@@ -36,8 +56,10 @@ internal sealed class WujieFanEcController : IDisposable
 	/// <summary>判定争用后的心跳/重锁间隔（ms）。</summary>
 	private const int TableContentionHeartbeatMs = 30000;
 
+
 	private ControlBackend _backend = ControlBackend.Unavailable;
 
+	// ---- table 后端状态（task-43）----
 	private int _tableLatchBase;
 	private int _tableIsolateBase;
 	private bool _tableActive;
@@ -60,8 +82,11 @@ internal sealed class WujieFanEcController : IDisposable
 	/// <summary>写表失败后的下一次重试时刻（TickCount64；0 = 立即可试）。</summary>
 	private long _tableRetryNotBeforeTick;
 
+	/// <summary>低温交还后重新接管的温度（℃，= 45 + 3）✅</summary>
 	internal const int HandoffResumeTemperatureC = WujieFanEc.HandoffResumeTemperatureC;
 
+	/// <summary>2026-10-22（本机：45℃ 以下风扇会停转、写不进去）：低温区不写占空比，交还 EC 原生策略。</summary>
+	/// <summary>表后端的最低工作温度。0 表示不设下限：低温段同样按曲线走，不再交还 EC。</summary>
 	internal const int MinimumOperatingTemperatureC = 0;
 
 	private readonly Timer _timer;
@@ -97,6 +122,7 @@ internal sealed class WujieFanEcController : IDisposable
 
 	private bool _running;
 
+
 	private int _tempFailTicks;
 
 	/// <summary>本次接管是否已置自定义模式标志。</summary>
@@ -119,6 +145,8 @@ internal sealed class WujieFanEcController : IDisposable
 	internal bool Running => _running;
     internal static bool SoftwareFanActive => _active?.Running == true;
 
+	// EC 通道后装/驱动自愈完成是常态（驱动被卸载、控制台重装、开机时设备还没就绪）⇒ 记下这次下发意图，
+	// 通道回来后自动重新接管，⛔ 不让用户自己去切一次档位才恢复。
 	private sealed class PendingStart
 	{
 		internal byte[] CpuTemps = Array.Empty<byte>();
@@ -137,9 +165,12 @@ internal sealed class WujieFanEcController : IDisposable
 
 	internal string LastDetail { get; private set; } = "";
 
+	/// <summary>启动曲线控制：CPU/GPU 两套温度与占空比数组（长度 16，0xFF 表示无效点）；
+	/// independent=true 时主扇按 CPU 曲线、副扇按 GPU 曲线分别输出。</summary>
+	/// <summary>无界默认温度轴（16 点，从 45℃ 起）。</summary>
 	internal static byte[] DefaultTemperatures()
 	{
-
+		// 从 45℃ 起（控制器 45℃ 是硬门槛），与占空比同序对齐；返回副本，调用方改动不影响内置表。
 		return (byte[])FanCurveDefaults.WujieCpuTemperatures.Clone();
 	}
 
@@ -196,7 +227,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		SelectBackend(out backend, out latchBase, out isolateBase, out backendDetail);
 		if (backend == ControlBackend.Unavailable)
 		{
-
+			// 写表这条路走不通 ⇒ 如实报失败（要求：⛔ 不退回 direct 25Hz 直写，那是会被固件打乱的路子）。
 			Logger.WriteErrorIfChanged("wujie-fan-unavailable", "[fan] 无界 EC 曲线：未启用（" + backendDetail + "）");
 			ArmChannelRecovery(cpuTemps, cpuDuties, independent, gpuTemps, gpuDuties);
 			detail = backendDetail;
@@ -253,6 +284,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		return true;
 	}
 
+	/// <summary>记下这次下发意图：EC 通道不可用导致没能接管时，等通道回来后自动重新接管。</summary>
 	private static void ArmChannelRecovery(byte[] cpuTemps, int[] cpuDuties, bool independent, byte[] gpuTemps, int[] gpuDuties)
 	{
 		lock (RecoveryGate)
@@ -270,6 +302,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		}
 	}
 
+	/// <summary>取消自动恢复（已接管成功、或用户明确交还 EC 时就不要再抢回来）。</summary>
 	private static void ClearChannelRecovery(string reason)
 	{
 		lock (RecoveryGate)
@@ -321,6 +354,9 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		Logger.WriteLine("[fan] 无界 EC 曲线：EC 通道恢复 ⇒ 按上次下发重新接管「" + (ok ? "成功" : "仍失败") + "」（" + detail + "）");
 	}
 
+	/// <summary>
+	/// 后端选择：只认 table（曲线表+锁存）。表初始化失败就如实报失败，⛔ 不回退直写。
+	/// </summary>
 	private static void SelectBackend(out ControlBackend backend, out int latchBase, out int isolateBase, out string backendDetail)
 	{
 		backend = ControlBackend.Unavailable;
@@ -390,7 +426,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 				LastDetail = reason;
 			}
 		}
-
+		// ⭐ task-43：table 后端停止/交还前必须**清锁存+清隔离**（绝对写）；否则 EC 会一直按最后一张表跑。
 		if (releaseTable)
 		{
 			ReleaseTable("停止/" + reason);
@@ -437,7 +473,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 			// table 后端：25Hz 定时器只用于采样与心跳校验，写表只在目标变化或表体漂移时发生。
 			if (_backend == ControlBackend.Unavailable)
 			{
-
+				// 曲线未启用：⛔ 不用 25Hz 直写兜底（无界固件会把表打乱，直写无意义还会覆盖用户预期）。
 				if (Logger.TryMarkChanged("wujie-fan-unavailable", "1"))
 				{
 					Logger.WriteError("[fan] 无界 EC：曲线后端未启用（table 初始化失败），已交还 EC 原生曲线；⛔ 不回退 direct");
@@ -453,6 +489,11 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		}
 	}
 
+	/// <summary>
+	/// 只读：回读表体并与当前目标比对（固件偶发把表打乱 ⇒ 靠校验发现后重锁）。
+	/// <para>期望值 = 目标 raw × 255 / 200（与写表同一换算，表量程 0..255）；只比前 
+	/// <see cref="WujieFanEc.FanTableActiveLength" /> 个字节。</para>
+	/// </summary>
 	private bool TableContentDrift(out string detail)
 	{
 		detail = "";
@@ -480,6 +521,10 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		return false;
 	}
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-27（task-43）：table 后端的一步。只在目标变化时写表+锁存；稳态只做 10s 心跳校验，
+	/// EC 偏离目标（&gt; 8 raw）才重锁。低温 &lt;45℃ 释放表交还 EC，≥48℃ 重新接管（3℃ 回差）。
+	/// </summary>
 	private void OnTickTable()
 	{
 		long now = Environment.TickCount64;
@@ -581,7 +626,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 			}
 		}
 		// 首档占空比为 0 时 EC 停在那里不会自己再起转：温度已过首档阈值就重新提交整表，
-
+		// 每个温度区间最多补 4 次（补完还是回到 0 档说明不是这个原因，⛔ 不无限重写抢选档权）。
 		if (_cpuTemps.Length > 1 && temp < _cpuTemps[1])
 		{
 			_zeroSlotRetries = 0;
@@ -601,6 +646,14 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		}
 	}
 
+	/// <summary>
+	/// 温度轮廓写入计划：CPU/GPU 各写整张升档温度表与降档温度表。
+	/// 降档温度 = 升档温度 - 回差（不低于 0），给 EC 留回差。
+	/// </summary>
+	/// <summary>
+	/// 停转重启握手：0x0F21/0x0F51 就是两张表的 Duty[1] 槽，写进去的必须是表里第 2 档的占空比，
+	/// 不能塞当前目标（否则第 2 档被改坏）→ 再置 0x07A3 bit6（EC 消费后不自清，回执看转速）。
+	/// </summary>
 	private void TryWakeFan(int duty1, int duty2)
 	{
 		if (Environment.TickCount64 - _lastHandshakeTick < 5000)
@@ -661,6 +714,9 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		}
 	}
 
+	/// <summary>
+	/// ⭐ task-43：构造 table 写入计划（纯函数，便于离线自检）；顺序 = 表1 前 8 → 表2 前 8 → 隔离 → 清锁存 → 置锁存(50ms) → 补写占空比。
+	/// </summary>
 	private static void BuildTableWritePlan(byte[] cpuDuty, byte[] gpuDuty, int latchBase, int isolateBase,
 		out List<EcWriteStep> steps, out List<EcVerifyStep> verify, out bool needIsolate)
 	{
@@ -708,6 +764,10 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		};
 	}
 
+	/// <summary>
+	/// ⭐ task-43 离线自检（⛔ 不访问 EC/不写任何端口）：校验常量与写入计划形状
+	/// （8+8 表字节、隔离位、锁存脉冲 50ms、斜坡补写、同步时清隔离）。供启动日志/离线 harness 调用。
+	/// </summary>
 	internal static bool RunTableSelfCheck(out string detail)
 	{
 		try
@@ -894,18 +954,22 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		return "首档 raw=" + duty[0] + " 次档 raw=" + second + " 末档 raw=" + duty[duty.Length - 1];
 	}
 
+	/// <summary>
+	/// 写整张曲线的占空比表 → 设/清隔离位 → 锁存脉冲（base&amp;~0x40 → 50ms → base|0x40）；
+	/// 不写 0x1804/0x1809，由 EC 沿软着陆斜坡走到表目标；整组序列在 I2EC 跨进程锁内一次完成。
+	/// </summary>
 	private bool ApplyTable(string reason)
 	{
 		lock (_gate)
 		{
 		if (!_running)
 		{
-
+			// Stop 已把控制器置停（另一个线程正在交还 EC）⇒ ⛔ 不再重锁表，避免 Stop 之后又被锁上。
 			return false;
 		}
 		if (Environment.TickCount64 < _tableRetryNotBeforeTick)
 		{
-
+			// 刚失败过：等退避窗口过去再试，⛔ 不在 25Hz 里连打 EC。
 			return false;
 		}
 		if (!BuildCurveDuties(out byte[] cpuDuty, out byte[] gpuDuty, out string curveDetail))
@@ -945,7 +1009,10 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		return true;
 		}
 	}
-
+	/// <summary>
+	/// ⭐ task-43：交还 EC —— 绝对写入清 0x0727 bit6 与 0x07C5 bit7（&amp; 基线，**绝不做 read-modify-write**），
+	/// 带一次回读校验；失败重试一次并如实记日志（不假装成功）。
+	/// </summary>
 	private bool ReleaseTable(string reason, bool force = false)
 	{
 		if (!_tableActive && !force)
@@ -982,6 +1049,7 @@ Logger.WriteLine("[fan] 无界 EC 通道：" + EcIo.Detail + " · 当前 " + tem
 		}
 		return ok;
 	}
+
 
 	/// <summary>曲线至少要有这么多有效点，少于它按无效处理（避免把一两个点铺满整张表）。</summary>
 	private const int MinimumCurvePoints = 4;

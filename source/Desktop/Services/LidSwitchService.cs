@@ -16,11 +16,27 @@ internal sealed class LidStateChangedEventArgs : EventArgs
     internal bool Closed { get; }
 }
 
+/// <summary>
+/// ⭐⭐ 盖子开关监听服务（旧 WinForms <c>Program.cs:1175</c> 注册 + <c>SettingsForm.cs:12273</c> 处理的 WPF 等价）✅
+/// <para>⭐ 旧实现：<c>RegisterPowerSettingNotification(settingsForm.Handle, LIDSWITCH_STATE_CHANGE)</c>，
+/// WndProc 收到 <c>PBT_POWERSETTINGCHANGE</c> 后按 Data 0/1 处理。本服务用**独立的 message-only 窗口**
+/// （<c>HWND_MESSAGE</c>）做同样的事，⛔ 不依赖任何 UI 窗口、⛔ 不改窗口 WndProc。</para>
+/// <para>⭐⭐ <b>本服务只负责“监听 + 解析 + 广播”</b>：
+/// 合盖关/开盖恢复键盘背光由 <see cref="OriginalStyleWindow" /> 订阅 <see cref="LidStateChanged" /> 后，
+/// 用**现有等价 API** 实现（HID：<c>KeyboardRgb.StopCurrentEffect()</c>/<c>KbPowerSyncFromHardware(false)</c>/
+/// <c>ApplyKeyboardLightAsync()</c>；EC/固件：<c>BackendProbe.SetKeyboardPowerAsync(false)</c>/
+/// <c>ApplyKeyboardLightAsync()</c>）。</para>
+/// <para>⚠️ 旧 <c>Aura.ApplyBrightness</c> / <c>InputDispatcher.GetBacklight</c> 在可得的协议核对源里是
+/// **空实现（stub）**（见基线提交 <c>d8c59545:source/MechrevoLite/Aura.cs</c> / <c>InputDispatcher.cs</c>），
+/// 没有可照搬的真实算法 ⇒ 本服务**不伪造**任何 Aura 行为，只按“关/恢复”两个语义调用现有 API ✅。</para>
+/// <para>⚠️ 不真实合盖：<see cref="RunSelfCheck" /> 用**合成 lParam** 校验 GUID/常量/解析，不触发硬件。</para>
+/// </summary>
 internal sealed class LidSwitchService : IDisposable
 {
     /// <summary>旧 LIDSWITCH_STATE_CHANGE GUID（与 <c>NativeMethods.PowerSettingGuid</c> 同一来源）。</summary>
     internal static readonly Guid LidSwitchGuid = NativeMethods.PowerSettingGuid.LIDSWITCH_STATE_CHANGE;
 
+    /// <summary>期望的 GUID 字面量（自检用；防止旧版常量被误改）。</summary>
     internal static readonly Guid ExpectedLidSwitchGuid = new("ba3e0f4d-b817-4094-a2d1-d56379e6a0f3");
 
     private const uint DeviceNotifyWindowHandle = 0u;
@@ -65,6 +81,10 @@ internal sealed class LidSwitchService : IDisposable
     /// <summary>盖子状态变化（在 UI 线程的 HwndSource 钩子上同步触发）。</summary>
     internal event EventHandler<LidStateChangedEventArgs>? LidStateChanged;
 
+    /// <summary>
+    /// 创建 message-only 窗口并注册 LIDSWITCH 通知（必须在 UI/STA 线程调用）。
+    /// <para>⚠️ 失败只记日志并返回 false（安全 no-op），⛔ 不抛异常、⛔ 不伪造支持。</para>
+    /// </summary>
     internal bool Start()
     {
         if (_disposed || _source != null)
@@ -178,6 +198,10 @@ internal sealed class LidSwitchService : IDisposable
         return IntPtr.Zero;
     }
 
+    /// <summary>
+    /// ⭐ 解析 <c>POWERBROADCAST_SETTING</c>（lParam）→ 盖子状态；非盖开关/长度不足 ⇒ false。
+    /// <para>旧处理：Data 0=合盖、1=开盖；这里额外要求 DataLength ≥ 4（与旧 ConsoleDisplayState 的防误读修正同判据）。</para>
+    /// </summary>
     internal static bool TryReadLidState(IntPtr lParam, out bool closed)
     {
         closed = false;
@@ -206,6 +230,10 @@ internal sealed class LidSwitchService : IDisposable
         }
     }
 
+    /// <summary>
+    /// ⭐⭐ 服务自检（⛔ 不真实合盖、⛔ 不触发硬件）：校验 GUID/常量 + 用**合成 lParam** 验证解析语义。
+    /// <para>供启动日志/离线验证调用；返回 false 时 <paramref name="detail" /> 给出原因。</para>
+    /// </summary>
     internal static bool RunSelfCheck(out string detail)
     {
         try

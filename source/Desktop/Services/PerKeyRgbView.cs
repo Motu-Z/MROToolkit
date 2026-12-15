@@ -1,6 +1,10 @@
 using MROToolkit.Hardware;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 单键 RGB 帧流的窗口侧门面：界面只按名字读写效果参数，具体的帧流对象留在服务层。
+/// <para>成员名与帧流对象一致，便于界面按原来的写法调用。</para>
+/// </summary>
 public sealed class PerKeyRgbView
 {
     private readonly KeyboardRgb _rgb;

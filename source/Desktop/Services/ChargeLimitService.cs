@@ -5,9 +5,18 @@ using MROToolkit.Hardware;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// ⭐ 充电上限域（EC 阈值 / 三档 / 无级滑块 / EC 直写开关；两窗共享）✅
+/// <para>⭐ 解决的原问题：<c>WideChargeLimit()</c>/<c>WideBatteryLimitSlider()</c> 返回控件文本与
+/// Toggle 状态，<c>WideApplyChargeLimit</c> 直接触发宽屏窗口的 <c>ChargeLimitApply_Click</c>。</para>
+/// <para>⭐ 本服务只做**后端/配置**：EC 读写仍走既有 <see cref="BatteryLimitWriter" /> /
+/// <see cref="BatteryLimitRestore" /> / <see cref="BatteryControl" />，⛔ 不迁移它们的算法。</para>
+/// <para>⚠️ 迁移点（UI 行为，刻意留在窗口）：关闭“无极限充滑块”后的**写回满充**
+/// （原窗口 <c>WriteBackFullChargeAfterSliderOffAsync</c>）、滑块/三档按钮的置灰与显隐。</para>
+/// </summary>
 internal interface IChargeLimitService
 {
-
+    /// <summary>本机是否支持充电阈值（板型白名单）。</summary>
     bool Supported { get; }
 
     /// <summary>充电上限状态（EC 实际状态 + 本地配置）。</summary>

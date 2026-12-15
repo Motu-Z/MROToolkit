@@ -2,6 +2,12 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 同方 EC 布局的只读证据：<c>\\.\ACPIDriver</c> 能读到本家族寄存器的合理值。
+/// <para>与当前哪块显卡在跑无关 —— 核显模式、dGPU 被停用或摘出设备树时同样成立，
+/// 因此可以作为机型分流的正面判据，不依赖显卡枚举。</para>
+/// <para>⛔ 全程只读：不写 EC / 注册表 / NVRAM，不改任何状态。</para>
+/// </summary>
 internal static class TongfangEcEvidence
 {
 	private const int ProjectIdRegister = 0x740;
@@ -16,10 +22,13 @@ internal static class TongfangEcEvidence
 
 	private static int _cached = -1;
 
+	private static int _projectId = -1;
+
 	private static string _describe = "";
 
 	private static readonly object Gate = new object();
 
+	/// <summary>本机 EC 布局是否呈同方特征。</summary>
 	internal static bool IsPresent
 	{
 		get
@@ -39,12 +48,23 @@ internal static class TongfangEcEvidence
 		}
 	}
 
+	/// <summary>EC 0x0740 的项目号；读不到时返回 -1。</summary>
+	internal static int ProjectId
+	{
+		get
+		{
+			Evaluate();
+			return _projectId;
+		}
+	}
+
 	/// <summary>清缓存（诊断重采 / 自检时用）。</summary>
 	internal static void Reset()
 	{
 		lock (Gate)
 		{
 			_cached = -1;
+			_projectId = -1;
 			_describe = "";
 		}
 	}
@@ -114,6 +134,7 @@ internal static class TongfangEcEvidence
 			}
 			bool okProject = AcpiDriverEc.TryReadByte(ProjectIdRegister, out byte project);
 			bool projectPlausible = okProject && project != 0xFF && project != 0x00;
+			_projectId = okProject ? project : -1;
 			if (projectPlausible)
 			{
 				hits++;

@@ -18,6 +18,7 @@ public static class NucPerformanceMode
     private const int FanBoostAddress = 1873; // 0x751 · 风扇增强
     private const int DStateAddress = 1931;   // 0x78B · GPU D-State 低 3 位
 
+    /// <summary>NUC 原厂 Benchmark/极致狂暴档；EC 风扇模式与狂暴同为性能表，靠本标志区分。</summary>
     public const int ExtremeVisualMode = 5;
 
     // 极致狂暴标记：EC 上这一档与普通狂暴写同一个值，回读分不出来，所以记在配置里（跨重启有效）。
@@ -83,6 +84,10 @@ public static class NucPerformanceMode
     internal static bool TryReadTurboPl1Pl2(out int pl1, out int pl2)
     {
         pl1 = pl2 = 0;
+        if (TongfangEcLegacyPerformanceMode.InUse)
+        {
+            return TongfangEcLegacyPerformanceMode.TryReadGamingDefaults(out pl1, out pl2, out _);
+        }
         (int pl1Address, int pl2Address) = DefaultRegisters(1);
         if (!AcpiDriverEc.TryReadByte(pl1Address, out byte rawPl1)
             || !AcpiDriverEc.TryReadByte(pl2Address, out byte rawPl2))
@@ -94,7 +99,21 @@ public static class NucPerformanceMode
         return true;
     }
 
-    internal static bool TryReadTurboPl4(out byte raw) => AcpiDriverEc.TryReadByte(Pl4DefaultRegister(1), out raw);
+    internal static bool TryReadTurboPl4(out byte raw)
+    {
+        if (TongfangEcLegacyPerformanceMode.InUse)
+        {
+            raw = 0;
+            if (!TongfangEcLegacyPerformanceMode.TryReadGamingDefaults(out _, out _, out int pl4)
+                || pl4 is < 0 or > byte.MaxValue)
+            {
+                return false;
+            }
+            raw = (byte)pl4;
+            return true;
+        }
+        return AcpiDriverEc.TryReadByte(Pl4DefaultRegister(1), out raw);
+    }
 
     private static (byte Pl1, byte Pl2) Fallback(int visualMode) => visualMode switch
     {
@@ -112,7 +131,7 @@ public static class NucPerformanceMode
         bool extreme = visualMode == ExtremeVisualMode;
         if (extreme)
         {
-
+            // 原厂 Benchmark 档：固定 PL1=100W、PL2=110W，CPU 不再按普通狂暴的 EC 默认值。
             pl1 = 100;
             pl2 = 110;
             detail = "极致狂暴 PL1=100 PL2=110 ";
@@ -140,7 +159,7 @@ public static class NucPerformanceMode
         int minPl4 = Math.Min(250, pl2 + 20);
         pl4 = Math.Clamp(pl4, minPl4, 250);
         bool write3 = TryWrite(Pl4WriteAddress, pl4);
-
+        // 按官方控制台顺序：功耗墙 → GPU DState → 模式字节 1963。
         // 模式灯由固件按模式字节接管，不再手动写 1957。
         bool fanMode = TryApplyFanMode(visualMode, out string fanDetail);
         bool fanTable = TryApplyFanTableForMode(visualMode, out string fanTableDetail);
@@ -152,7 +171,7 @@ public static class NucPerformanceMode
         bool read3 = TryRead(Pl4WriteAddress, out int rb3);
         detail += $"PL1={pl1} PL2={pl2} PL4={pl4} 写入={write1 && write2 && write3} 回读={rb1}/{rb2}/{rb3} "
             + fanDetail + " " + fanTableDetail + " " + dstateDetail;
-
+        // 风扇表失败不判整个模式失败，PL/模式字节仍按官方路径生效。
         return write1 && write2 && write3 && read1 && read2 && read3
             && fanMode && dstate && rb1 == pl1 && rb2 == pl2 && rb3 == pl4;
     }
@@ -177,7 +196,7 @@ public static class NucPerformanceMode
         bool r1 = TryRead(Pl1WriteAddress, out int rb1);
         bool r2 = TryRead(Pl2WriteAddress, out int rb2);
         bool r3 = TryRead(Pl4WriteAddress, out int rb3);
-
+        // 原厂自定义模式标志：1798=65（必须在 trigger 之后锁存）
         // CPU 温度墙：Intel 30 系 TjMax=100℃，EC 写的是 TCC offset：
         //   启用 = 0x80 | (100 - target)
         //   关闭 = 清除 bit7，保留/回落到安全 offset（95℃）
@@ -241,7 +260,7 @@ public static class NucPerformanceMode
         EcTriggerByte.TryApply(EcTriggerByte.Latch, 0);
         TryWrite(1798, 65);
         bool tccRead = TryRead(1926, out tccBack);
-
+        // 官方只要求写入成功；EC 对 TCC 的回读可能是掩码后的值，不能因此判整个自定义档失败。
         tccOk = tccOk && tccRead;
         }
         bool allOk = w1 && w2 && w3 && r1 && r2 && r3 && tccOk && rb1 == p1 && rb2 == p2 && rb3 == p4;
@@ -308,7 +327,7 @@ public static class NucPerformanceMode
     private static bool TryApplyModeLed(int visualMode, out string detail)
     {
         detail = "";
-
+        // 原厂 Power LED 状态在 1957 低 2 位，不是 1963。
         const int LedAddress = 1957;
         if (!TryRead(LedAddress, out int current) || current < 0 || current > 255)
         {
@@ -346,7 +365,7 @@ public static class NucPerformanceMode
         }
         int wanted = visualMode switch
         {
-            1 or 5 => 1,
+            1 or 5 => 1, // Performance / Benchmark（原厂 Benchmark 也写性能风扇表）
             2 => 3,      // Quiet
             _ => 2       // Standard
         };
@@ -373,7 +392,7 @@ public static class NucPerformanceMode
         int defaultDState;
         if (visualMode == ExtremeVisualMode)
         {
-
+            // 原厂 Benchmark profile 固定 GPU DState=1。
             defaultDState = 1;
         }
         else if (!TryRead(defaultAddress, out defaultDState) || defaultDState < 0 || defaultDState > 7)

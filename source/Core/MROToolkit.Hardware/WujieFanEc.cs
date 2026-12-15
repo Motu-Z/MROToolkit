@@ -3,6 +3,17 @@ using System.Text;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 2026-10-22（无界风扇曲线）：无界（WUJIE14XA）EC 风扇占空比直写后端 —— 走 PawnIO ACPI EC 0x92/0x93 通道，
+/// 与宝龙达写风扇目标同一条路。
+///
+/// <para>依据：无界 EC 的占空比目标为主扇 <c>0x1804</c>、副扇 <c>0x1809</c>（0..200 = 0..100%）；
+/// 无界转速 <c>0xC834/0xC835</c> 已用同一条 ACPI EC 0x92 通道读取（见 <see cref="MechrevoHw.TryReadWujieEcFanSpeeds" />）。
+/// 温度 <c>0x043E</c>，转速 <c>0x0464/0x0465</c>、<c>0x046C/0x046D</c>（大端 16 位）。</para>
+///
+/// <para>⚠️ 本类当前提供：只读状态（诊断用）+ **单次**写占空比（带 0..200 白名单与回读校验）。
+/// 25Hz 持续写入的曲线控制器不在本类（下一步接入）；任何写失败都会返回 false，由调用方交还 EC。</para>
+/// </summary>
 internal static class WujieFanEc
 {
 	internal const int RegisterMode = 0x200D;
@@ -100,6 +111,7 @@ internal static class WujieFanEc
 	/// <summary>直写后端（direct）的副扇下限（%）：低于该值副扇可能被判堵转闭锁。</summary>
 	internal const int FanFloorPercent = 20;
 
+	/// <summary>table 后端下限（%）：旧版 WUJIE 实机验证 5% 即可，EC 自身约 1745 RPM 地板。</summary>
 	internal const int TableFanFloorPercent = 5;
 
 	/// <summary>是否无界（APU 无独显）机型；诊断/UI 只在这个平台启用。</summary>
@@ -126,7 +138,7 @@ internal static class WujieFanEc
 		fan2Rpm = -1;
 		try
 		{
-
+			// 2026-10-22：控制器正在走 I2EC 时，ACPI-EC 0x92 可能被占用而读失败；
 			// 诊断优先用 I2EC（与写同一通道），不可用时再回退 ACPI-EC。
 			bool okMode = ReadByteAny(RegisterMode, out int modeValue, out string modeNote);
 			bool okDuty1 = ReadByteAny(RegisterDutyFan1, out int duty1Value, out string duty1Note);
@@ -181,6 +193,7 @@ internal static class WujieFanEc
 		return false;
 	}
 
+	/// <summary>2026-10-22：宝龙达同款 LPC EC-RAM 通道只读探测（PawnIO LpcIO）。返回一段诊断文本。</summary>
 	private static string ProbeLpcPath()
 	{
 		StringBuilder sb = new StringBuilder();
@@ -213,6 +226,7 @@ internal static class WujieFanEc
 			: "0x" + address.ToString("X4") + "=读不到";
 	}
 
+	/// <summary>诊断包用：无界风扇 EC 状态（只读）。</summary>
 	internal static string Describe()
 	{
 		StringBuilder sb = new StringBuilder();
@@ -237,7 +251,7 @@ internal static class WujieFanEc
 			sb.AppendLine("参考语义：占空比 0..200 → 0..100%；低于 20% 副扇可能被判堵转闭锁；"
 				+ "写曲线只走 table 后端（0x0F20/0x0F50 前 8 字节 + 0x07C6 写 0x04 锁存 + 0x07C5 bit7 隔离），写表失败即交还 EC 原生曲线。");
 			sb.AppendLine("边界：本段只读。");
-
+			// 2026-10-22（本机：无界能不能走宝龙达那条 PawnIO 路子）：只读探测 LPC EC-RAM 通道是否能摸到无界的
 			// 温度/转速/占空比地址。若能读到合理值，就可以把写入也挪到 PawnIO。
 			sb.AppendLine(ProbeLpcPath());
 		}

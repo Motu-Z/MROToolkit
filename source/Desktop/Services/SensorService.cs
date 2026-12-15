@@ -35,7 +35,7 @@ internal sealed class SensorService : ISensorService
 
     private static int Prefer(int backend, int local)
     {
-
+        // 30/50 GCU 某些遥测字段为 0/未就绪；旧版直接读 LHM/NVML 本地值，
         // 这里在 backend 值为空时回退到本地采样，避免整页显示 --。
         return backend > 0 ? backend : local;
     }
@@ -119,7 +119,7 @@ internal sealed class SensorService : ISensorService
 
     private static SensorSnapshot BuildSnapshot(HardwareControl.LocalSensorSnapshot local, BackendSensors backend)
     {
-        int cpuTemp = backend.PreferLocalTemp && local.CpuTemp > 0
+        int cpuTemp = local.CpuTemp > 0 && (backend.PreferLocalTemp || HardwareControl.CpuTempIsFresh(HardwareControl.CpuTempFreshAge))
             ? local.CpuTemp : Prefer(backend.CpuTemp, local.CpuTemp);
         int gpuTemp = local.PreferIntegratedGpu || (backend.PreferLocalTemp && local.GpuTemp > 0)
             ? local.GpuTemp : Prefer(backend.GpuTemp, local.GpuTemp);

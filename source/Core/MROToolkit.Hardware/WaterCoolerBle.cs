@@ -394,7 +394,7 @@ public class WaterCoolerBle : IDisposable
 		BluetoothLEAdvertisementWatcher bluetoothLEAdvertisementWatcher = new BluetoothLEAdvertisementWatcher
 		{
 			ScanningMode = BluetoothLEScanningMode.Active,
-			SignalStrengthFilter =
+			SignalStrengthFilter = 
 			{
 				InRangeThresholdInDBm = (short)(-95)
 			}
@@ -584,7 +584,7 @@ public class WaterCoolerBle : IDisposable
 			if (device == null)
 			{
 				// FromBluetoothAddressAsync 在设备已配对但当前未连/未广播时会返回 null。
-
+				// 先按 Windows 蓝牙地址查 DeviceInformation，再用 DeviceId 解析，参考 OpenRevo 的已配对回退。
 				try
 				{
 					DeviceInformationCollection infos = await DeviceInformation.FindAllAsync(
@@ -631,7 +631,7 @@ public class WaterCoolerBle : IDisposable
 			}
 			if (service == null)
 			{
-
+				// 兼容旧路径：按 UUID 取不到时再枚举全部服务。
 				GattDeviceServicesResult gattDeviceServicesResult = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
 				if (gattDeviceServicesResult.Status == GattCommunicationStatus.Success)
 				{
@@ -653,7 +653,7 @@ public class WaterCoolerBle : IDisposable
 			}
 			try
 			{
-
+				// 共享读写：官方控制台/Windows 已打开服务时，独占打开会 AccessDenied。
 				var openStatus = await service.OpenAsync(GattSharingMode.SharedReadAndWrite);
 				Logger.WriteLine($"BLE GATT service open: {openStatus}");
 			}
@@ -1041,17 +1041,17 @@ public class WaterCoolerBle : IDisposable
 		Color effectiveColor = (color.IsEmpty ? SavedLightColor : color);
 		bool flag = profile switch
 		{
-			"cyan_static" => await WriteHeadRgb(0, 0, byte.MaxValue, byte.MaxValue),
-			"cyan_breath" => await WriteHeadRgb(1, 0, byte.MaxValue, byte.MaxValue),
-			"custom_static" => await WriteHeadRgb(0, effectiveColor.R, effectiveColor.G, effectiveColor.B),
-			"custom_breath" => await WriteHeadRgb(1, effectiveColor.R, effectiveColor.G, effectiveColor.B),
-			"colorful" => await WriteHeadRgb(2, 0, 0, 0),
-			"colorful_breath" => await WriteHeadRgb(3, 0, 0, 0),
-			"fan_rotate" => await WriteFanRgb(4, 0, 0, 0),
-			"fan_rainbow" => await WriteFanRgb(5, 0, 0, 0),
-			"rotate" => await ApplyRotateSpotAsync(),
-			"off" => await TurnOffLights(),
-			_ => false,
+			"cyan_static" => await WriteHeadRgb(0, 0, byte.MaxValue, byte.MaxValue), 
+			"cyan_breath" => await WriteHeadRgb(1, 0, byte.MaxValue, byte.MaxValue), 
+			"custom_static" => await WriteHeadRgb(0, effectiveColor.R, effectiveColor.G, effectiveColor.B), 
+			"custom_breath" => await WriteHeadRgb(1, effectiveColor.R, effectiveColor.G, effectiveColor.B), 
+			"colorful" => await WriteHeadRgb(2, 0, 0, 0), 
+			"colorful_breath" => await WriteHeadRgb(3, 0, 0, 0), 
+			"fan_rotate" => await WriteFanRgb(4, 0, 0, 0), 
+			"fan_rainbow" => await WriteFanRgb(5, 0, 0, 0), 
+			"rotate" => await ApplyRotateSpotAsync(), 
+			"off" => await TurnOffLights(), 
+			_ => false, 
 		};
 		if (flag & persist)
 		{
@@ -1192,12 +1192,12 @@ public class WaterCoolerBle : IDisposable
 	{
 		return profile switch
 		{
-			0 => 40,
-			1 => 50,
-			2 => 60,
-			3 => 90,
-			4 => 100,
-			_ => throw new ArgumentOutOfRangeException("profile"),
+			0 => 40, 
+			1 => 50, 
+			2 => 60, 
+			3 => 90, 
+			4 => 100, 
+			_ => throw new ArgumentOutOfRangeException("profile"), 
 		};
 	}
 

@@ -6,6 +6,14 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 屏幕色域检测：优先解析系统校色 ICC（spool\drivers\color）中的 RGB 原色 XYZ，
+/// 以 sRGB 三角形面积对比判定屏幕色域。仅作"档位数无法从 GCU 上报取得"时的兜底：
+/// 真正的档位数判据是 GCU `Customize/Info` 的 `SupportColorCalibration`
+/// （见 ColorCalibrationSwitchPolicy.ResolveLevel）。用户判据：
+/// 40 系 + sRGB 屏只有「校准 / 不校准」二分；50 系广色域屏 2 档（default/sRGB）、P3 屏 4 档。
+/// 解析失败或找不到匹配 ICC 时返回 null（调用方按现状处理，不破坏原有行为）。
+/// </summary>
 internal static class DisplayColorGamut
 {
 	private const double SrgbThresholdRatio = 1.2;

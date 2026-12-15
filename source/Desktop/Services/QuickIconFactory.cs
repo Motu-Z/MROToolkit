@@ -7,6 +7,10 @@ using System.Windows.Shapes;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 快捷开关图标的唯一构造入口：磁贴、迷你窗、选择框共用同一套图形与尺寸，
+/// 避免各处自绘导致"同一开关三种样子"。
+/// </summary>
 internal static class QuickIconFactory
 {
 	/// <summary>图标宿主尺寸（宽度稍大，给 Num / Fn 这类文字图标留位）。</summary>

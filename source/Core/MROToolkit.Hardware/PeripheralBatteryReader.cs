@@ -114,8 +114,9 @@ internal sealed class PeripheralBatteryReader
         return await task.ConfigureAwait(false);
     }
 
+    // ------------------------------------------------------------------
     // 蓝牙：BLE GATT Battery Service
-
+    // ------------------------------------------------------------------
     private static readonly Guid BatteryServiceUuid = new("0000180f-0000-1000-8000-00805f9b34fb");
     private static readonly Guid BatteryLevelUuid = new("00002a19-0000-1000-8000-00805f9b34fb");
 
@@ -221,8 +222,9 @@ internal sealed class PeripheralBatteryReader
         }
     }
 
+    // ------------------------------------------------------------------
     // HID：HID Feature Report 的 Battery Strength（usage page 0x06 / usage 0x20）
-
+    // ------------------------------------------------------------------
     private const ushort BatteryUsagePage = 0x0006;
     private const ushort BatteryStrengthUsage = 0x0020;
     private const ushort HidpFeatureReportType = 2;
@@ -354,7 +356,7 @@ internal sealed class PeripheralBatteryReader
         batteryCaps = default;
         if (Marshal.SizeOf<HidpValueCaps>() != 72)
         {
-
+            // ⚠️ 结构必须与 HIDP_VALUE_CAPS（x64=72 字节）一致，不一致就整条 HID 路径放弃（安全优先）
             return false;
         }
 

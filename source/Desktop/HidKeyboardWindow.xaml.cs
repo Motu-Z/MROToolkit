@@ -609,7 +609,7 @@ public partial class HidKeyboardWindow : Window
             }
             _rgb.KbHidMode = localMode;
             _rgb.SaveConfig();
-
+            // ⭐ 2026-11-19（本机）：HID 键盘亮度是连续的 0..100 ⇒ 精确值也写进通道存档，
             //   开机重放才能还原到这个百分比（rgb.cfg 只是设备侧副本）。
             try
             {

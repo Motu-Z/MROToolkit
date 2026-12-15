@@ -5,6 +5,18 @@ using System.Runtime.InteropServices;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 40 系显卡 + 50 系 GCU 的 Dynamic Boost 联动：
+/// 狂暴档打开 DB（基础 TGP + DB 额度），其它档关闭 DB。
+/// <para>只写 DB 相关 EC 地址；写前记录原值，失败按原值回滚；不改其它寄存器。</para>
+/// <para>DB 写序列按机型自适应（不同固件的副本/字段不同）：</para>
+/// <list type="bullet">
+/// <item>0x743：DB 控制位（bit0=DB 功能使能、bit1=DB 使能、bit2=ConfigurableTGP 功能使能）</item>
+/// <item>0x746：DB 最大 TGP（编码 0x00/0x05/0x0F/0x19 对应 0/5/15/25W）</item>
+/// <item>0x7D5：第二份 DB 最大 TGP（仅当原值是合法编码时才同步写；0xFF 视为未使用）</item>
+/// <item>0x744 / 0x745：ConfigurableTGP 值 / DB 总目标（50 系 GCU 语义，两字段暂不写）</item>
+/// </list>
+/// </summary>
 internal static class GpuDbControl
 {
 	private const int AddrCtrl = 0x743;
@@ -104,7 +116,7 @@ internal static class GpuDbControl
 				{
 					WriteVerified(handle, AddrDbMax2, code);
 				}
-
+				// 读-改-写：置 bit2 / bit0 / bit1（保留其它位），等价官方狂暴档的 0x07
 				int wanted = (ctrl | 0x07) & 0xFF;
 				if (!WriteVerified(handle, AddrCtrl, wanted))
 				{

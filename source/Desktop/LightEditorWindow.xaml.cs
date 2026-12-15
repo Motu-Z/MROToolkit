@@ -7,7 +7,8 @@ using System.Windows.Threading;
 using MROToolkit;
 using MROToolkit.Desktop.Services;
 
-using MROToolkit.Desktop.Resources;namespace MROToolkit.Desktop;
+using MROToolkit.Desktop.Resources;
+namespace MROToolkit.Desktop;
 
 public partial class LightEditorWindow : Window
 {
@@ -39,17 +40,18 @@ public partial class LightEditorWindow : Window
     private bool _wujieWhite;
     private bool _wmiWhite;
     private bool _logoGrade;
-
+    /// <summary>⭐ 2026-10-26（task-17 · 宽屏白色背光入口）：白色背光键盘只有 电源 + 2 档亮度，没有灯效/颜色/速度 ✅。</summary>
     private readonly bool _whiteBacklightOnly;
     private readonly bool _nucSingleZone;
     /// <summary>EC 模式（GCU 离线）下的键盘编辑器：不走 GCU 服务，直接写 EC。</summary>
     private readonly bool _ecExperimentKeyboard;
     private readonly Func<string, string, int, int, int, bool, Task<bool>>? _applyIntent;
 
+    /// <summary>NUC/UMI 原厂灯带没有速度寄存器，编辑器隐藏速度行；其它机型不受影响。</summary>
     private readonly bool _hideSpeedForNucLightbar;
     private int _lightMax = 4;
     private readonly DispatcherTimer _applyTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
-
+    /// <summary>速度滑块专用防抖：松手后再等 550ms 才下发（拖动中⛔ 不重启轮播）。</summary>
     private readonly DispatcherTimer _speedApplyTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
     private bool _speedDragging;
     private bool _suppressAutoApply;
@@ -95,7 +97,7 @@ public partial class LightEditorWindow : Window
         _logoGrade = gen40 && string.Equals(topic, "HidLightbar_Logo/Ctrl", StringComparison.Ordinal);
         bool lightbarGrade = gen40 && string.Equals(topic, "HidLightbar/Ctrl", StringComparison.Ordinal);
         _gradeColors = _logoGrade || lightbarGrade;
-
+        // ⭐ 2026-11-19（本机）：HID 单键键盘亮度是连续的 0..100 ⇒ 键盘通道按百分比编辑；
         //   EC / 白色背光 / 宝龙达仍按档位（_gradeBrightness 语义不变）。
         _hidContinuousLight = _keyboard && MROToolkit.Desktop.Services.WpfBackend.IsHidKeyboardNow();
         _gradeBrightness = (_keyboard && !_hidContinuousLight) || _logoGrade;
@@ -118,7 +120,7 @@ public partial class LightEditorWindow : Window
                 {
                 }
             }
-
+            // 无界目前只有白色背光键盘；GCU 的 Keyboard/Status 有时晚到/不报，
             // 不能因为 KeyboardStatusSeen=false 就把它当普通 RGB 键盘（滑块会落到 0..4）。
             _wujieWhite = MROToolkit.Desktop.Services.WpfBackend.MachineIsWujieSmuApu == true && _keyboard;
             _wmiWhite = MROToolkit.Desktop.Services.WpfBackend.KeyboardWmiWhite && _keyboard;
@@ -127,7 +129,7 @@ public partial class LightEditorWindow : Window
                 + " statusSeen=" + statusSeen
                 + " solution=" + solution
                 + " keyboard=" + _keyboard);
-
+            // task-17 白色背光实际只有 2 档（暗/亮），不是 4 档；
             // 旧注释/旧范围写成 0..4 会让 UI 出现第 3/4 档但下发无效。
             if (_whiteBacklightOnly)
             {
@@ -147,7 +149,7 @@ public partial class LightEditorWindow : Window
                 _lightMax = _wujieWhite ? 2 : (bd ? Math.Max(1, MROToolkit.Desktop.Services.WpfBackend.KeyboardBrightnessMax()) : 4);
                 if (_hidContinuousLight)
                 {
-
+                    // HID 单键键盘：滑块与内部值都按 0..100 连续走。
                     _lightMax = 100;
                 }
                 LightSlider.Minimum = !_hidContinuousLight && (_nucSingleZone || WpfBackend.IsSingleZoneRgbKeyboard()) ? 1 : 0;
@@ -255,7 +257,7 @@ public partial class LightEditorWindow : Window
             // 放在 EC 回读之后：预览版必须稳定显示为开，不能被上面的回读覆盖成关。
             PowerCheck.IsChecked = true;
         }
-
+        // 后端说这台机型没有可用的亮度档（只能开/关）时不显示亮度行，避免给一个不起作用的滑块。
         if (_keyboard && MROToolkit.Desktop.Services.WpfBackend.EcKbdBrightnessHidden)
         {
             BrightnessRow.Visibility = Visibility.Collapsed;
@@ -264,7 +266,7 @@ public partial class LightEditorWindow : Window
         {
             if (_whiteBacklightOnly)
             {
-
+                // 白光键盘没有分区/彩虹，⛔ 不能再挂单分区那套说明和模式标题（会误导）。
                 HintText.Text = "键盘类型：白光";
                 StatusText.Text = "";
             }
@@ -287,7 +289,8 @@ public partial class LightEditorWindow : Window
         BuildKeyboardExtra();
         if (_whiteBacklightOnly)
         {
-
+            // ⭐⭐ task-17（宽屏白色背光入口）：白色背光键盘按能力只保留「电源 + 2 档亮度」，
+            //    ⛔ 不显示不支持的 RGB 效果/颜色/速度/七色等控件 ✅
             HintText.Text = WpfStrings.LightWhiteKeyboardHint;
             EffectRow.Visibility = Visibility.Collapsed;
             ColorRow.Visibility = Visibility.Collapsed;
@@ -307,17 +310,17 @@ public partial class LightEditorWindow : Window
         }
         if (_hideSpeedForNucLightbar)
         {
-
+            // NUC/UMI 原厂只有单色/彩色，没有速度通道。
             SpeedRow.Visibility = Visibility.Collapsed;
         }
         _suppressAutoApply = false;
         PowerCheck.Checked += (_, _) =>
         {
             // 只在“关 → 开”的这一刻兜底：亮度为 0 时给 1 档。
-
+            // 不能放在 ApplyCore 里反复执行，否则用户主动拉到 0 会被一直改回 1。
             if (!_suppressAutoApply && _keyboard && _light <= 0 && LightSlider.Minimum <= 0)
             {
-
+                // HID 连续亮度下 1% 太暗 ⇒ 给 25%（与旧版「1 档」观感一致）。
                 _light = _hidContinuousLight ? 25 : 1;
                 LightSlider.Value = _light;
                 LightText.Text = FormatLightText();
@@ -619,7 +622,7 @@ public partial class LightEditorWindow : Window
     {
         if (_whiteBacklightOnly)
         {
-
+            // ⭐ task-17：白色背光只有开/关 + 2 档亮度，没有任何 RGB 颜色/效果行 ✅
             ColorRow.Visibility = Visibility.Collapsed;
             MixRow.Visibility = Visibility.Collapsed;
             SpeedRow.Visibility = Visibility.Collapsed;
@@ -807,7 +810,7 @@ public partial class LightEditorWindow : Window
     private Window? FindColorPickerOwner()
     {
         // 宽屏内嵌时 this 是一个从未 Show 过的 Window，直接设 Owner 会抛
-
+        // “无法将 Owner 设置为之前未显示的 Window”。给当前可见窗口当 Owner。
         Window? owner = null;
         if (IsVisible)
         {
@@ -1108,7 +1111,7 @@ public partial class LightEditorWindow : Window
                     : ((_wujieWhite || _whiteBacklightOnly)
                         ? (_light >= 2 ? 4 : 2)
                         : (_hidContinuousLight ? MROToolkit.Desktop.Services.WpfBackend.MapPercentToLevel(_light) : _light)),
-
+                // ⭐ HID 连续机型额外记精确百分比；其它通道原样保留（-1 = 从没记过）。
                 BrightnessPct = _hidContinuousLight ? _light : _settings.BrightnessPct,
                 // 单区（EC）轮播的档位就是 _speed(1~5)；只有 HID 单键 Manual 才是“每键时间 2~10”。
                 Speed = _nucSingleZone
@@ -1234,7 +1237,7 @@ public partial class LightEditorWindow : Window
                     }
                     if (_whiteBacklightOnly)
                     {
-
+                        // task-17：白色背光只有 2 档亮度，硬件协议用 2/4 两档；
                         // 不下发效果/颜色。
                         ok = await service.SetKeyboardBrightnessPreservingEffect(_light >= 2 ? 4 : 2);
                         return Complete(ok);
@@ -1262,7 +1265,7 @@ public partial class LightEditorWindow : Window
                     && WpfBackend.MachineIsNucUmiFamily;
                 if (nucLightbar)
                 {
-
+                    // NUC/UMI 灯带走本地 ACPI 通道；XAML 编辑器原来走 GCU service，
                     // 彩虹/混色的亮度和颜色根本没下发。
                     MROToolkit.Desktop.Services.WpfBackend.NucLightbarSetPower(true);
                     if (!powerWasOn)

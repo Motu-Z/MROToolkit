@@ -187,7 +187,7 @@ public partial class DisplayEffectEditorWindow : Window
         }
         else
         {
-
+            // 没有 GCU 档位表 / NUC 本机软件路径：恢复当前档位的软件默认，而不是回多彩。
             MROToolkit.Desktop.Services.WpfBackend.ApplyLocalColorEffect(_mode);
         }
         LoadProfile();

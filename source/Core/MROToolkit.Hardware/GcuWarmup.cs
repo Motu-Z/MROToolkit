@@ -2,6 +2,12 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// GCU 预热窗口：首次安装本程序、首次装载 GCU、以及从 EC 模式切回 GCU 模式之后的一段时间内，
+/// GCU 服务端通常还没起好（端口未监听、能力位/指示灯档位表尚未上报），
+/// 这段窗口里「连不上 / 功能拿不到 / 下发失败」属正常现象，不应作为故障上报或据此切走后端。
+/// <para>窗口长度 5 分钟，跨进程重启保留（落配置），到点自动失效。</para>
+/// </summary>
 public static class GcuWarmup
 {
 	private const string UntilKey = "gcu_warmup_until_utc";
@@ -86,7 +92,7 @@ public static class GcuWarmup
 			{
 				return;
 			}
-
+			// 只有这台机器确实装了 GCU 才需要预热窗口；没装的机型（宝龙达/无 GCU）不进入。
 			if (!GcuInstalled())
 			{
 				return;

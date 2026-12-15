@@ -6,17 +6,19 @@ using System.Threading;
 
 namespace PawnIO;
 
+// ==============================================================================================
+// 2026-10-10 intel（⑦B）：Intel OC 邮箱（MSR 0x150）通路。
 //
-
+//      协议来源 kitsunyan/intel-undervolt（GPL-3.0）—— 署名见 THIRD-PARTY-NOTICES.md §1.3。
 //      模块二进制 = MROToolkit.IntelMSR.bin（PawnIO.Modules，LGPL-2.1-or-later），
-
+//      见 source\L-Mechrevo.csproj 的 <EmbeddedResource> 与 THIRD-PARTY-NOTICES.md §1.2 B4。
 //
-
+// ⚠️⚠️ 安全边界（本仓库明确纪律）：本文件**只在本机为 Intel 且用户显式点「应用」时**才会被调用
 //      （RuntimeCpuTuning.Probe 的 Intel 分支）。本仓库的验证机是 AMD 8745H ⇒ 这条路径在验证机
 //      上**永远不会执行**，**未经过任何真机 Intel 写入验证**。切勿在没有 Intel 真机的情况下
 //      用手写工具或单元测试去调 Apply/WriteVerified —— 那是真的写 MSR。
 //
-
+// 关键语义（A-31 / A-32，旧版在 0.290.6 的收口）：
 //   * Command()    —— 写 MSR 0x150：bit63 置位表示"有请求"，(domain<<40) | (command<<32) | value；
 //                     写完再读同一条 MSR，取 bit32..39 当作响应码，非 0 = 固件拒绝。
 //                     command 17 = 写入，16 = 读回，1 = 读能力。
@@ -33,12 +35,13 @@ namespace PawnIO;
 //                     范围 -150..0 mV，越界直接抛（绝不静默截断）。
 //   * Locked()     —— 命名互斥体 "Global\Access_Intel_OC_Mailbox"（1.5 s 超时，
 //                     AbandonedMutexException 当成功），与其它访问该邮箱的程序互斥。
-
+// ==============================================================================================
 internal sealed class IntelOcMailbox : IDisposable
 {
 	// bit63 = "邮箱忙"（见 ReadIdle 的轮询）。
 	private const ulong Busy = 9223372036854775808uL;
 
+	// ⚠️ 委托签名里**不写** `ulong[]?`：本工程未开 <Nullable>（CS8632）。
 	//    PawnIOWrapper.Execute(string, ulong[]?, ulong[]?) 运行时本来就会收到 null
 	//    （写 MSR 时 output=null、读 MSR 时 input=null），语义一字未变。
 	private readonly Func<string, ulong[], ulong[], bool> _execute;

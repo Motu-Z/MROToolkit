@@ -20,6 +20,7 @@ internal static class CpuCoRange
 
 	internal const int NewerMaximum = 30;
 
+	/// <summary>按代号解析本机可写区间。</summary>
 	internal static (int Minimum, int Maximum) ForCode(CpuCodeName codeName)
 	{
 		switch (codeName)
@@ -49,6 +50,10 @@ internal static class CpuCoRange
 		}
 	}
 
+	/// <summary>
+	/// 从"请求值 vs 回读值"里识别 SMU 自己夹住的下限：某个核请求更低、回读却停在 X，
+	/// 且没有任何核失败 ⇒ 判定本机真实下限是这些回读值里最大的那个。返回 null 表示没有证据。
+	/// </summary>
 	internal static int? DetectClampedMinimum(IReadOnlyList<int> requested, IReadOnlyList<int> readback, int codeMinimum)
 	{
 		if (requested.Count != readback.Count || requested.Count == 0)

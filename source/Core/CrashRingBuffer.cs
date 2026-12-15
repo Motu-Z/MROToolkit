@@ -67,6 +67,11 @@ internal sealed class CrashRingBuffer
 		FlushTo(path, 0);
 	}
 
+	/// <summary>
+	/// 2026-10-12 logfix2（实测现象「改log」）：环形缓冲从 64 KB 提到 4 MiB 之后，
+	/// 一次崩溃就往 crash.txt 灌 4 MiB 会让**不轮转的** crash.txt 被崩溃循环撑爆。
+	/// 这里只追加**尾部** maxBytes 字节（按整行对齐；maxBytes ≤ 0 或缓冲未超限时写全部）。
+	/// </summary>
 	internal void FlushTo(string path, int maxBytes)
 	{
 		lock (_lock)

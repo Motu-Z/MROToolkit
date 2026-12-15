@@ -5,6 +5,13 @@ using MROToolkit.Hardware.Architecture;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// ⭐ 电池域（电量/健康/三档保护模式；两窗共享）✅
+/// <para>⭐ 解决的原问题：<c>WideBattery()</c> 返回的是 <c>BatteryInfo.Text</c> / <c>ChargeLimitStatus.Text</c>
+/// 这类**控件文本**，迷你窗只能间接读标签。</para>
+/// <para>⛔ 本服务不拼“充电中/已充满”等展示文案：只给硬件字段 + 交直流状态，由 View 格式化
+/// （原窗口 2698-2703 行的文案仍留在窗口，等 ViewModel 化时再抽）。</para>
+/// </summary>
 internal interface IBatteryService
 {
     /// <summary>电池快照（硬件字段 + 系统供电状态）。</summary>

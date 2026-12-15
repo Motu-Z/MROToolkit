@@ -17,10 +17,10 @@ public static class PlDefaults
 	{
 		return mode switch
 		{
-			PlDefaultMode.Gaming => GamingAddresses,
-			PlDefaultMode.Office => OfficeAddresses,
-			PlDefaultMode.Turbo => TurboAddresses,
-			_ => throw new ArgumentOutOfRangeException("mode", mode, "unknown PL default mode"),
+			PlDefaultMode.Gaming => GamingAddresses, 
+			PlDefaultMode.Office => OfficeAddresses, 
+			PlDefaultMode.Turbo => TurboAddresses, 
+			_ => throw new ArgumentOutOfRangeException("mode", mode, "unknown PL default mode"), 
 		};
 	}
 
@@ -33,10 +33,10 @@ public static class PlDefaults
 	{
 		return visualMode switch
 		{
-			0 => (PlDefaultMode?)PlDefaultMode.Gaming,
-			2 => PlDefaultMode.Office,
-			1 => PlDefaultMode.Turbo,
-			_ => null,
+			0 => (PlDefaultMode?)PlDefaultMode.Gaming, 
+			2 => PlDefaultMode.Office, 
+			1 => PlDefaultMode.Turbo, 
+			_ => null, 
 		};
 	}
 

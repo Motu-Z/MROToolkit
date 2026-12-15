@@ -45,6 +45,7 @@ namespace MROToolkit.Mode
 			}
 		}
 
+		/// <summary>保存前只用：内置档且本机内置档不走固件槽 ⇒ 需要剔除字段。</summary>
 		internal static bool MustStrip(string? modeId) => IsBuiltIn(modeId) && !KeepsSlotFields;
 
 		/// <summary>剔除固件槽字段，保留风扇曲线与界面侧（电源计划 / Windows 电源模式等）字段。</summary>

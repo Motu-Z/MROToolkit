@@ -13,6 +13,21 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Diagnostics;
 
+/// <summary>
+/// 2026-10-09（诊断增强）：诊断包新增「配置与注册表」一节。
+/// 背景（逐条对应本会话踩过的坑 —— 这些信息以前都不在包里，每次都要让本机单独跑命令）：
+/// ① 极光Pro 的 GCU 变体核对要靠 HKLM\SOFTWARE\L-Mechrevo 的 GcuVariant / GcuPayloadSha256 /
+///    GcuServiceExe / GcuInstallerVersion；
+/// ② 50 系键盘分流要看 GcuVariant=="50"、KB solution=、KeyboardType —— 包里都缺；
+/// ③ "GPU 超频假失败"的根因是档位里已保存的 perf_custom*_ocon / occore / ocmem
+///    （ocon=1 且两偏移皆 0 ⇒ 结构性假阴性）—— 本节把档位已保存值直接落进包；
+/// ④ 服务/进程/13688 会话持有者原来只有 tools\诊断-GCU连不上.ps1 有，包里没有（用户更愿意只点一个按钮）；
+/// ⑤ GCU 已上报/已解析的身份与能力（KeyboardType / solution / ProjectID / 能力位 / GCU 版本）不在包里。
+/// ⚠️ 纯只读：只读内存态、注册表、配置快照、SCM 状态与本机 TCP 连接表；
+///    **不写**任何配置/注册表/EC，**不新增**任何 MQTT GET 或订阅（第 ⑤ 节只读 Program.hw 里
+///    **已经收到并解析**的字段），**不连** 13688（只列本机 TCP 表里已经存在的条目）。
+///    每个子块独立 try/catch，任一子项失败只写"该项读取失败"，绝不让诊断包导出失败。
+/// </summary>
 internal static class DiagnosticConfigInfo
 {
 	private const int MqttPort = 13688;
@@ -53,7 +68,7 @@ internal static class DiagnosticConfigInfo
 				AppendGcuReported(stringBuilder);
 				AppendRuntime(stringBuilder);
 			}
-
+			// 2026-10-22（诊断包瘦身）：星耀 P916F PMC2 旧研究探针不再进诊断包（非在售机型；类保留作参考）。
 			stringBuilder.Append(WujieFanEc.Describe());
 		}
 		catch (Exception ex)
@@ -391,7 +406,7 @@ internal static class DiagnosticConfigInfo
 				return;
 			}
 			MechrevoDeviceCapabilities capabilities = hw.Capabilities;
-
+			// 2026-10-15（C-1 收尾）：本节通篇是 GCU 上报内容（下面紧接着「GCU 上报的能力位」），
 			// 故「连接」必须用 GCU 语义的 IsGcuConnected，而非 IsConnected（= UsesLegacyMifs || IsGcuConnected）。
 			sb.AppendLine($"  连接={YesNo(hw.IsGcuConnected)} KeyboardStatusSeen={YesNo(hw.KeyboardStatusSeen)}");
 			sb.AppendLine($"  键盘分流：solution=\"{hw.KeyboardSolution}\" KeyboardType={capabilities.KeyboardType} effect=\"{hw.KeyboardEffect}\" light={hw.KeyboardLight} brightness={hw.KeyboardBrightness} speed={hw.KeyboardSpeed} direction=\"{hw.KeyboardDirection}\" power={YesNo(hw.KeyboardPower)}");

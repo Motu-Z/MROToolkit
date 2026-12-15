@@ -4,13 +4,39 @@ using System.Text;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 2026-10-09（40B ≡ 40，实测现象「对了 LM里面好像有一些GCU判断条件 GCU40和40B应该等价」）：
+/// GCU 变体（注册表 <c>HKLM\SOFTWARE\L-Mechrevo\GcuVariant</c>）的**家族**归一化 ——
+/// 「40B 与 40 在行为判断上等价」这件事**只在这里定义一次**；凡按变体做分流判断的地方一律走本类，
+/// 以后再加变体（例如 50B）只改 <see cref="Resolve"/> 一处。
+/// <para><b>⚠️ 只归一「行为判断」，不归一「载荷身份」</b>：选哪个载荷、校验 <c>GcuPayloadSha256</c>、
+/// 诊断按变体选落地基线、展示变体名，都必须仍用注册表原值区分 —— 40B 与 40 曾是**不同的字节集**
+/// （payload\40 = 4 文件、payload\40B = 8 文件，2026-10-10 世代）。故意不走本类的那一处见
+/// <c>DiagnosticGcuEvidenceInfo.BaselineForVariant</c>（那里按变体精确取表）。</para>
+/// <para>2026-10-14：随包载荷整体换成「5 个独立 7z」（1020 / 30 / 40 / 50 / WJ），
+/// 40B 覆盖层**整体不再存在**。本类保留 40B→40 归一，只是为了让**老机器上遗留的注册表值**
+/// （上一版装过 40B 的机器写的就是 <c>GcuVariant=40B</c>）继续按 40 家族判断；新安装不会再产生它。</para>
+/// <para>✅ 纯字符串运算：不读注册表、不碰硬件、不写任何状态；离线可跑自测见 <see cref="RunSelfTest"/>。
+/// ⚠️ 参数类型不写 <c>string?</c> 注解：本工程未开 nullable（写了会新增 CS8632 警告），
+/// 但运行时**允许**传 null，null / 空 / 全空白一律按"没有变体"处理。</para>
+/// </summary>
 internal static class GcuVariantFamily
 {
 	/// <summary>40 家族键 —— "40" 与 "40B" 归一后的值。</summary>
 	internal const string Forty = "40";
 
+	/// <summary>
+	/// 40 系备用载荷变体（Uniwill 覆盖层）；行为上属 <see cref="Forty"/> 家族。
+	/// ⚠️ 2026-10-14 起**已退役**：随包载荷换成 5 个 7z 后 40 系只有 40 这一份载荷，
+	/// 常量与归一规则仅为兼容老注册表值而保留，⛔ 新代码不得再据此选载荷。
+	/// </summary>
 	internal const string FortyB = "40B";
 
+	/// <summary>
+	/// 变体 → 家族键：去首尾空白 + 转大写后，<c>"40B"</c> 归一到 <c>"40"</c>，其余原样返回
+	/// （<c>"30"</c> / <c>"50"</c> / <c>"1020"</c> / <c>"WJ"</c> / <c>"GCU"</c> / 未知值各自成族）；
+	/// <c>null</c> / 空 / 全空白 → <c>""</c>（＝注册表没有 GcuVariant，与任何家族都不相等）。
+	/// </summary>
 	internal static string Resolve(string variant)
 	{
 		if (string.IsNullOrWhiteSpace(variant))
@@ -40,6 +66,10 @@ internal static class GcuVariantFamily
 		return Resolve(variant) == Forty;
 	}
 
+	/// <summary>
+	/// 离线自测（<c>L-Mechrevo.exe --gcu-variant-family [输出.txt]</c>）：只做字符串断言，
+	/// 不读注册表、不碰硬件、不联网、不发帧。报告首行含 <c>FAIL=n</c>（0 = 全通过）。
+	/// </summary>
 	internal static string RunSelfTest()
 	{
 		List<string> pass = new List<string>();
@@ -53,6 +83,7 @@ internal static class GcuVariantFamily
 		Check(Resolve("40") == Resolve("40B"), "Resolve(\"40\") == Resolve(\"40B\")（同一家族键）", pass, fail);
 		Check(IsFamily("40B", Forty) && IsFamily("40", Forty) && IsFamily("40b", " 40 "), "IsFamily：40 / 40B / 40b 对家族 \"40\" 全判真", pass, fail);
 
+		// ---- ② 别的变体一律不落进 40 家族（不误判；2026-10-14 新增 1020 / WJ）----
 		Check(!Is40("30"), "Is40(\"30\") = false", pass, fail);
 		Check(!Is40("50"), "Is40(\"50\") = false", pass, fail);
 		Check(!Is40("1020"), "Is40(\"1020\") = false（1020 不是 40 家族）", pass, fail);

@@ -18,11 +18,11 @@ public sealed record PerfModeDefinition(string Id, PerfModeKind Kind, string? Us
 	{
 		return kind switch
 		{
-			PerfModeKind.Silent => "silent",
-			PerfModeKind.Balanced => "balanced",
-			PerfModeKind.SilentTurbo => "silentturbo",
-			PerfModeKind.Turbo => "turbo",
-			_ => throw new ArgumentOutOfRangeException("kind", kind, "not a built-in mode kind"),
+			PerfModeKind.Silent => "silent", 
+			PerfModeKind.Balanced => "balanced", 
+			PerfModeKind.SilentTurbo => "silentturbo", 
+			PerfModeKind.Turbo => "turbo", 
+			_ => throw new ArgumentOutOfRangeException("kind", kind, "not a built-in mode kind"), 
 		};
 	}
 

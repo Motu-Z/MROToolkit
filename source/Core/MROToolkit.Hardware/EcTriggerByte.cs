@@ -2,6 +2,13 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 0x767 锁存/触发字节的唯一写入口。
+/// <para>这个字节是多通道共享的命令口：bit0 是快捷开关的翻转位（Win 键锁等），
+/// bit1-2 不在我们这边（实测写 0x27 会打开强冷，所以这两位一律不碰），
+/// bit4 是 USB 充电翻转脉冲，bit5 是键盘灯锁存，bit7 是硬件彩虹。
+/// 每路只能改自己的位，读-改-写整对原子化，避免互相把命令位抹掉。</para>
+/// </summary>
 internal static class EcTriggerByte
 {
 	/// <summary>
@@ -25,6 +32,7 @@ internal static class EcTriggerByte
 		}
 	}
 
+	/// <summary>本机是否用锁存字节（声明 trigger="0" 表示该机型没有这个命令口，一律不写）。</summary>
 	internal static bool Enabled
 	{
 		get
@@ -48,6 +56,10 @@ internal static class EcTriggerByte
 
 	private static readonly object Gate = new object();
 
+	/// <summary>
+	/// 纯位运算：只改 setBits / clearBits 指定的位，其余位保持 current 原值。
+	/// <paramref name="ownUsbPulse" /> / <paramref name="ownQuickSwitch" /> 表示本次调用是该位的属主。
+	/// </summary>
 	internal static byte Compose(byte current, byte setBits, byte clearBits, bool ownUsbPulse, bool ownQuickSwitch)
 	{
 		byte owned = 0;

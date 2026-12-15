@@ -98,9 +98,13 @@ public partial class OverlayWindow : Window
 
     internal static int PresetFor(int mode) => mode >= 2 ? ItemsFull : mode >= 1 ? ItemsStandard : ItemsSimple;
 
+    /// <summary>
+    /// 旧版掩码（每行 3 项：功耗=1 占用=2 内存=4 / GPU 为 8·16·32，电池=64）换算成本版 15 位。
+    /// 旧版里温度/频率/风扇转速占空比是恒显示的，换算时一并打开。
+    /// </summary>
     internal static int LegacyToItems(int legacy)
     {
-
+        // 旧版里温度/频率/风扇转速占空比恒显示，换算时一并打开。
         int mask = ItemsBasic;
         if ((legacy & 1) != 0) mask |= ItemCpuPower;
         if ((legacy & 2) != 0) mask |= ItemCpuUsage;
@@ -263,7 +267,7 @@ public partial class OverlayWindow : Window
 
     private void UpdateBatteryVisibility()
     {
-
+        // 先看用户有没有关掉电池行；开着时再有电量就显示（插电时同样显示"电量 + 电源供电 · 状态"），
         // 只有读不到电量且插电时才收起，避免整行只剩一个「—」。
         bool enabled = (_items & ItemBattery) != 0;
         bool showBattery = enabled && (_batteryPercent >= 0 || !_acOnline);
@@ -272,6 +276,7 @@ public partial class OverlayWindow : Window
 
     private bool HasItem(int bit) => (_items & bit) != 0;
 
+    /// <summary>行是否显示：该行有任意一项被选中，且（GPU 行还要求）本机有 GPU 遥测。</summary>
     private void ApplyRowVisibility()
     {
         GpuRow.Visibility = Vis((_items & ItemsGpuRow) != 0 && _gpuTelemetry);
@@ -318,6 +323,10 @@ public partial class OverlayWindow : Window
 
     private static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>
+    /// 读显示项目掩码。只用一个配置键：新版把版本标记写在掩码高位（<see cref="ItemsMarker"/>），
+    /// 没有标记的值就是旧版掩码，换算后原地写回，不留第二份存储。
+    /// </summary>
     internal static int ResolveSavedItems(int mode)
     {
         int raw = MROToolkit.AppConfig.Get("overlay_items", -1);
@@ -379,7 +388,7 @@ public partial class OverlayWindow : Window
             PowerStatusSnapshot power = snapshot ?? PowerStatusService.Read();
             (int kind, bool hasSample, int watts, int biosRaw) =
                 MROToolkit.Desktop.Services.WpfBackend.DescribePowerInput(acOnline, power);
-
+            // task-38: 文案在 WPF 侧拼装，Core 只给类别与瓦数，不依赖它的语言。
             if (hasSample)
             {
                 string text;
@@ -445,7 +454,7 @@ public partial class OverlayWindow : Window
         ApplyOverlayBackground(Math.Clamp(opacity, 30, 100));
         _displayMode = Math.Clamp(mode, 0, 2);
         // 这里不动 _items：档位只由「单击悬浮窗」或设置里的勾选决定，
-
+        // 改透明度/间隔不该把用户自定义的勾选冲回预设。
         _timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(intervalMs, 500, 10000));
         ApplyDisplayMode();
         if (resetPosition)
@@ -549,7 +558,7 @@ public partial class OverlayWindow : Window
     private void CycleDisplayMode()
     {
         _displayMode = (_displayMode + 1) % 3;
-
+        // 换档只改「行内项目」，电池开关保持用户自己的选择。
         _items = PresetFor(_displayMode) | (_items & ItemBattery);
         SaveItems();
         ApplyDisplayMode();

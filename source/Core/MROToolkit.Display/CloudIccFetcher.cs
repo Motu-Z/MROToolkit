@@ -32,6 +32,7 @@ public static class CloudIccFetcher
     private static readonly string[] AllSuffixes = { "", ".zip", ".icm" };
     private static readonly string[] PlainSuffixOnly = { "" };
 
+    // FromLocal=true 表示这次没联网，直接用了本机已有的文件（界面文案要据此区分，别写成“云端获取”）。
     public sealed record Result(bool Ok, string? FileName, string Detail, IReadOnlyList<string>? FileNames = null, bool FromLocal = false);
 
     private sealed record MonitorId(string Pnp, string Friendly, string Serial);
@@ -51,12 +52,14 @@ public static class CloudIccFetcher
             }
             Logger.WriteError("[icc-cloud] monitors=" + monitors.Count + " macs=" + macs.Count);
 
+            // 云端优先：点「云端获取」就真的联网问一次；本机文件只作为云端没命中时的兜底（见下方）。
+
             // 50 系优先序列号（aistone）；40 系/未知优先 MAC（uniwill）。
             bool gen50 = MROToolkit.Program.hw?.DgpuGeneration
                 == MROToolkit.Gpu.DgpuGenerationKind.Gen50;
             // 逐个候选尝试；服务器响应慢时给整轮设上限，避免界面长时间无响应。
             using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-
+            // 本机还有可用的兜底文件时，网络只给 15 秒：失败就立刻退回本机，别让人干等。
             bool hasLocalFallback = CollectGcuIccFiles(monitors, macs).Count > 0
                 || CollectSpoolPanelIccFiles(monitors, macs).Count > 0;
             deadline.CancelAfter(TimeSpan.FromSeconds(hasLocalFallback ? 15 : 90));
@@ -110,8 +113,10 @@ public static class CloudIccFetcher
                 return new Result(true, primary, $"已从云端获取 {hit.FileNames.Count} 个 ICC：{hit.Url}（{hit.Bytes} 字节）", hit.FileNames);
             }
 
+            // 云端没命中才退到本机，顺序：官方目录里已经下过的整包 → 程序目录自带的官方包 → Windows 颜色目录。
             Logger.WriteError("[icc-cloud] 未命中，尝试本机来源（monitors=" + monitors.Count + " macs=" + macs.Count + "）");
 
+            // 以前从云端下过的整包还在官方目录里：多文件包（sRGB／DCIP3／AdobeRGB／Default）就靠这一步保底，
             // 断网时不必再下第二次。
             List<string> cachedFiles = IccHelper.ListOfficialIccFiles()
                 .Where(file => File.Exists(Path.Combine(IccHelper.OfficialIccDir, Path.GetFileName(file))))
@@ -460,6 +465,7 @@ public static class CloudIccFetcher
 
     private const string SpoolColorDir = @"C:\Windows\System32\spool\drivers\color";
 
+    /// <summary>程序目录里自带的官方 ICC（GCU\ICCProfile）：官方包里既有面板校色，也有 sRGB／P3／AdobeRGB 参考档。</summary>
     private static List<string> CollectGcuIccFiles(IReadOnlyList<MonitorId> monitors, IReadOnlyList<string> macs)
     {
         List<string> dirs = new();
@@ -478,11 +484,17 @@ public static class CloudIccFetcher
         return CollectRecognizedIccFiles(dirs, monitors, macs, allowStandard: true);
     }
 
+    /// <summary>
+    /// Windows 颜色目录里的厂校色，只当云端未命中时的兜底。
+    /// <para>这个目录是所有色彩关联的落脚点，我们应用校色时也会往里面放副本，所以不能把它当“官方来源”整体搬走；
+    /// 这里只认与本机面板 ID 对应的那一个文件，标准档（sRGB／P3／AdobeRGB）一律不收。</para>
+    /// </summary>
     private static List<string> CollectSpoolPanelIccFiles(IReadOnlyList<MonitorId> monitors, IReadOnlyList<string> macs)
     {
         return CollectRecognizedIccFiles(new List<string> { SpoolColorDir }, monitors, macs, allowStandard: false);
     }
 
+    /// <summary>把找到的本机文件复制进官方 ICC 目录，返回去重后的文件名。</summary>
     private static List<string> ImportLocalFiles(IEnumerable<string> files)
     {
         List<string> imported = new();
@@ -519,13 +531,13 @@ public static class CloudIccFetcher
                 if (!recognized)
                 {
                     // 多文件 ICC 包整包用标准名（sRGB／DCIP3／AdobeRGB／Default），
-
+                    // 这类机器本机就只有这些文件：Default 是包里的默认校色，必须收。
                     recognized = IccHelper.IsDefaultIccName(file);
                 }
                 if (!recognized)
                 {
                     // 面板 ID（如 BOE0CBE）相同就算这块屏的校色文件。
-
+                    // 不能再要求 MAC 也匹配：换主板 / 换网卡后 MAC 会变，
                     // 旧 MAC 命名的那个文件反而是这块面板真正的校色。
                     recognized = monitors.Any(m => !string.IsNullOrWhiteSpace(m.Pnp)
                         && name.StartsWith(m.Pnp, StringComparison.OrdinalIgnoreCase));
@@ -565,15 +577,16 @@ public static class CloudIccFetcher
                 }
             }
         }
-
+        // 名字以当前 MAC 结尾的排前面（同一块面板下多份校色时，优先用与本机网卡对得上的那份），
         // 其余按文件名排，保证每次结果顺序稳定。
-
+        // 排序：面板匹配且与本机 MAC 对得上 > 面板匹配 > 整包默认项（Default）> 其它。
         return result
             .OrderBy(file => IccRank(file, monitors, macs))
             .ThenBy(file => file, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
+    /// <summary>本机文件的优先级：0=面板+本机 MAC、1=面板同名、2=整包默认项、3=其它。</summary>
     private static int IccRank(string file, IReadOnlyList<MonitorId> monitors, IReadOnlyList<string> macs)
     {
         string stem = Path.GetFileNameWithoutExtension(file);
@@ -588,6 +601,7 @@ public static class CloudIccFetcher
         return IccHelper.IsDefaultIccName(file) ? 2 : 3;
     }
 
+    /// <summary>本机兜底时选主用文件：优先面板校色，其次整包默认项，最后第一个。</summary>
     private static string PickPrimary(IReadOnlyList<string> files)
     {
         return files.FirstOrDefault(file => !IccHelper.IsDefaultIccName(file) && IccHelper.StandardLevelFor(file) == 0)
@@ -663,6 +677,7 @@ public static class CloudIccFetcher
         "WAN Miniport", "Npcap", "VPN"
     };
 
+    /// <summary>本机网卡 MAC：物理有线优先、无线其次，虚拟网卡放最后，避免候选顺序被打乱。</summary>
     private static List<string> ReadMacAddresses()
     {
         List<string> wired = new();

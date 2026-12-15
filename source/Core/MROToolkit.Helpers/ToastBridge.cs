@@ -2,6 +2,10 @@ using System;
 
 namespace MROToolkit.Helpers;
 
+/// <summary>
+/// 通知桥：旧 WinForms ToastForm 与 WPF ToastService 共用的静态入口。
+/// <para>业务代码调用 ToastForm.ShowNotice/ShowFailure 时，先转发到这里；WPF 设置回调后即可显示 WPF 轻提示。</para>
+/// </summary>
 public static class ToastBridge
 {
     public static Action<string>? FailureCallback;

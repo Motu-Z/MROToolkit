@@ -9,6 +9,11 @@ using System.Windows.Forms;
 
 namespace MROToolkit;
 
+/// <summary>
+/// 在应用内移除本程序安装的 GCU：停掉并删除本程序 GCU 目录下的 GCUBridge / GCUService 服务，删掉 {app}\GCU 下的 GCU 本体目录。
+/// <para>⛔ 只处理可执行文件位于本程序 GCU 目录内的服务与进程：其它位置的同名服务（官方控制台 / 外置 GCU 包）一律不碰。</para>
+/// <para>⛔ 不碰官方控制台、不删 UWACPIDriver 驱动库条目、不删 HKLM\SOFTWARE\OEM 下的厂商键（自定义风扇曲线 / 灯效在里面）。</para>
+/// </summary>
 internal static class GcuPackageRemoval
 {
 	private const string ServiceName = "GCUBridge";
@@ -65,7 +70,7 @@ internal static class GcuPackageRemoval
 		string root = GcuRoot();
 		string[] names = new[] { ServiceName, ServiceName2 };
 		// 先按可执行文件位置判定归属：只有指向本程序 GCU 目录的服务才算本程序的，
-
+		// 其它位置（官方控制台 / 外置 GCU 包）的同名服务一律不碰。
 		List<string> ours = new();
 		foreach (string name in names)
 		{

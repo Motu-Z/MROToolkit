@@ -27,7 +27,7 @@ internal sealed class TongfangGcuBackend : IBackendModule
 			&& (string.Equals(DeclarationRuntime.ChannelOf("logoLight"), "ec", System.StringComparison.Ordinal)
 				|| DeclarationRuntime.Manifest == null))
 		{
-
+			// 声明表把 logoLight 绑到 ec，且本机正跑 EC 模式、硬件也认这个通道 ⇒ 走 A 面 EC 通道（0x7AB/0x78C/0x7C5）。
 			logo = new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Ec,
 				("EC Logo 能力探测通过（" + EcLogoCapability.Detail + " · 声明=" + (DeclarationRuntime.Manifest?.Id ?? "未命中") + "）"),
 				new[] { "manifest:logoLight=ec", "mode:ec", "ec:ALogo" });
@@ -233,6 +233,8 @@ internal sealed class TongfangGcuBackend : IBackendModule
 		FeatureDeclaration performanceMode = new FeatureDeclaration(FeatureAvailability.Supported,
 			BackendChannel.Gcu, "GCU 性能档通道", new[] { "gcu:OperatingMode" });
 
+
+        // 显卡模式三项：能力位上报了就按上报判，没上报保持 Unknown（⛔ 不写 Unsupported）。
         FeatureDeclaration gpuMode = probe.GpuModeCapability
             ? new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Gcu, "能力位上报显卡模式", new[] { "registry:Capabilities.DgpuDirect" })
             : new FeatureDeclaration(FeatureAvailability.Unknown, BackendChannel.None, "能力位未上报显卡模式", new string[0]);
@@ -243,6 +245,7 @@ internal sealed class TongfangGcuBackend : IBackendModule
             ? new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Gcu, "能力位上报仅集显输出", new[] { "registry:Capabilities.IgpuOnly" })
             : new FeatureDeclaration(FeatureAvailability.Unknown, BackendChannel.None, "能力位未上报仅集显输出", new string[0]);
 
+        // 性能档三项：能力位上报了就按上报判，没上报保持 Unknown（⛔ 不写 Unsupported）。
         FeatureDeclaration perfTuning = probe.PerfTuningCapability
             ? new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.Gcu, "能力位上报 CPU 调优/风扇设置", new[] { "registry:Capabilities.CpuPerformanceTuning+FanSettings" })
             : new FeatureDeclaration(FeatureAvailability.Unknown, BackendChannel.None, "能力位未上报 CPU 调优/风扇设置", new string[0]);

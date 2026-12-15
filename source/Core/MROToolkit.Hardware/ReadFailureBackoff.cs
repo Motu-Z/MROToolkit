@@ -3,7 +3,15 @@ using System.Collections.Generic;
 
 namespace MROToolkit.Hardware
 {
-
+    /// <summary>
+    /// 读取失败阶梯退避。
+    /// <para>某些硬件读取通道在设备缺失/驱动未就绪时会**每次调用都付一次失败的代价**
+    /// （例如每次 CreateFile + IOCTL 各几百毫秒），而采样泵每 2.5 秒就会调它们一次。
+    /// 这类通道连续失败后不再每拍重试，而是按阶梯暂停一段时间；任意一次成功立即复位。</para>
+    /// <para>阶梯：连续失败 3 次 ⇒ 暂停 5 分钟 ⇒（期满只试一次，失败即升级）20 分钟 ⇒ 60 分钟
+    /// ⇒ 第 4 档"本进程内停用"（重启后重新尝试）。第 4 档用进程内静态集合记录，
+    /// 这样上层对象重建（采样健康维护会重建监视器）也不会让阶梯白做。</para>
+    /// </summary>
     internal static class ReadFailureBackoff
     {
         /// <summary>连续失败多少次进入第一档。</summary>
@@ -138,6 +146,13 @@ namespace MROToolkit.Hardware
             }
         }
 
+        /// <summary>
+        /// 探针统一入口：退避期内直接返回 false（不再付一次失败的代价）；失败按阶梯记账并落一行去重错误；
+        /// 成功立即复位。探针侧只写这一句，⛔ 不再各写一份「暂停多久 / 记几次 / 什么时候复位」的重复代码。
+        /// </summary>
+        /// <param name="channel">通道名（同一物理通道用同一个名字，跨对象重建也能接上阶梯）。</param>
+        /// <param name="failNote">失败时给人看的一句话（可含命令字等信息）。</param>
+        /// <param name="probe">真正去读硬件的委托；返回 true 表示这一拍读成功。</param>
         internal static bool TryRun(string channel, string failNote, Func<bool> probe)
         {
             if (probe == null)

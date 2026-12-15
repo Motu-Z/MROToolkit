@@ -1,3 +1,4 @@
+// ⭐ task-23：P0 启动恢复补齐（与旧 Program deferredInitialization 对齐）。
 // 只做后端就绪后的启动恢复调度；不创建/不修改任何窗口，不改 MainWindow/OriginalStyleWindow。
 using System;
 using System.Threading;
@@ -11,6 +12,10 @@ internal static class StartupRecoveryService
 {
     private static int _scheduled;
 
+    /// <summary>
+    /// 启动后等待后端就绪，再依次执行旧 Program 的启动恢复项。
+    /// ⚠️ 全部 try/catch 独立处理：某一项失败不阻塞其它项；每项都有日志。
+    /// </summary>
     internal static void Schedule()
     {
         if (Interlocked.Exchange(ref _scheduled, 1) != 0)
@@ -59,6 +64,7 @@ internal static class StartupRecoveryService
         }
         Logger.WriteLine("[startup-recovery] 后端已连接 ⇒ 开始启动恢复");
 
+        // 隔离对齐放在最前面：EC 模式下如果官方 GCU 还开着，先关掉再继续后面的恢复与就绪。
         // GCU 模式下已开启隔离则只关界面，不动 GCU 服务。
         Try("OfficialConsoleIsolation.AlignBeforeReady", () =>
         {
@@ -78,7 +84,7 @@ internal static class StartupRecoveryService
 
         Try("PerfModeService.EnsureCreated", () =>
         {
-
+            // 自定义档服务要在启动阶段就存在：物理键改绑「轮换自定义配置」依赖它。
             if (MROToolkit.Mode.PerfModeService.Instance == null)
             {
                 bool created = WpfBackend.EnsurePerfModeService();
@@ -89,7 +95,7 @@ internal static class StartupRecoveryService
         Try("BatteryLimitRestore.RunOnce", () =>
         {
             // 宝龙达：正常启动时的限充核对（旧 Program.ScheduleIdleBackendWarmup 路径）；
-
+            // 非宝龙达在 BatteryLimitPlatform 内部 0 读 0 写直接返回。
             BatteryLimitRestore.RunOnce("WPF 启动恢复");
 
         Try("ChargeGateKeepAlive.ResumeIfPinned", () =>
@@ -106,15 +112,16 @@ internal static class StartupRecoveryService
             hw.RunDeferredFanStartupCleanup();
         });
 
+
         Try("WujieFanCurveAutoApply.Schedule", () =>
         {
-
+            // 无界 APU 自定义档开机自动曲线（内部等 4s 并判 WujieSmuApu/自定义档）。
             WujieFanCurveAutoApply.Schedule();
         });
 
         Try("EcFanCurveAutoApply.Schedule", () =>
         {
-
+            // 同方 EC 模式的自定义档曲线：EC 风扇表重启会回固件默认，这里补一次重写（内部判 EC 模式/自定义档/开关）。
             EcFanCurveAutoApply.Schedule();
         });
 
@@ -131,7 +138,7 @@ internal static class StartupRecoveryService
 
         Try("LightingStartupRestore.RunOnce", () =>
         {
-
+            // 固件开机态与本机保存态不一致时补下发一次（等键盘灯固件初始化完再比对）。
             _ = Task.Run(async () =>
             {
                 await Task.Delay(3000).ConfigureAwait(false);
@@ -147,7 +154,7 @@ internal static class StartupRecoveryService
 
         Try("WaterCoolerRestore.RunOnce", () =>
         {
-
+            // 水冷档位固件不保存：把用户最后选的档位在开机后补发一次（没有保存值则跳过）。
             if (!WaterCoolerRestore.HasSaved())
             {
                 return;
@@ -174,7 +181,7 @@ internal static class StartupRecoveryService
 
         Try("Pl4UnitAutoApply.ApplyIfNeeded", () =>
         {
-
+            // 用户记录过 PL4 判据时，开机对齐一次 EC；EC 已一致则不重复下发。
             Pl4UnitAutoApply.ApplyIfNeeded("启动");
         });
 
@@ -201,9 +208,9 @@ internal static class StartupRecoveryService
             {
                 return hw;
             }
-
+            // ⭐ 同方 EC 直连（GCU 服务没起来）机型 hw.IsConnected 恒为 false，
             //   但 EC 通道可用 ⇒ 这里判死会把整段启动恢复（屏幕开关 / 键盘灯 / 限充 / 负压 / 风扇）全部跳过。
-
+            //   实测苍龙 EC 直连就是这样：只有一行“后端 60s 内未连接 ⇒ 跳过启动恢复”。
             if (hw != null && WpfBackend.EcModeActive)
             {
                 return hw;

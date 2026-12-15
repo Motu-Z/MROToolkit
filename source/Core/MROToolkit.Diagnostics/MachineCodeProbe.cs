@@ -7,6 +7,31 @@ using Probe;
 
 namespace MROToolkit.Diagnostics;
 
+/// <summary>
+/// 2026-10-14（实测现象「要在 LM 里加一条【只读日志】打出机型码字段」）：
+/// 目的 = 本机跑一次 LM 就能把「平台码 ↔ 真实机型」的原始字段收回来，好建立映射表
+/// （⭐ 现在**没有**这张表，见 docs\notes\GCU载荷对比-星耀14-星耀14UX7-星耀15.md 第五节/第七节）。
+/// <para>
+/// ⛔ **严格只读**：只查 WMI（Win32_BaseBoard / Win32_ComputerSystem / Win32_BIOS /
+/// Win32_ComputerSystemProduct）+ 复用既有的 EC 机型码读取通道（<see cref="ModelRegistry.Read" />，
+/// 内部只做 <c>\\.\ACPIDriver</c> 的 H2RAM 读）。⛔ 不写注册表 / EC / ACPI / NVRAM，⛔ 不改任何状态。
+/// </para>
+/// <para>
+/// ⭐ **复用**：BIOS 项目码走的就是 LM 现成那一套 —— <see cref="MechrevoService.EcReadTransportFactory" />
+/// （与 <c>RuntimeModelSupport.Current()</c> / <c>PlDefaults.Read</c> 同一个工厂）→
+/// <see cref="ModelRegistry.Read" /> → <see cref="ModelIdentity.BiosProjectId" />。
+/// ⛔ 这里**不另造**第二套 EC/BIOS 项目码读取实现。
+/// </para>
+/// <para>
+/// ⚠️ **两个出口**（用户要求「最稳的是两条都做」）：
+/// ① 诊断包 <c>系统信息.txt</c> 的 <see cref="SectionTitle" /> 一节 —— **默认日志级别下唯一可靠**的出口
+///    （默认级别是「仅错误」，Info 行不落盘）；
+/// ② 启动时一行 <see cref="LogStartupState" /> —— 级别为「全部」时直接可见。
+/// </para>
+/// <para>
+/// ⚠️ WMI 失败一律 <c>try/catch</c> 并记 "unavailable"，⛔ 不抛异常、⛔ 不让启动路径挂掉。
+/// </para>
+/// </summary>
 internal static class MachineCodeProbe
 {
 	internal const string SectionTitle = "[机型码字段（只读）]";
@@ -16,6 +41,11 @@ internal static class MachineCodeProbe
 	/// <summary>WMI 取不到时的占位（与「字段确实是空串」区分开）。</summary>
 	internal const string Unavailable = "unavailable";
 
+	/// <summary>
+	/// 一次性把全部机型码字段读成「标签 → 原始值」的有序表（**原始值，未打码**）。
+	/// ⭐ 诊断包一节与启动日志一行**共用这一份采集**（判据只有一份，绝不各读一套）。
+	/// ⛔ 任何单项失败都只记 <see cref="Unavailable" />，绝不抛。
+	/// </summary>
 	internal static List<KeyValuePair<string, string>> ReadFields(bool includeGcu)
 	{
 		Dictionary<string, string> computerSystem = QueryWmi(
@@ -51,9 +81,17 @@ internal static class MachineCodeProbe
 		return list;
 	}
 
+	/// <summary>
+	/// ⭐ 把 LM **现成**的两处项目码来源也一并打出（⛔ 都是**复用**，没有新造读取实现）：
+	/// ① <see cref="MechrevoDeviceCapabilities.ProjectId" /> —— 注册表
+	///    <c>HKLM\SOFTWARE\OEM\GamingCenter*\ItemSupport</c> 的 <c>BIOS_PROJECT_ID</c> 一族
+	///    （由 GCU 写入；这正是用户提到的「仓库里已有类似 -BiosProjectId 的读取方式」在 LM 里的落点）；
+	/// ② <see cref="MechrevoHw.BiosProjectId" /> —— GCU 运行期 MQTT <c>Customize/Info</c> 上报的 ProjectID。
+	/// ⚠️ 两处都只读内存态/注册表，⛔ 不写任何地方。
+	/// </summary>
 	private static void AppendExistingProjectCodeSources(List<KeyValuePair<string, string>> list, bool includeGcu)
 	{
-
+		// ① 注册表侧（MechrevoDeviceCapabilities.Load 的既有实现；内部每处都自带 try/catch）
 		try
 		{
 			MechrevoDeviceCapabilities capabilities = MechrevoDeviceCapabilities.Current;
@@ -66,6 +104,7 @@ internal static class MachineCodeProbe
 		if (!includeGcu)
 			return;
 
+		// ② GCU 运行期上报侧（Program.hw 内存态，⛔ 不新增任何 MQTT 订阅/GET）
 		try
 		{
 			MechrevoHw hw = Program.hw;
@@ -85,6 +124,11 @@ internal static class MachineCodeProbe
 		}
 	}
 
+	/// <summary>
+	/// ⭐ BIOS 项目码 / EC 机型码：**复用** MRT 现成的读取通路（<see cref="MechrevoService.EcReadTransportFactory" />
+	/// → <see cref="ModelRegistry.Read" />，即 <c>ModelIdentity.ProjectId</c> / <c>.BiosProjectId</c>）。
+	/// ⛔ 不新造读取实现；⛔ 通道不可用就如实写原因，不抛。
+	/// </summary>
 	private static void AppendEcIdentity(List<KeyValuePair<string, string>> list)
 	{
 		IEcReadTransport transport = null;
@@ -107,7 +151,7 @@ internal static class MachineCodeProbe
 		}
 		try
 		{
-
+			// ⚠️ ModelRegistry.Read 内部自带 try/catch，异常时返回 ModelIdentity.Unknown，⛔ 不外抛。
 			ModelIdentity identity = ModelRegistry.Read(transport);
 			list.Add(Pair("EC 机型码（ProjectId）", identity.ProjectId));
 			list.Add(Pair("EC 机型码原始字节", identity.RawProjectByte.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -131,6 +175,11 @@ internal static class MachineCodeProbe
 		}
 	}
 
+	/// <summary>
+	/// 出口①：诊断包 <c>系统信息.txt</c> 的 <see cref="SectionTitle" /> 一节。
+	/// ⚠️ 序列号相关字段**一律先 <see cref="DiagnosticGcuEvidenceInfo.Mask" /> 再落文本**
+	/// （与包内其它节同一份打码实现），⛔ 绝不把未打码的值拼进包里。
+	/// </summary>
 	internal static string BuildSection(bool includeGcu)
 	{
 		StringBuilder sb = new StringBuilder();
@@ -157,6 +206,12 @@ internal static class MachineCodeProbe
 		return sb.ToString();
 	}
 
+	/// <summary>
+	/// 出口②：启动时打一行（与 UiQaShowAll / Force30Ui 等既有 <c>LogStartupState</c> 同一位置、同一风格）。
+	/// ⚠️ 走 <see cref="Logger.WriteLine" />（自动分级）：一切正常时是 **Info** —— 默认级别「仅错误」下**不落盘**；
+	/// 一旦某项读不到（文案里带「不可用/失败」等标记）就会自动升级成 **Error**，默认级别下**看得见**。
+	/// ⭐ 默认级别下要拿到这些字段，请用诊断包（<c>系统信息.txt</c> 的 <see cref="SectionTitle" /> 一节）。
+	/// </summary>
 	internal static void LogStartupState()
 	{
 		if (_startupLogged)
@@ -179,7 +234,7 @@ internal static class MachineCodeProbe
 		}
 		catch (Exception ex)
 		{
-
+			// ⛔ 探测失败绝不允许影响启动：只记一行（含 error 标记 ⇒ 默认级别下也看得见）。
 			Logger.WriteLine("[机型码] 探测失败（" + ex.GetType().Name + "）；诊断包的 " + SectionTitle + " 一节会写明逐项结果。");
 		}
 	}
@@ -211,6 +266,10 @@ internal static class MachineCodeProbe
 		return string.Empty;
 	}
 
+	/// <summary>
+	/// 只读 WMI 查询：⛔ 任何失败（无权限 / WMI 仓库坏 / 类不存在）都返回空表，⛔ 不抛。
+	/// ⚠️ 与包内既有做法一致（<see cref="DiagnosticSystemInfo" /> 的 QueryGpus / DiagnosticDisplayInfo 的 WmiMonitorID）。
+	/// </summary>
 	private static Dictionary<string, string> QueryWmi(string query, params string[] properties)
 	{
 		Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

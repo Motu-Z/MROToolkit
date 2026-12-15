@@ -3,6 +3,11 @@ using MROToolkit.Hardware;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// ⭐ 后端连接/能力状态（宽屏与迷你窗共享同一份事实）✅
+/// <para>⭐ 解决的原问题：窗口各自读 <c>_backendProbe</c> 私有字段并各自拼“已连接/未连接”文案
+/// ⇒ 同一个后端状态在两处可能不一致。</para>
+/// </summary>
 internal interface IBackendStatusService
 {
     /// <summary>本次连接是否成功（<see cref="BackendProbe.Connected" />）。</summary>
@@ -11,6 +16,7 @@ internal interface IBackendStatusService
     /// <summary>本进程是否曾经连上过后端（用于“重连中”与首连失败区分）。</summary>
     bool EverConnected { get; }
 
+    /// <summary>是否宝龙达机型（无 GCU 的本机 WMI 后端）。</summary>
     bool IsBaolongda { get; }
 
     /// <summary>GCU 是否已连接。</summary>
@@ -31,6 +37,7 @@ internal interface IBackendStatusService
     /// <summary>最近一次连接错误（空串 = 无错误）。</summary>
     string LastError { get; }
 
+    /// <summary>一行诊断文本（原 <c>BackendLine.Text</c> 的数据源，⛔ 不含控件）。</summary>
     string SnapshotText();
 }
 

@@ -2,6 +2,11 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 声明表在运行期的唯一入口：惰性把"本机是哪台"解析成一条机型声明，供各功能查询该功能走哪条通道。
+/// <para>⚠️ 只读：不写 EC、不写配置、不碰注册表；解析失败一律按"未声明"处理，行为回到原有探测。</para>
+/// <para>⚠️ 这里不判断家族/后端，那些事实来自 <see cref="MachineIdentity" />，路由在 <see cref="BackendRouter" />。</para>
+/// </summary>
 internal static class DeclarationRuntime
 {
 	private static readonly object Gate = new object();
@@ -57,6 +62,7 @@ internal static class DeclarationRuntime
 		}
 	}
 
+	/// <summary>这台机器是否属于已知家族（有后端支撑、不是靠猜的同方兜底）。</summary>
 	private static bool IsKnownFamily(MachineIdentity identity)
 	{
 		return identity.TongfangFamily
@@ -68,6 +74,7 @@ internal static class DeclarationRuntime
 			|| identity.MifsClassPresent;
 	}
 
+	/// <summary>本机命中的声明；未声明为 null。</summary>
 	internal static MachineManifest Manifest
 	{
 		get
@@ -87,6 +94,7 @@ internal static class DeclarationRuntime
 		}
 	}
 
+	/// <summary>判定某功能在本机能不能用（未声明 ⇒ 交回原有探测）。</summary>
 	internal static ChannelDecision Decide(string feature, params string[] supportedChannels)
 	{
 		EnsureResolved();
@@ -97,6 +105,10 @@ internal static class DeclarationRuntime
 		return _manifest.Decide(feature, supportedChannels);
 	}
 
+	/// <summary>
+	/// 写入口闸门：声明表明确说本机没有这个功能时返回 true（调用方应直接拒绝、不写任何寄存器）。
+	/// <para>没声明 ⇒ false，调用方照旧执行；<paramref name="supportedChannels" /> 列本版本已实现的通道。</para>
+	/// </summary>
 	internal static bool FeatureBlocked(string feature, params string[] supportedChannels)
 	{
 		// 保守模式：没适配过的机型，写入类功能一律拒绝（只读遥测、Windows 本地通道不受影响）。
@@ -142,6 +154,11 @@ internal static class DeclarationRuntime
 		return fallback;
 	}
 
+	/// <summary>
+	/// 取某功能的字符串参数（如限充的档位方案名）：声明表里写了就返回声明值，没写/没有声明就返回 null。
+	/// <para>⚠️ 只读：不写 EC、不写配置。</para>
+	/// </summary>
+	/// <summary>取某功能在本机声明表里绑定的通道名；未声明/没有声明表时返回空串。</summary>
 	internal static string ChannelOf(string feature)
 	{
 		try
@@ -176,6 +193,10 @@ internal static class DeclarationRuntime
 		return null;
 	}
 
+	/// <summary>
+	/// 取某功能的开关型参数（"1"/"true"/"on"/"yes" 视为开，其余与未声明一律为关）。
+	/// <para>⚠️ 只读：不写 EC、不写配置。未声明 ⇒ false，调用方按原有行为走。</para>
+	/// </summary>
 	internal static bool Flag(string feature, string key)
 	{
 		string? text = Param(feature, key);

@@ -1,9 +1,16 @@
+// ⭐⭐ 2026-10-18（本机：30 系 MRID6 / 6800H「CPU 温度显示卡在 80℃ 不动，调节电后真实温度会降但显示不跟」）：
+//   ⭐ 新增诊断节「CPU 温度来源明细」—— ⭐ 只读 ✅
 //
-
+// ⭐ 目的：⭐ 让下一份诊断包**一眼定位**"到底是谁没刷新"：
 //   ① 厂商功能号 22 到底读到什么（30 系 = 可读但值 0 ⇒ 已知不可用）；
 //   ② LHM 的**全部** CPU 温度传感器（Tctl/Tdie · CPU Package · Core #N …）**各自的值 + 上次变化时刻**；
-
+//   ③ ACPI 热区在同一采集时刻的值（⭐ 交叉校验：ACPI 变了而 LHM 没变 ⇒ LHM 没刷新）；
+//   ④ 我们**实际选中的来源**是什么、是否已判定「LHM 未刷新 ⇒ 改以 ACPI 主源」。
 //
+// ⚠️ 全程**只读**：⛔ 不写硬件 / 配置 / 注册表；⛔ 不触发新的 LHM 硬件更新（⭐ 只读内存快照）；
+//    ⭐ 功能号 22 与 ACPI 热区都只发 **Get（读）** ✅。
+// ⚠️ 每项独立 try/catch ⇒ ⛔ 单点失败只写一行原因，绝不影响诊断包其余部分 ✅。
+// ⚠️ 行尾：本文件为纯 LF（与 DiagnosticBaolongdaInfo / DiagnosticConfigInfo 等一致）✅。
 
 using System;
 using System.Collections.Generic;
@@ -12,6 +19,10 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Diagnostics;
 
+/// <summary>
+/// ⭐ 诊断包「CPU 温度来源明细」一节 —— ⭐ **只读** ✅。
+/// <para>⭐ 采集项：⭐ 厂商功能号 22 · ⭐ LHM 全部 CPU 温度传感器 · ⭐ ACPI 热区 · ⭐ 当前实际取源 ✅。</para>
+/// </summary>
 internal static class DiagnosticCpuTempInfo
 {
 	internal const string SectionTitle = "[CPU 温度来源明细（只读）]";
@@ -38,6 +49,7 @@ internal static class DiagnosticCpuTempInfo
 		return sb.ToString();
 	}
 
+	/// <summary>⭐ 当前实际显示值 / 来源 / 新鲜度（⭐ 与主界面、悬浮窗同一套时间戳 ✅）。</summary>
 	private static void AppendSummary(StringBuilder sb)
 	{
 		sb.AppendLine("  ── 当前实际取用 ──");
@@ -61,6 +73,7 @@ internal static class DiagnosticCpuTempInfo
 		}
 	}
 
+	/// <summary>⭐ 厂商功能号 22：⭐ 现读一次（只读 Get）+ 最近一次采样记录 ✅。</summary>
 	private static void AppendFunc22(StringBuilder sb)
 	{
 		sb.AppendLine("  ── 厂商功能号 22（宝龙达 WMI · 只读 Get）──");
@@ -105,6 +118,7 @@ internal static class DiagnosticCpuTempInfo
 		}
 	}
 
+	/// <summary>⭐ LHM：⭐ 全部 CPU 温度传感器（⭐ 名称 / 值 / 档位 / 上次变化时刻）+ 刷新状态 ✅。</summary>
 	private static void AppendLhm(StringBuilder sb)
 	{
 		sb.AppendLine("  ── LHM（LibreHardwareMonitor · 只读内存快照）──");
@@ -161,6 +175,7 @@ internal static class DiagnosticCpuTempInfo
 		}
 	}
 
+	/// <summary>⭐ ACPI 热区：⭐ 读取 PDH 采样快照+ 与当前显示值的差值 ✅。</summary>
 	private static void AppendAcpi(StringBuilder sb)
 	{
 		sb.AppendLine("  ── ACPI 热区（PDH 采样快照）──");
@@ -189,6 +204,7 @@ internal static class DiagnosticCpuTempInfo
 		}
 	}
 
+	/// <summary>⭐ 结论：⭐ 官方判据是哪个、本机实际取源是否对齐、怎么判「没刷新」 ✅。</summary>
 	private static void AppendConclusion(StringBuilder sb)
 	{
 		sb.AppendLine("  ── 结论 / 排查判据 ──");
@@ -200,11 +216,13 @@ internal static class DiagnosticCpuTempInfo
 			+ "日志应出现值变化行 `[cpu-temp] 来源=… · 值=…℃ · ACPI=…℃ · …` 与 `[cpu-temp] LHM 原始：…`");
 	}
 
+	/// <summary>⭐ 毫秒 → 「距离现在多久」文本（⭐ -1 = 未知）✅。</summary>
 	private static string DescribeAge(long ageMs)
 	{
 		return (ageMs < 0L) ? "从未" : ((ageMs / 1000.0).ToString("F1") + "s");
 	}
 
+	/// <summary>⭐ TickCount64 → 本地时钟 HH:mm:ss（⭐ 绝对时刻 ⇒ 诊断里能直接和日志行对照 ✅）。</summary>
 	private static string ClockOf(long tick)
 	{
 		if (tick <= 0L)
@@ -214,6 +232,7 @@ internal static class DiagnosticCpuTempInfo
 		return DateTime.Now.AddMilliseconds(-(Environment.TickCount64 - tick)).ToString("HH:mm:ss");
 	}
 
+	/// <summary>⭐ 功能号 22 原始值 → 人读文本（⭐ -1=没试/不适用 · 0=可读但无效 · &gt;0=有效）✅。</summary>
 	private static string DescribeFunc22Raw(int raw)
 	{
 		if (raw < 0)
@@ -227,6 +246,7 @@ internal static class DiagnosticCpuTempInfo
 		return raw + "℃";
 	}
 
+	/// <summary>⭐ LHM CPU 温度档位 → 人读文本（⭐ 标出"官方判据"档位）✅。</summary>
 	private static string DescribeTier(LhmMonitor.CpuTemperatureTier tier)
 	{
 		switch (tier)
@@ -246,6 +266,7 @@ internal static class DiagnosticCpuTempInfo
 		}
 	}
 
+	/// <summary>⭐ 本机「应选源」提示（⭐ 由 LHM 实际暴露的最高档位 + 已选档位共同决定）✅。</summary>
 	private static string DescribeShouldUse(LhmMonitor.CpuTemperatureTier selectedTier)
 	{
 		switch (selectedTier)

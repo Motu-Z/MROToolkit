@@ -2,6 +2,12 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 同方模具 Intel 机型的 PL4 单位判据（EC 0x0727 bit7）。
+/// <para>bit7=1 ⇒ PL4 按 2W/LSB；bit7=0 ⇒ 1W/LSB。</para>
+/// <para>⚠️ 实验性：只改这一个位，保留其它位；写完立即回读。</para>
+/// <para>⚠️ PL1/PL2 不受该位影响，恒为 1W/LSB。</para>
+/// </summary>
 internal static class EcPl4Unit
 {
     internal const int Register = 0x0727;

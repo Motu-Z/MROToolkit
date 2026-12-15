@@ -3,6 +3,11 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 灯光能力/灯效表的只读来源（静态辅助方法用）。
+/// <para>⭐ 界面层的静态辅助（灯效列表、OSD 判断）与服务层实例属性都读这里，
+/// 保证两条读取路径同值；⛔ 界面层不直接引用固件灯效类型。</para>
+/// </summary>
 internal static class LightingFacts
 {
     /// <summary>固件键盘面板可见灯效（按键盘类型裁剪）。</summary>

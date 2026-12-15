@@ -5,9 +5,13 @@ using System.Globalization;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 一个功能在某个通道上的绑定方式（"这个机型的功能走谁"）。
+/// <para>⚠️ 绑定不等于能力：绑定只回答"从哪条通道读写"，能不能用仍然由实时探测决定。</para>
+/// </summary>
 public sealed class ChannelBinding
 {
-
+	/// <summary><c>none</c>：本机型明确不走这个功能（例如没有 Logo 灯、没有限充环路）。</summary>
 	public const string NoneChannel = "none";
 
 	private static readonly IReadOnlyDictionary<string, string> EmptyParameters =
@@ -20,6 +24,10 @@ public sealed class ChannelBinding
 		DeclaredAsString = declaredAsString;
 	}
 
+	/// <summary>
+	/// 声明表里是写成裸字符串（<c>"chargeLimit": "ec"</c>）还是对象（<c>{ "channel": "ec" }</c>）。
+	/// 裸字符串只能用在共享档案已定义的功能上；本机型自带实现要写成对象，避免功能名拼错被当成新功能。
+	/// </summary>
 	public bool DeclaredAsString { get; }
 
 	public string Channel { get; }
@@ -35,6 +43,10 @@ public sealed class ChannelBinding
 		return Parameters.TryGetValue(key, out string value) ? value : null;
 	}
 
+	/// <summary>
+	/// 取地址参数（写成 <c>"0x7B9"</c> 这种十六进制，也接受十进制）。缺省/写错/越界一律回 <paramref name="fallback" />，
+	/// 并留一行日志——声明表写错不能让功能静默写到别的寄存器上。
+	/// </summary>
 	public int Address(string key, int fallback)
 	{
 		string text = Param(key);

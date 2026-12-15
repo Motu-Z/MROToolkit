@@ -5,7 +5,13 @@ using System.Threading;
 
 namespace MROToolkit.Hardware
 {
-
+    /// <summary>
+    /// 宝龙达厂商驱动的 EC RAM 访问通道（只做"能读/能写"这一层，不含任何策略）。
+    /// <para>驱动由厂商提供：先按 SCM 方式创建/启动内核服务，再通过厂商 DLL 做端口读写；
+    /// EC RAM 走 0x2E/0x2F 间接窗口（16 位索引），不使用 ACPI EC 的 0x66/0x62，
+    /// 因此不会与系统的 acpiec.sys 争抢端口。</para>
+    /// <para>⚠️ 驱动文件必须存在（DLL + SYS）；缺文件/被内存完整性拦截/服务被禁用都会如实返回失败。</para>
+    /// </summary>
     internal static class BaolongdaVendorEc
     {
         private const string DllName = "JiaoLongDriver64.dll";
@@ -33,6 +39,7 @@ namespace MROToolkit.Hardware
         /// <summary>解锁寄存器：写风扇寄存器前把 bit7 置 1。</summary>
         private const int EcUnlockAddress = 0x1060;
 
+        /// <summary>解锁前要求 EC 身份等于该值。</summary>
         private const byte EcChipIdExpected = 0x55;
 
         private static readonly object Gate = new object();
@@ -46,6 +53,7 @@ namespace MROToolkit.Hardware
             0xC83D
         };
 
+        /// <summary>额外允许只读的地址：EC 身份、解锁寄存器，以及电池/限充状态寄存器（只读，⛔ 不写）。</summary>
         private static readonly int[] AllowedReadOnlyAddresses =
         {
             EcChipIdAddress,
@@ -257,6 +265,10 @@ namespace MROToolkit.Hardware
                 + " · 子状态=" + Read(BatteryLimitWriter.SubstateRegister);
         }
 
+        /// <summary>
+        /// 只读确认 EC 身份（芯片 ID 0x2000 与 EC 版本 0xC411）。
+        /// <para>未就绪时先加载厂商驱动；⛔ 不写任何寄存器（解锁寄存器也不碰）。</para>
+        /// </summary>
         internal static bool TryReadEcIdentity(out byte chipId, out byte version, out string detail)
         {
             chipId = 0;
@@ -326,6 +338,10 @@ namespace MROToolkit.Hardware
             });
         }
 
+        /// <summary>
+        /// 写风扇寄存器前的解锁：确认 EC 身份后把解锁寄存器 bit7 置 1，并回读校验。
+        /// <para>只做这一件事：写入值恒为「当前值 | 0x80」，其它位不动；身份不符直接放弃。</para>
+        /// </summary>
         internal static bool TryUnlockEcRam(out string note)
         {
             if (_unlockDone)
@@ -471,6 +487,10 @@ namespace MROToolkit.Hardware
             }
         }
 
+        /// <summary>
+        /// 只读探针：读接管掩码与两路目标，用结果判断这台机器能否走厂商通道。
+        /// <para>只读三个字节后立刻卸载服务，不写任何 EC。</para>
+        /// </summary>
         internal static string RunReadOnlyProbe()
         {
             var sb = new System.Text.StringBuilder();

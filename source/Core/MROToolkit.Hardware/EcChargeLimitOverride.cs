@@ -9,6 +9,10 @@ internal static class EcChargeLimitOverride
     private const int LowerRegister = 2000;   // 0x7D0
     private const int OverrideRegister = 1904; // 0x770
 
+    /// <summary>
+    /// 0x770（ROM ID 首字节）只在读到 4/5 时才复位成 0xFF —— 那是旧版本伪装留下的残留值。
+    /// 其它值一律不写：读不到不写、也不据此判失败；正常值原样保留。
+    /// </summary>
     private static bool NormalizeOverrideIfResidual()
     {
         if (ChargeGatePin.OwnsRomId) return true;
@@ -27,6 +31,13 @@ internal static class EcChargeLimitOverride
     private const int PlatformIdRegister = 1987; // 0x7C3
     private const int ProtectionModeRegister = 1958; // 0x7A6
     private const int TouchpadBit = 0x08;
+
+
+    /// <summary>
+    /// 三档限充（不显示 Windows“智能充电”提示）。
+    /// 长效：清空 0x7B9/0x7D0；平衡/工作站：写上限+下限，门控 2.5s 后恢复并清空 0x7B9。
+    /// 0x7A6 只改 bit4/5，bit0 智能充电提示位保持 0。
+    /// </summary>
 
     /// <summary>读 0x7A6 bit4/5 档位：0 长效 / 1 平衡 / 2 工作站；同时回读 0x7B9。</summary>
     internal static bool TryReadMode(out int mode, out int upperPercent, out byte raw)

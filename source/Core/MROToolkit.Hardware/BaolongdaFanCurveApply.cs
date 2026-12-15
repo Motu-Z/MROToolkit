@@ -1,5 +1,6 @@
+// 宝龙达 · 用户风扇曲线的保存/应用入口（后端）。
 // 闸门、曲线组装、落盘、闭环记录都在这里；界面只下发意图（哪一档 / 哪些点位 / 是否随档位下发）并展示结果，
-
+// ⛔ 界面不再自己判强冷、不自己组装曲线、不直接写存档。
 using System;
 using System.Linq;
 using MROToolkit.Mode;
@@ -16,7 +17,7 @@ namespace MROToolkit.Hardware
 			{
 				return new FanCurveApplyOutcome(FanCurveApplyStatus.SaveFailed, "硬件不可用");
 			}
-
+			// 强冷与曲线只能一个生效：强冷进行中不写曲线（界面保留编辑，等用户先关强冷）。
 			if (MechrevoHw.FanBoostActive)
 			{
 				return new FanCurveApplyOutcome(FanCurveApplyStatus.RefusedBoostActive, "强冷进行中", PreserveDirty: true);

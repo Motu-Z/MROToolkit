@@ -1,5 +1,5 @@
 // 风扇曲线保存/应用结果（后端统一判据）：状态 + 技术明细。
-
+// 界面只按状态翻译文案，⛔ 不再判任何硬件事实、不组装曲线、不直接落盘。
 namespace MROToolkit.Hardware
 {
 	internal enum FanCurveApplyStatus

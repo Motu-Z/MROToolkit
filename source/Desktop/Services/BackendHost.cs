@@ -5,6 +5,11 @@ using MROToolkit.Desktop;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// ⭐ WPF 后端生命周期宿主（P0-1）：唯一负责 BackendProbe 的创建、连接超时、替换与释放。
+/// <para>窗口只持有本宿主并订阅结果；不直接 new / Dispose BackendProbe。</para>
+/// <para>⛔ 不重建上层 MechrevoHw/Service；连接成功后由 <see cref="WpfBackend"/> 统一发布。</para>
+/// </summary>
 internal sealed class BackendHost : IDisposable
 {
     private bool _disposed;

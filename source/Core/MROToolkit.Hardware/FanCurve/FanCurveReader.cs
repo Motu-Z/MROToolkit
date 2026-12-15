@@ -30,9 +30,14 @@ namespace MROToolkit.Hardware
 
 		internal static bool ShowGpuCurve(MechrevoHw? hw) => hw?.SupportsGpuFanCurve != false && !EcFanFivePoint.InUse;
 
-		internal static int? GpuCurveSlotLimit(FanCurveBackendKind kind) =>
-			kind is FanCurveBackendKind.Gcu or FanCurveBackendKind.Ec or FanCurveBackendKind.NucUmi
-				? FanCurveDefaults.GpuCurveSlotCount : null;
+		internal static int? CpuCurveSlotLimit(FanCurveBackendKind kind) => kind == FanCurveBackendKind.Gcu ? 10 : null;
+
+		internal static int? GpuCurveSlotLimit(FanCurveBackendKind kind) => kind switch
+		{
+			FanCurveBackendKind.Gcu => 10,
+			FanCurveBackendKind.Ec or FanCurveBackendKind.NucUmi => FanCurveDefaults.GpuCurveSlotCount,
+			_ => null
+		};
 
 		internal static bool TryReadFixedPoints(out int[] duties, out int count)
 		{
@@ -40,8 +45,57 @@ namespace MROToolkit.Hardware
 			return EcFanFivePoint.TryRead(out duties);
 		}
 
+		internal static bool TryReadFixedPoints(string modeId, bool preferSaved, out int[] duties, out int count)
+		{
+			count = EcFanFivePoint.Count;
+			if (preferSaved && !string.IsNullOrWhiteSpace(modeId))
+			{
+				PerfModeSettings saved = PerfModeStore.LoadSettings(modeId);
+				if (saved.CpuFanDuty is { Length: >= 5 } curve)
+				{
+					duties = new int[count];
+					for (int i = 0; i < count; i++)
+					{
+						duties[i] = Math.Clamp(curve[i], 0, 100);
+					}
+					return true;
+				}
+			}
+			return EcFanFivePoint.TryRead(out duties);
+		}
+
 		internal static FanCurveLoadResult Read(FanCurveBackendKind kind, MechrevoHw? hw, string modeId,
 			bool preferSaved = false, bool allowLiveRead = true)
+		{
+			FanCurveLoadResult result = ReadCore(kind, hw, modeId, preferSaved, allowLiveRead);
+			if (kind != FanCurveBackendKind.Ec || EcFanFivePoint.InUse)
+				return result;
+
+			var cpu = ExpandEcCurve(result.CpuTemps, result.CpuDuties, FanCurveDefaults.CpuTemperatures, 16);
+			var gpu = ExpandEcCurve(result.GpuTemps, result.GpuDuties, FanCurveDefaults.GpuTemperatures, FanCurveDefaults.GpuCurveSlotCount);
+			return result with { CpuTemps = cpu.Temps, CpuDuties = cpu.Duties, GpuTemps = gpu.Temps, GpuDuties = gpu.Duties };
+		}
+
+		private static (byte[] Temps, byte[] Duties) ExpandEcCurve(byte[] temps, byte[] duties, byte[] fullAxis, int pointCount)
+		{
+			if (temps.Length >= pointCount && temps.Take(pointCount).All(t => t is > 0 and <= 120)
+				&& (pointCount == 16 || temps.Skip(pointCount).All(t => t == byte.MaxValue)))
+				return (temps, duties);
+
+			var points = temps.Zip(duties).Where(point => point.First is > 0 and <= 120).ToArray();
+			if (points.Length == 0)
+				return (fullAxis, pointCount == 16 ? FanCurveDefaults.CpuDutyBytes : FanCurveDefaults.GpuDutyBytes);
+
+			int[] sourceAxis = points.Select(point => (int)point.First).ToArray();
+			int[] sourceDuty = points.Select(point => (int)point.Second).ToArray();
+			byte[] adjusted = new byte[16];
+			for (int i = 0; i < adjusted.Length; i++)
+				adjusted[i] = (byte)MechrevoHw.InterpolateDuty(sourceAxis, sourceDuty, fullAxis[Math.Min(i, pointCount - 1)]);
+			return (fullAxis, adjusted);
+		}
+
+		private static FanCurveLoadResult ReadCore(FanCurveBackendKind kind, MechrevoHw? hw, string modeId,
+			bool preferSaved, bool allowLiveRead)
 		{
 			if (hw == null)
 			{
@@ -100,7 +154,7 @@ namespace MROToolkit.Hardware
 						savedGpu.Select(v => (byte)Math.Clamp(v, 0, 100)).ToArray(),
 						null, null, false, null, null);
 				}
-
+				// 无界的曲线由本程序保存并下发，EC 里不放我们的曲线，所以没有存档时用默认曲线。
 				return new FanCurveLoadResult(wujieAxis, FanCurveDefaults.WujieCpuDutyBytes,
 					wujieGpuAxis, FanCurveDefaults.WujieGpuDutyBytes, null, null, false, null, null);
 			}
@@ -118,7 +172,7 @@ namespace MROToolkit.Hardware
 					ProfileDutiesOnGcuAxis(gpuSaved, saved.GpuCurveTemps, hw.GpuCurveUpT, hw.GpuCurveDuty),
 					null, null, false, null, null);
 			}
-
+			// EC 直连能读回实际生效的表：窗口按 EC 里的表显示，外部改动也能看到。
 			// 读不到或表不合法时才回落到存档。
 			if (allowLiveRead && !(preferSaved && hasSavedCurve)
 				&& (kind == FanCurveBackendKind.Ec || kind == FanCurveBackendKind.NucUmi)

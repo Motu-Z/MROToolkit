@@ -3,6 +3,11 @@ using System.Threading;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 钉住门控期间的心跳守护：每 4 秒核对一次门控与上限，偏离就重申一次。
+/// <para>只在「开关打开 + 门控由本程序钉住」时运行；不勾开关时完全不起线程。</para>
+/// <para>只维护当前钉住的门控与充电上限。</para>
+/// </summary>
 internal static class ChargeGateKeepAlive
 {
     private const int IntervalMs = 4000;

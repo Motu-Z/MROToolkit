@@ -17,9 +17,13 @@ public static class GcuEcMode
     public static bool IsRuntimeActive =>
         System.Threading.Volatile.Read(ref _active) != 0;
 
+    /// <summary>用户在配置里明确选择 EC。</summary>
     public static bool IsDirectConfigured =>
         MROToolkit.AppConfig.Get(DirectKey, 0) != 0;
 
+    /// <summary>本机登记了 GCU 服务（GCUBridge / GCUService 任一；只读一份缓存）。</summary>
+    /// <para>只认服务注册表本身，不看 ItemSupport 之类的历史快照：移除 GCU 后快照可能还留着，</para>
+    /// <para>会让「没装 GCU 就默认 EC」判不出来。</para>
     private static bool GcuServiceInstalled
     {
         get
@@ -44,6 +48,7 @@ public static class GcuEcMode
         }
     }
 
+    /// <summary>本机是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
     private static bool MachineNeedsNoGcu()
     {
         try
@@ -71,11 +76,15 @@ public static class GcuEcMode
         }
     }
 
+    /// <summary>本来就不用 GCU 的机型（NUC-UMI）默认走 EC。</summary>
+    /// <para>其余机型一律等用户在界面上选（导入 GCU / 改用 EC）：连不上 GCU 不再静默切 EC。</para>
     private static bool ImplicitDirect =>
         !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
 
+    /// <summary>EC 控制模式是否生效：运行时已进入 EC、用户明确选择 EC，或没装 GCU 时默认 EC。</summary>
     public static bool IsEcMode => IsRuntimeActive || IsDirectConfigured || ImplicitDirect;
 
+    /// <summary>EC 模式来源，供日志/诊断区分“已接管”和“用户强制”。</summary>
     public static string Reason => IsRuntimeActive
         ? (IsDirectConfigured ? "runtime+direct" : "runtime")
         : (IsDirectConfigured ? "direct" : (ImplicitDirect ? "implicit" : "none"));
@@ -103,6 +112,7 @@ public static class GcuEcMode
     /// <summary>本次运行是否已放弃重试连接 GCU（重启程序后自动恢复）。</summary>
     internal static bool ConnectRetrySuppressed => System.Threading.Volatile.Read(ref _connectRetrySuppressed) != 0;
 
+    /// <summary>用户选择保持 GCU 模式但不再重试：本次运行不再发起连接，直到下次启动。</summary>
     internal static void SuppressConnectRetryForRun(string reason)
     {
         if (System.Threading.Interlocked.Exchange(ref _connectRetrySuppressed, 1) == 0)
@@ -111,6 +121,12 @@ public static class GcuEcMode
         }
     }
 
+    /// <summary>
+    /// GCU 不可用（服务没装 / 连不上 / 端口不通）时落到 EC 模式，并把这次选择<b>记住</b>：
+    /// 下次启动 <see cref="IsDirectConfigured" /> 直接成立，开机就是 EC 就绪，不用再等一轮探测。
+    /// <para>幂等：已切过就只补运行时状态，不重复写配置、不重复记日志。</para>
+    /// </summary>
+    /// <returns>本次是否真的改变了状态（用于调用方决定要不要记日志）。</returns>
     public static bool AutoEnterEcModeWhenGcuMissing(string reason)
     {
         bool alreadyDirect = IsDirectConfigured;
@@ -140,7 +156,7 @@ public static class GcuEcMode
         {
             if (ecMode)
             {
-
+                // 先停 GCU 服务端，避免它继续覆盖 EC；⭐ 停完必须核实，停不掉要如实说明。
                 (bool gcuStopped, string stopDetail) = StopGcuNow();
                 MarkActive();
                 MROToolkit.AppConfig.Remove("gcu_ec_experiment");
@@ -176,7 +192,7 @@ public static class GcuEcMode
             }
             Logger.WriteLine("[gcu-svc] GCU 端口 13688 就绪=" + ready);
             IteLightingLocal.Invalidate();
-
+            // 回 GCU 模式：已开启隔离时只关官方界面进程，服务保持运行。
             try { MROToolkit.Helpers.OfficialConsoleIsolation.EnsureGcuModeUiIsolation(); } catch { }
             RefreshIsolationGuard();
             if (!autoStartReady) return (false, "已选择 GCU 模式，但未能将 GCU 服务设为自动启动。");
@@ -189,6 +205,10 @@ public static class GcuEcMode
         }
     }
 
+    /// <summary>
+    /// 停 GCU 服务/进程并**核实**：sc 停服务（服务名可能不存在，返回码记进日志）→ taskkill 补刀 → 复查进程。
+    /// <para>⛔ 不再像旧实现那样"发完命令就当成功"：GCU 是手动启动的服务，会被别的程序按需拉起。</para>
+    /// </summary>
     private static (bool Ok, string Detail) StopGcuNow()
     {
         List<string> steps = new();

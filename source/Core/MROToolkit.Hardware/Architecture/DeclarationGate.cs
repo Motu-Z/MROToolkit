@@ -3,13 +3,18 @@ using System.Collections.Generic;
 
 namespace MROToolkit.Hardware.Architecture;
 
+/// <summary>
+/// 声明表 → 统一门控：声明明文说"本机型没有这个功能"时，把后端的 Supported 降为 Unsupported。
+/// <para>⚠️ 只降不升：Unknown 不动（Unknown 仍回退旧判据），声明表不能凭空把功能点亮。</para>
+/// <para>⚠️ 只在本地 EC/本地通道后端调用；GCU 走 MQTT，不受本机 EC 声明影响。</para>
+/// </summary>
 internal static class DeclarationGate
 {
-
+	/// <summary>FeatureId → 声明表里的功能名 + 本版本已实现、可算"支持"的通道名。</summary>
 	private static readonly (FeatureId Feature, string Channel, string[] Implemented)[] Map =
 	{
 		(FeatureId.ChargeLimit, "chargeLimit", new[] { "ec", "pmc2" }),
-
+		// "wmi-white"：只给亮度档的单色白光键盘（走厂商信箱，⛔ 与同方 EC 的 ec-white 不是一套接口）。
 		(FeatureId.KeyboardLight, "keyboardBacklight", new[] { "ec", "ec-white", "wmi-white", "gcu", "xingyao-kbst", "ip3-wmi" }),
 		(FeatureId.FanCurve, "fanCurve", new[] { "ec", "gcu", "pmc2", "ip3-wmi" }),
 		(FeatureId.FanBoost, "fanBoost", new[] { "ec", "gcu", "ip3-wmi" }),
@@ -46,6 +51,7 @@ internal static class DeclarationGate
 		return (null, null);
 	}
 
+	/// <summary>纯函数版本（可测试）：按给定声明把不支持的功能降级。</summary>
 	internal static Dictionary<FeatureId, FeatureDeclaration> Apply(IReadOnlyDictionary<FeatureId, FeatureDeclaration> features, MachineManifest manifest)
 	{
 		Dictionary<FeatureId, FeatureDeclaration> dictionary = new Dictionary<FeatureId, FeatureDeclaration>(features.Count);

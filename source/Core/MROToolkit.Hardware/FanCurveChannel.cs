@@ -6,7 +6,14 @@ using MROToolkit.Hardware.FanCurve;
 
 namespace MROToolkit.Hardware
 {
-
+    /// <summary>
+    /// 风扇曲线下发请求。温度轴是**可空**的：
+    /// <list type="bullet">
+    /// <item>EC 整表类（NUC·UMI / 同方 EC 直连）必须给，否则用 EC 当前表的轴兜底；</item>
+    /// <item>无界只写占空比，缺轴时用固定阶梯；</item>
+    /// <item>同方 GCU 由固件表管轴、宝龙达换算 RPM，给了也不用。</item>
+    /// </list>
+    /// </summary>
     internal readonly record struct FanCurveRequest(
         IReadOnlyList<int>? CpuDuties,
         IReadOnlyList<int>? GpuDuties,
@@ -19,6 +26,12 @@ namespace MROToolkit.Hardware
     /// <summary>风扇曲线下发结果：Applied=真的写进去了；Writer=走的哪条通道（日志用）。</summary>
     internal readonly record struct FanCurveOutcome(bool Applied, string Writer, string Detail);
 
+    /// <summary>
+    /// 风扇曲线的**单一入口**：调用方只说"按这份曲线下发"，由本类按
+    /// <see cref="FanCurveBackendFactory" /> 的分类选通道，不再各自判断机型。
+    /// <para>四个写手：无界 EC 表（只写占空比 + 锁存/隔离/心跳）、EC 整表（NucFanTable）、
+    /// 同方 GCU（Fan/Control 曲线）、宝龙达（由档位应用侧走本机 RPM 闭环，本类只如实回报）。</para>
+    /// </summary>
     internal static class FanCurveChannel
     {
         internal static readonly FanCurveOutcome NotHandled =
@@ -51,7 +64,7 @@ namespace MROToolkit.Hardware
                 switch (kind)
                 {
                     case FanCurveBackendKind.Baolongda:
-
+                        // 宝龙达没有固件风扇表：曲线是"占空比→RPM 存本机 + 3 秒闭环"，由档位应用侧负责。
                         return NotHandled;
 
                     case FanCurveBackendKind.Wujie:
@@ -96,39 +109,8 @@ namespace MROToolkit.Hardware
                     }
 
                     case FanCurveBackendKind.Gcu:
-                    {
-                        if (request.CpuDuties != null)
-                        {
-                            cpuDuty = MechrevoHw.NormalizeFanCurve(cpuDuty, hw.CpuCurveUpT);
-                            await hw.SetFanCurve(0, cpuDuty).ConfigureAwait(continueOnCapturedContext: false);
-                        }
-                        if (requestedGpuDuty != null)
-                        {
-                            gpuDuty = MechrevoHw.NormalizeFanCurve(gpuDuty, hw.GpuCurveUpT);
-                            await hw.SetFanCurve(1, gpuDuty).ConfigureAwait(continueOnCapturedContext: false);
-                        }
-                        await hw.Publish("Fan/Control", new Dictionary<string, object>
-                        {
-                            ["Action"] = "GET_FAN_SPEED_CURVE_SETTING"
-                        }).ConfigureAwait(continueOnCapturedContext: false);
-                        await Task.Delay(700, ct).ConfigureAwait(continueOnCapturedContext: false);
-
-                        List<string> readback = new();
-                        bool verified = true;
-                        if (request.CpuDuties != null)
-                        {
-                            verified &= GcuFanCurveApply.VerifyReadback(hw, true, cpuDuty, out string detail);
-                            readback.Add("CPU " + detail);
-                        }
-                        if (requestedGpuDuty != null)
-                        {
-                            verified &= GcuFanCurveApply.VerifyReadback(hw, false, gpuDuty, out string detail);
-                            readback.Add("GPU " + detail);
-                        }
-                        return new FanCurveOutcome(verified, "同方 GCU 曲线",
-                            verified ? "曲线已下发并回读确认（" + string.Join("；", readback) + "）"
-                                : "曲线已发布但回读不一致（" + string.Join("；", readback) + "）");
-                    }
+                        return await GcuFanCurveApply.ApplyAsync(hw,
+                            request.CpuDuties != null ? cpuDuty : null, requestedGpuDuty, ct).ConfigureAwait(false);
 
                     default:
                         return new FanCurveOutcome(false, "未选择", "当前没有可用的风扇曲线通道");

@@ -10,10 +10,10 @@ public sealed record PerfApplyStep(PerfApplyStepKind Kind, string? WireKey = nul
 		return Kind switch
 		{
 			PerfApplyStepKind.ApplyLinkedGpuPower => $"{Kind}:{LinkedGpuPower.GpuWatts}W DB={LinkedGpuPower.DbWatts}W/{LinkedGpuPower.DbOn}",
-			PerfApplyStepKind.WriteFirmwareField => $"{Kind}:{WireKey}={Value}",
-			PerfApplyStepKind.WriteFanCurve => $"{Kind}:{(IsCpuCurve ? "CPU" : "GPU")}",
-			PerfApplyStepKind.ApplyGpuOverclock => $"{Kind}:{Number}:{GpuOffsets?.Core}/{GpuOffsets?.Memory}",
-			_ => $"{Kind}:{Number}",
+			PerfApplyStepKind.WriteFirmwareField => $"{Kind}:{WireKey}={Value}", 
+			PerfApplyStepKind.WriteFanCurve => $"{Kind}:{(IsCpuCurve ? "CPU" : "GPU")}", 
+			PerfApplyStepKind.ApplyGpuOverclock => $"{Kind}:{Number}:{GpuOffsets?.Core}/{GpuOffsets?.Memory}", 
+			_ => $"{Kind}:{Number}", 
 		};
 	}
 }

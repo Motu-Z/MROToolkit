@@ -57,10 +57,10 @@ public static class DgpuGenerationProbe
 		}
 		return match.Groups[1].Value.Substring(0, 2) switch
 		{
-			"30" => (DgpuGenerationKind?)DgpuGenerationKind.Gen30,
-			"40" => DgpuGenerationKind.Gen40,
-			"50" => DgpuGenerationKind.Gen50,
-			_ => null,
+			"30" => (DgpuGenerationKind?)DgpuGenerationKind.Gen30, 
+			"40" => DgpuGenerationKind.Gen40, 
+			"50" => DgpuGenerationKind.Gen50, 
+			_ => null, 
 		};
 	}
 

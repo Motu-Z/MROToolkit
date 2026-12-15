@@ -7,6 +7,17 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 机型事实集（只读、带来源、可审计）。
+/// <para>第一层「机型识别」只产出事实，不做路由；路由见 <see cref="BackendRouter" />。</para>
+/// <para>每个事实失败都退化成 Unknown/空，不抛、不猜、不影响后端探测本身。</para>
+/// <para>⭐ 2026-10-27（task-41 机型分流审计）：按设计文档
+/// <c>docs/notes/后端匹配-声明式架构-设计-20261020.md</c> §1 补齐事实：
+/// <c>model</c> · <c>mifsClass</c> · <c>projectId</c> · <c>gcuVariant</c> · <c>wujieApu</c>。
+/// 全部**只读**（注册表 / WMI 类查询 / 已缓存代际），失败=Unknown，⛔ 不写注册表、不碰 EC/NVRAM。</para>
+/// <para>⚠️ 事实与后端无关：同一台机器在任何后端下 <see cref="Build" /> 的结果一致；
+/// ⛔ 不读 <c>MechrevoDeviceCapabilities</c> 快照（UI 审计会注入假能力位，会污染机型事实）。</para>
+/// </summary>
 internal sealed record MachineIdentity(
 	string Board,
 	string BoardSource,
@@ -31,6 +42,7 @@ internal sealed record MachineIdentity(
 
 	internal string TongfangFamilySource { get; init; } = "";
 
+	/// <summary>BIOS 版本（如实读出；T14 一支以 T140 / T141 开头，可作机型声明的第三条依据）。</summary>
 	internal string Bios { get; init; } = "";
 
 	internal string BiosSource { get; init; } = "";
@@ -38,10 +50,22 @@ internal sealed record MachineIdentity(
 	/// <summary>星耀 14（板号 P916F）：有自己的后端（本地 WMAA），不走同方 GCU/EC。</summary>
 	internal bool Xingyao14Family { get; init; }
 
+	/// <summary>
+	/// 宝龙达 T14 模具办公本（板号 <c>WUJIE14 Series-*</c>、型号 <c>WUJIE14*</c>）。
+	/// <para>这类型号有独立机型声明，控制不走 GCU；不是 MRID6 白名单，不能按宝龙达 WMI 处理。</para>
+	/// </summary>
 	internal bool BaolongdaT14Family { get; init; }
 
+	/// <summary>
+	/// 星耀 15：机型身份单独识别，但**暂时挂靠 GCU 控制**（有本机未反馈、且带 GCU 载荷）。
+	/// 将来要切自己的后端时只改规则表，不动这里。
+	/// </summary>
 	internal bool Xingyao15Family { get; init; }
 
+	/// <summary>
+	/// 无界 LNL（Intel）：身份单独识别，暂时挂靠 GCU 控制（未有实测反馈）；
+	/// 与无界 APU（AMD，走本地 SMU/EC）区分开，不混成一个家族。
+	/// </summary>
 	internal bool WujieLnlFamily { get; init; }
 
 	/// <summary>无界办公本的板号分支（X 系 / IP3 / BLD）；未命中为 None。只用于身份识别，不改后端与写入。</summary>
@@ -60,6 +84,21 @@ internal sealed record MachineIdentity(
     internal bool GcuPayloadPresent { get; init; } = true;
 
     internal string GcuPayloadSource { get; init; } = "";
+
+	/// <summary>EC 0x0740 的项目号；未读到时为 -1。</summary>
+	internal int TongfangEcProjectId { get; init; } = -1;
+
+	/// <summary>
+	/// 同方 10/16/20 系身份。项目号是主要依据；已登记的 1020 变体只作为等价补充。
+	/// </summary>
+	internal bool Tongfang1020Family =>
+		TongfangFamily && !IsIntelNuc && !BaolongdaWhitelisted && !BaolongdaT14Family
+		&& !Xingyao14Family && !WujieIp3
+		&& (IsTongfang1020ProjectId(TongfangEcProjectId)
+			|| string.Equals(GcuVariantFamily, "1020", StringComparison.Ordinal));
+
+	/// <summary>10/16/20 系且已通过 \\.\ACPIDriver 读到 0x0740 项目号。</summary>
+	internal bool Tongfang1020EcReady => Tongfang1020Family && TongfangEcProjectId >= 0;
 
 	internal CpuVendorKind ProcessorVendor { get; init; }
 
@@ -80,6 +119,7 @@ internal sealed record MachineIdentity(
 		&& !Xingyao14Family && !WujieIp3
 		&& (string.Equals(gcuVariant, "30", StringComparison.Ordinal)
 			|| (string.IsNullOrEmpty(gcuVariant) && GpuGeneration == nameof(DgpuGenerationKind.Gen30)));
+
 
 	/// <summary>WMI 类 <c>root\WMI:MICommonInterface</c>（老同方 / 宝龙达共用入口）。</summary>
 	private const string MifsWmiClass = "root\\WMI:MICommonInterface";
@@ -111,6 +151,12 @@ internal sealed record MachineIdentity(
 	/// <summary>安装器登记的 GCU 变体（<c>HKLM\SOFTWARE\L-Mechrevo\GcuVariant</c>）。</summary>
 	private const string GcuRegistryKey = "SOFTWARE\\L-Mechrevo";
 
+	/// <summary>
+	/// ⭐ 采集本机机型事实。**只读**；每个事实独立 try/catch，失败退化为 Unknown/空。
+	/// <para>⚠️ 每次调用都重新采集（不做进程级缓存）：调用点只有「路由一次」与「诊断包」，
+	/// 这样诊断包能如实反映采集当时的事实；运行期判定与日志共用同一份实例（见
+	/// <see cref="BackendRouter.LastDecision" />）。</para>
+	/// </summary>
 	internal static MachineIdentity Collect() => CollectForDiagnostics(includeGcuFacts: true);
 
 	internal static MachineIdentity CollectForDiagnostics(bool includeGcuFacts)
@@ -126,7 +172,8 @@ internal sealed record MachineIdentity(
 			board = evidence.Product ?? string.Empty;
 			boardSource = string.IsNullOrEmpty(evidence.Source) ? "unknown" : evidence.Source;
 			whitelisted = BoardWhitelist.Matches(board);
-
+			// ⭐ 设计里的 model：Win32_ComputerSystem.Model / SystemProductName。
+			//   BoardWhitelist 已经为板号白名单读过这两项（缓存），直接复用、⛔ 不重复 WMI 查询。
 			model = evidence.WmiModel ?? string.Empty;
 			modelSource = "wmi.ComputerSystem.Model";
 			if (model.Length == 0)
@@ -205,7 +252,7 @@ internal sealed record MachineIdentity(
 		bool hasTongfangNvram = false;
 		try { hasTongfangNvram = UefiGpuMux.HasMuxVariable; } catch { }
 		// 独显存在性只看**在线设备**：核显模式下 dGPU 会被停用或摘出设备树，而注册表里装过驱动的旧条目
-
+		// 会残留成"幽灵独显"（本机实测出现过：在线只有核显，注册表却报 RTX 3060）⇒ 不能代表本机现状。
 		bool hasNvidiaDgpu = false;
 		try
 		{
@@ -215,7 +262,16 @@ internal sealed record MachineIdentity(
 		}
 		catch { }
 		bool hasEcEvidence = false;
-		try { hasEcEvidence = TongfangEcEvidence.IsPresent; } catch { }
+		int tongfangEcProjectId = -1;
+		try
+		{
+			hasEcEvidence = TongfangEcEvidence.IsPresent;
+			tongfangEcProjectId = TongfangEcEvidence.ProjectId;
+			hasEcEvidence |= IsTongfang1020ProjectId(tongfangEcProjectId);
+		}
+		catch
+		{
+		}
 		bool hasUwacpiService = false;
 		try
 		{
@@ -274,6 +330,7 @@ internal sealed record MachineIdentity(
 					|| model.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)),
             GcuPayloadPresent = gcuPayloadPresent,
             GcuPayloadSource = gcuPayloadSource,
+			TongfangEcProjectId = tongfangEcProjectId,
 			TongfangFamilySource = tongfangSource,
 			Bios = bios,
 			BiosSource = biosSource,
@@ -284,11 +341,16 @@ internal sealed record MachineIdentity(
 				+ " · 无界板=" + wujieBoard
 				+ " · 星耀14=" + (xingyaoBoard && !xingyao15)
 				+ " 星耀15=" + xingyao15
+				+ " · EC项目=" + (tongfangEcProjectId >= 0 ? "0x" + tongfangEcProjectId.ToString("X2") : "?")
 				+ " 无界LNL=" + (wujieBoard != WujieBoardKind.Ip3 && !wujieApu && CpuVendor.IsIntel
 					&& (model.Contains("无界", StringComparison.OrdinalIgnoreCase) || model.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)))
 		};
 	}
 
+	/// <summary>
+	/// 仅供离线自测/探针构造**合成事实**（不触碰真实硬件）。
+	/// <para>参数默认值 = "什么都没识别到"；路由规则矩阵（<see cref="BackendRouter.RunSelfTest" />）用它。</para>
+	/// </summary>
 	internal static MachineIdentity ForTest(
 		string board = "",
 		bool whitelisted = false,
@@ -301,7 +363,8 @@ internal sealed record MachineIdentity(
         bool wujieApu = false,
         bool gcuPayload = true,
         bool hasIp3AcpiDevices = false,
-        CpuVendorKind processorVendor = CpuVendorKind.Unknown)
+        CpuVendorKind processorVendor = CpuVendorKind.Unknown,
+        int ecProjectId = -1)
 	{
 		string boardText = board ?? string.Empty;
 		string generationText = string.IsNullOrEmpty(generation) ? "Unknown" : generation;
@@ -321,18 +384,24 @@ internal sealed record MachineIdentity(
 		bool tongfangFamily = ProbeTongfangFamily(boardText, modelText, processorVendor, whitelisted,
 			hasTongfangNvram: false, hasNvidiaDgpu: false, hasUwacpiService: false, hasFunctionalMulong: false, hasEcEvidence: false,
 			out string tongfangSource);
+		if (!tongfangFamily && IsTongfang1020ProjectId(ecProjectId))
+		{
+			tongfangFamily = true;
+			tongfangSource = "ec-project";
+		}
 		return new MachineIdentity(boardText, boardSource, whitelisted, generationText, gcuInstalled,
 			modelText, modelSource, mifsText, mifsClass, mifsClass,
 			projectIdText, projectIdText.Length == 0 ? "unknown" : "test",
 			variantText, variantFamily,
 			wujieApu, "test", string.Empty)
 		{
-			TongfangFamily = wujieBoard != WujieBoardKind.Ip3 && tongfangFamily && !xingyaoBoard
+			TongfangFamily = wujieBoard != WujieBoardKind.Ip3 && (tongfangFamily || IsTongfang1020ProjectId(ecProjectId)) && !xingyaoBoard
 				&& !IsBaolongdaT14(boardText, modelText) && !MatchesIntelNuc(processorVendor, boardText, modelText),
 			ProcessorVendor = processorVendor,
 			Xingyao14Family = xingyaoBoard,
 			Xingyao15Family = xingyao15,
             GcuPayloadPresent = gcuInstalled && gcuPayload,
+			TongfangEcProjectId = ecProjectId,
 			BaolongdaT14Family = wujieBoard != WujieBoardKind.Ip3 && IsBaolongdaT14(boardText, modelText),
 			WujieBoard = wujieBoard,
 			TongfangFamilySource = wujieBoard == WujieBoardKind.Ip3 ? Ip3IdentitySource(boardText) : tongfangSource,
@@ -346,6 +415,19 @@ internal sealed record MachineIdentity(
 	private static string Ip3IdentitySource(string board) =>
 		WujieBoardProbe.IsIp3Board(board) ? "ip3-arn39-board" : "ip3-acpi-devices";
 
+	private static bool IsTongfang1020ProjectId(int projectId)
+	{
+		return projectId switch
+		{
+			0x01 or 0x02 or 0x03 or 0x04 or 0x05 or 0x06 or 0x07 or 0x08 or 0x0A => true,
+			_ => false
+		};
+	}
+
+	/// <summary>
+	/// 宝龙达 T14 模具办公本的只读判定（板号 / 型号字样，或 BIOS 前缀 T140 / T141）。
+	/// <para>这支模具不止一个品牌在用 ⇒ 型号字样认不出来时用 BIOS 兜；判不出来就返回 false，行为回到原有路由。</para>
+	/// </summary>
 	private static bool IsBaolongdaT14(string? board, string? model)
 	{
 		return T14Mold.IsMold(board ?? string.Empty, model ?? string.Empty, out string _);
@@ -378,7 +460,7 @@ internal sealed record MachineIdentity(
 			return true;
 		}
 		// 判据顺序：NVRAM（厂商自己写的变量）> EC 布局证据 > 在线独显 > 服务/板号。
-
+		// ⛔ 独显存在性排后面：核显模式下 dGPU 会被停用或摘出设备树，注册表残留更会凭空造出一张卡。
 		if (hasTongfangNvram)
 		{
 			source = "tongfang-nvram";
@@ -448,6 +530,11 @@ internal sealed record MachineIdentity(
 
 	private readonly record struct MifsProbeResult(bool Present, bool LegacyCompatible, string Text);
 
+	/// <summary>
+	/// 只读探测 WMI 类 <c>root\WMI:MICommonInterface</c> 是否存在，并记录其 GUID 是否等于老同方那份
+	/// （<see cref="LegacyMifsWmi.InterfaceGuid" />，<c>LegacyMifsWmi.TryCreate</c> 会硬校验它）。
+	/// <para>⚠️ 有 2 s 上限：WMI 挂死时退化为 <c>Unknown(超时)</c>，⛔ 不拖住启动路由。</para>
+	/// </summary>
 	private static string ProbeMifsClass(out bool present, out bool legacyCompatible)
 	{
 		present = false;
@@ -544,6 +631,12 @@ internal sealed record MachineIdentity(
 		}
 	}
 
+	/// <summary>
+	/// 只读判定「无界 APU」：型号/板号关键字（无界/WUJIE/WJ）+ AMD CPU + 无 NVIDIA 独显。
+	/// <para>⚠️ 与 <c>WujieSmuGate.Evaluate()</c> 的 <c>ApuOk</c> 同判据，但**不触发 SMU 可用性探测**
+	/// （那需要 PawnIO / SMU 往返，属后端能力，不属于机型识别）；family/SKU 字段不参与判定
+	/// —— 事实来源里如实注明这一点。</para>
+	/// </summary>
 	private static bool ProbeWujieApu(string model, string board, WujieBoardKind wujieBoard, out string source)
 	{
 		source = "unknown";
@@ -558,7 +651,7 @@ internal sealed record MachineIdentity(
 			}
 			catch
 			{
-
+				// 读不到适配器 ⇒ ⛔ 不能证明"没有 NVIDIA 独显" ⇒ 按有处理（与 WujieSmuGate 同方向）。
 				hasNvidia = true;
 			}
 			bool apu = isWujie && isAmd && !hasNvidia && wujieBoard != WujieBoardKind.Ip3;

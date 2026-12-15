@@ -5,6 +5,14 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Mode;
 
+/// <summary>
+/// 系统侧四项（电源计划 / Windows 电源模式 / CPU 睿频模式 / 处理器最大频率）的"用户原值"快照。
+/// <para>规则：</para>
+/// <para>① 只在**第一次**要改写某一项之前记录一次，之后不再覆盖（避免追着用户的改动跑）；</para>
+/// <para>② 切模式时先把上一个模式改动过的项恢复成快照，再下发新模式的配置；</para>
+/// <para>③ 前后两个模式都没改过这些项（全「不改变」）⇒ 一律不动；</para>
+/// <para>④ 关闭开关后完全不参与，等于旧行为（只改不恢复）。</para>
+/// </summary>
 public static class ModeSystemSnapshot
 {
 	public enum Field
@@ -48,10 +56,10 @@ public static class ModeSystemSnapshot
 	{
 		return field switch
 		{
-			Field.PowerPlan => "syssnap_plan",
-			Field.PowerOverlay => "syssnap_overlay",
-			Field.CpuBoost => "syssnap_boost",
-			Field.ProcessorMaxFreq => "syssnap_freq",
+			Field.PowerPlan => "syssnap_plan", 
+			Field.PowerOverlay => "syssnap_overlay", 
+			Field.CpuBoost => "syssnap_boost", 
+			Field.ProcessorMaxFreq => "syssnap_freq", 
 			_ => throw new ArgumentOutOfRangeException(nameof(field)),
 		};
 	}
@@ -60,10 +68,10 @@ public static class ModeSystemSnapshot
 	{
 		return field switch
 		{
-			Field.PowerPlan => "电源计划",
-			Field.PowerOverlay => "Windows 电源模式",
-			Field.CpuBoost => "CPU 睿频模式",
-			Field.ProcessorMaxFreq => "处理器最大频率",
+			Field.PowerPlan => "电源计划", 
+			Field.PowerOverlay => "Windows 电源模式", 
+			Field.CpuBoost => "CPU 睿频模式", 
+			Field.ProcessorMaxFreq => "处理器最大频率", 
 			_ => throw new ArgumentOutOfRangeException(nameof(field)),
 		};
 	}
@@ -197,6 +205,7 @@ public static class ModeSystemSnapshot
 		AppConfig.Set(EnabledKey, 0);
 	}
 
+	/// <summary>上一个模式改动过的项（逗号分隔的 Field 名）。</summary>
 	private static HashSet<Field> LoadOwned()
 	{
 		HashSet<Field> hashSet = new HashSet<Field>();
@@ -307,6 +316,8 @@ public static class ModeSystemSnapshot
 		return false;
 	}
 
+	/// <summary>这批步骤将要改动哪些系统项（写覆盖层时会把电源计划压成平衡，所以连带计划）。</summary>
+	/// <summary>这一步本身会改哪些系统项（登记用；覆盖层不连带电源计划）。</summary>
 	internal static IEnumerable<Field> FieldsOfStep(PerfApplyStep step)
 	{
 		switch (step.Kind)
@@ -427,6 +438,13 @@ public static class ModeSystemSnapshot
 		}
 	}
 
+	/// <summary>
+	/// 切档时清理上一个模式的系统项自定义：**只有上一个模式真的改过系统项**（离开它）才恢复快照；
+	/// 上一个模式没改过（全「不改变」）⇒ 什么都不做，不会因为"进入一个不带系统项的模式"而触发清理。
+	/// <para>不是切档（同模式内重应用 / 漂移修正）时原样返回。</para>
+	/// </summary>
+	/// <param name="ownAfter">本次模式将要改动的系统项；下发成功后再 <see cref="CommitOwned" />，失败不登记。</param>
+
 	/// <param name="forceRestore">调用方只带恢复步（EC 直连点内置档）时置 true：没有切档步也照常恢复。</param>
 	internal static IReadOnlyList<PerfApplyStep> PrepareForSwitch(string modeId, IReadOnlyList<PerfApplyStep> steps, out HashSet<Field>? ownAfter,
 		bool forceRestore = false, bool replaceCurrentSettings = false)
@@ -479,7 +497,7 @@ public static class ModeSystemSnapshot
 		{
 			CaptureIfMissing(item);
 		}
-
+		// 本次真的恢复掉的项（恢复完就回到基线，不再算"我们写的"）。
 		HashSet<Field> restoredNow = new HashSet<Field>();
 		List<PerfApplyStep> list = new List<PerfApplyStep>(4);
 		List<string> list2 = new List<string>(4);
@@ -493,7 +511,7 @@ public static class ModeSystemSnapshot
 				restoredNow.Add(field);
 			}
 		}
-
+		// ⭐ 归属要"并"不要"换"：上一个模式写过、这次没恢复也没重写的项仍然是我们写的，
 		//   丢掉归属就再也恢复不回去（例如切到不带该项目的模式后，上限会一直留着）。
 		ownAfter = new HashSet<Field>(hashSet);
 		foreach (Field carried in hashSet2)

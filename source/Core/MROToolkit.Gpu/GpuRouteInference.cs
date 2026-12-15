@@ -38,10 +38,10 @@ public static class GpuRouteInference
 	{
 		return route switch
 		{
-			GpuRoute.IgpuOnly => 0,
-			GpuRoute.Hybrid => 1,
-			GpuRoute.Direct => 2,
-			_ => -1,
+			GpuRoute.IgpuOnly => 0, 
+			GpuRoute.Hybrid => 1, 
+			GpuRoute.Direct => 2, 
+			_ => -1, 
 		};
 	}
 
@@ -49,10 +49,10 @@ public static class GpuRouteInference
 	{
 		return mode switch
 		{
-			0 => GpuRoute.IgpuOnly,
-			1 => GpuRoute.Hybrid,
-			2 => GpuRoute.Direct,
-			_ => GpuRoute.Unknown,
+			0 => GpuRoute.IgpuOnly, 
+			1 => GpuRoute.Hybrid, 
+			2 => GpuRoute.Direct, 
+			_ => GpuRoute.Unknown, 
 		};
 	}
 

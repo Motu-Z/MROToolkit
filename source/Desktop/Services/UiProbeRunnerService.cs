@@ -4,16 +4,60 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// task-20：旧 WinForms <c>MROToolkit.UiProbeRunner</c>（`6faf99b^:source/MechrevoLite/UiProbeRunner.cs`）
+/// 的 WPF 等价入口 —— **无硬件副作用的 UI 预览（合成能力位，只显示、不下发任何命令）**。
+///
+/// <para>旧版行为（CLI/环境变量）：</para>
+/// <code>
+/// MROToolkit.exe --ui-probe list
+/// MROToolkit.exe --ui-probe wujie:settings
+/// MROToolkit.exe --ui-probe all:custommode
+/// 无参数时也读环境变量 LMECHREVO_UI_PROBE=&lt;profile&gt;:&lt;form&gt;。
+/// 能力档：all / wujie / baolongda / gen50 / minimal；窗体：settings / custommode / fancurve。
+/// 启动时用合成能力位构造 MechrevoHw，并置 Program.UiAuditUseReportedCapabilities=true。
+/// </code>
+///
+/// <para>WPF 等价实现：</para>
+/// <list type="number">
+/// <item>参数解析、能力档表、帮助文本、退出码（list=0 / 未知=2）与旧版一致；</item>
+/// <item><see cref="TryHandleHeadless" /> 处理 `list` / 未知档（可直接退出，不建窗口）；
+/// <see cref="TryApplyPreview" /> 对合法档构造合成 <see cref="MechrevoHw" />（internal ctor
+/// <c>(publishOverride, capabilities)</c>）挂到 <see cref="WpfBackend" />，并置 <c>Program.UiAuditMode=true</c>
+/// —— 等价旧版 <c>UiAuditUseReportedCapabilities=true</c> 的「用上报能力位、不真探查、只显示」语义。之后正常启动
+/// 主窗即可看到按合成能力位渲染的 UI。</item>
+/// </list>
+///
+/// <para>⚠️ 与旧版的已知差异（文档 §5 有完整说明）：旧版能直接 <c>new SettingsForm()/CustomModeForm()/FanCurveForm()</c>
+/// 单独打开某个窗体；WPF 这三个已重构为 <c>OriginalStyleWindow</c> 内的页面（首页/自定义页），
+/// 本服务无法在写作用域外选择页面 ⇒ <c>form</c> 参数只记录日志（保证 `--ui-probe list` / 能力档预览可用），
+/// 不改变正常启动流程。</para>
+///
+/// <para>⚠️ 接线（本任务不改 App.xaml.cs）：在 App.OnStartup **最顶部、单实例互斥体之前**：
+/// <code>
+/// if (UiProbeRunnerService.TryHandleHeadless(e.Args, out int uiProbeExit))
+/// { Environment.ExitCode = uiProbeExit; Shutdown(); return; }
+/// </code>
+/// 在语言/字体设置之后、创建 OriginalStyleWindow 之前：
+/// <code>UiProbeRunnerService.TryApplyPreview(e.Args);</code>
+/// </para>
+/// </summary>
 internal static class UiProbeRunnerService
 {
     internal const string CliArgument = "--ui-probe";
 
+    /// <summary>无 CLI 参数时的等价环境变量（与旧版一致）。</summary>
     internal const string EnvironmentVariable = "LMECHREVO_UI_PROBE";
 
     private static readonly string[] KnownProfiles = { "all", "nuc", "wujie", "baolongda", "gen50", "minimal" };
 
     private static readonly string[] KnownForms = { "settings", "custommode", "fancurve", "主界面", "自定义模式", "风扇曲线" };
 
+    /// <summary>
+    /// 处理无需 UI 的探针路径：<c>list</c>/<c>?</c>/空参数 → 打印帮助并退出 0；未知能力档/窗体 → 退出 2。
+    /// 返回 true 表示调用方应设置 ExitCode 并退出；false 表示继续正常启动（可能是合法预览，由
+    /// <see cref="TryApplyPreview" /> 应用合成能力位）。
+    /// </summary>
     internal static bool TryHandleHeadless(string[] args, out int exitCode)
     {
         exitCode = 0;
@@ -45,6 +89,10 @@ internal static class UiProbeRunnerService
         return false;
     }
 
+    /// <summary>
+    /// 对合法的 <c>--ui-probe &lt;profile&gt;:&lt;form&gt;</c>（或环境变量）应用合成能力位 + 审计预览模式。
+    /// 返回 true 表示已应用预览模式（调用方继续正常启动主窗即可）。
+    /// </summary>
     internal static bool TryApplyPreview(string[] args)
     {
         string? value = ResolveProbeValue(args);
@@ -75,7 +123,7 @@ internal static class UiProbeRunnerService
             }
             MechrevoHw hw = new MechrevoHw(publishOverride: null, capabilities: caps);
             WpfBackend.Attach(hw, null);
-
+            // 等价旧版 Program.UiAuditUseReportedCapabilities = true：
             // 让 WPF 侧能力位门控（PerfModeCapabilities 等）采用“上报能力位/审计”语义，只显示不下发。
             MROToolkit.Program.UiAuditMode = true;
             WriteBoth("[ui-probe] WPF UI 预览：profile=" + profile + " form=" + form
@@ -90,6 +138,7 @@ internal static class UiProbeRunnerService
         }
     }
 
+    /// <summary>与旧版一致的解析：<c>--ui-probe &lt;value&gt;</c>，或（无参数时）环境变量；否则 null。</summary>
     private static string? ResolveProbeValue(string[] args)
     {
         bool hasCli = args.Length > 0
@@ -161,6 +210,7 @@ internal static class UiProbeRunnerService
         }
     }
 
+    /// <summary>同一行同时写控制台（从终端启动时可见）与日志（GUI 双击启动时唯一可见处）。</summary>
     private static void WriteBoth(string message)
     {
         try
@@ -179,6 +229,7 @@ internal static class UiProbeRunnerService
         }
     }
 
+    /// <summary>与旧版同表的合成能力位（逐字段复制自 UiProbeRunner.BuildCapabilities；只影响显示）。</summary>
     private static MechrevoDeviceCapabilities BuildCapabilities(string name)
     {
         bool all = string.Equals(name, "all", StringComparison.OrdinalIgnoreCase);

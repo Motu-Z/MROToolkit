@@ -3,6 +3,12 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// T14 模具的只读判据。
+/// <para>这支模具不止一个品牌在用（板号/型号字样各不相同），但 BIOS 由同一套命名给出
+/// （<c>T140*</c> / <c>T141*</c>）—— 所以板号/型号认不出来时，BIOS 还能兜一层。</para>
+/// <para>只读：读注册表 <c>BIOSVersion</c> 与既有的板号取证，不写任何寄存器、不加锁。</para>
+/// </summary>
 internal static class T14Mold
 {
 	private static readonly object BiosLock = new object();
@@ -10,6 +16,7 @@ internal static class T14Mold
 	private static string _bios;
 	private static string _biosSource;
 
+	/// <summary>BIOS 版本（注册表只读，进程内缓存一次）；读不到返回空串。</summary>
 	internal static string Bios(out string source)
 	{
 		lock (BiosLock)

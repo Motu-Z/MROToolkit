@@ -124,11 +124,17 @@ internal static class XingyaoQuickSwitch
 		}
 	}
 
+	/// <summary>常亮 = [3,12,1,0]，10 秒 = [3,12,0,0]（已实测）。</summary>
 	internal static bool TrySetKeyboardSleepTimeout(bool alwaysOn, out string detail)
 	{
 		return TrySetKeyboardSleepTimeout(alwaysOn ? 0 : 10, out detail);
 	}
 
+	/// <summary>
+	/// 按秒数写键盘灯状态字。<paramref name="seconds" /> = 0 表示常亮。
+	/// <para>常亮 / 10 秒是实测值；15 / 30 / 60 秒的取值未确认 ⇒ 先试写，再用 GKBT 读回校验，
+	/// 读回不一致就写回原状态并如实报告"未验证成功"，不假装成功。</para>
+	/// </summary>
 	internal static bool TrySetKeyboardSleepTimeout(int seconds, out string detail)
 	{
 		detail = "";

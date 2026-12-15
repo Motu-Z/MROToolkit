@@ -1,0 +1,193 @@
+using System.IO;
+using System.Linq;
+using MROToolkit.Hardware;
+using MROToolkit.Mode;
+using Xunit;
+
+namespace MROToolkit.Tests;
+
+public class CorePolicyTests
+{
+    [Theory]
+    [InlineData(5400, 2880, 0, true)]
+    [InlineData(5760, 2880, 0, true)]
+    [InlineData(6000, 2880, 0, false)]
+    [InlineData(5940, 2880, 5400, true)]
+    [InlineData(5941, 2880, 5400, false)]
+    public void CpuFrequencySamplerRejectsValuesAboveKnownOrFallbackLimit(
+        double mhz, int baseMhz, int reportedMaxMhz, bool expected) =>
+        Assert.Equal(expected, CpuFrequencySampler.IsWithinPlausibleRange(mhz, baseMhz, reportedMaxMhz));
+
+    [Fact]
+    public void AperfMperfRatioHandlesCounterWrapAndRangeChecks()
+    {
+        Assert.True(IntelAperfFrequencyReader.TryComputeMhz(
+            2880, 5760,
+            uint.MaxValue - 50, uint.MaxValue - 100,
+            100, 200, out double wrapped));
+        Assert.InRange(wrapped, 5700, 5850);
+
+        Assert.False(IntelAperfFrequencyReader.TryComputeMhz(
+            2880, 5760,
+            1000, 1000,
+            3000, 5600, out _));
+    }
+
+    [Fact]
+    public void EmbeddedRegistryContainsExpectedPlatforms()
+    {
+        using var stream = typeof(ModelRegistryData).Assembly.GetManifestResourceStream(ModelRegistryData.ResourceName);
+        Assert.NotNull(stream);
+        using var reader = new StreamReader(stream);
+        var registry = ModelRegistryData.Parse(reader.ReadToEnd());
+        Assert.True(registry.PlatformCodes.Count >= ModelRegistryData.PlatformCodeCount);
+        Assert.Contains("PF", registry.PlatformCodeSet);
+        Assert.Contains(50, registry.DgpuGenerations);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    public void InvalidRegistryIsRejected(string json) =>
+        Assert.Throws<ModelRegistryDataException>(() => ModelRegistryData.Parse(json));
+
+    [Fact]
+    public void Tongfang1020ProfileAndRouteAreWired()
+    {
+        var identity = MachineIdentity.ForTest(board: "GK5CN6Z", ecProjectId: 0x06);
+        Assert.True(identity.TongfangFamily);
+        Assert.True(identity.Tongfang1020Family);
+        Assert.True(identity.Tongfang1020EcReady);
+
+        var manifest = ModelRegistryData.Load().MatchManifest(identity, out string reason);
+        Assert.Equal("tongfang-1020-ec", manifest?.Id);
+        Assert.Equal("ecProject=0x06", reason);
+        Assert.Equal(ChannelDecisionKind.Supported, manifest!.Decide("fanRpm", "ec").Kind);
+        Assert.True(manifest.TryGetChannel("performanceMode", out ChannelBinding performance));
+        Assert.Equal("ec", performance.Channel);
+        Assert.Equal("fanctl-1020", performance.Param("protocol"));
+        Assert.False(manifest.IsNone("customMode"));
+        Assert.True(manifest.TryGetChannel("customMode", out ChannelBinding customMode));
+        Assert.Equal("local", customMode.Channel);
+        Assert.True(manifest.TryGetChannel("fanCurve", out ChannelBinding fanCurve));
+        Assert.Equal("1", fanCurve.Param("fivePoint"));
+        Assert.Equal("0x743", fanCurve.Param("base"));
+
+        var decision = BackendRouter.Decide(identity);
+        Assert.Equal(MechrevoBackendKind.TongfangEc, decision.Backend);
+        Assert.Equal(11, decision.RuleIndex);
+    }
+
+    [Fact]
+    public void Tongfang1020LocalProfilePlansEcWrites()
+    {
+        var settings = new PerfModeSettings
+        {
+            Pl1 = 55,
+            Pl2 = 65,
+            Pl4 = 85,
+            CpuFanDuty = Enumerable.Repeat(60, 16).ToArray()
+        };
+        var mode = new PerfModeDefinition("custom1", PerfModeKind.Custom, null, settings);
+        var caps = new PerfModeCapabilities
+        {
+            SupportsFirmwareSlot = false,
+            SupportsWmiPowerFields = true,
+            SupportsLocalEcPowerLimits = true,
+            SupportsFivePointFanCurve = true,
+            SupportsPl1 = true,
+            SupportsPl2 = true,
+            SupportsPl4 = true,
+            SupportsFanCurve = true
+        };
+
+        var steps = PerfModeApplyPlanner.Build(mode, new FirmwareSlotPlan(0, true, "test"), caps);
+        Assert.DoesNotContain(steps, step => step.Kind == PerfApplyStepKind.SwitchFirmwareSlot);
+        Assert.Equal(new[] { "PL1", "PL2", "PL4" },
+            steps.Where(step => step.WireKey is "PL1" or "PL2" or "PL4").Select(step => step.WireKey));
+        var curve = Assert.Single(steps, step => step.Kind == PerfApplyStepKind.WriteFanCurve);
+        Assert.True(curve.IsCpuCurve);
+        Assert.DoesNotContain(steps, step => step.Kind == PerfApplyStepKind.ApplyGpuOverclock);
+
+        var shared = PerfModeApplyPlanner.BuildSharedBuiltIn(
+            new PerfModeDefinition("turbo", PerfModeKind.Turbo, null, settings), caps);
+        Assert.Equal(PerfApplyStepKind.SwitchBuiltIn, shared[0].Kind);
+        Assert.Equal(3, shared.Count(step => step.WireKey is "PL1" or "PL2" or "PL4"));
+        Assert.Single(shared, step => step.Kind == PerfApplyStepKind.WriteFanCurve);
+
+        var defaultBuiltIn = new PerfModeDefinition("balanced", PerfModeKind.Balanced, null, settings);
+        var defaultSteps = PerfModeApplyPlanner.Build(defaultBuiltIn, null, caps);
+        Assert.DoesNotContain(defaultSteps, step => step.WireKey is "PL1" or "PL2" or "PL4");
+        Assert.DoesNotContain(defaultSteps, step => step.Kind == PerfApplyStepKind.WriteFanCurve);
+    }
+
+    [Fact]
+    public void Tongfang1020PerformanceModeUsesFirmwareDefaults()
+    {
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0x00, out int balanced));
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0x40, out int balancedBoost));
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0x10, out int turbo));
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0x50, out int turboBoost));
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0xA0, out int silent));
+        Assert.True(TongfangEcLegacyPerformanceMode.TryDecodeMode(0xE0, out int silentBoost));
+        Assert.False(TongfangEcLegacyPerformanceMode.TryDecodeMode(0x90, out _));
+        Assert.Equal(new[] { 0, 0, 1, 1, 2, 2 }, new[] { balanced, balancedBoost, turbo, turboBoost, silent, silentBoost });
+        Assert.Equal(0x40, TongfangEcLegacyPerformanceMode.MergeModeBits(0x40, 0x00));
+        Assert.Equal(0x50, TongfangEcLegacyPerformanceMode.MergeModeBits(0xE0, 0x10));
+        Assert.Equal(0xE0, TongfangEcLegacyPerformanceMode.MergeModeBits(0x50, 0xA0));
+
+        byte[] gaming = [45, 54, 60];
+        byte[] office = [25, 30, 40];
+        Assert.True(TongfangEcLegacyPerformanceMode.TryBuildPlan(0, ac: true, gaming, office,
+            out byte balancedMode, out byte[] balancedPl, out _));
+        Assert.Equal(0x00, balancedMode);
+        Assert.Equal(gaming, balancedPl);
+
+        Assert.True(TongfangEcLegacyPerformanceMode.TryBuildPlan(2, ac: true, gaming, office,
+            out byte silentMode, out byte[] silentPl, out _));
+        Assert.Equal(0xA0, silentMode);
+        Assert.Equal(office, silentPl);
+
+        Assert.True(TongfangEcLegacyPerformanceMode.TryBuildPlan(1, ac: true, gaming, office,
+            out byte turboMode, out byte[] turboPl, out _));
+        Assert.Equal(0x10, turboMode);
+        Assert.Equal(new byte[3], turboPl);
+
+        Assert.True(TongfangEcLegacyPerformanceMode.TryBuildPlan(0, ac: false, gaming, office,
+            out _, out byte[] dcPl, out _));
+        Assert.Equal(new byte[3], dcPl);
+        Assert.False(TongfangEcLegacyPerformanceMode.TryBuildPlan(3, ac: true, gaming, office,
+            out _, out _, out _));
+    }
+
+    [Theory]
+    [InlineData(30, 1500)]
+    [InlineData(50, 2500)]
+    [InlineData(80, 3500)]
+    public void FanCurveInterpolatesWithinHardwareLimits(int temperature, int expected)
+    {
+        FanCurvePoint[] points = [new(40, 1000), new(60, 4000)];
+        Assert.Equal(expected, FanCurveEngine.InterpolateRpm(points, temperature, 1500, 3500));
+    }
+
+    [Fact]
+    public void RaisingPl1RespectsPl2Ceiling()
+    {
+        var range = new PowerLimitOrder.Range(5, 120);
+        Assert.True(PowerLimitOrder.TryLink(PowerLimitOrder.Field.Pl1, 100, 50, 110,
+            range, new(5, 80), range, out var pl1, out var pl2, out var pl4, out _, out _));
+        Assert.Equal(80, pl1);
+        Assert.Equal(80, pl2);
+        Assert.Equal(110, pl4);
+    }
+
+    [Theory]
+    [InlineData(0, false, "DGPU_DIRECT_CONNECT_TOGGLE_IGPU")]
+    [InlineData(1, true, "DGPU_DIRECT_CONNECT_TOGGLE_OFF")]
+    [InlineData(2, true, "DGPU_DIRECT_CONNECT_TOGGLE_ON")]
+    public void RestartSelectsOneDisplayRoute(int mode, bool direct, string expected)
+    {
+        var payload = Assert.Single(MechrevoService.CreateGpuRestartTargetPayloads(mode, direct));
+        Assert.Equal(expected, payload["Action"]);
+    }
+}

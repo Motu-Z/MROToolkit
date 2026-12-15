@@ -2,6 +2,12 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 位对式充电上限（部分平台的固件用同一字节里的两位表示档位，而不是写百分数）。
+/// <para>位组合 → 档位：两位全 0 = 100%（高容量）、低位 = 80%、高位 = 60%。</para>
+/// <para>写入方式：读该字节 → 只改这两位 → 写回并回读确认，其余位保持原样。</para>
+/// <para>是否启用由声明表的 chargeLimit.params.scheme = "bitpair" 决定；没声明时本类不参与任何判断。</para>
+/// </summary>
 internal static class EcChargeLimitBitPair
 {
 	internal const string SchemeName = "bitpair";
@@ -9,6 +15,7 @@ internal static class EcChargeLimitBitPair
 	/// <summary>档位方案名（声明表 chargeLimit.params.scheme）；未声明为 null。</summary>
 	internal static string? Scheme => DeclarationRuntime.Param("chargeLimit", "scheme");
 
+	/// <summary>本机是否走位对式方案。</summary>
 	internal static bool InUse => string.Equals(Scheme, SchemeName, StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>档位字节（默认 0x7A6）。</summary>
@@ -54,6 +61,10 @@ internal static class EcChargeLimitBitPair
 		}
 	}
 
+	/// <summary>
+	/// 本机是否支持该功能：能力标志位置 1 为支持。
+	/// <para>读不到该字节时按"无法判断、允许尝试"处理（与既有通道可用性判据一致）；读到且为 0 则判不支持。</para>
+	/// </summary>
 	internal static bool IsSupported()
 	{
 		if (!EcChargeLimit.TryReadByteAt(SupportRegister, out int raw) || raw < 0)
@@ -95,6 +106,11 @@ internal static class EcChargeLimitBitPair
 		return 100;
 	}
 
+	/// <summary>
+	/// 写档位：读-改-写单个字节，只动两位，其余位原样保留；写完回读确认两位已落盘。
+	/// <para><paramref name="appliedPercent"/> 返回实际生效的档位（不是请求值）。</para>
+	/// <para><paramref name="refusedByFirmware"/> 为真表示按能力标志判定本机不支持，主动拒绝写入。</para>
+	/// </summary>
 	internal static bool TrySet(int percent, out int appliedPercent, out bool refusedByFirmware)
 	{
 		appliedPercent = -1;

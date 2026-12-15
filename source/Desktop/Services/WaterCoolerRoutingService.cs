@@ -335,7 +335,7 @@ internal sealed class WaterCoolerRoutingService : IDisposable
             }
             if (_ble.HasSavedDevice)
             {
-
+                // 只有已保存的 BLE 设备才允许发起自动连接（内部才会扫描）；未知广播不扫描。
                 Route = LiquidCoolingControlRoute.BluetoothObserved;
                 _ = ConnectSavedAsync();
                 return;
@@ -638,7 +638,7 @@ internal sealed class WaterCoolerRoutingService : IDisposable
 
     internal async Task<bool> ApplyLightAsync(string profile, Color color)
     {
-
+        // 与旧版一致：GCU 路由才走 GCU 灯效；BLE 路由走 BLE，不互相兜底。
         if (IsGcuRoute)
         {
             bool ok = await LiquidCoolingLightService.ApplyAsync(_service, _hw, profile, color).ConfigureAwait(false);

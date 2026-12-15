@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace MROToolkit.Hardware;
@@ -201,7 +201,7 @@ internal static class SoftwareColorEnhancement
 
     private static float NormalizeGain(float value)
     {
-
+        // 编辑器/GCU 的 RGB 可能是 0..255；软件矩阵内部是 0..2。
         if (value > 2.5f) return Math.Clamp(value / 128f, 0f, 2f);
         return Math.Clamp(value, 0f, 2f);
     }

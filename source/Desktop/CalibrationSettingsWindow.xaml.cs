@@ -25,7 +25,7 @@ public partial class CalibrationSettingsWindow : Window
         LoadState();
         Loaded += async (_, _) =>
         {
-
+            // 自定义 ICC 存在不代表官方 ICC 已下载；只要没有 factory 文件就尝试一次云端。
             bool customSelected = AppConfig.Is("calib_custom_on") || AppConfig.Get("calib_mode") == 999;
             if (!customSelected && !IccHelper.HasFactoryIccFile() && !_cloudAutoAttempted)
             {
@@ -105,7 +105,7 @@ public partial class CalibrationSettingsWindow : Window
             AppConfig.Set("calib_factory_icc", result.FileName);
             AppConfig.Set("calib_factory_files", string.Join("|", result.FileNames ?? new[] { result.FileName }));
             AppConfig.Set("calib_icc_origin", "cloud");
-
+            // 云端是官方校色，不是用户自定义；不要占用 calib_custom_*。
             AppConfig.Set("calib_custom_on", 0);
             AppConfig.Set("calib_mode", 0);
             AppConfig.Set("calib_enabled", 1);
@@ -345,7 +345,7 @@ public partial class CalibrationSettingsWindow : Window
             IccCombo.IsEnabled = false;
             ImportButton.IsEnabled = false;
             RefreshIccList();
-
+            // 本机复用和云端下载要分开说，否则标题写着“云端获取”、正文列一堆本机文件名，看着像云端塞了一堆文件。
             string importedList;
             if (result.FromLocal)
             {

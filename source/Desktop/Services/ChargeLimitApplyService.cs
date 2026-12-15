@@ -6,8 +6,19 @@ using MROToolkit.Desktop.Resources;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 滑块执行结果：<see cref="RollbackPercent" /> = <c>null</c> 表示不需要回滚滑块
+/// （NUC 读不到回读值时同样为 <c>null</c>），<see cref="Detail" /> 为空串表示不覆盖状态栏文案。
+/// <para>⚠️ EC/WMI 失败分支会原样传出 <see cref="BatteryControl.ResolveDisplayLimitPercent" /> 的结果，
+/// 可能是 -1（未知）；由调用方按控件范围夹回，与旧代码“赋值 -1、WPF 自行夹到 Minimum”一致。</para>
+/// </summary>
 internal readonly record struct ChargeSliderOutcome(bool Ok, string Detail, int? RollbackPercent);
 
+/// <summary>
+/// 充电上限**执行**适配器（EC 直写 / WMI 阈值 / NUC 0x07B9 / 无极限充回写满充）。
+/// <para>窗口只负责校验输入、控件状态与状态栏；EC 与 WMI 的写入顺序留在本类，
+/// 协议数值不放这里。</para>
+/// </summary>
 internal static class ChargeLimitApplyService
 {
     /// <summary>启用阈值：EC 直写优先，其次 WMI 阈值。</summary>

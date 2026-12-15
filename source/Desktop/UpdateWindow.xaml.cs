@@ -67,7 +67,7 @@ public partial class UpdateWindow : Window
         }
         if (!info.UpdateAvailable)
         {
-
+            // 已是最新：标题不能还写「发现新版本」，但服务器上最新一版的内容照常显示，只是不给下载入口。
             HeadingText.Text = WpfStrings.L("已是最新版本", "You are up to date");
             StatusText.Text = WpfStrings.L("当前版本 ", "Current version ")
                 + (info.CurrentVersion ?? WpfBackend.ReleaseVersion)

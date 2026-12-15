@@ -450,7 +450,7 @@ public sealed class ModelRegistryData
 			{
 				foreach (KeyValuePair<string, ChannelBinding> item3 in readOnlyDictionary)
 				{
-
+					// 覆盖项要么是档案里已有的功能（改走别的通道），要么是显式写 none（本机型没有这个功能）。
 					// 其余情况多半是功能名拼错，直接报错而不是悄悄多出一个没人读的键。
 					if (value4 != null && !value4.ContainsKey(item3.Key) && !item3.Value.IsNone && item3.Value.DeclaredAsString)
 					{
@@ -485,12 +485,37 @@ public sealed class ModelRegistryData
 		ManifestMatch manifestMatch = new ManifestMatch(ReadOptionalStringArray(value, "platformCodes", id),
 			ReadOptionalStringArray(value, "boardPrefixes", id),
 			ReadOptionalStringArray(value, "modelKeywords", id),
-			ReadOptionalStringArray(value, "biosPrefixes", id));
+			ReadOptionalStringArray(value, "biosPrefixes", id),
+			ReadOptionalIntArray(value, "ecProjectIds", id));
 		if (manifestMatch.IsEmpty)
 		{
 			throw new ModelRegistryDataException("machineManifests '" + id + "'.match is empty");
 		}
 		return manifestMatch;
+	}
+
+	private static IReadOnlyList<int> ReadOptionalIntArray(JsonElement parent, string name, string id)
+	{
+		if (!parent.TryGetProperty(name, out var value))
+		{
+			return null;
+		}
+		if (value.ValueKind != JsonValueKind.Array)
+		{
+			throw new ModelRegistryDataException("machineManifests '" + id + "'.match." + name + " must be an array");
+		}
+		List<int> list = new List<int>();
+		foreach (JsonElement item in value.EnumerateArray())
+		{
+			if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out int projectId)
+				|| projectId < 1 || projectId > 255)
+			{
+				throw new ModelRegistryDataException("machineManifests '" + id + "'.match." + name
+					+ " must contain integers from 1 to 255");
+			}
+			list.Add(projectId);
+		}
+		return list;
 	}
 
 	private static IReadOnlyList<string> ReadOptionalStringArray(JsonElement parent, string name, string id)
@@ -517,10 +542,10 @@ public sealed class ModelRegistryData
 
 	/// <summary>按声明顺序匹配机型；命中返回该条声明（含合并后的通道），未命中返回 null（= 走各功能自己的实时探测）。</summary>
 	public MachineManifest MatchManifest(string board, string model, string platformCode, string bios, out string reason)
-		=> MatchManifest(board, model, platformCode, bios, CpuVendor.IsIntel, out reason);
+		=> MatchManifest(board, model, platformCode, bios, CpuVendor.IsIntel, -1, out reason);
 
 	private MachineManifest MatchManifest(string board, string model, string platformCode, string bios,
-		bool intelProcessor, out string reason)
+		bool intelProcessor, int ecProjectId, out string reason)
 	{
 		reason = null;
 		foreach (MachineManifest manifest in Manifests)
@@ -529,7 +554,7 @@ public sealed class ModelRegistryData
 			{
 				continue;
 			}
-			reason = manifest.Match.Hit(board, model, platformCode, bios);
+			reason = manifest.Match.Hit(board, model, platformCode, bios, ecProjectId);
 			if (reason != null)
 			{
 				return manifest;
@@ -556,10 +581,16 @@ public sealed class ModelRegistryData
 			reason = manifest == null ? "missing-ip3-manifest" : identity.TongfangFamilySource;
 			return manifest;
 		}
+		int ecProjectId = identity.TongfangFamily ? identity.TongfangEcProjectId : -1;
 		return MatchManifest(identity.Board, identity.Model, identity.ProjectId, identity.Bios,
-			identity.ProcessorVendor == CpuVendorKind.Intel, out reason);
+			identity.ProcessorVendor == CpuVendorKind.Intel, ecProjectId, out reason);
 	}
 
+	/// <summary>
+	/// 取本机该用哪份通道定义。
+	/// <para>顺序：先排除宝龙达白名单与非同方产品线（星耀 14/15、无界 LNL）→ 按声明顺序找专门声明
+	/// → 同方家族且确实开放本地 EC 才回落到 <c>tongfang.ec.core</c> 通用默认 → 否则 null。</para>
+	/// </summary>
 	public MachineManifest? MatchOrDefault(ManifestQuery query, out string reason)
 	{
 		if (query.BaolongdaWhitelisted)
@@ -572,7 +603,9 @@ public sealed class ModelRegistryData
 			reason = "non-tongfang-family";
 			return null;
 		}
-		MachineManifest machineManifest = MatchManifest(query.Board, query.Model, query.PlatformCode, out reason);
+		int ecProjectId = query.TongfangFamily ? query.EcProjectId : -1;
+		MachineManifest machineManifest = MatchManifest(query.Board, query.Model, query.PlatformCode, null,
+			CpuVendor.IsIntel, ecProjectId, out reason);
 		if (machineManifest != null)
 		{
 			return machineManifest;

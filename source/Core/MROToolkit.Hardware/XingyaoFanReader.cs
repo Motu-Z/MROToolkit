@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Management;
 
@@ -33,7 +33,7 @@ internal static class XingyaoFanReader
                 return false;
             }
             // GFNS 的 selector 在 request byte 0x02：0x00=FNS0，0x01=FNS1。
-
+            // 每次调用只返回一个 word（response byte 1..2）。旧版照 OpenRevo
             // manifest 用一次 [2,1] 同时解析 offset1/offset3，第二个 word 是无效的。
             bool ok0 = TryReadChannel(0x00, out mainFanRpm, out string d0);
             bool ok1 = TryReadChannel(0x01, out secondaryFanRpm, out string d1);

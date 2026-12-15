@@ -9,6 +9,15 @@ using System.Threading.Tasks;
 using MROToolkit.Diagnostics;
 using MROToolkit.Gpu;
 
+/// <summary>
+/// NVIDIA GPU 遥测（nvidia-smi 子进程实现）。
+///
+/// 不在 LM 进程内 P/Invoke nvml.dll：NVML 句柄/模块映射失效时会触发
+/// 0xc0000005（CoreCLR P/Invoke 桩），可能直接带走整个进程。
+///
+/// 遥测统一走独立进程 nvidia-smi；超时/失败只让本次快照为空，不影响 LM。
+/// 功耗上限写入也走 nvidia-smi -pl（需要管理员权限）。
+/// </summary>
 public static class NvmlHelper
 {
     internal const string NvmlModuleName = "nvidia-smi.exe";
@@ -105,6 +114,8 @@ public static class NvmlHelper
         }
     }
 
+    /// <summary>无 NVIDIA / 无 nvidia-smi 属于“本机不适用”，不是模块丢失；
+    /// 不能触发 LHM 重建/隔离。</summary>
     internal static bool ModuleGone => _disabled && !_notApplicable;
 
     internal static bool NotApplicable => _notApplicable;

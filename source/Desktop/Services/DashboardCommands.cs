@@ -6,6 +6,10 @@ using MROToolkit.Hardware;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 宽屏/迷你窗共享的命令入口（第二步：命令收口）。
+/// 窗口只负责对话框/OSD/布局；硬件动作统一从这里进。
+/// </summary>
 internal interface IDashboardCommands
 {
     Task<bool> ToggleQuickAsync(string key);

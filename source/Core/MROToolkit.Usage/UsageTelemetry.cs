@@ -36,6 +36,7 @@ internal static class UsageTelemetry
 
 	internal const int MaxCrashBytes = 16384;
 
+	// 2026-10-06 step8 (upstream 0.290.6 A-3): 30 分钟 -> 15 秒。错误即时入队，成功上传后的下一次最早间隔。
 	internal static readonly TimeSpan ErrorLogInterval = TimeSpan.FromSeconds(15L);
 
 	internal const string CrashUploadedKey = "usage_crash_uploaded";
@@ -44,6 +45,7 @@ internal static class UsageTelemetry
 
 	internal const int CurrentNoticeVersion = 1;
 
+	// 2026-10-06 step8 方案C: 服务器没有回执时的退路开关（默认开 = 把 HTTP 200 视为已确认）。
 	// 置 0 则退回"严格回执"：没有 batch/bytes/sha256 一律不当成确认，本地记录保留并退避重试。
 	internal const string AckFallbackKey = "telemetry_ack_fallback";
 
@@ -96,6 +98,8 @@ internal static class UsageTelemetry
 
 	internal static Func<string, string, CancellationToken, Task>? HttpPostOverride { get; set; }
 
+	/// <summary>2026-10-22（本机：隐私与反馈功能暂时隐藏和关闭）：置 true 时彻底停用匿名统计上传。
+	/// 保留本地崩溃/日志文件写入，但不联网。</summary>
 	internal const bool TemporarilyDisabled = true;
 
 	internal static bool Enabled => !TemporarilyDisabled && AppConfig.Get("usage_telemetry", 1) != 0;
@@ -141,7 +145,7 @@ internal static class UsageTelemetry
 		{
 			try
 			{
-
+				// 用户关闭上报 -> 本地待传记录一并清掉，不留隐私残留。
 				Outbox.Clear();
 				_crashQueuedStamp = 0L;
 				_errorsQueued = Logger.ErrorCount;
@@ -434,7 +438,7 @@ internal static class UsageTelemetry
 			}
 			if (!NoticeShown)
 			{
-
+				// 群友版不引入首次说明弹窗，静默视为已确认，保证心跳正常运行。
 				MarkNoticeShown();
 			}
 			else
@@ -448,7 +452,7 @@ internal static class UsageTelemetry
 				_cts = new CancellationTokenSource();
 				CancellationToken token = _cts.Token;
 				_loop = Task.Run(() => RunAsync(token), token);
-
+				// 2026-10-06 step8 (A-1): 错误级日志即时唤醒采集循环，不再等 15 s 轮询。
 				Logger.ErrorRecorded -= SignalLog;
 				Logger.ErrorRecorded += SignalLog;
 				Interlocked.Exchange(ref _forceLog, 1);
@@ -588,6 +592,7 @@ internal static class UsageTelemetry
 		}
 	}
 
+	// 2026-10-06 step8 (A-6): 崩溃现场同步进待传队列（只落盘，不联网）。
 	internal static void PersistCrashForUpload()
 	{
 		try
@@ -629,7 +634,7 @@ internal static class UsageTelemetry
 				string text = ReadNewCrashTail(out var stamp);
 				if (force || errorCount > _errorsQueued || stamp > _crashQueuedStamp)
 				{
-
+					// 脱敏：错误环与普通环都过 RedactLog（BuildLogPayload 内部做）。
 					string ringBuffer = "--- errors ---\n" + Logger.SnapshotErrorBuffer() + "\n--- recent ---\n" + TailUtf8(Logger.SnapshotRingBuffer(), 32768);
 					bool flag = text != null && stamp > _crashQueuedStamp;
 					string text2 = BuildLogPayload(flag ? text : null, ringBuffer);
@@ -649,7 +654,7 @@ internal static class UsageTelemetry
 			}
 			catch (Exception ex)
 			{
-
+				// 磁盘写入失败必须可观测；用 IfChanged 抑制"每次重试都刷一条"，避免自我放大。
 				Logger.WriteLineIfChanged("usage-log-outbox-write", "usage log backlog write failed: " + ex.Message);
 			}
 		}
@@ -726,6 +731,7 @@ internal static class UsageTelemetry
 		}
 	}
 
+	// 2026-10-06 step8 方案C 的三态判定。
 	internal enum LogAckOutcome
 	{
 		// 回执齐全且 batch/bytes/sha256 全对 -> 可以删本地待传记录。

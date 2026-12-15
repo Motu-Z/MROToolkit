@@ -79,6 +79,10 @@ internal static class UefiGpuMux
         return false;
     }
 
+    /// <summary>
+    /// NVRAM OemDisplayMode 变量是否存在、payload 大小。
+    /// 用于区分现代三模（payload >= 80）与 Legacy Dual-Mode / 未知机型（无变量或 payload < 80）。
+    /// </summary>
     internal static bool TryGetPayloadInfo(out int size, out string variable)
     {
         size = 0;
@@ -101,6 +105,10 @@ internal static class UefiGpuMux
         return false;
     }
 
+    /// <summary>
+    /// true = Legacy Dual-Mode 或无法证明是现代三模（无 NVRAM 变量 / payload < 80）；
+    /// false = 现代三模；null = 读取失败，按保守值 true 处理。
+    /// </summary>
     private static bool? _hasMuxVariable;
     private static bool? _legacyOrUnknownMux;
     private static readonly object _muxGate = new();
@@ -140,6 +148,10 @@ internal static class UefiGpuMux
 
         private static bool? _legacyDualModeConfirmed;
 
+    /// <summary>
+    /// 已确认为老双模模具：NVRAM 变量读到了，但 payload 小于 80 字节。
+    /// 读不到变量（权限/机型不支持）时返回 false —— ⛔ 不凭“读不到”去拦截任何写入。
+    /// </summary>
     internal static bool IsLegacyDualModeConfirmed
     {
         get

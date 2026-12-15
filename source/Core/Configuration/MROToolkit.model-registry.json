@@ -3,6 +3,30 @@
   "_comment": "T2 identity data only. No capability bits and no per-code dGPU generation: capabilities are derived live (T6) and the generation is a runtime GPU probe (axis 2). BIOS_PROJECT_ID is a different ID space and is never a generation source.",
   "_commentChannels": "channelProfiles = 同方系共用的通道定义，写一次；机型用 profile 引用它，只在 channels 里写差异。绑定只说明读写走哪条通道，能不能用仍由实时探测决定；值写 none 表示本机型明确没有该功能（例如 PF/Code 01 的 Logo 灯）。机型要覆盖单个功能时直接写，例如 UMI/NUC 的性能模式写成 channels.performanceMode = { channel: wmi, params: {...} }，其余功能继续用档案里的同方通用定义。",
   "channelProfiles": {
+    "tongfang.ec.1020": {
+      "fanRpm": { "channel": "ec", "params": { "mainHigh": "0x464", "mainLow": "0x465", "secondHigh": "0x46C", "secondLow": "0x46B" } },
+      "performanceMode": {
+        "channel": "ec",
+        "params": {
+          "protocol": "fanctl-1020",
+          "fanMode": "0x751",
+          "gamingPl1": "0x730",
+          "gamingPl2": "0x731",
+          "gamingPl4": "0x732",
+          "officePl1": "0x734",
+          "officePl2": "0x735",
+          "officePl4": "0x736",
+          "pl1": "0x783",
+          "pl2": "0x784",
+          "pl4": "0x785"
+        }
+      },
+      "fanCurve": { "channel": "ec", "params": { "fivePoint": "1", "base": "0x743", "gpuCurve": "0" } },
+      "gpuModeSwitch": "none",
+      "gpuHotSwap": "none",
+      "igpuOnly": "none",
+      "customMode": "local"
+    },
     "tongfang.ec.core": {
       "chargeLimit": { "channel": "ec", "params": { "upper": "0x7B9", "lower": "0x7D0", "gate": "0x7C3", "romId": "0x770", "effect": "0x742" } },
       "keyboardBacklight": { "channel": "ec", "params": { "white": "0x78C", "trigger": "0x767", "rgbControl": "0x7C5", "modeIndex": "0x7AB", "support": "0x766" } },
@@ -14,6 +38,11 @@
     }
   },
   "machineManifests": [
+    {
+      "id": "tongfang-1020-ec",
+      "profile": "tongfang.ec.1020",
+      "match": { "ecProjectIds": [1, 2, 3, 4, 5, 6, 7, 8, 10] }
+    },
     {
       "id": "IP3_ARN39",
       "match": { "boardPrefixes": ["IP3_ARN39", "ARN39"] },

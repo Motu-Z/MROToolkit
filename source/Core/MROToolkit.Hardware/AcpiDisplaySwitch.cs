@@ -6,11 +6,11 @@ namespace MROToolkit.Hardware;
 /// <summary>屏幕分区控光 / LCD Overdrive 的 ACPI WMI 直写通道。</summary>
 internal static class AcpiDisplaySwitch
 {
-    private const ulong LocalDimmingOn = 5497558138894UL;
-    private const ulong LocalDimmingOff = 5497558138893UL;
-    private const ulong LcdOverdriveOn = 5497558138904UL;
-    private const ulong LcdOverdriveOff = 5497558138903UL;
-    private const ulong LcdOverdriveSupportQuery = 5497558138902UL;
+    private const ulong LocalDimmingOn = 5497558138894UL;  // 0x5000000000E
+    private const ulong LocalDimmingOff = 5497558138893UL; // 0x5000000000D
+    private const ulong LcdOverdriveOn = 5497558138904UL;  // 0x50000000018
+    private const ulong LcdOverdriveOff = 5497558138903UL; // 0x50000000017
+    private const ulong LcdOverdriveSupportQuery = 5497558138902UL; // 0x50000000016
     private const int LocalDimmingSupportAddress = 3407; // 0x0D4F bit0
 
     private static bool? _localDimmingSupport;
@@ -43,6 +43,7 @@ internal static class AcpiDisplaySwitch
         return fallback;
     }
 
+    /// <summary>EC 路能力：查询 GetSetULong 0x50000000016，返回 0x55 为支持 OD。</summary>
     internal static bool QueryLcdOverdriveSupport()
     {
         if (_lcdOverdriveSupport.HasValue)
@@ -65,6 +66,10 @@ internal static class AcpiDisplaySwitch
         return fallback;
     }
 
+    /// <summary>
+    /// 分区控光下发（本地 EC/ACPI 通道）。成功即把选择记在本机 —— 这类开关没有回读通道，
+    /// 固件开机回默认值，只能靠本机记忆 + 开机重放（<c>DisplayToggleRestore</c>）。
+    /// </summary>
     internal static bool TrySetLocalDimming(bool on, bool rememberIntent = true)
     {
         bool ok = TryInvoke(on ? LocalDimmingOn : LocalDimmingOff, "LocalDimming=" + on);
@@ -75,6 +80,7 @@ internal static class AcpiDisplaySwitch
         return ok;
     }
 
+    /// <summary>LCD Overdrive 下发（同分区控光：成功即记本机意图，供开机重放）。</summary>
     internal static bool TrySetLcdOverdrive(bool on, bool rememberIntent = true)
     {
         bool ok = TryInvoke(on ? LcdOverdriveOn : LcdOverdriveOff, "LcdOverdrive=" + on);

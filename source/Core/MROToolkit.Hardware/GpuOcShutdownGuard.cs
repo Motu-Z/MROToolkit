@@ -8,18 +8,21 @@ using MROToolkit.Properties;
 
 namespace MROToolkit.Hardware;
 
+// ==========================================================================================
+// 2026-10-10（用户反馈 ③「自定义模式的显卡超频功能如果上次非正常关机应该自动关闭」）：
 //   **新功能**（此前没有）。实现方式复用既有的、已经在真机验证过的 CpuCoAutoApplyGuard
 //   （CO / FMax 的"上次非正常关机就不自动应用"保底机制）的**同一套判定**，但**完全独立**：
 //     * 自己的 4 把键（gpu_oc_guard_* / gpu_oc_clean_exit），自己的"只做一次"闸门；
-
+//     * ⛔ `cpu_co_*` 那一套（属于"每核 CO 与 Intel 通路"的既有验收范围）**一个字都不改** ——
 //       既不改 CpuCoAutoApplyGuard，也不改它的键、它的调用点，避免任何回退风险。
 //
-
+// 判定手段（= 用户给的实现建议第一条，最稳、不依赖 Windows 事件日志 / dirty-shutdown 标志）：
 //   * **正常退出**（托盘退出 / Windows 注销 / 关机 / 重启）时写一个"干净退出"标记
 //     `gpu_oc_clean_exit`=1（SessionEnding 与 ApplicationExit 各写一次，幂等）；
 //   * 下次启动**读取后立即清除**；
 //   * 读到"没有干净退出标记"且不是首次运行 ⇒ 判定上次是非正常关机
-
+//     （崩溃 / 蓝屏 / 强制断电 / 被任务管理器结束都走不到写标记的代码）。
+//   * ⚠️ 因此**正常重启 / 正常关机绝不会触发自关** —— 它们都走 SessionEnding/ApplicationExit，
 //     标记会被写下；只有"没走到那两处"的退出才算异常。这一条是语义红线，不能放宽。
 //   * 每个进程只判定一次（按开机身份缓存），第二次问直接复用结论 —— 避免把一次正常开机
 //     误判成非正常（与 CpuCoAutoApplyGuard 同一个理由）。
@@ -33,7 +36,8 @@ namespace MROToolkit.Hardware;
 //   ③ 关掉**档位记录**里还写着开的那一份 `perf_custom<N>_ocon`（否则下一次"应用"又会把超频推回去）；
 //   ④ 硬件在线就**下发一次关闭**（MechrevoService.ApplyGpuOverclock(false) ⇒ 恢复默认偏移）；
 //      不在线就只写回配置并明确记一行"未下发"；
-
+//   ⑤ 写日志（说明为什么被关）+ 一条 Toast 提示用户。
+// ==========================================================================================
 internal static class GpuOcShutdownGuard
 {
 	/// <summary>显卡超频总开关（与 SettingsForm 那颗同名开关、与自定义模式那一行**同一把键**）。</summary>
@@ -61,11 +65,16 @@ internal static class GpuOcShutdownGuard
 	/// <summary>显卡超频开关当前是否记忆为"开"。</summary>
 	internal static bool IsOn => AppConfig.Is(EnabledKey);
 
+	/// <summary>开机身份：当前 UTC 时间 - 开机以来毫秒数 = 这次开机的墙上时刻，取到分钟。</summary>
 	internal static string BootIdentity(DateTime utcNow, long tickCount64)
 	{
 		return (utcNow - TimeSpan.FromMilliseconds(tickCount64)).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 	}
 
+	/// <summary>
+	/// 判定"上次是否正常关机"。**每个进程只消耗一次标记**：同一次开机内重复调用直接复用结论。
+	/// 结论同时写进 <see cref="BootKey" />/<see cref="VerdictKey" />（只读证据，与 CPU 侧同一套做法）。
+	/// </summary>
 	internal static CpuCoShutdownVerdict EvaluateForThisBoot()
 	{
 		string boot = BootIdentity(DateTime.UtcNow, Environment.TickCount64);
@@ -111,6 +120,10 @@ internal static class GpuOcShutdownGuard
 		return verdict;
 	}
 
+	/// <summary>
+	/// 正常退出时调用（SessionEnding 注销/关机/重启，以及 ApplicationExit=托盘退出）。
+	/// 幂等，重复调用没坏处。⚠️ 这一行就是"正常退出不触发自关"的**唯一保障**。
+	/// </summary>
 	internal static void MarkCleanExit(string reason)
 	{
 		try
@@ -131,6 +144,11 @@ internal static class GpuOcShutdownGuard
 		}
 	}
 
+	/// <summary>
+	/// 开机后调用（由 Program.ScheduleGpuOcShutdownGuard 在硬件连接后调度，**全程异步、不阻塞**）。
+	/// 上次非正常关机 且 显卡超频当时是开的 ⇒ 自动关闭它（写回配置 + 清驱动侧/档位记录 + 下发 + 提示）。
+	/// 同一次开机最多做一次。
+	/// </summary>
 	internal static async Task<bool> ApplyIfUncleanShutdownAsync(MechrevoService service)
 	{
 		if (Interlocked.Exchange(ref _applied, 1) != 0)
@@ -156,7 +174,7 @@ internal static class GpuOcShutdownGuard
 		}
 		if (!on)
 		{
-
+			// 开关本来就是关的：没有任何东西被带过来，不打扰用户，只留一行日志。
 			Logger.WriteLine("[gpu-oc] 上次非正常关机，但显卡超频当时是关的 ⇒ 无需动作");
 			return false;
 		}
@@ -195,6 +213,12 @@ internal static class GpuOcShutdownGuard
 		return true;
 	}
 
+	/// <summary>
+	/// 关掉驱动侧那份持久化（MechrevoHw.DirectGpuProfileKey）。写 0 而不是 Remove —— 与
+	/// MechrevoHw.SaveDirectGpuOverclockValue("OverClockingSwitch", 0) 的表示法完全一致
+	/// （AppConfig.Is(...) 对 0 同样是"关"，RestoreDirectGpuOverclockProfile 会因此直接返回 false）。
+	/// 只动**已经存在**的档位，不凭空造键。
+	/// </summary>
 	private static int ClearDirectProfilePersistence()
 	{
 		int cleared = 0;

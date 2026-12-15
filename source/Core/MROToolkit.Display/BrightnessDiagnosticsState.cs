@@ -1,7 +1,9 @@
+// **亮度诊断状态** —— 只记录"最近一次只读读 / 最近一次写"的元数据，供日志与诊断包使用。
 using System;
 
 namespace MROToolkit.Display;
 
+/// <summary>⭐ 亮度最近一次读/写的诊断快照（只读/只写元数据，⛔ 不参与控制）。</summary>
 internal static class BrightnessDiagnosticsState
 {
 	private static readonly object Gate = new object();
@@ -110,6 +112,7 @@ internal static class BrightnessDiagnosticsState
 		}
 	}
 
+	/// <summary>⭐ 记录一次"只读读亮度"的结果（成功/失败都记，供诊断包看是否支持/最近读时间）。</summary>
 	internal static void NoteRead(bool ok, string source, string reason)
 	{
 		lock (Gate)
@@ -121,6 +124,7 @@ internal static class BrightnessDiagnosticsState
 		}
 	}
 
+	/// <summary>⭐ 记录一次"写亮度"的结果（请求值/回读值/写调用是否成功）。</summary>
 	internal static void NoteWrite(bool ok, int requested, int applied)
 	{
 		lock (Gate)

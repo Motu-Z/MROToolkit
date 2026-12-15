@@ -4,6 +4,14 @@ using System.Text;
 
 namespace MROToolkit.Hardware.Architecture;
 
+/// <summary>统一门控求值：只读事实、声明和探测快照，不触碰硬件。</summary>
+/// <summary>
+/// 门控结论与界面的契约：
+/// <para>Supported ⇒ 显示；Unsupported ⇒ 隐藏；Unknown ⇒ <b>回退旧判据</b>，不得直接隐藏。</para>
+/// <para>要把某个特征改成"Unknown 也隐藏"，必须同时满足两条：</para>
+/// <para>① 六个后端在"确有该硬件"的机型都能给出 Supported（声明覆盖 + 证据齐全）；</para>
+/// <para>② 连续两版诊断包里 [gate] 结论与界面实际表现一致。</para>
+/// </summary>
 internal static class FeatureGate
 {
     /// <summary>本地通道证据提供者（Lightbar/KeyboardLight/LogoLight）：true=本地探测可用，null=不知道。</summary>
@@ -31,12 +39,14 @@ internal static class FeatureGate
 			or FeatureId.GpuModeSwitch or FeatureId.GpuHotSwap or FeatureId.IgpuOnly;
 	}
 
+	/// <summary>灯光类功能：非同方系要求声明表显式写通道才显示。</summary>
 	private static bool IsLightFeature(FeatureId feature)
 	{
 		return feature == FeatureId.KeyboardLight || feature == FeatureId.LogoLight
 			|| feature == FeatureId.Lightbar || feature == FeatureId.HingeLight || feature == FeatureId.SyncLight;
 	}
 
+	/// <summary>声明表里是否为本机写了该功能的通道（none 也算写了）。</summary>
 	private static bool IsDeclaredForDisplay(FeatureId feature)
 	{
 		(string Channel, string[] Implemented) described = DeclarationGate.Describe(feature);
@@ -121,7 +131,8 @@ internal static class FeatureGate
 		BackendKind backend = facts.Backend == BackendKind.None && facts.DeclaredBackend != BackendKind.None
 			? facts.DeclaredBackend
 			: facts.Backend;
-
+		// 声明表优先，且必须在「后端是否可用/是否登记」之前：
+		// 表里明确写了本机没有这条路 ⇒ 直接判不支持，不让后端缺失或旧判据把它盖回来。
 		string declaredKey = FeatureKeyOf(feature);
 		bool nucLightbar = feature == FeatureId.Lightbar && backend == BackendKind.NucUmiLocal
 			&& string.Equals(DeclarationRuntime.ChannelOf(declaredKey), "umi-hdram", StringComparison.OrdinalIgnoreCase);

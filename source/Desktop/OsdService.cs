@@ -19,7 +19,7 @@ internal static class OsdService
 {
     private static Window? _window;
     private static DispatcherTimer? _timer;
-
+    // 被总开关挡掉的次数（带上序号是为了不被日志去重，诊断包里能看出“到底挡了几条”）。
     private static int _suppressed;
 
     internal static bool IsNotificationWindow(Window window) => ReferenceEquals(window, _window);

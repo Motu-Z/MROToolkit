@@ -37,6 +37,7 @@ internal static class FanCurveSaveService
 	/// <summary>该使用者退出无界曲线接管（同一进程内还有别的使用者时不停止）。</summary>
 	internal static void StopWujie(object owner, string reason) => WujieFanCurveApply.Stop(owner, reason);
 
+	/// <summary>本机闭环档位缺少存档时补写当前点位。</summary>
 	internal static void PersistDutiesIfMissing(string modeId, int[]? cpuSaved, int[]? gpuSaved, int[] cpu, int[] gpu)
 		=> FanCurvePersistence.PersistIfMissing(modeId, cpuSaved, gpuSaved, cpu, gpu);
 
@@ -86,6 +87,9 @@ internal static class FanCurveSaveService
 	/// <summary>后端结果 ⇒ 界面文案（只做翻译，不判任何硬件事实）。</summary>
 	private static string Describe(FanCurveApplyOutcome outcome, Mold mold)
 	{
+		if (mold == Mold.Gcu && !string.IsNullOrWhiteSpace(outcome.Detail))
+			return outcome.Detail;
+
 		switch (outcome.Status)
 		{
 			case FanCurveApplyStatus.SavedNotPushed:

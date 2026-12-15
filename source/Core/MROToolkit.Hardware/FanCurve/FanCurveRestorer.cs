@@ -92,7 +92,7 @@ namespace MROToolkit.Hardware
 				return new FanCurveRestoreResult(true, false, false, false, FanCurveRestoreKind.None,
 					"", null, null, null, null);
 			}
-
+			// 温度轴用默认曲线自己的点位，不在恢复阶段补点；补齐到 16 槽由下发层负责。
 			int cpuAxisBefore = CountAxisPoints(hw.CpuCurveUpT);
 			int gpuAxisBefore = CountAxisPoints(hw.GpuCurveUpT);
 			bool? respectiveBefore = preserveRespective && hw.SupportsFanRespective ? hw.FanRespective : null;
@@ -141,6 +141,7 @@ namespace MROToolkit.Hardware
 			}
 			return count;
 		}
+
 
 		private static FanCurveRestoreResult NotHandled()
 			=> new(false, false, false, false, FanCurveRestoreKind.None, "", null, null, null, null);

@@ -27,6 +27,7 @@ internal static class DiagnosticPackExporter
 
 	private static readonly UTF8Encoding Utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
 
+	/// <summary>2026-10-12 logfix2：日志文件的原始编码是 UTF-8 无 BOM，加进去的打码副本也保持一致。</summary>
 	private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 	// <para> 机型取自 <c>HKLM\HARDWARE\DESCRIPTION\System\BIOS : SystemProductName</c>（纯只读）；
 	internal static string BuildFileName(string version, DateTime timestamp)
@@ -108,7 +109,8 @@ internal static class DiagnosticPackExporter
 			if (inputs.IncludeGcu)
 				list.InsertRange(0, BuildGcuInventoryManifest());
 			string text = inputs.SystemInfoText.TrimEnd() + Environment.NewLine + Environment.NewLine + "【打包清单】" + Environment.NewLine + string.Join(Environment.NewLine, list);
-
+			// 2026-10-09（诊断补采·第二批）：隐私打码**零命中自检** —— 判据与 tools\GCU抓包.ps1 的「打码自检」一致；
+			// 只在本地生成时对 系统信息.txt 全文跑一遍，结果附在文末（不联网、不上传、不改变已采集内容）。
 			text = text + Environment.NewLine + Environment.NewLine + DiagnosticPrivacySelfCheck.Run(text);
 			WriteText(zip, entries, "系统信息.txt", text);
 			WriteText(zip, entries, "说明.txt", BuildGuide(inputs.Version, inputs.LogLevel, inputs.LogLevelSource, capturedAt, inputs.IncludeGcu));
@@ -127,6 +129,10 @@ internal static class DiagnosticPackExporter
 		return new DiagnosticPackResult(fullPath, entries, length);
 	}
 
+	/// <summary>
+	/// 2026-10-09（诊断补采·第二批）：打包清单开头的「这次多了哪几样」—— 本机一眼能看到新增了什么；
+	/// ⚠️ 并写明「若某项不存在会明确标注」，免得本机以为漏采。只改文本，不改任何采集行为。
+	/// </summary>
 	private static List<string> BuildGcuInventoryManifest()
 	{
 		return new List<string>
@@ -144,6 +150,11 @@ internal static class DiagnosticPackExporter
 		};
 	}
 
+	/// <summary>
+	/// 2026-10-12 logfix2（实测现象「改log」）：让诊断包**自描述** —— 说明.txt 开头就写清
+	/// ① 打包时间 ② 本次**生效**的日志级别与来源 ③ 文件日志的容量/代数 ④ 日志文件进包前已打码。
+	/// 本机把包发出来时不用再回答「你日志级别开的什么」这类问题。
+	/// </summary>
 	internal static string BuildGuideHeader(string logLevel, string logLevelSource, DateTime? capturedAt)
 	{
 		return "MROToolkit 诊断包\n"
@@ -164,6 +175,10 @@ internal static class DiagnosticPackExporter
 		return BuildGuideHeader(logLevel, logLevelSource, capturedAt) + $"本压缩包由 MROToolkit 的「导出诊断包」功能生成，用于排查问题。它包含：\n  - 系统信息.txt：应用版本、Windows 版本、机型、CPU、GPU 与驱动；\n      · [程序文件指纹]：MROToolkit.dll / MROToolkit.Core.dll 各自的 FileVersion、大小、修改时间、SHA256 前 16 位 —— 同版本号不同构建也能分辨；\n{gcuSections}      · [隐私打码自检]：真实用户名 / 主机名 / 用户目录名 / 系统序列号 / 显示器 EDID 序列号在 系统信息.txt 里零命中的自检结论；\n  - 日志\\log.txt：应用运行日志（默认级别 all；级别为 OFF 时该文件不存在）。⚠️ 打包时已打码；已轮转的上一代在同一目录下（log.1/2/3.txt）；\n  - 日志\\crash.txt：进程异常退出时落盘的崩溃现场（含内存环形缓冲）。⚠️ 打包时已打码；\n  - 日志\\内存日志缓冲.txt：导出当时的内存环形缓冲快照（容量 {FormatSize(Logger.CrashRingBufferBytes)}，与日志级别无关）。⚠️ 打包时已打码；\n  - 配置\\：应用的配置文件副本（含 README-配置.txt 说明每个文件是什么）。\n\n应用版本：{version}\n\n如何提交\n--------\n请把本压缩包作为附件，提交到 GitHub Issues：\n{"https://github.com/LiangyuLu-lly/L-Mechrevo/issues"}\n或直接发给开发者。\n\n请在 Issue 里说明：\n  1. 你做了什么（操作步骤，越具体越好）；\n  2. 你期望发生什么；\n  3. 实际发生了什么（报错原文、截图）。\n\n隐私说明\n--------\n本压缩包在本地生成，不会自动上传、不会联网发送；请自行确认内容后再提交。\n{gcuPrivacy}本应用自己的 日志\\ 文件（log.txt / log.N.txt / crash.txt / 内存日志缓冲.txt）在**打包时**用同一套规则打码，\n并在 系统信息.txt 末尾给出「零命中自检」结论。\n配置文件可能包含本机设备标识（例如已保存的液冷设备 MAC），介意请先检查。";
 	}
 
+	/// <summary>
+	/// 2026-10-12 logfix2（实测现象「改log」）：这个快照文件现在必须**自描述** —— 写明生效级别与来源、
+	/// 环形缓冲的真实容量（不再是写死的 64 KB），并说明内容已在打包时打码。
+	/// </summary>
 	internal static string BuildRingBufferText(DiagnosticPackInputs inputs)
 	{
 		StringBuilder stringBuilder = new StringBuilder();
@@ -177,6 +192,10 @@ internal static class DiagnosticPackExporter
 		return stringBuilder.ToString();
 	}
 
+	/// <summary>
+	/// 2026-10-12 logfix2（「改log」）：按行跑 <see cref="DiagnosticGcuEvidenceInfo.Mask" /> ——
+	/// 打码规则全是行内匹配，逐行等价于全文；且内存里始终只有一行，不会把 4 MiB 缓冲翻倍成几个大字符串。
+	/// </summary>
 	private static string MaskLogLines(string text, bool includeGcu)
 	{
 		using StringReader reader = new(text);
@@ -280,6 +299,7 @@ internal static class DiagnosticPackExporter
 		entries.Add(entryName);
 	}
 
+	/// <summary>诊断包文本清洗：去掉表情符号，并丢弃带内部文档路径/开发备注字样的行。</summary>
 private static readonly Regex EmojiPattern = new Regex("[\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D\\uD83C-\\uDBFF\\uDC00-\\uDFFF]+", RegexOptions.Compiled);
 
 private static readonly string[] InternalRefMarkers = new string[]
@@ -332,6 +352,13 @@ private static void WriteText(ZipArchive zip, List<string> entries, string entry
 		entries.Add(entryName);
 	}
 
+	/// <summary>
+	/// 2026-10-12 logfix2（实测现象「改log」）：日志文件进包前过一遍**与其它小节同一套**打码
+	/// （<see cref="DiagnosticGcuEvidenceInfo.Mask" />）。默认级别提到 all 之后包里会有大量运行日志，
+	/// 实测日志里确实带着用户目录路径与用户名（例如 "Config loaded from C:\Users\&lt;名&gt;\…"），
+	/// 而诊断包是要贴到公开 Issue 的。⚠️ 本机本机上的 log.txt 原文**不受影响**（只在打包这一份副本上打码）。
+	/// ⚠️ 逐行读、逐行写：内存里永远只有一行，不会把 8 MiB 文件整体读进内存。
+	/// </summary>
 	private static void CopyLogFile(ZipArchive zip, List<string> entries, DiagnosticPackFile file, long? copyBytes, bool includeGcu)
 	{
 		using FileStream fileStream = new FileStream(file.SourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

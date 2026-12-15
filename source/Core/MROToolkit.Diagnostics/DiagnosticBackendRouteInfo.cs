@@ -5,9 +5,22 @@ using MROToolkit.Hardware.Architecture;
 
 namespace MROToolkit.Diagnostics;
 
+/// <summary>
+/// 诊断包用：[强化机型分流（只读）] 一节。
+/// <para>与运行日志 <c>[强化机型分流]</c> / <c>[gate] 机型分类</c> 共用同一份 <see cref="MachineIdentity" />，
+/// 保证诊断包的机型事实与运行判定一致（第 4 步：日志/诊断对齐）。</para>
+/// <para>⭐ 2026-10-27（task-41）：补齐「声明 vs 实际」与规则矩阵自测：
+/// 运行期事实取 <see cref="BackendRouter.LastDecision" /> 里的同一实例；诊断会现场重采一次并对比，
+/// 重算一次路由确认规则表是纯函数；再与实际探测结果（<see cref="MechrevoBackendOrder.LastActualKind" />）对照。</para>
+/// <para>只读：不探测后端（实际后端只是读 Probe 已写下的结果）、不发 MQTT、不写任何东西。</para>
+/// </summary>
 internal static class DiagnosticBackendRouteInfo
 {
-
+	/// <summary>
+	/// A 面 EC Logo 线索探测：只读 0x740 项目码、0x766 支持位、0x78C 背光字节、0x7AB 模式索引，不写任何字节。
+	/// <para>单区键盘或单色白键盘可确定没有独立 A 面 Logo；其余字节只输出原始值供比对，
+	/// 不据此断言有 Logo（0x7AB bit0 的语义尚未确认，曾被误当 LED 位导致灯态异常）。</para>
+	/// </summary>
 	private static string DescribeEcLogoProbe()
 	{
 		bool okProject = AcpiDriverEc.TryReadByte(ProjectIdAddress, out byte project);

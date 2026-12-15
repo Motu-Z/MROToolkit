@@ -6,6 +6,10 @@ using System.Text;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 路由结果：命中的规则序号/说明 + 选中的后端 + 当时的机型事实。
+/// <para>每次路由都会落一行可解释日志：<c>[强化机型分流] backend=… | machine=… | rule=#n … | decl=…</c></para>
+/// </summary>
 internal sealed record BackendRouteDecision(int RuleIndex, string Rule, MechrevoBackendKind Backend, MachineIdentity Identity, bool DeclarationPassed);
 
 /// <summary>
@@ -19,6 +23,15 @@ internal sealed record BackendDeclaration(
 	Func<MachineIdentity, bool> Supports,
 	string Note);
 
+/// <summary>
+/// 第二层「路由」：有序声明式规则表，首条命中即选后端；未命中落到兜底规则。
+/// <para>规则只读 <see cref="MachineIdentity" />，不做后端探测、不“试一个失败再换一个”。</para>
+/// <para>新增机型/后端 = 加一条规则、一个事实或一个能力声明，不改控制流。</para>
+/// <para>⭐ 2026-10-27（task-41 机型分流审计）：按设计文档
+/// <c>docs/notes/后端匹配-声明式架构-设计-20261020.md</c> 补齐
+/// <b>LegacyMifs 规则</b>（原表只有 Baolongda / Gcu，无 GCU 的老接口机型会被声明成 GCU），
+/// 并把 <c>gen</c> 规则收紧为「代际 + 已装 GCU」（代际本身不能证明 GCU 通路存在）。</para>
+/// </summary>
 internal static class BackendRouter
 {
 	/// <summary>规则只读事实项；条件表由数据组成，不写 lambda。</summary>
@@ -38,6 +51,8 @@ internal static class BackendRouter
 		Xingyao14Family,
 		BaolongdaT14Family,
 		WujieIp3,
+		Tongfang1020Family,
+		Tongfang1020EcReady,
 		EcLocalAvailable
 	}
 
@@ -87,11 +102,15 @@ internal static class BackendRouter
         //     板号不在 MRID6 白名单，但 WMI 类在就按宝龙达通道控制，不走 GCU。
         new RuleSpec(9, "Baolongda T14* series (WMI mailbox) -> Baolongda", MechrevoBackendKind.Baolongda,
             new[] { new RuleCondition(RouteFact.BaolongdaT14Family), new RuleCondition(RouteFact.MifsLegacyCompatible) }),
-
+        // ⛔ 不再给 T14 兜到同方 EC：两支模具的 EC 地址表完全不同，按同方地址写会落到别的寄存器上。
         //    WMI 信箱不成立就让后面的规则自然不命中，界面如实显示未就绪，绝不切到错的通道。
         // ③ 同方系：代际佐证 + 服务已装 + 载荷真的在 + GCU 确实连得上，才走 GCU 控制模式。
         // Explicit local NUC/UMI route precedes GCU candidates.
         new RuleSpec(5, "NUC/UMI local -> NucUmiLocal", MechrevoBackendKind.NucUmiLocal, new[] { new RuleCondition(RouteFact.NucLocalReady) }),
+        // 10/16/20 系没有 GCU 服务时，项目号与 ACPIDriver 双证据成立即走本地同方 EC。
+        new RuleSpec(11, "Tongfang 10/16/20 family && EC readable && no GCU service -> TongfangEc", MechrevoBackendKind.TongfangEc,
+            new[] { new RuleCondition(RouteFact.TongfangFamily), new RuleCondition(RouteFact.Tongfang1020Family),
+                new RuleCondition(RouteFact.Tongfang1020EcReady), new RuleCondition(RouteFact.GcuServiceInstalled, false) }),
         new RuleSpec(3, "gpu gen 30/40/50 && GCU service installed && payload present && GCU reachable -> Gcu", MechrevoBackendKind.Gcu,
             new[] { new RuleCondition(RouteFact.TongfangFamily), new RuleCondition(RouteFact.GcuServiceInstalled), new RuleCondition(RouteFact.GcuPayloadPresent), new RuleCondition(RouteFact.GcuGenerationSupported), new RuleCondition(RouteFact.GcuReachable) }),
         // ④ 同方系：服务 + 载荷 + 连得上（代际未知也走这一条）。
@@ -129,6 +148,11 @@ internal static class BackendRouter
 	/// <summary>规则文件是否已变化（新增/删除/改写）；变了才值得重载。</summary>
 	internal static bool RulesFileChanged => BackendRuleStore.HasChanged(Table);
 
+	/// <summary>
+	/// 热重载：规则文件变化时重新读取并原子替换当前表；失败保留旧表（只记一次日志）。
+	/// <para>调用点：路由入口（<see cref="DecideAndLog" />）、诊断采集。</para>
+	/// </summary>
+	/// <returns>本次是否真的重载了。</returns>
 	internal static bool ReloadRulesIfChanged()
 	{
 		if (!RulesFileChanged)
@@ -187,10 +211,16 @@ internal static class BackendRouter
 	/// <summary>兜底后端（默认 GCU；配置文件只允许与内置一致）。</summary>
 	private static MechrevoBackendKind Fallback => Table.Fallback;
 
+	// ⭐ 运行期最近一次路由结果（供 [gate] 机型分类日志 / 诊断包 / ActiveRoute 对比复用同一份事实）。
 	private static BackendRouteDecision? _lastDecision;
 	private static MachineIdentity? _cachedMachineIdentity;
 	private static readonly object _identityGate = new object();
 
+	/// <summary>
+	/// ⭐ 本进程最近一次路由结果（未路由过 = null）。
+	/// <para>日志、诊断包、<see cref="MechrevoHw.RouteDeclarationMatchesActual" /> 都读它，
+	/// 保证「运行判定」与「诊断重算」用的是同一份 <see cref="MachineIdentity" /> 实例（设计文档 §3.4）。</para>
+	/// </summary>
 	internal static BackendRouteDecision? LastDecision => System.Threading.Volatile.Read(ref _lastDecision);
 	internal static MachineIdentity CurrentIdentity
 	{
@@ -325,6 +355,8 @@ internal static class BackendRouter
 			RouteFact.Xingyao14Family => identity.Xingyao14Family,
 			RouteFact.BaolongdaT14Family => identity.BaolongdaT14Family,
 			RouteFact.WujieIp3 => identity.WujieIp3,
+			RouteFact.Tongfang1020Family => identity.Tongfang1020Family,
+			RouteFact.Tongfang1020EcReady => identity.Tongfang1020EcReady,
 			RouteFact.EcLocalAvailable => av.EcLocalAvailable,
 			_ => false
 		};
@@ -343,6 +375,10 @@ internal static class BackendRouter
 		return true;
 	}
 
+	/// <summary>
+	/// 只读可视化：逐条规则列出**每个条件的实际取值**、是否命中（★ = 最终采用）、以及兜底后端。
+	/// <para>⛔ 只读：不路由、不探测、不写任何东西；诊断包与 UI 只读页共用这一份文本。</para>
+	/// </summary>
 	internal static string Explain(MachineIdentity identity, RouteAvailability availability = null, bool includeGcuFacts = true)
 	{
 		if (identity == null)
@@ -387,13 +423,19 @@ internal static class BackendRouter
 	internal static BackendRouteDecision DecideAndLog()
 	{
 		ReloadRulesIfChanged();
-		BackendRouteDecision decision = Decide(CurrentIdentity);
+		bool ecMode = GcuEcMode.IsEcMode;
+		RouteAvailability availability = RouteAvailability.None with
+		{
+			GcuReachable = !ecMode,
+			EcLocalAvailable = ecMode
+		};
+		BackendRouteDecision decision = Decide(CurrentIdentity, availability);
 		System.Threading.Volatile.Write(ref _lastDecision, decision);
 		Logger.WriteLine("[强化机型分流] 规则来源=" + RuleSource + " · 条数=" + RuleCount
 			+ (string.IsNullOrEmpty(RuleLoadError) ? "" : " · 错误=" + RuleLoadError));
 		Logger.WriteLine("[强化机型分流] " + DescribeDecision(decision));
 		// 同方机没装 GCU：只记日志，不在这里静默切 EC ——
-
+		// 改由界面弹一次「导入 GCU / 改用 EC」让用户选，选完才落模式（见 GcuStartupChoice）。
 		if (decision.Backend == MechrevoBackendKind.Gcu
 			&& decision.Identity.TongfangFamily
 			&& !decision.Identity.GcuServiceInstalled
@@ -425,6 +467,12 @@ internal static class BackendRouter
 			|| string.Equals(generation, "Gen50", StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// ⭐ 离线自测（只读、零硬件）：用合成 <see cref="MachineIdentity" /> 跑规则矩阵，断言
+	/// 每条设计规则（含新增 LegacyMifs / 代际收紧 / 兜底）都命中预期后端。
+	/// <para>输出格式：首行 <c>[机型分流自测] PASS=n FAIL=m</c>，逐行 ✓/✗。诊断包与探针都会调用。</para>
+	/// <para>⛔ 不读真实硬件、不写任何东西；纯函数。</para>
+	/// </summary>
 	internal static string RunSelfTest()
 	{
 		List<string> pass = new List<string>();
@@ -439,7 +487,7 @@ internal static class BackendRouter
 		// ②b 宝龙达 T14 模具：板号不在 MRID6 白名单，但同一套 WMI 邮箱在 ⇒ 按宝龙达通道控制（规则 9）
 		Check("T14 模具 + WMI 邮箱 ⇒ Baolongda", MechrevoBackendKind.Baolongda, 9,
 			MachineIdentity.ForTest(board: "WUJIE14 Series-PHX", model: "WUJIE14 PRO", generation: "NoDgpu", gcuInstalled: true, mifsClass: true) with { BaolongdaT14Family = true }, pass, fail);
-
+		// ② 星耀15：身份单独识别，但暂时挂靠 GCU 控制（有本机未反馈、带 GCU 载荷）
 		Check("星耀15（暂挂 GCU）⇒ Gcu", MechrevoBackendKind.Gcu, 3,
 			MachineIdentity.ForTest(board: "GM6XY15", generation: "Gen50", gcuInstalled: true) with { Model = "星耀15 Pro Series GM6XY15", Xingyao15Family = true }, pass, fail);
 		// ② LNL 无界：身份单独识别，暂时挂靠 GCU 控制（与无界 APU 分开）
@@ -478,6 +526,7 @@ internal static class BackendRouter
 		Check("仅有 GCU 登记 ⇒ None", MechrevoBackendKind.None, BuiltInRules.Length + 1,
 			MachineIdentity.ForTest(gcuInstalled: true), pass, fail);
 		CheckNucUmiCpuVendor(pass, fail);
+		CheckTongfang1020Routing(pass, fail);
 		Check("无任何机型事实 ⇒ None（跳过 GCU 探测）", MechrevoBackendKind.None, BuiltInRules.Length + 1,
 			MachineIdentity.ForTest(), pass, fail);
 		// ⑧ 白名单但 MICommonInterface 缺失：路由仍按机型证据声明 Baolongda（探测失败由候选循环兜底并记日志）
@@ -520,6 +569,62 @@ internal static class BackendRouter
 			sb.AppendLine("  ✗ " + fail[j]);
 		}
 		return sb.ToString().TrimEnd();
+	}
+
+	private static void CheckTongfang1020Routing(List<string> pass, List<string> fail)
+	{
+		void Check(string name, bool ok) => (ok ? pass : fail).Add("同方 10/16/20 " + name);
+
+		var legacy = MachineIdentity.ForTest(board: "GK5CN6Z", generation: "Unknown", ecProjectId: 0x06);
+		var notLegacy = MachineIdentity.ForTest(board: "GM5HG0A", generation: "Gen40",
+			gcuInstalled: true, ecProjectId: 0x0C);
+		BackendRouteDecision decision = BackendRouter.Decide(legacy);
+		BackendRouteDecision other = BackendRouter.Decide(notLegacy);
+
+		Check("无 GCU 服务时自动走本地 EC", legacy.Tongfang1020Family
+			&& decision.Backend == MechrevoBackendKind.TongfangEc && decision.RuleIndex == 11);
+		Check("后续平台项目号不归入 10/16/20", !notLegacy.Tongfang1020Family
+			&& other.Backend != MechrevoBackendKind.TongfangEc);
+
+		ModelRegistryData registry = ModelRegistryData.Load();
+		MachineManifest? manifest = registry.MatchManifest(legacy, out string reason);
+		Check("匹配独立配置档案", manifest?.Id == "tongfang-1020-ec"
+			&& manifest.Profile == "tongfang.ec.1020"
+			&& manifest.Decide("fanRpm", "ec").Kind == ChannelDecisionKind.Supported
+			&& reason == "ecProject=0x06");
+		Check("声明性能模式通道", manifest?.Decide("performanceMode", "ec").Kind == ChannelDecisionKind.Supported
+			&& manifest.TryGetChannel("performanceMode", out ChannelBinding modeBinding)
+			&& string.Equals(modeBinding.Param("protocol"), TongfangEcLegacyPerformanceMode.ProtocolName, StringComparison.Ordinal)
+			&& manifest.TryGetChannel("customMode", out ChannelBinding customMode)
+			&& customMode.Channel == "local"
+			&& manifest.TryGetChannel("fanCurve", out ChannelBinding fanCurve)
+			&& fanCurve.Param("fivePoint") == "1");
+
+		byte[] gaming = { 45, 54, 60 };
+		byte[] office = { 25, 30, 40 };
+		bool decoded = TongfangEcLegacyPerformanceMode.TryDecodeMode(0x00, out int balanced);
+		decoded &= TongfangEcLegacyPerformanceMode.TryDecodeMode(0x10, out int turbo);
+		decoded &= TongfangEcLegacyPerformanceMode.TryDecodeMode(0xA0, out int silent);
+		decoded &= !TongfangEcLegacyPerformanceMode.TryDecodeMode(0x90, out _);
+		Check("档位回读映射", decoded && balanced == 0 && turbo == 1 && silent == 2);
+		Check("切档只改模式位并保留独立强冷位",
+			TongfangEcLegacyPerformanceMode.MergeModeBits(0x40, 0x00) == 0x40
+			&& TongfangEcLegacyPerformanceMode.MergeModeBits(0xE0, 0x10) == 0x50
+			&& TongfangEcLegacyPerformanceMode.MergeModeBits(0x50, 0xA0) == 0xE0);
+		bool acPlan = TongfangEcLegacyPerformanceMode.TryBuildPlan(0, ac: true, gaming, office,
+			out byte gamingMode, out byte[] gamingPl, out _);
+		acPlan &= TongfangEcLegacyPerformanceMode.TryBuildPlan(1, ac: true, gaming, office,
+			out byte turboMode, out byte[] turboPl, out _);
+		acPlan &= TongfangEcLegacyPerformanceMode.TryBuildPlan(2, ac: true, gaming, office,
+			out byte officeMode, out byte[] officePl, out _);
+		Check("AC 模式与 PL 计划", acPlan
+			&& gamingMode == 0x00 && gamingPl.AsSpan().SequenceEqual(gaming)
+			&& turboMode == 0x10 && turboPl.AsSpan().SequenceEqual(new byte[3])
+			&& officeMode == 0xA0 && officePl.AsSpan().SequenceEqual(office));
+		Check("DC 与自定义档边界", TongfangEcLegacyPerformanceMode.TryBuildPlan(0, ac: false, gaming, office,
+				out _, out byte[] dcPl, out _)
+			&& dcPl.AsSpan().SequenceEqual(new byte[3])
+			&& !TongfangEcLegacyPerformanceMode.TryBuildPlan(3, ac: true, gaming, office, out _, out _, out _));
 	}
 
 	private static void Check(string scenario, MechrevoBackendKind expectedBackend, int expectedRule, MachineIdentity identity, List<string> pass, List<string> fail)

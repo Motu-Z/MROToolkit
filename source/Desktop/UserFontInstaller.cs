@@ -6,6 +6,12 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Desktop;
 
+/// <summary>
+/// 把随程序附带的字体注册到当前用户字体目录：
+/// - 不写 C:\Windows\Fonts，不需要管理员权限；
+/// - 字体出现在“设置 → 个性化 → 字体”列表；
+/// - 失败时由调用方回退到文件加载。
+/// </summary>
 internal static class UserFontInstaller
 {
     private const string FontFamilyName = "HarmonyOS Sans SC";

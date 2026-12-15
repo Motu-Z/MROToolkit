@@ -3,20 +3,22 @@ using System.Globalization;
 
 namespace MROToolkit.Hardware;
 
+// ==========================================================================================
+// 2026-10-05 uifix（用户要求④「增加保底机制」）：
 //   「如果检测到上次非正常关机 LM不会开机自动应用并提示」
 //
-
+// 判定方式（**首选方案：自记标记**，用户给的实现建议第一条）：
 //   * 正常退出（托盘退出 / Windows 注销 / 关机 / 重启）时写一个"干净退出"标记；
 //   * 下次启动时**读取后立即清除**；
 //   * 读到"没有干净退出标记"（且不是首次运行）-> 判定上次是非正常关机
-
+//     （崩溃、蓝屏、强制断电、被任务管理器结束等都不会走到写标记的代码）。
 //
 // 复用的既有模式（不另造一套风格）：
 //   * 配置键 + `AppConfig.Is/Set/Remove` —— 与 GpuRestartVerifier 的
 //     gpu_restart_pending / gpu_restart_tick 同一套做法；
 //   * "这一份判定是不是本次开机的" —— 与 GpuRestartVerifier.RebootHappened 同一个思路
 //     （它用 Environment.TickCount64 比较），这里把 TickCount64 换算成"开机时刻"再比字符串，
-
+//     避免 TickCount64 在"上次开机跑得久、这次开机跑得快"时出现的歧义；
 //   * `Logger.FlushCrashBuffer` —— 已经落过崩溃现场就绝不写"干净退出"标记。
 //
 // 配置键（`cpu_co_` 前缀 -> ModelScopedConfig.IsMachineScopedKey 自动按机型作用域，
@@ -27,9 +29,9 @@ namespace MROToolkit.Hardware;
 //   * cpu_co_guard_verdict —— 本次开机的判定结论（clean / first_run / abnormal）
 //
 // 每个进程只判定一次；同一次开机内再有人问（例如 `--cpu-co-auto-apply` 与正在运行的
-
+// LM 控制台）直接复用结论 —— 这样"读取后立即清除"不会被第二个进程重复消耗，
 // 从而不会把一次正常开机误判成非正常关机。
-
+// ==========================================================================================
 internal enum CpuCoShutdownVerdict
 {
 	// 本进程还没有判定过（UiAudit / 证据工具等不会走到判定的路径）。
@@ -91,6 +93,7 @@ internal static class CpuCoAutoApplyGuard
 		}
 	}
 
+	// 开机身份：当前 UTC 时间 - 开机以来毫秒数 = 这次开机的墙上时刻，取到分钟。
 	// 同一次开机内恒定；重启后必然变化（TickCount64 从 0 重新开始）。
 	internal static string BootIdentity(DateTime utcNow, long tickCount64)
 	{
@@ -128,7 +131,7 @@ internal static class CpuCoAutoApplyGuard
 		CpuCoShutdownVerdict verdict;
 		if (!armed)
 		{
-
+			// 首次安装/首次运行：没有任何标记也不能算异常（用户明确要求）。
 			verdict = CpuCoShutdownVerdict.FirstRun;
 		}
 		else if (marker)
@@ -143,7 +146,7 @@ internal static class CpuCoAutoApplyGuard
 		{
 			AppConfig.Set(ArmedKey, 1);
 		}
-
+		// 读取后立即清除（用户给的方案原文）；无论判定结论是什么都清，避免标记越积越旧。
 		if (marker)
 		{
 			AppConfig.Remove(CleanExitKey);

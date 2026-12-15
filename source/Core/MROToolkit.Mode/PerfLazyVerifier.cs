@@ -8,9 +8,24 @@ using MROToolkit.Properties;
 
 namespace MROToolkit.Mode;
 
+/// <summary>
+/// (b) 懒验证（2026-10-09，实测现象「OK 按你说的」）：
+/// 把状态为 <see cref="PerfApplyResult.Sent"/>（已下发·待确认）的步骤**连同它的期望值一起留着**，
+/// 然后在 ① <b>多拍重读</b>（<see cref="ProbeDelaysMs"/>，默认 300ms / 2s / 4s —— 就是 (a) 要求的那串多拍，
+/// 替换原来"只阻塞 300ms 重读一次"）与 ② <b>每一次 GCU 状态刷新</b>（<see cref="ProbeNow"/>，由
+/// MechrevoHw.CustomModeChanged 触发）上再读一次回读值：
+/// ① 读到与目标一致 ⇒ 该步骤**原地升级为 Confirmed**，重抛 Applied，状态行/汇总/tooltip 一起刷新（红字消失）；
+/// ② 超过期限（<see cref="DeadlineMs"/>，默认 30s）仍读到"对不上" ⇒ 升级为
+///    <see cref="PerfApplyResult.Stale"/>（文案「可能没生效，可以再点一次『应用』」）——**不算失败**，也不谎报已生效；
+/// ③ 期限到了但**根本读不到**（回读通道不可用）⇒ 不打"可能没生效"的标签，维持既有
+///    「已下发，暂时确认不了」并记一行日志（诚实：读不到 ≠ 没生效）。
+/// ⚠️ 全程异步：<see cref="Register"/> 登记后立刻返回，**绝不阻塞下发链**（下发完就返回，读回结果回来再更新状态）。
+/// ⚠️ 只登记"有回读通道"的步骤：GCU 页面字段（与 reconcile 同一份 <see cref="PerfLiveSnapshot"/>）与
+/// GPU 超频步骤；风扇曲线这类**没有回读**的步骤一律不登记，绝不误报"可能没生效"。
+/// </summary>
 internal sealed class PerfLazyVerifier
 {
-
+	/// <summary>(a) 多拍重读序列：300ms / 2s / 4s（首拍就是原来那一拍 300ms，只是不再阻塞下发）。</summary>
 	internal static int[] ProbeDelaysMs { get; set; } = new int[3] { 300, 2000, 4000 };
 
 	/// <summary>多拍跑完后，改成跟着 GCU 状态刷新 + 每秒一拍，直到期限。</summary>
@@ -72,6 +87,11 @@ internal sealed class PerfLazyVerifier
 		}
 	}
 
+	/// <summary>
+	/// 登记一次下发结果里**仍待确认**的步骤（只登记有回读通道的）。
+	/// ⚠️ 同一档位的新结果会先把该档位旧的待办清掉（避免用旧期望值升级新结果）；
+	///    结果里若一个可回读步骤都没有（例如只下发 app-side 设置），**不动**既有待办。
+	/// </summary>
 	internal void Register(PerfApplyOutcome outcome, bool gpuOverclockReadbackAvailable)
 	{
 		ArgumentNullException.ThrowIfNull(outcome, "outcome");
@@ -312,6 +332,12 @@ internal sealed class PerfLazyVerifier
 		}
 	}
 
+	/// <summary>
+	/// 是否有**可用的回读通道**：
+	/// ① GCU 页面字段（PL/温度墙/GPU 功耗/超频开关与偏移…）—— 与 reconcile 同一份 PerfLiveSnapshot；
+	/// ② GPU 超频步骤在 NVAPI 直连后端存在时走驱动回读（多拍重读的主用场）。
+	/// ⚠️ 风扇曲线（WriteFanCurve）等**没有回读**的步骤一律不登记，避免"其实写好了却报可能没生效"。
+	/// </summary>
 	private static bool IsVerifiable(PerfApplyStep step, bool gpuOverclockReadbackAvailable)
 	{
 		if (step.Kind == PerfApplyStepKind.ApplyGpuOverclock)
@@ -381,20 +407,20 @@ internal sealed class PerfLazyVerifier
 		}
 		return step.WireKey switch
 		{
-			"PL1" => Compare(live.Pl1, value),
-			"PL2" => Compare(live.Pl2, value),
-			"PL4" => Compare(live.Pl4, value),
-			"CpuTccOffsetSwitch" => CompareSwitch(live.TccOn, value),
-			"CpuTccOffset" => Compare(live.TccTarget, value),
-			"GpuConfigurableTGPTarget" => Compare(live.GpuTgp, value),
-			"GpuDynamicBoostSwitch" => CompareSwitch(live.GpuDynamicBoostOn, value),
-			"GpuDynamicBoost" => Compare(live.GpuDynamicBoost, value),
-			"FanSwitchSpeedEnabled" => CompareSwitch(live.FanSwitchSpeedOn, value),
-			"FanSwitchSpeed" => Compare(live.FanSwitchSpeedMs, value),
-			"OverClockingSwitch" => CompareSwitch(live.GpuOverclockOn, value),
-			"GpuCoreClockOffsetOC" => Compare(live.GpuCoreOffset, value),
-			"GpuMemoryClockOffsetOC" => Compare(live.GpuMemoryOffset, value),
-			_ => null,
+			"PL1" => Compare(live.Pl1, value), 
+			"PL2" => Compare(live.Pl2, value), 
+			"PL4" => Compare(live.Pl4, value), 
+			"CpuTccOffsetSwitch" => CompareSwitch(live.TccOn, value), 
+			"CpuTccOffset" => Compare(live.TccTarget, value), 
+			"GpuConfigurableTGPTarget" => Compare(live.GpuTgp, value), 
+			"GpuDynamicBoostSwitch" => CompareSwitch(live.GpuDynamicBoostOn, value), 
+			"GpuDynamicBoost" => Compare(live.GpuDynamicBoost, value), 
+			"FanSwitchSpeedEnabled" => CompareSwitch(live.FanSwitchSpeedOn, value), 
+			"FanSwitchSpeed" => Compare(live.FanSwitchSpeedMs, value), 
+			"OverClockingSwitch" => CompareSwitch(live.GpuOverclockOn, value), 
+			"GpuCoreClockOffsetOC" => Compare(live.GpuCoreOffset, value), 
+			"GpuMemoryClockOffsetOC" => Compare(live.GpuMemoryOffset, value), 
+			_ => null, 
 		};
 		static bool? Compare(int? actual, int expected)
 		{

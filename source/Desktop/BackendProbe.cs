@@ -186,6 +186,7 @@ internal sealed class BackendProbe : IDisposable
 
     internal MechrevoService? Service => _service;
 
+
     internal MechrevoDeviceCapabilities? Capabilities => _hw?.Capabilities;
 
     internal bool IsIp3Mold => _hw?.IsIp3Mold == true;
@@ -214,6 +215,7 @@ internal sealed class BackendProbe : IDisposable
                 return SupportsIp3Quick(key.ToLowerInvariant());
             }
 
+            // 纯本机通道的开关：不依赖后端是否就绪（后端句柄还没建好时也要保留入口）。
             switch (key)
             {
                 case "apuboost":
@@ -398,7 +400,7 @@ internal sealed class BackendProbe : IDisposable
             }
         }
     }
-
+    /// <summary>本地是否有可用的 ICC 配置文件（官方目录或自定义目录里有 .icm/.icc）。</summary>
     private static bool HasLocalIccProfile()
     {
         try
@@ -424,6 +426,7 @@ internal sealed class BackendProbe : IDisposable
         }
         return false;
     }
+
 
     internal int ColorCalibrationLevel
     {
@@ -642,6 +645,7 @@ internal sealed class BackendProbe : IDisposable
         });
     }
 
+    /// <summary>用户刚切换摄像头时立即更新读数，避免后台回读把 UI 拉回旧值。</summary>
     internal void SetCameraQuickState(bool on)
     {
         Volatile.Write(ref _cameraQuickState, on ? 1 : 0);
@@ -773,7 +777,7 @@ internal sealed class BackendProbe : IDisposable
             // 否则界面下一次刷新可能先读到旧值 / 硬件回读还没稳定（看起来像开关自己弹回去）。
             NoteQuickStateApplied(key, on);
         }
-
+        // 强冷只有快捷开关一个入口（自定义档不再保存）：把用户最后一次选择记下来，开机按它补发。
         if (ok && !IsIp3Mold && string.Equals(key, "fanboost", StringComparison.OrdinalIgnoreCase)
             && (!on || _hw?.UsesBaolongda != true || MechrevoHw.FanBoostActive))
         {
@@ -795,7 +799,8 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-
+            // ⭐ task-24：息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
+            //   放在 _service 判空之前：息屏是纯显示层动作，不需要 GCU/MQTT 服务连接；
             //   原 taskbarautohide/transparency/darktheme/sleep* 分支保持不动。
             //   一次性语义：on=true 启动息屏（失败返回 false 供 UI 回弹并已记日志），on=false 无动作返回 false。
             if (MROToolkit.Desktop.Services.VirtualDisplayBlankService.TryHandleQuickSwitch(key, on, out bool blankConfirmed))
@@ -1217,6 +1222,8 @@ internal sealed class BackendProbe : IDisposable
         }
     }
 
+    /// <summary>色彩增强开关 + 档位下发：GCU 侧切换是异步的，先等一拍再下发档位，最后再补一次，避免首次开启被状态包盖掉。</summary>
+    /// <summary>色彩增强开关 + 档位下发：GCU 档位表可能在启动后异步到达，失败时请求状态并重试。</summary>
     internal async Task<bool> ApplyDisplayEffectAsync(bool on, string? mode)
     {
         // NUC/UMI 没有 GCU Display/Control；色彩增强是本地软件 gamma/matrix，不能走 GCU 状态请求。
@@ -1831,7 +1838,7 @@ internal sealed class BackendProbe : IDisposable
         bool value = QuickStateCore(key);
         lock (_quickStateCacheGate)
         {
-
+            // 硬件回读可能与用户点击重叠。过期读数不能重新填回刚失效的缓存。
             if (TryReadQuickOptimistic(key, Environment.TickCount64, out bool optimistic)) return optimistic;
             if (_quickStateRevision == revision) _quickStateCache[key] = (value, now);
         }
@@ -1990,7 +1997,7 @@ internal sealed class BackendProbe : IDisposable
         }
         if (string.Equals(key, "usb", StringComparison.OrdinalIgnoreCase))
         {
-
+            // GCU 有状态回包时优先；否则用本地持久化的用户选择。
             if (_hw?.UsbChargerSeen == true)
             {
                 return _hw.UsbCharger;

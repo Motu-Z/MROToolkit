@@ -12,6 +12,7 @@ public sealed class AdaptivePanel : Panel
     /// <summary>兼容旧 UniformGrid 代码里的 Columns 赋值；布局本身按可见子项等分。</summary>
     public int Columns { get; set; }
 
+    /// <summary>按内容宽度分配（模式按钮用）；默认 false 保持原来的等宽行为。</summary>
     public bool UseContentWidths { get; set; }
 
     private readonly System.Collections.Generic.List<double> _contentWidths = new();

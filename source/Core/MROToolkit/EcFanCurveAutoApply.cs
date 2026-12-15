@@ -6,6 +6,12 @@ using MROToolkit.Mode;
 
 namespace MROToolkit;
 
+/// <summary>
+/// EC 控制模式下的自定义风扇曲线开机恢复。
+/// <para>EC 的 16 段风扇表放在 HDRAM 里，重启后回到固件默认，因此需要在开机后按上次保存的点位重写一次。</para>
+/// <para>触发条件：走同方 EC 通道（非无界/非宝龙达/非 NUC）、当前档位是自定义档、该档曲线开关未关闭、
+/// 且该档保存过占空比点位；温度轴优先用该档保存的温度轴，没有则读 EC 当前表。</para>
+/// </summary>
 internal static class EcFanCurveAutoApply
 {
 	private static int _scheduled;

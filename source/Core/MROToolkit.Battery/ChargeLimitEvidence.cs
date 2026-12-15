@@ -33,12 +33,13 @@ internal sealed class ChargeLimitEvidence
 			Reset();
 			return null;
 		}
-
+		// 2026-10-08（限充开关）：判据改成「EC 直读回读 == 命令上限」为主。
+		// 实测（2026-10-08 23:29–23:31）：把 EC 0x7B9 写成 80（复充下限 0x7D0=75）后，
 		// Win32_Battery.EstimatedChargeRemaining 与 root\wmi 的 FullChargedCapacity /
 		// RemainingCapacity 一个字节都没变（始终 100% / 80080 mWh）。
 		// 即 Windows 百分比**根本不会**跟随 EC 上限 —— 旧实现拿 Windows 百分比当判据
 		// （充电中且 percent >= 上限+2 持续 3 分钟）会把真实生效的限充判成 ineffective
-
+		// 并强制写回 100%，属于把用户设置撤销的功能性缺陷。
 		if (ecReadback == limit)
 		{
 			Reset();

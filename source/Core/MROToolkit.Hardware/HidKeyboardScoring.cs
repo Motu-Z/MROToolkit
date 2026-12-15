@@ -1,11 +1,17 @@
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// HID 键盘设备打分（纯函数，离线可断言）。
+/// <para>用途：同一条链路上同时存在单键 RGB 键盘（0x6000~0x600B）与灯带/Logo/铰链（0x7000~0x7002），
+/// 必须保证键盘帧只发给键盘设备；否则"键盘看起来一直不亮"。</para>
+/// </summary>
 internal static class HidKeyboardScoring
 {
 	internal const ushort PerKeyKeyboardFirstProductId = 0x6000;
 
 	internal const ushort PerKeyKeyboardLastProductId = 0x600B;
 
+	/// <summary>灯带/Logo/铰链控制器：⛔ 不是键盘控件，打分一律 0。</summary>
 	internal static bool IsLightingAuxiliary(ushort productId)
 	{
 		return productId == 0x7000 || productId == 0x7001 || productId == 0x7002;

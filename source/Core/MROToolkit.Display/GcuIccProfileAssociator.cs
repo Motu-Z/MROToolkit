@@ -9,6 +9,52 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Display;
 
+/// <summary>
+/// 40 系 GCU「生成 ICC 但不关联」的绕行：在「屏幕校色 = 开」成功下发**之后**，
+/// 把 GCU 刚生成的那个 ICC 关联到当前内屏，并读回验证（失败自动回退）。
+///
+/// <para>紧急关闭键：config 键 <c>calib_assoc_gcu_icc</c>，<b>默认启用</b>（缺失即启用）。
+/// 置 0 即可在不重编译的情况下整段停用 ⇒ 那时不拍快照、不读 ICC、不写注册表、无日志。</para>
+///
+/// <para><b>⭐ 2026-10-10【用户范围约束】「这个只对 40 系的 GCU 生效 因为 50 系的有回读」：</b>
+/// 本功能是"GCU 生成 ICC 但不关联"的<b>绕行</b>，只对<b>没有回读能力</b>的机器（今天的 40 / 40B / 30 系）有意义；
+/// 有回读的机器（Gen50 + GCU 已上报档位）GCU 自己就会把 ICC 关联好 ⇒ 本功能<b>整体跳过</b>：
+/// ⛔ 不拍快照 · ⛔ 不枚举 spool · ⛔ 不轮询 · ⛔ 不写注册表，只落一行 <c>[icc-assoc]</c> 日志（见 <see cref="CaptureAsync"/>）。
+/// 判据与校色判定链<b>同一套输入</b>（<c>Program.hw.DgpuGeneration</c> + <c>Program.hw.ColorCalibrationModeSeen</c>
+/// ⇒ <c>ColorCalibrationSwitchPolicy.SupportsReadback</c>），⛔ 不新加代际探测。</para>
+///
+/// <para><b>识别判据（2026-10-10 按判据简化：只盯 spool，⛔ 不再有 desc / 面板前缀 / 暂存目录 / 多级兜底）</b></para>
+/// <list type="number">
+/// <item>「开」<b>之前</b>只给 <c>C:\Windows\System32\spool\drivers\color</c> 拍快照（文件名 → 大小 + mtime UTC）。</item>
+/// <item>命令成功返回后<b>轮询最多 <see cref="PollTimeoutMs"/> ms</b>（6000ms，250ms 一次；⭐ 满足判据立刻退出，
+/// 实测命中在 <c>polls=4</c>≈0.75s；⭐ 整段走 <see cref="ApplyAfterCalibrationOnDetached"/> 后台即发即忘，⛔ 不阻塞界面）。</item>
+/// <item><b>主判据</b> = 快照里没有的<b>新文件名</b>，且 <c>体积 &gt; 0</c>（GCU 会同时产出 0 字节废档）
+///   且连续两次轮询体积一致（确认已写完）。命中即取它。</item>
+/// <item><b>兜底判据</b>（仅在轮询窗口内**始终没有新文件名**时才用）= 快照里<b>已有文件</b>的 <c>mtime</c> 变了
+///   且 <c>体积 &gt; 0</c>（防 GCU"改写同名档"）。走这条会**明确记日志**说明用的是兜底分支。</item>
+/// <item>多个候选 ⇒ 取 <c>mtime</c> 最新者，并把**全部**候选写进日志。</item>
+/// <item>两者都没有 ⇒ 记日志放弃（⛔ 不拿旧档硬关联）。</item>
+/// </list>
+///
+/// <para><b>写入方式</b>（本机实测"自定义校色"这条能把 ICC 关联上）：直接调 <see cref="IccHelper.ApplyIcc"/> ——
+/// HKCU <c>…\ICM\RegisteredProfiles</c> 注册项（值名=文件名 → spool 全路径）+ 标记子键 +
+/// <c>%LOCALAPPDATA%\Microsoft\Windows\Color\</c> 副本 + <c>…\ProfileAssociations\Display\DISPLAY</c> 的
+/// <c>ICMProfile</c>(REG_SZ) + <c>…\ProfileAssociations\Display\{4d36e96e-…}\0000..0008</c> 的
+/// <c>ICMProfile</c>(<b>REG_MULTI_SZ</b>，值=文件名)。本机实测：该槽一写上，<b>新进程</b>的
+/// <c>gdi32!GetICMProfile(\\.\DISPLAY1)</c> 立刻改指新档。</para>
+///
+/// <para><b>⚠️ 上一版为什么"没有用"（2026-10-10 受控实测，见下），本版据此修正：</b>
+/// <c>gdi32!GetICMProfile</c> 的结果被 <b>GDI/mscms 按进程缓存</b>：进程内**第一次**调用之后，
+/// 无论注册表怎么改，本进程再读都返回同一个旧档（实测连续两次、广播 <c>WM_SETTINGCHANGE</c> 后依旧）。
+/// 上一版在<b>拍快照</b>时就读了一次 <c>GetICMProfile</c>（<see cref="Snapshot"/> 里记录"写前生效档"），
+/// 于是写后的读回必然是旧档 ⇒ 判"写入成功但读回不是挑中的档（未生效）" ⇒ 触发回退，
+/// 把刚写好的 HKCU <c>ICMProfile</c> / 注册项 / 用户目录副本又删掉（现场即"槽里 ICMProfile 为空"）。
+/// 本版因此：<b>① 前置快照阶段绝不调用 <c>GetICMProfile</c></b>（只读注册表 + 只拍 spool 快照）；
+/// <b>② 生效判定以注册表槽读回为准</b>，<c>GetICMProfile</c> 照旧读并写进日志（进程内首次读就是真值；
+/// 若它没变指而注册表槽已写对，日志里明确写"进程级缓存"并保留关联、不回退）。</para>
+///
+/// <para>⚠️ 不删除、不改写 GCU 生成的 ICC；不碰 GCU 侧行为；不碰校色判定链；不改 <see cref="IccHelper"/> 自身。</para>
+/// </summary>
 internal static class GcuIccProfileAssociator
 {
 	/// <summary>
@@ -16,10 +62,18 @@ internal static class GcuIccProfileAssociator
 	/// </summary>
 	internal const string ConfigKey = "calib_assoc_gcu_icc";
 
+	/// <summary>
+	/// 轮询上限（毫秒）。⭐ 2026-10-10 由 25000 收紧到 6000（判据「太久了 GCU 基本上能立刻响应的」）。
+	/// 依据：本机 log.txt 实测主判据命中在 <c>轮询结束 polls=4</c>（≈0.75s，见 14:25:53 那条），
+	/// 6s 是该实测的约 6~8 倍；且轮询**满足判据即立刻退出**、整段已改为后台即发即忘 ⇒
+	/// 这个上限只在"GCU 本次根本没生成新档"时才会走满，且⛔不再影响界面响应，
+	/// 故不再需要为"落盘→元数据曾观察到约 11s"（那可能是元数据/槽写入而非 spool 文件本身）留 25s 余量。
+	/// </summary>
 	private const int PollTimeoutMs = 6000;
 
 	private const int PollIntervalMs = 250;
 
+	/// <summary>⭐ 2026-10-10「关联不阻塞调用方」的防重入闸门（见 <see cref="ApplyAfterCalibrationOnDetached"/>）。</summary>
 	private static readonly object AssocGate = new object();
 
 	/// <summary>是否已有一次后台关联在执行（同一时刻只允许一次）。</summary>
@@ -47,9 +101,10 @@ internal static class GcuIccProfileAssociator
 	/// <summary>传统 DISPLAY 关联槽（页面/注册项自洽用，与 <see cref="IccHelper"/> 一致）。</summary>
 	private const string AssociationsDisplayKey = AssociationsDisplay + @"\DISPLAY";
 	private const string RegisteredProfilesKey = IcmRoot + @"\RegisteredProfiles";
-
+	/// <summary>关联槽个数：0000..0008（与 <see cref="IccHelper.ApplyIcc"/> 一致，⛔ 不缩减）。</summary>
 	private const int AssociationSlots = 9;
 
+	/// <summary>用户颜色目录（<see cref="IccHelper.ApplyIcc"/> 会往这里放副本，回退时要能撤掉）。</summary>
 	private static readonly string UserColorDir = Path.Combine(
 		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 		@"Microsoft\Windows\Color");
@@ -94,6 +149,7 @@ internal static class GcuIccProfileAssociator
 		internal long Ticks;
 	}
 
+	/// <summary>一次"前后比对"的前置状态（⛔ 不含 <c>GetICMProfile</c>，见类注释）。</summary>
 	internal sealed class Snapshot
 	{
 		/// <summary>spool 目录的文件名 → (大小, mtime)。</summary>
@@ -116,6 +172,11 @@ internal static class GcuIccProfileAssociator
 		}
 	}
 
+	/// <summary>
+	/// 写关联<b>之前</b>的现场备份：覆盖 <see cref="IccHelper.ApplyIcc"/> 会碰的全部位置
+	/// （九槽 <c>ICMProfile</c> + <c>DISPLAY</c> 槽 <c>ICMProfile</c> + <c>RegisteredProfiles</c> 注册项/标记子键
+	/// + 用户颜色目录副本），失败时逐个还原。
+	/// </summary>
 	internal sealed class AssociationBackup
 	{
 		internal Dictionary<string, string[]> Slots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
@@ -159,6 +220,7 @@ internal static class GcuIccProfileAssociator
 		return AppConfig.Get(ConfigKey, 1) != 0;
 	}
 
+	/// <summary>spool 目录快照：文件名 → (大小, mtime UTC)。⛔ 只认 .icm/.icc。</summary>
 	private static Dictionary<string, FileStamp> SnapSpool()
 	{
 		Dictionary<string, FileStamp> result = new Dictionary<string, FileStamp>(StringComparer.OrdinalIgnoreCase);
@@ -196,6 +258,13 @@ internal static class GcuIccProfileAssociator
 		return result;
 	}
 
+	/// <summary>
+	/// 关联目标设备名（GDI）+ 它的 <c>ICMProfile</c> 关联槽注册表路径。
+	/// 依据（本机实测）：<c>EnumDisplayDevices</c> 给出 <c>MONITOR\BOE0CBE\{4d36e96e-…}\0001</c>，
+	/// 该末段 <c>0001</c> 就是 Class 下的实例序号，也正是
+	/// <c>HKCU\…\ICM\ProfileAssociations\Display\{4d36e96e-…}\0001</c> 这个槽 —— 与
+	/// <c>GetICMProfile(\\.\DISPLAY1)</c> 读回的档完全对应。**只写这一个槽**，不碰外屏/虚拟屏。
+	/// </summary>
 	private static bool TryResolveTarget(out string gdiDevice, out string slotRegistryPath, out string monitorDeviceId, out string reason)
 	{
 		gdiDevice = "";
@@ -236,6 +305,11 @@ internal static class GcuIccProfileAssociator
 		return true;
 	}
 
+	/// <summary>
+	/// 读 <c>GetICMProfile</c>：当前该设备真正在用的档（文件名）。
+	/// ⚠️ <b>GDI/mscms 按进程缓存</b>：本进程第一次调用之后结果就固定了（实测）。因此调用点必须保证
+	/// 这是"关联写入之后"的第一次读（见类注释），否则读回的是被缓存的旧档。
+	/// </summary>
 	private static string ReadBackIcmProfile(string gdiDevice)
 	{
 		IntPtr hdc = CreateDC(null, gdiDevice, null, IntPtr.Zero);
@@ -292,6 +366,7 @@ internal static class GcuIccProfileAssociator
 		return (single == null) ? null : new string[1] { single };
 	}
 
+	/// <summary>ICC 结构自检（offset 36 处是 <c>acsp</c>）。<b>只写日志，⛔ 不参与候选判定</b>。</summary>
 	private static bool IsValidIccHeader(string path)
 	{
 		try
@@ -316,6 +391,7 @@ internal static class GcuIccProfileAssociator
 		}
 	}
 
+	/// <summary>写关联<b>之前</b>的现场备份（只读注册表 + 只探文件是否存在，⛔ 不调 <c>GetICMProfile</c>）。</summary>
 	private static AssociationBackup CaptureAssociationBackup(string fileName)
 	{
 		AssociationBackup backup = new AssociationBackup();
@@ -368,6 +444,10 @@ internal static class GcuIccProfileAssociator
 		return backup;
 	}
 
+	/// <summary>
+	/// 只读注册表地取关联槽当前值（⛔ <b>绝不</b>在这里调 <c>GetICMProfile</c>：那会把旧档灌进本进程的
+	/// GDI/mscms 缓存，写后就再也读不到新档 —— 正是上一版"没有用"的原因）。
+	/// </summary>
 	private static string ReadSlotRegistry(string slotPath)
 	{
 		try
@@ -376,7 +456,7 @@ internal static class GcuIccProfileAssociator
 			{
 				if (key != null)
 				{
-
+					// 槽里写的是 REG_MULTI_SZ（IccHelper 的写法），旧版也见过 REG_SZ ⇒ 两种都认
 					return FirstOf(key.GetValue("ICMProfile"));
 				}
 			}
@@ -388,6 +468,20 @@ internal static class GcuIccProfileAssociator
 		return null;
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-10【用户范围约束】该机是否<b>有回读能力</b> ⇒ 本功能<b>整体跳过</b>。
+	/// 判据（与校色判定链<b>同一套输入</b>，⛔ 不新加代际探测）：<c>Program.hw.DgpuGeneration</c>
+	/// + <c>Program.hw.ColorCalibrationModeSeen</c> ⇒ <c>ColorCalibrationSwitchPolicy.SupportsReadback(...)</c>
+	/// （现语义 <c>ModeSeen &amp;&amp; 代际==Gen50</c>，与 <c>SettingsForm.CalibrationReadbackSupported()</c> 逐字同源）。
+	///
+	/// <para>⭐ 另加一条兜底：代际本身就是 <c>Gen50</c> 时<b>无条件</b>跳过 —— 覆盖"50 系机器上 GCU 还没上报档位字段
+	/// （<c>ColorCalibrationModeSeen</c> 仍为 false ⇒ <c>SupportsReadback</c> 会返回 false）"这个时间窗；
+	/// 否则 50 系会被误判成"无回读"而跑绕行。判据是"50 系有回读 ⇒ 必须整体跳过"，故按代际兜底。</para>
+	///
+	/// <para>⚠️ 代际未知（<c>Unknown</c> / <c>NoDgpu</c>，含指纹变化后探测不到独显的场合）时<b>不</b>跳过：
+	/// 那时判据说"无回读"，与改动前行为一致（⛔ 不因为"读不到"把 40/30 系的绕行一起停掉）。</para>
+	/// </summary>
+	/// <param name="reason">判定依据（只用于日志）。</param>
 	private static bool ReadbackBlocksFeature(out string reason)
 	{
 		var hw = Program.hw;
@@ -412,6 +506,14 @@ internal static class GcuIccProfileAssociator
 		return false;
 	}
 
+	/// <summary>
+	/// 「开」命令下发**之前**在后台线程拍快照：<b>只</b>拍 spool 目录 + 目标槽注册表原值。
+	/// 关闭键为 0 时立即返回 null ⇒ 不拍快照、不写注册表，行为与改动前一致。
+	/// <para>⭐ 2026-10-10 起再加一道<b>范围门控</b>：有回读能力的机器（或就是 50 系）直接返回 null —— 这一步在
+	/// <c>Task.Run</c> / <c>SnapSpool</c> / 读注册表<b>之前</b>，故跳过时⛔ 不拍快照、⛔ 不枚举 spool 目录、⛔ 不写注册表；
+	/// 调用方拿到 null ⇒ 连 <see cref="ApplyAfterCalibrationOnDetached"/> 都不会被调（⛔ 不轮询、⛔ 不写关联）。</para>
+	/// </summary>
+	/// <param name="tag">来源标签（"开关"/"切档"/"开机"），只用于日志：跳过与执行两条日志带同一个 tag，便于核对。</param>
 	internal static Task<Snapshot> CaptureAsync(string tag = "入口")
 	{
 		if (!Enabled())
@@ -450,6 +552,14 @@ internal static class GcuIccProfileAssociator
 		});
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-10「关联过程不阻塞调用方」：<see cref="ApplyAfterCalibrationOnAsync"/> 的<b>即发即忘</b>包装。
+	/// 调用方（UI 事件处理）调用后<b>立刻返回</b>；轮询、写注册表、读回验证全在后台线程完成。
+	/// 内部自行 <c>try/catch</c> 并落 <c>[icc-assoc]</c> 日志（⛔ 失败绝不被吞掉、也绝不抛回 UI）。
+	/// <para><b>防重入</b>：同一时刻只允许一次关联在跑（<see cref="_assocRunning"/>）；此期间再来的请求
+	/// <b>既不并发、也不丢弃</b> —— 只把<b>最新一次</b>快照放进 <see cref="_assocPending"/>（新的覆盖旧的），
+	/// 当前这次跑完立刻接着跑 ⇒ 不会"同一动作被重复触发两遍关联"，也不会丢掉后一次动作该做的关联。</para>
+	/// </summary>
 	internal static void ApplyAfterCalibrationOnDetached(Snapshot before, string tag)
 	{
 		try
@@ -458,7 +568,8 @@ internal static class GcuIccProfileAssociator
 			{
 				return;
 			}
-
+			// ⭐ 2026-10-10【范围门控】兜底：正常路径下有回读的机器在 CaptureAsync 就已经拿到 null（连这里都进不来），
+			// 这里再判一次是防"将来有调用方拿旧快照直接进来" ⇒ 有回读时照样只落一行日志、⛔ 不轮询、⛔ 不写注册表。
 			string readbackReasonSkip;
 			if (ReadbackBlocksFeature(out readbackReasonSkip))
 			{
@@ -484,7 +595,7 @@ internal static class GcuIccProfileAssociator
 		}
 		catch (Exception ex)
 		{
-
+			// ⛔ 调度失败也不能抛回 UI（UI 事件处理是 async void）
 			lock (AssocGate)
 			{
 				_assocRunning = false;
@@ -494,6 +605,7 @@ internal static class GcuIccProfileAssociator
 		}
 	}
 
+	/// <summary>后台串行消费排队中的关联请求，直到队列空。整段 ⛔ 不向外抛异常。</summary>
 	private static async Task DrainAssociations()
 	{
 		while (true)
@@ -517,7 +629,7 @@ internal static class GcuIccProfileAssociator
 			}
 			catch (Exception ex)
 			{
-
+				// ⛔ 失败绝不能被吞掉：连异常类型与堆栈一起落日志（后台线程里没人接得住）
 				Logger.WriteLine("[icc-assoc] 关联异常(" + current.Tag + ") " + ex.GetType().Name + ": " + ex.Message + " | " + ex.StackTrace);
 			}
 		}
@@ -584,7 +696,7 @@ internal static class GcuIccProfileAssociator
 			}
 			await Task.Delay(PollIntervalMs).ConfigureAwait(continueOnCapturedContext: false);
 		}
-
+		// ⭐ 判定：新文件名优先；窗口内一个都没有 ⇒ 才退到"已有档 mtime 变了"
 		bool usedFallback = false;
 		List<string> candidates;
 		if (newFiles.Count > 0)
@@ -649,7 +761,7 @@ internal static class GcuIccProfileAssociator
 		}
 		outcome.Chosen = chosen;
 		string spoolPath = Path.Combine(SpoolColorDir, chosen);
-
+		// 关联前解析目标设备（只走 EnumDisplayDevices，⛔ 不碰 GetICMProfile）
 		string gdiNow;
 		string slotNow;
 		string monNow;
@@ -668,7 +780,7 @@ internal static class GcuIccProfileAssociator
 			Logger.WriteLine("[icc-assoc] ApplyIcc 未成功: " + writeError);
 		}
 		string slotAfter = rc ? ReadSlotRegistry(slotNow) : null;
-
+		// ⚠️ 本进程第一次（且应该只有这一次）读 GetICMProfile：写入之前绝不读，否则读回是缓存旧档
 		string readback = rc ? ReadBackIcmProfile(gdiNow) : "(未写入，未读)";
 		bool slotOk = string.Equals(slotAfter, chosen, StringComparison.OrdinalIgnoreCase);
 		bool readbackOk = string.Equals(readback, chosen, StringComparison.OrdinalIgnoreCase);
@@ -688,7 +800,7 @@ internal static class GcuIccProfileAssociator
 		}
 		if (!readbackOk)
 		{
-
+			// 不判失败、不回退：注册表槽已确认写对，GetICMProfile 只是本进程的缓存值（实测结论）
 			Logger.WriteLine("[icc-assoc] GetICMProfile 未指向新档（本进程 GDI/mscms 进程级缓存：进程内首次读之后固定；"
 				+ "注册表槽已确认写入 ⇒ 保留关联，新开进程/颜色管理页会显示新档）");
 		}
@@ -698,6 +810,7 @@ internal static class GcuIccProfileAssociator
 		return outcome;
 	}
 
+	/// <summary>候选文件的一行日志（大小 + mtime + ICC 结构，⚠️ 结构只用于记录）。</summary>
 	private static string DescribeFile(string name)
 	{
 		try
@@ -713,6 +826,11 @@ internal static class GcuIccProfileAssociator
 		}
 	}
 
+	/// <summary>
+	/// 采用<b>本机实测能把 ICC 关联上</b>的那条路：直接调 <see cref="IccHelper.ApplyIcc"/>（自定义校色同款），
+	/// 即九槽 <c>0000..0008</c> 的 <c>ICMProfile</c>(REG_MULTI_SZ) + <c>DISPLAY</c> 槽 + <c>RegisteredProfiles</c>
+	/// 注册项/标记子键 + 用户颜色目录副本。⛔ 不缩减成"只写一个槽"。
+	/// </summary>
 	private static bool WriteAssociation(string fileName, out string error)
 	{
 		error = "";
@@ -808,7 +926,7 @@ internal static class GcuIccProfileAssociator
 				}
 				catch
 				{
-
+					// 用户颜色目录副本删不掉不阻断回退
 				}
 			}
 			note = "九槽 + DISPLAY + RegisteredProfiles + 用户颜色目录副本";
@@ -821,6 +939,7 @@ internal static class GcuIccProfileAssociator
 		}
 	}
 
+	/// <summary>诊断用：把"识别依据"整体捞一遍（只读，⛔ 不调 <c>GetICMProfile</c>）。</summary>
 	internal static string DescribeIdentification()
 	{
 		List<string> lines = new List<string>();

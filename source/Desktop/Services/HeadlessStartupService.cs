@@ -1,3 +1,5 @@
+// ⭐ task-22：WPF 无界面启动参数兼容层（旧 Program.Main 的 charge / --register-autostart 分支）
+// 只负责无 UI 的启动任务动作；不创建窗口、不改变正常启动流程。
 using System;
 using System.Security.Principal;
 using MROToolkit;
@@ -8,12 +10,12 @@ namespace MROToolkit.Desktop.Services;
 
 internal static class HeadlessStartupService
 {
-
+    /// <summary>旧 <c>Program.Main</c> 的 <c>charge</c> 分支：开机/内核启动计划任务恢复充电上限。</summary>
     internal static bool RunChargeTask()
     {
         try
         {
-
+            // 宝龙达：先走既有启动核对（非宝龙达会在内部 0 读 0 写直接返回）
             if (BatteryLimitRestore.HasSavedConfig())
             {
                 BatteryLimitRestore.RunOnce("charge-task");
@@ -54,6 +56,7 @@ internal static class HeadlessStartupService
         }
     }
 
+    /// <summary>旧 <c>--register-autostart</c> 分支：提权后只注册用户启动任务，不打开 UI。</summary>
     internal static int RunRegisterAutostart()
     {
         try

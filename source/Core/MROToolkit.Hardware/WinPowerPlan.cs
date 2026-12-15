@@ -75,6 +75,9 @@ public static class WinPowerPlan
 		return "custom" + ValidateProfileIndex(index) + "_boost";
 	}
 
+	/// <summary>2026-10-09（修 B1）：自定义档电源设置的新键 —— 与 PerfModeStore 的档位 id 同源
+	/// （PerfModeDefinition.CustomId(n) = "custom" + n，PerfModeStore.FieldKey = "perf_" + id + "_" + field）。
+	/// 旧键 customN_plan / customN_boost 已废弃，不再读也不再写。</summary>
 	internal static string GetStoredPlanKey(int index)
 	{
 		return "perf_custom" + (ValidateProfileIndex(index) + 1) + "_plan";
@@ -85,6 +88,13 @@ public static class WinPowerPlan
 		return "perf_custom" + (ValidateProfileIndex(index) + 1) + "_boost";
 	}
 
+	/// <summary>
+	/// 2026-10-09（修 B1「旧键 split-brain」）：**只读，绝不写**。
+	/// 旧实现读旧键 customN_plan，键为空时用「当前活动方案」自动播种并 AppConfig.Flush() 落盘 ——
+	/// 于是一次托盘切档就会用过期方案覆盖新引擎刚设好的电源计划，并让 SetBoost 永久改写该方案的
+	/// 睿频值（AC/DC）。现在改读新键；键缺失就是「本档没配」，不回读、不播种、不落盘。
+	/// Boost = -1 表示未配置（0 是合法睿频档位，不能拿它当"空"）。
+	/// </summary>
 	internal static ProfileSettings GetOrCreateProfileSettings(int index)
 	{
 		string text = AppConfig.GetString(GetStoredPlanKey(index)) ?? "";
@@ -141,13 +151,13 @@ public static class WinPowerPlan
 		{
 			Logger.WriteLine("WinPowerPlan enum fail: " + ex.Message);
 		}
-
+		// 2026-10-09（用户拍板「电源计划回退旧行为」）：恢复旧版 18.6 的列表判据 ——
 		// PowerEnumerate(ACCESS_SCHEME=16) 只枚举出**系统里真实存在**的方案，而「高性能 / 省电 /
 		// 卓越性能」在现代 Windows 上默认是隐藏/不存在的（本项目不创建、不删除、不 duplicatescheme
-
+		// 任何方案）。旧版的做法是：枚举结果之后，把已知方案清单 WellKnownPlans（平衡 / 高性能 /
 		// 省电 / 卓越性能 的固定 GUID + 本地化名称）里**尚未出现**的项补进下拉。客户端的纯清单合并，
 		// 不需要任何系统能力；代价是选到系统里并不存在的那个方案时 PowerSetActiveScheme 会失败，
-
+		// 于是照旧走「电源计划未确认，未保存」提示（与旧版完全一致）。
 		(string Guid, string Name)[] wellKnown = WellKnownPlans;
 		for (int i = 0; i < wellKnown.Length; i++)
 		{
@@ -360,7 +370,7 @@ public static class WinPowerPlan
 		{
 			return applyProfileOverride(index);
 		}
-
+		// 2026-10-09（修 B1）：托盘切档（SettingsForm）与电源变化重应用（ModeControl）以前经这里读
 		// **旧键** customN_plan / customN_boost —— 旧键从不清除、还会被「当前活动方案」自动播种，
 		// 等于用过期方案覆盖新引擎刚设好的电源计划（并永久改写该方案的睿频值）。
 		// 现在：只读新键 perf_customN_*，没有配置就什么都不做（不再有任何写盘 / 播种）；

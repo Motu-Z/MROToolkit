@@ -2,13 +2,19 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 崩溃记录的去重策略：同一签名在窗口期内只写一次完整堆栈，其余只累计次数。
+/// <para>目的：单个反复抛出的后台异常不会把 crash.txt 撑到几 MB，也不会淹掉同时期的功能日志。</para>
+/// </summary>
 internal static class CrashLogPolicy
 {
 	/// <summary>同一签名的完整堆栈最短重复间隔（秒）。</summary>
 	internal const int DedupeSeconds = 60;
 
+	/// <summary>crash.txt 超过该大小就轮转，保留一份历史。</summary>
 	internal const long MaxBytes = 2L * 1024 * 1024;
 
+	/// <summary>签名 = 来源 + 异常类型 + 第一处栈帧；同类问题才算重复。</summary>
 	internal static string Signature(string source, string exceptionType, string firstFrame)
 	{
 		return (source ?? "") + "|" + (exceptionType ?? "") + "|" + (firstFrame ?? "");

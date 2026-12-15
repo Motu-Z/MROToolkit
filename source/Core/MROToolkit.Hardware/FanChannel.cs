@@ -2,7 +2,13 @@ using System;
 
 namespace MROToolkit.Hardware
 {
-
+    /// <summary>
+    /// 风扇域的**单一家族分派点**。
+    /// <para>原先"读转速 / 读占空比 / 开强冷"这三件事在服务层和界面层各自判断机型
+    /// （宝龙达 / NUC·UMI / 无界 / 同方 EC 各一支），同一套语义写了两三遍，判据容易漂。
+    /// 这里把分派收成一处：上层只说"读风扇""开强冷"，由本类决定走哪条通道。</para>
+    /// <para>⚠️ 本类只做分派，不复制任何实现：每个分支仍调用既有的通道实现。</para>
+    /// </summary>
     internal static class FanChannel
     {
         /// <summary>强冷分派结果。</summary>
@@ -79,6 +85,7 @@ namespace MROToolkit.Hardware
                 if (hw.IsIp3Mold)
                     return hw.TryReadIp3FanSpeeds(out mainRpm, out secondaryRpm);
 
+                // 声明表给了本机转速字地址就按它读；读不到再走下面的机型分支（不改变既有通路）。
                 if (EcFanRpm.TryRead(out int declaredMain, out int declaredSecond))
                 {
                     mainRpm = declaredMain;
@@ -143,6 +150,10 @@ namespace MROToolkit.Hardware
             }
         }
 
+        /// <summary>
+        /// 强冷：本地通道能做的机型直接做掉；需要走厂商话题的机型返回 NotHandled，由上层继续。
+        /// <para>语义与原分散实现一致：宝龙达/UMI 失败即失败；同方 EC 失败不拦，继续尝试厂商通道。</para>
+        /// </summary>
         internal static BoostOutcome ApplyBoost(MechrevoHw hw, bool on)
         {
             if (hw == null)

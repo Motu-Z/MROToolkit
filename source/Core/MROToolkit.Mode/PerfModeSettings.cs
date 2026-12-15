@@ -12,7 +12,7 @@ public sealed record PerfModeSettings
 	public int? Pl4 { get; init; }
 
 	public int? GpuTgp { get; init; }
-
+	// （显卡功耗上限 · 本机字段）： 宝龙达没有 GCU 的 GpuConfigurableTGPTarget
 	public int? GpuPowerLimitW { get; init; }
 
 	public bool? GpuDynamicBoostOn { get; init; }

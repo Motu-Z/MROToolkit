@@ -9,6 +9,15 @@ using MROToolkit.Desktop.Resources;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// ⭐ 「更多开关」/快捷磁贴的共享目录 + 状态 + 下发（两窗共用同一把尺子）✅
+/// <para>⭐ 解决的原问题：分组/名称表在 <c>OriginalStyleWindow.WideMoreSwitches()</c>（530-575 行）里，
+/// 迷你窗只能通过宽屏窗口拿；<c>WideToggleQuickAsync</c> 又直接摸 <c>_backendProbe</c>。</para>
+/// <para>⭐ 现在：目录（<see cref="Groups" />）+ 能力判据（<see cref="Supports" />）+ 状态（<see cref="GetState" />）
+/// + 下发（<see cref="SetAsync" />）都在服务层，窗口只渲染。</para>
+/// <para>⚠️ 迁移点：目录里的中文文案目前仍硬编码在服务层（与原窗口一致）；后续应迁到资源/resx
+/// 或由 ViewModel 注入。⛔ 本骨架不改变任何开关行为。</para>
+/// </summary>
 internal interface IQuickSwitchService
 {
     /// <summary>「更多开关」分组目录（顺序 = 渲染顺序）。</summary>
@@ -17,6 +26,7 @@ internal interface IQuickSwitchService
     /// <summary>全部开关项（扁平，去分组；供磁贴选择器等使用）。</summary>
     IReadOnlyList<QuickSwitchItem> AllItems { get; }
 
+    /// <summary>本机是否支持该开关（与 WinForms 侧 StaticQuick 对齐）；未连接 ⇒ false。</summary>
     bool Supports(string key);
 
     /// <summary>读取开关状态；未连接/读不到 ⇒ false。</summary>
@@ -25,6 +35,7 @@ internal interface IQuickSwitchService
     /// <summary>下发开关目标值；返回后端确认结果。</summary>
     Task<ServiceResult> SetAsync(string key, bool on);
 
+    /// <summary>翻转（先读当前状态，⛔ 不猜）。</summary>
     Task<ServiceResult> ToggleAsync(string key);
 }
 
@@ -92,6 +103,14 @@ internal sealed class QuickSwitchService : IQuickSwitchService
 
     public IReadOnlyList<QuickSwitchItem> AllItems => FlatCatalog;
 
+    /// <summary>
+    /// ⭐ 按 key 取当前语言的显示名（task-33：英文模式快捷开关/更多开关动态标签收口）。
+    /// <para>⚠️ 迷你窗的快捷磁贴目录仍带着旧的中文 name（OriginalStyleWindow.QuickTileCatalog），
+    /// 宽屏只拿到 label 文本；这里按 key 重新取资源，保证 en-US 下显示 English ✅。
+    /// 未登记的 key 回退调用方给的 label（行为不变）。</para>
+    /// </summary>
+    /// <summary>按 key 取当前语言的完整显示名（优先使用更多开关目录里的本地化名称）。</summary>
+    /// <summary>自定义性能按钮可绑定的快捷开关：排除睡眠/省电类。</summary>
     internal static IReadOnlyList<QuickSwitchItem> CustomButtonQuickItems()
     {
         return FlatCatalog
@@ -128,7 +147,9 @@ internal sealed class QuickSwitchService : IQuickSwitchService
 
     internal static string Label(string key, string? fallback = null)
     {
-
+        // ⭐ 中文保持原文：迷你窗目录里的中文短名（强冷/麦克风/息屏…）与「更多开关」里的长名不同，
+        //    zh 下必须沿用调用方 label（行为/文案零变化），只有非中文语言才换成资源里的译名 ✅。
+        //    ⚠️ 调用方没给 label 时（状态栏里带 key 的旧文案）zh 也继续显示 key，保持原文。
         if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase))
         {
             return string.IsNullOrWhiteSpace(fallback) ? (key ?? string.Empty) : fallback!;
@@ -258,7 +279,7 @@ internal sealed class QuickSwitchService : IQuickSwitchService
             // GCU-OSD 是 GCU 自己的 OSD，不是 LM OSD。
             return probe.QuickState("gcuosd");
         }
-
+        // 宝龙达强冷状态在 MechrevoHw.FanBoostActive（本机通道），probe.QuickState 读的是 GCU 字段。
         if (IsBaolongdaFanBoost(key))
         {
             return MechrevoHw.FanBoostActive;
@@ -290,7 +311,7 @@ internal sealed class QuickSwitchService : IQuickSwitchService
         {
             AppConfig.Set("lm_osd_enabled", on ? 1 : 0);
             AppConfig.Flush();
-
+            // 关掉这条路过去没有任何日志：诊断包里只看到“OSD 不弹”，查不到是谁关的。
             Logger.WriteError("[osd] 本地 OSD 总开关=" + (on ? "开" : "关")
                 + "（lm_osd_enabled=" + AppConfig.Get("lm_osd_enabled", 1) + "）");
             if (on)
@@ -340,7 +361,7 @@ internal sealed class QuickSwitchService : IQuickSwitchService
             }
             ok = await probe.SwitchQuickAsync(backendKey, on).ConfigureAwait(false);
             // Wi-Fi / 蓝牙在部分后端没有可靠回读（命令发出但 confirmed=false）；
-
+            // 用户明确点了开关时仍要弹 OSD，否则表现为“点了没反应”。
             bool forceOsd = string.Equals(key, "wifi", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, "bt", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(key, "touchpad", StringComparison.OrdinalIgnoreCase)

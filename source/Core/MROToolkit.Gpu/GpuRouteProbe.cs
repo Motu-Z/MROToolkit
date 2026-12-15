@@ -138,7 +138,7 @@ public static class GpuRouteProbe
 						}
 						DisplayNative.DISPLAYCONFIG_ADAPTER_NAME adapterName = new DisplayNative.DISPLAYCONFIG_ADAPTER_NAME
 						{
-							header =
+							header = 
 							{
 								type = DisplayNative.DISPLAYCONFIG_DEVICE_INFO_TYPE.DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME,
 								size = (uint)Marshal.SizeOf<DisplayNative.DISPLAYCONFIG_ADAPTER_NAME>(),

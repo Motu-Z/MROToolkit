@@ -26,6 +26,7 @@ internal static class PlCustomService
 
 	private static int _reapplyFailures;
 
+	/// <summary>本机是否有可写的功耗设定值（声明表决定）。</summary>
 	internal static bool IsSupported => EcPlCustom.InUse;
 
 	/// <summary>声明表是否给出了 PL4 的写入地址：有才允许界面开放 fPPT 行。</summary>
@@ -55,6 +56,7 @@ internal static class PlCustomService
 
 	internal static int MaxPl4 => EcPlCustom.MaxPl4;
 
+	/// <summary>读当前三个设定值；读不到时给出记住的值，返回值表示这次是否真读到。</summary>
 	internal static bool TryReadOrRemembered(out int pl1, out int pl2, out int pl4)
 	{
 		if (IsSupported && EcPlCustom.TryRead(out pl1, out pl2, out pl4))
@@ -113,6 +115,10 @@ internal static class PlCustomService
 		}
 	}
 
+	/// <summary>
+	/// 软件记忆补写：自定义档仍在选中状态时，把记住的三个值写回 EC。
+	/// <para>EC 里的值已经和记住的一致就不写；返回 true 仅表示这次真的写了。</para>
+	/// </summary>
 	internal static bool TryReapply(out string detail)
 	{
 		detail = string.Empty;

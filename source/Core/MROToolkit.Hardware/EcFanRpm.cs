@@ -2,9 +2,14 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 双风扇转速所在的 EC 字（高字节在前、低字节在后）。
+/// <para>地址由声明表的 fanRpm.params 给出：每台机的转速寄存器并不在同一个偏移上，
+/// 声明缺失时本类不参与任何判断，调用方沿用既有的机型分支。</para>
+/// </summary>
 internal static class EcFanRpm
 {
-
+	/// <summary>本机是否声明了转速字地址。</summary>
 	internal static bool InUse => !string.IsNullOrWhiteSpace(DeclarationRuntime.Param("fanRpm", "mainHigh"));
 
 	internal static int MainHigh => DeclarationRuntime.RegisterAddress("fanRpm", "mainHigh", 0x464);

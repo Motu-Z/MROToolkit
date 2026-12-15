@@ -2,6 +2,12 @@ using System;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 同方机型 A 面 Logo 通道判定：先排除与键盘 PWM 共用寄存器的机型，再看固件能力位与项目码。
+/// <para>0x7AB bit0 = 固件自报的 A-Logo 能力位；项目码 25/26 属同一系列，两者任一成立即认为有。</para>
+/// <para>0x78C bit0 = 单色白键盘、0x766 bit2 = 单区键盘：这两类机型的 0x769-0x76B 接的是键盘 PWM，
+/// 没有独立 A 面 Logo，写进去只会改到键盘灯，因此一律排除。</para>
+/// </summary>
 internal static class EcLogoCapability
 {
     private const int ProjectIdAddress = 0x740;
@@ -12,6 +18,7 @@ internal static class EcLogoCapability
     private static bool _supported;
     private static string _detail = "未采集";
 
+    /// <summary>本机是否有独立 A 面 EC Logo（10 秒缓存：界面线程会反复问）。</summary>
     internal static bool Supported
     {
         get { Resolve(); lock (Gate) { return _supported; } }

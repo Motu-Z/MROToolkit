@@ -8,7 +8,7 @@ namespace MROToolkit.Hardware;
 /// </summary>
 internal static class EcPlCustom
 {
-
+	/// <summary>本机是否有可直接写的功耗设定值寄存器。</summary>
 	internal static bool InUse => !string.IsNullOrWhiteSpace(DeclarationRuntime.Param("plCustom", "pl1"));
 
 	internal static int RegisterPl1 => DeclarationRuntime.RegisterAddress("plCustom", "pl1", 1923);

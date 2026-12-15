@@ -16,7 +16,7 @@ namespace MROToolkit.Hardware;
 
 public class KeyboardRgb : IDisposable
 {
-
+	/// <summary>⭐ 2026-10-19（同方单键 RGB 开机闪烁诊断）：进程启动时刻（只在前 15s 打 HID 时序日志）✅。</summary>
 	private static readonly long BootTick = Environment.TickCount64;
 
 	private record KeyEntry(string Name, int Offset, int Row, int Col);
@@ -231,11 +231,20 @@ public class KeyboardRgb : IDisposable
 
 	public volatile int Brightness = 100;
 
+	/// <summary>
+	/// 2026-10-12（本机原话「亮度是0，所以打开关闭没有变化，把亮度拉高就好了」）：**上一次非 0 的亮度**
+	/// （`brightness=` 这个既有配置键的历史值；见 <see cref="MROToolkit.Hardware.LightingState.NormalizeKeyboardBrightness" />）。
+	/// <para>用途：亮度被（GCU 回读 / 固件接管）压成 0 时抬回**用户自己选过的值**。⛔ 只认 <c>1..100</c>，
+	/// <c>0</c>（坏读数）与 <c>-1</c>（未知）都⛔ 不 latch。</para>
+	/// </summary>
 	private volatile int _kbLastNonZeroBrightness = MROToolkit.Hardware.LightingState.NoKeyboardBrightnessHistory;
 
 	/// <summary>上一次非 0 的亮度（<c>1..100</c>；无历史 = <c>-1</c>）。</summary>
 	public int KbLastNonZeroBrightness => _kbLastNonZeroBrightness;
 
+	/// <summary>
+	/// 2026-10-12：把一条亮度读数 latch 成"上一次非 0 的亮度"。⛔ 非 <c>1..100</c> 一律忽略（幂等）。
+	/// </summary>
 	public void LatchLastNonZeroBrightness(int brightness)
 	{
 		if (LightingState.ShouldLatchLastNonZeroBrightness(brightness))
@@ -244,6 +253,14 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// 2026-10-12（亮度 0 归一化）：把 <see cref="Brightness" /> 抬到"看得见"的值。
+	/// <para>语义全部收在 <see cref="LightingState.NormalizeKeyboardBrightness" />（真值表可离线断言）：
+	/// 有效电源不 On ⇒ 不动；单分区机型（<paramref name="brightnessZeroIsOff" />）⇒ 不动；
+	/// 亮度 ≥ 1 ⇒ 不动；亮度 = 0 ⇒ 抬回上一次非 0 的亮度（没历史则 50%）。</para>
+	/// ⛔ 不改 <c>KbPowerOn</c> / ⛔ 不碰 <c>KbPowerExplicitOff</c> / ⛔ 不发任何硬件命令（调用方决定怎么发）。
+	/// </summary>
+	/// <returns>原本的亮度（调用方据此判断"到底改了没有"）。</returns>
 	public int NormalizeBrightness(int lastNonZeroBrightness, bool effectivePowerOn, bool brightnessZeroIsOff)
 	{
 		int num = Brightness;
@@ -411,10 +428,37 @@ public class KeyboardRgb : IDisposable
 
 	private bool _kbPowerOn = true;
 
+	/// <summary>
+	/// 2026-10-12（键盘灯「有时候控制不了」根因①：门控背离）：用户是否**明确把键盘灯关掉过**
+	/// （UI 开关拨到关 / 亮度拨到 0 / rgb.cfg 里明确写着 <c>kbPower=0</c>）。
+	/// <para>
+	/// 它是 <see cref="MROToolkit.Hardware.LightingState.ResolveEffectiveKbPower"/> 的
+	/// 「硬件不能赢」那一票 —— 这一条正是"用户明确关灯仍然生效"的保证。
+	/// ⚠️ **但它只在硬件/GCU 也报 Off 时才算数**（2026-10-12 用户拍板「键盘灯光也修复」）：
+	/// 硬件报 On 而它还留着，说明这个标记**陈旧**（本机后来用 Fn 把灯点亮了 / 硬件自己开了）
+	/// ⇒ 由 <see cref="ClearKbPowerExplicitOffFromHardware" /> 清掉，⛔ 不许再压住用户的灯。
+	/// </para>
+	/// <para>⛔ 与"配置缺省"无关：默认值 <c>true</c> 只是"rgb.cfg 没有 kbPower 键"的兜底，
+	/// ⛔ 也⛔绝不因硬件回灌（<see cref="KbPowerSyncFromHardware"/>）而置位。</para>
+	/// </summary>
 	public bool KbPowerExplicitOff { get; private set; }
 
 	private bool _loadingConfig;
 
+	/// <summary>
+	/// 2026-10-10（①「安装后灯被熄灭」）：这是 HID 链路上唯一的"用户要不要键盘灯"信号。
+	/// <para>
+	/// ⚠️ 缺省值 true 只是"rgb.cfg 里没有 kbPower 键"的兜底，**不再**等于"用户开了灯" ——
+	/// 「配置缺失时该不该下发」统一由 <see cref="LightingSettingsStore.HasUserLightingIntent"/> 判定：
+	/// 配置缺失（= 从未配置 / 被安装程序删掉）⇒ 一律不下发，硬件上的状态可能是官方控制台或 EC/固件设的，
+	/// LM 不去覆盖才是对的。
+	/// </para>
+	/// <para>
+	/// setter 里顺手写"已配置"标记：能走到赋值的只有用户的开关/效果操作
+	/// （SettingsForm / RgbForm 的点击）。⚠️ 从 rgb.cfg **加载**时不写 —— 那个文件在进程退出时会被
+	/// 无条件 SaveConfig() 写出来（Dispose），存在本身不能代表用户意图。
+	/// </para>
+	/// </summary>
 	public bool KbPowerOn
 	{
 		get
@@ -427,17 +471,27 @@ public class KeyboardRgb : IDisposable
 			if (!_loadingConfig)
 			{
 				LightingSettingsStore.MarkUserLightingIntent("KbPowerOn=" + (value ? "1" : "0"));
-
+				// 2026-10-12（根因①）：能走到这里的就是用户在 UI 上拨了「键盘」开关
+				// （SettingsForm 的 CheckedChanged）⇒ 值本身就是用户意图，**两个方向都记**。
 				KbPowerExplicitOff = !value;
-
+				// ⭐⭐ 2026-10-19（本机：关灯后又自己开）：⭐ 用户意图必须**立刻落盘**
+				//   ⇒ rgb.cfg 的 `kbPower=0/1` 马上写出去（不再只等窗口关闭/进程退出）✅
 				QueueSaveConfig();
 			}
 		}
 	}
 
+	/// <summary>
+	/// 2026-10-12（根因① 的后半句）：硬件/GCU 报键盘电源 = On 时，把它**同步回 LM 状态**，
+	/// 让 UI 反映真实、也让下次恢复按"开"走。
+	/// <para>
+	/// ⚠️ 与 <see cref="KbPowerOn"/> 的 setter 严格区分：这里**不**写"用户意图"标记、
+	/// **不**碰 <see cref="KbPowerExplicitOff"/> —— 它不是用户动作，是硬件回灌；否则会把
+	/// <c>HasUserLightingIntent</c> 的语义污染成"硬件开过灯"。</para>
+	/// </summary>
 	internal void KbPowerSyncFromHardware(bool on)
 	{
-
+		// 用户明确关过 ⇒ 硬件报 On 不改写（否则"关灯后又被硬件状态拉起"）
 		if (on && KbPowerExplicitOff)
 		{
 			return;
@@ -450,6 +504,15 @@ public class KeyboardRgb : IDisposable
 		QueueSaveConfig();
 	}
 
+	/// <summary>
+	/// 2026-10-12（用户拍板「键盘灯光也修复」）：**只**清掉"用户明确关过"那条陈旧标记。
+	/// 用于"LM 缓存已经是 On、只有标记还在"这一种背离 —— 此时
+	/// <see cref="KbPowerSyncFromHardware"/> 那条路会因为 <c>_kbPowerOn == on</c> 而无事可做。
+	/// <para>⛔ 不写"用户意图"标记（<c>HasUserLightingIntent</c> 只认用户动作）；⛔ 不改 <c>_kbPowerOn</c>；
+	/// 只有真的从 true 变 false 时才 <see cref="QueueSaveConfig" />（把 rgb.cfg 里那个 <c>kbPower=0</c>
+	/// 落成 1，避免下次启动又被 <c>LoadConfig</c> 重新置位）。</para>
+	/// </summary>
+	/// <returns>本次是否真的清掉了标记。</returns>
 	internal bool ClearKbPowerExplicitOffFromHardware()
 	{
 		if (!KbPowerExplicitOff)
@@ -1141,9 +1204,9 @@ public class KeyboardRgb : IDisposable
 			buf[offset + 2] = b;
 			int num = offset switch
 			{
-				349 => 345,
-				5 => 29,
-				_ => -1,
+				349 => 345, 
+				5 => 29, 
+				_ => -1, 
 			};
 			if (num >= 0 && num + 2 < 512)
 			{
@@ -1253,6 +1316,9 @@ public class KeyboardRgb : IDisposable
 		return k.Col;
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-19（同方单键 RGB 开机闪烁诊断）：HID 帧流 start/stop 时序日志（仅开机前 15s、非宝龙达）✅。
+	/// </summary>
 	private static void LogBootHid(string message)
 	{
 		if (Environment.TickCount64 - BootTick > 15000)
@@ -1262,7 +1328,7 @@ public class KeyboardRgb : IDisposable
 		MechrevoHw mechrevoHw = Program.hw;
 		if (mechrevoHw != null && mechrevoHw.UsesBaolongda)
 		{
-			return;
+			return; // ⛔ 宝龙达不走 HID 帧流路径（彩虹/只读另有日志）
 		}
 		try
 		{
@@ -1357,6 +1423,11 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// 重新起帧流：画面刚被固件效果顶掉（回自定义模式）时用。
+	/// <para>只调 StartMode 的话，同模式会被当成「已在跑」直接返回，静态效果要等 5 秒保活才补帧，
+	/// 中间那几秒键盘停在固件效果上。</para>
+	/// </summary>
 	public bool RestartMode(int mode, bool persist = false)
 	{
 		lock (_startLock)
@@ -1434,6 +1505,11 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// 程序退出前的收尾：动态刷帧效果切回「单色常亮」，避免帧流一停就停在半帧/乱色。
+	/// 非 HID 单键通道（没有帧流）直接跳过，不碰 EC / 单区固件灯效。
+	/// </summary>
+	/// <returns>是否真的做了切换。</returns>
 	public bool ParkOnStaticBeforeExit()
 	{
 		try
@@ -1517,6 +1593,12 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// 退出前把键盘交还固件：先停帧流，再发一条固件效果帧。
+	/// <para>只停帧流不够 —— 键盘还停在主机接管状态，会一直保持最后一帧（看起来像冻住的颜色），
+	/// 固件自己的灯效不会回来。发一条静态效果帧才能退出接管状态，之后由固件维持。</para>
+	/// </summary>
+	/// <returns>是否真的把交还帧写出去了。</returns>
 	public bool HandBackToFirmware()
 	{
 		_ending = true;
@@ -1538,7 +1620,7 @@ public class KeyboardRgb : IDisposable
 		try
 		{
 			int previous = _activeMode;
-
+			// 用户已经关灯（没在推帧、电源意图也是关）⇒ 不再发效果帧，否则退出时灯又亮起来。
 			if (!KbPowerOn && previous < 0)
 			{
 				Logger.WriteError("[hid-fx] 退出交还跳过（灯是关的 · activeMode=" + previous + "）");
@@ -1551,6 +1633,8 @@ public class KeyboardRgb : IDisposable
 			{
 				return false;
 			}
+			// [0, 8, 2, effect, speed, light, colorIndex, direction, save]：Control=2 键盘、Save=0 不写 eFlash。
+			// 交还的是固件自带动画（呼吸 + 内置配色），不依赖用户色槽，避免退出后停在某个被改过的单色上。
 			bool ok;
 			lock (_lock)
 			{
@@ -3000,21 +3084,21 @@ public class KeyboardRgb : IDisposable
 	{
 		return zoneCount switch
 		{
-			1 => 0,
-			2 => (row > 3) ? 1 : 0,
-			3 => (row > 1) ? ((row <= 4) ? 1 : 2) : 0,
-			4 => (row != 0) ? ((row <= 2) ? 1 : ((row <= 4) ? 2 : 3)) : 0,
-			5 => (row != 0) ? ((row == 1) ? 1 : ((row == 2) ? 2 : ((row <= 4) ? 3 : 4))) : 0,
+			1 => 0, 
+			2 => (row > 3) ? 1 : 0, 
+			3 => (row > 1) ? ((row <= 4) ? 1 : 2) : 0, 
+			4 => (row != 0) ? ((row <= 2) ? 1 : ((row <= 4) ? 2 : 3)) : 0, 
+			5 => (row != 0) ? ((row == 1) ? 1 : ((row == 2) ? 2 : ((row <= 4) ? 3 : 4))) : 0, 
 			6 => row switch
 			{
-				4 => 4,
-				3 => 3,
-				2 => 2,
-				1 => 1,
-				0 => 0,
-				_ => 5,
-			},
-			_ => 0,
+				4 => 4, 
+				3 => 3, 
+				2 => 2, 
+				1 => 1, 
+				0 => 0, 
+				_ => 5, 
+			}, 
+			_ => 0, 
 		};
 	}
 
@@ -3460,7 +3544,9 @@ public class KeyboardRgb : IDisposable
 
 	public void QueueSaveConfig()
 	{
-
+		// 2026-10-10（① 安装后灯被熄灭）：QueueSaveConfig 的全部调用点都是用户的灯光操作
+		// （RgbForm/SettingsForm 的点击、拖拽），⛔ 与本类 Dispose() 里那次无条件 SaveConfig 不同，
+		// 因此这里可以安全地记下"用户明确设置过灯效"（否则纯 HID 用户永远等不到标记）。
 		LightingSettingsStore.MarkUserLightingIntent("QueueSaveConfig");
 		lock (_configLock)
 		{
@@ -3499,7 +3585,8 @@ public class KeyboardRgb : IDisposable
 		{
 			if (File.Exists(ConfigPath))
 			{
-
+				// 2026-10-10（① 安装后灯被熄灭）：加载阶段不写"用户已配置"标记
+				//（rgb.cfg 会被退出时的 SaveConfig 无条件写出来，不能当作用户意图）。
 				_loadingConfig = true;
 				try
 				{
@@ -3564,7 +3651,9 @@ public class KeyboardRgb : IDisposable
 					break;
 				case "brightness":
 					Brightness = Math.Clamp(result, 0, 100);
-
+					// 2026-10-12（亮度 0 归一化）：这是"上一次非 0 的亮度"的**持久化来源** ——
+					// rgb.cfg 里那个 brightness 键本来就是用户上次调的值（见 SerializeConfig），
+					// 所以 ⛔ 不新造配置键，只在这里把非 0 的历史 latch 住。
 					LatchLastNonZeroBrightness(Brightness);
 					break;
 				case "targetFps":
@@ -3680,12 +3769,14 @@ public class KeyboardRgb : IDisposable
 					break;
 				case "kbPower":
 					KbPowerOn = result != 0;
-
+					// 2026-10-12（根因①）：读到的 0 就是"用户明确关过"的另一条证据来源（与 setter 同一票），
 					// 必须在 _loadingConfig 期间也记上 —— 它决定"硬件报 On 也不能自动开灯"。
 					KbPowerExplicitOff = result == 0;
-
+					// 2026-10-10（① 安装后灯被熄灭）：rgb.cfg 里**明确写着 kbPower=0** 只可能来自用户的关灯动作
 					// （SerializeConfig 的缺省写出恒为 1，退出时那次无条件 SaveConfig 也只会写 1），
-
+					// 因此这是"用户明确选择"的可靠证据，而不是"文件存在"这种猜测 ⇒ 情况 C：
+					// 即使用户从没碰过其它灯光 UI，也必须按他的意愿恢复成"关"，⛔ 不能被当成"从未配置"。
+					// ⚠️ 只在读到的值为 0 时写标记；值为 1 与默认值不可区分，故不作证据。
 					if (result == 0)
 					{
 						LightingSettingsStore.MarkUserLightingIntent("rgb.cfg kbPower=0（用户明确关过键盘灯）");

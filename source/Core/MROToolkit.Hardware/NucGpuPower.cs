@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using MROToolkit.Gpu;
 using MROToolkit.Gpu.NVidia;
 
@@ -77,6 +77,7 @@ internal static class NucGpuPower
         {
         }
 
+        // 30 系 NUC 的原厂 TGP 上限通常是 80/105W：差值 <= 25W 视为
         // 固定基础 TGP + 纯 Dynamic Boost；差值更大才允许 cTGP 下调。
         bool fullPower = !hasBounds || (maximum - minimum) <= 25;
         int dbCap = hasBounds ? Math.Clamp(maximum - minimum, 5, 35) : 25;
@@ -102,7 +103,7 @@ internal static class NucGpuPower
         }
         int dbValue = dbOn ? Math.Clamp(db, 0, dbCap) : 0;
         int totalTarget = Math.Clamp(baseTgp + dbValue, 0, 255);
-
+        // 原厂顺序：TGP 偏移 → DB 额度 → DB 总目标 → 控制位。
         ok &= WriteAndConfirm(CtgpOffsetAddress, offset, out string offsetDetail);
         ok &= WriteAndConfirm(DbMaxAddress, dbValue, out string dbDetail);
         ok &= WriteAndConfirm(DbTotalAddress, totalTarget, out string flagDetail);

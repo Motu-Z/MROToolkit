@@ -6,7 +6,10 @@ namespace MROToolkit.Hardware;
 
 internal sealed class PowerWallVerifier
 {
-
+	/// <summary>
+	/// 2026-10-09（NVML 原生崩溃修复）：本地功耗采样链已降级停用时，UI 明确显示「不可用」，
+	/// 既不显示旧瓦数（假数字），也不显示「需要一段持续高负载才能判定」这种会误导人的未知文案。
+	/// </summary>
 	internal const string UnavailableText = "功耗墙判定不可用（本地功耗采样已停用，稍后自动重试）";
 
 	internal static readonly TimeSpan Window = TimeSpan.FromSeconds(60L);
@@ -121,9 +124,9 @@ internal sealed class PowerWallVerifier
 			double? num = AverageWattsCore();
 			return powerWallVerdict switch
 			{
-				PowerWallVerdict.Enforced => $"功耗墙生效中（{Window.TotalSeconds:F0}s 均值 {num.Value:F1}W / 上限 {_limitWatts}W）",
-				PowerWallVerdict.NotEnforced => $"功耗墙未生效：{Window.TotalSeconds:F0}s 均值 {num.Value:F1}W 超过上限 {_limitWatts}W",
-				_ => "功耗墙状态未知（需要一段持续高负载才能判定）",
+				PowerWallVerdict.Enforced => $"功耗墙生效中（{Window.TotalSeconds:F0}s 均值 {num.Value:F1}W / 上限 {_limitWatts}W）", 
+				PowerWallVerdict.NotEnforced => $"功耗墙未生效：{Window.TotalSeconds:F0}s 均值 {num.Value:F1}W 超过上限 {_limitWatts}W", 
+				_ => "功耗墙状态未知（需要一段持续高负载才能判定）", 
 			};
 		}
 	}

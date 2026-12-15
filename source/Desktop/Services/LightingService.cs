@@ -9,17 +9,29 @@ using MROToolkit.Desktop.Services;
 using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>⭐ 灯光通道 topic 常量（与生产代码 <c>MqttTopics</c> 同源；铰链/同步目前只有字面量）。</summary>
 internal static class LightingTopics
 {
     internal const string Keyboard = MqttTopics.KeyboardCtrl;
     internal const string Lightbar = MqttTopics.LightbarCtrl;
     internal const string Logo = MqttTopics.LogoLightCtrl;
 
+    /// <summary>⚠️ 生产侧尚无 <c>MqttTopics</c> 常量（BackendProbe 里也是字面量）⇒ 先在此集中。</summary>
     internal const string Hinge = "HidLightbar_Hinge/Ctrl";
 
+    /// <summary>⚠️ 同 <see cref="Hinge" />。</summary>
     internal const string Sync = "HidLightbar_Sync/Ctrl";
 }
 
+/// <summary>
+/// ⭐ 灯光域（通道设置持久化 + 自动关灯 + 灯效下发；两窗共享）✅
+/// <para>⭐ 解决的原问题：<c>WideLightIdleOptions()/WideLightIdleSeconds()/WideSetLightIdleSeconds()</c>
+/// /<c>WideLightOffOnBattery()</c> 与 <c>WideMoreSwitches()</c> 混在宽屏窗口里；迷你窗无法独立取用。</para>
+/// <para>⭐ 通道设置仍复用生产 <see cref="LightingSettingsStore" />（⛔ 不复制解析/写盘逻辑）；
+/// 灯效下发复用 <see cref="BackendProbe" /> 的既有封装（它内部已处理 ARGB/单色判定）。</para>
+/// <para>⚠️ 迁移点：<c>ReconcileLightingPowerAsync()</c>（离电/空闲熄灭的实际下发与定时器）仍在窗口；
+/// 本服务只负责配置落盘，避免把灯效电源状态机搬进共享层。</para>
+/// </summary>
 internal interface ILightingService
 {
     /// <summary>读通道设置（不存在时返回默认值，与 <see cref="LightingSettingsStore.Load" /> 同语义）。</summary>
@@ -28,10 +40,13 @@ internal interface ILightingService
     /// <summary>尝试读通道设置（不存在/读失败 ⇒ false）。</summary>
     bool TryLoadChannel(string topic, out LightChannelSettings settings);
 
+    /// <summary>保存通道设置（用户操作路径；会记“用户明确设置过灯光”标记）。</summary>
     void SaveChannel(string topic, LightChannelSettings settings);
 
+    /// <summary>保存通道电源开关（会写 powerexplicit=1，仅用户点击时调用）。</summary>
     void SaveChannelPower(string topic, bool powerOn, string trigger);
 
+    /// <summary>用户是否明确设置过灯光（安装/升级后不覆盖硬件状态的前提）。</summary>
     bool HasUserLightingIntent { get; }
 
     /// <summary>自动关灯可选项（与 WinForms SettingsForm 的表同源）。</summary>
@@ -91,16 +106,28 @@ internal interface ILightingService
     /// <summary>灯光电源意图：能力判定 + 单通道开关。</summary>
     Task<ServiceResult> ApplyLightPowerIntentAsync(SetLightPowerIntent intent);
 
+    /// <summary>
+    /// 键盘灯开关的**界面状态**（只读）：<c>null</c> = 该后端没有可用的读数来源。
+    /// <para>EC 单区/白光回读寄存器；EC 模式的 HID 单键没有回读通道 ⇒ 用 HID 电源镜像，
+    /// 镜像也没有时按"用户是否显式关过"决定（⛔ 不把"读不到"显示成关）。</para>
+    /// </summary>
     bool? ResolveKeyboardSwitchState();
 
     /// <summary>按 Logo 灯的控制通道回读电源。EC 读不到时保留未知状态。</summary>
     bool? ResolveLogoSwitchState(bool? reportedPower);
 
+    /// <summary>
+    /// 键盘灯**真实回读**（只读）：只有 EC 单区/白光有回读通道。
+    /// <para>EC 模式的 HID 单键没有回读，返回 false（调用方据此跳过"保活"，⛔ 不拿镜像当硬件真值）。</para>
+    /// </summary>
     bool TryReadKeyboardPowerReadback(out bool on);
+
+    // ── 灯光设置读写：界面层只通过这里取/存，⛔ 不直接摸硬件侧的设置存储 ──
 
     /// <summary>读取通道保存的效果名（无配置 ⇒ 返回 <paramref name="defaultEffect"/>）。</summary>
     string LoadChannelEffect(string topic, string defaultEffect);
 
+    /// <summary>读取通道保存的电源状态：当前值 + 是否用户显式设置过。</summary>
     (bool PowerOn, bool PowerExplicit) LoadChannelPower(string topic);
 
     /// <summary>保存通道效果（只改 Effect，其余字段保留）。</summary>
@@ -111,11 +138,20 @@ internal interface ILightingService
 
     /// <summary>通道保存的效果是否等于给定值（大小写不敏感）。</summary>
 
+    /// <summary>
+    /// 灯光通道能力（门控：声明 → 探针 → 旧判据），并同步打一次门控影子日志。
+    /// <para>⭐ 界面层只问这一句，⛔ 不直接引用门控/能力位类型。</para>
+    /// </summary>
+    /// <param name="topic">灯光通道（见 <see cref="LightingTopics"/>）。</param>
+    /// <param name="legacySupport">旧判据的结果（门控 Unknown 时回退用）。</param>
+    /// <param name="callSite">影子日志的调用点标签（诊断包按它统计一致率）。</param>
     bool ResolveChannelSupport(string topic, bool legacySupport, string callSite);
 
     /// <summary>只补一条通道影子日志（不下发、不求值），用于欢迎模式等旁路。</summary>
     void LogChannelShadow(string topic, bool legacySupport, string callSite, string kind = "visibility");
     bool ChannelEffectIs(string topic, string effect);
+
+    // ── EC 模式的键盘通道（只读事实 + 下发入口）：界面层只问这里，⛔ 不直接引用 EC 键盘驱动类型 ──
 
     /// <summary>EC 模式（无 GCU）是否接管键盘灯。</summary>
     bool EcKeyboardActive { get; }
@@ -278,7 +314,7 @@ internal sealed class LightingService : ILightingService
         int normalized = Math.Max(0, seconds);
         AppConfig.Set(IdleSecondsKey, normalized);
         AppConfig.Flush();
-
+        // 用户显式改设置 ⇒ 以本地为准推送；真正的关灯由窗口空闲计时器对所有通道执行。
         SyncHardwareLightIdleTimer(userChanged: true);
         try
         {
@@ -320,7 +356,7 @@ internal sealed class LightingService : ILightingService
 
     public void ApplyHardwareLightIdleTimer()
     {
-
+        // 启动/唤醒重放：自动关灯档位是用户设置过的（配置键存在）就以本地记忆为准下发，
         // 包括“关闭”（0）也要下发，否则固件会用自己的默认值把灯关掉；从没设置过才保持不动。
         bool hasSaved = AppConfig.Get(IdleSecondsKey, -1) >= 0;
         SyncHardwareLightIdleTimer(userChanged: hasSaved);
@@ -368,6 +404,11 @@ internal sealed class LightingService : ILightingService
         }
     }
 
+    /// <summary>
+    /// 把空闲关灯时间同步到后端（GCU 的该字段按秒计数）。
+    /// <para>⭐ 只有用户显式改设置才无条件推送；启动/刷新时若后端值更长，采用后端值，
+    /// 避免把"10 分钟"悄悄改成"10 秒"导致灯效很快停掉。</para>
+    /// </summary>
     private void SyncHardwareLightIdleTimer(bool userChanged)
     {
         try
@@ -384,7 +425,7 @@ internal sealed class LightingService : ILightingService
             int seconds = AppConfig.Get(IdleSecondsKey, 0);
             if (seconds > 0 && !LightingIdleTimerPolicy.IsKnown(seconds))
             {
-
+                // 本地值不在档位表内（历史版本写坏过）⇒ 归一到不超过它的最大合法档，避免一直"10 小时"。
                 int snapped = LightingIdleTimerPolicy.Snap(seconds);
                 AppConfig.Set(IdleSecondsKey, snapped);
                 AppConfig.Flush();
@@ -659,7 +700,7 @@ internal sealed class LightingService : ILightingService
                 || string.Equals(intent.Topic, LightingTopics.Hinge, StringComparison.Ordinal);
             bool localSupported = intent.Topic switch
             {
-
+                // Intel NUC/UMI 的灯带走本地 UmiLightbar，⛔ 不能进 ITE 通道。
                 LightingTopics.Lightbar => LocalLightbarSupported && probe.Hw?.IsIntelNucMachine != true,
                 LightingTopics.Logo => LocalLogoSupported,
                 LightingTopics.Hinge => GcuEcExperimental.LocalHingeLight,
@@ -674,7 +715,7 @@ internal sealed class LightingService : ILightingService
             }
             if (plan == LightingChannelPlan.LocalChannel)
             {
-
+                // ⭐ EC/本地模式（没有 GCU 服务）：灯带/Logo/铰链的灯效走本地 HID 通道。
                 // 以前这里直接判失败 ⇒ 界面显示"已保存，但设备未确认"，而灯带其实完全没下发。
                 bool localOk = TryApplyLocalLightChannel(intent.Topic, intent.Effect, true, intent.Light,
                     intent.Speed, intent.ColorArgb, out string localDetail);
@@ -792,7 +833,7 @@ internal sealed class LightingService : ILightingService
 
         if (LightPreviewMode.Enabled)
         {
-
+            // 预览版：所有灯光通道都按可用显示，便于在没有灯带/LOGO 的机器上截图。
             return true;
         }
         FeatureId? feature = FeatureForLightTopic(topic);

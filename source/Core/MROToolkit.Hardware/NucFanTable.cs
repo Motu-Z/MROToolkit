@@ -39,6 +39,7 @@ internal static class NucFanTable
         public byte MaxDuty => GpuDuty[15];
     }
 
+    // 官方 30 系 NUC/UMI 三档默认表；性能档/平衡档/静音档必须有不同占空比上限。
     private static readonly ModeTable Office = new()
     {
         Name = "Office",
@@ -89,6 +90,7 @@ internal static class NucFanTable
         return ok && isolated;
     }
 
+    /// <summary>按模式应用官方默认表：静音=Office、平衡=Gaming、狂暴/极致=Turbo。</summary>
     internal static bool TryApplyDefaultMode(int visualMode, out string detail)
     {
         detail = "";
@@ -106,7 +108,7 @@ internal static class NucFanTable
         }
         _lastDefault = table;
         bool ok = ApplyTable(table, out detail);
-
+        // 切回官方默认表时同时交还 FanIsolated，避免上一次自定义曲线留下独立输出位。
         bool isolated = TrySetFanIsolated(false, out string isolatedDetail);
         detail += " · " + isolatedDetail;
         return ok && isolated;
@@ -122,6 +124,7 @@ internal static class NucFanTable
             return true;
         }
 
+        // 官方顺序：APExist → latch 预脉冲 → AP Active → 写表 → 写 max/ctrl → latch 提交。
         if (TryRead(ApOemByte, out int ap))
         {
             TryWrite(ApOemByte, ap | 0x01);
@@ -148,7 +151,7 @@ internal static class NucFanTable
         for (int i = 0; i < 13; i++) ok &= TryWrite(GpuDutyBase + i, i == 0 ? 0 : table.GpuDuty[i]);
 
         int maxDuty = table.MaxDuty;
-        int ctrl = Math.Max(maxDuty, 160);
+        int ctrl = Math.Max(maxDuty, 160); // 官方活动控制字节至少 0xA0，绝不能写 0/1/2/3。
         ok &= TryWrite(GpuMax1, maxDuty);
         ok &= TryWrite(GpuMax2, maxDuty);
         ok &= TryWrite(TableCtrl, ctrl);
@@ -212,6 +215,7 @@ internal static class NucFanTable
         return ok;
     }
 
+    /// <summary>本机是否有独立 GPU 表：声明表 fanCurve.params.gpuCurve 写 0 表示只有一路 PWM，GPU 表不写。</summary>
     internal static bool GpuCurveSupported
         => !string.Equals(DeclarationRuntime.Param("fanCurve", "gpuCurve"), "0", StringComparison.Ordinal);
 

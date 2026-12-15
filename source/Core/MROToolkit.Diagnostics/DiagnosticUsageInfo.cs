@@ -1,10 +1,15 @@
+// ⭐⭐ 2026-10-18（本机：遥测里 CPU/GPU 后面的占用率显示不对）：
+//   ⭐ 新增诊断节「占用率来源明细」—— ⭐ 只读 ✅
 //
-
+// ⭐ 目的：⭐ 让下一份诊断包**一眼定位**：
 //   ① CPU 占用率的**实际来源**（性能计数器 % Processor Utility / % Processor Time / GetSystemTimes 差值 / GCU 兜底）；
 //   ② GPU 占用率的**实际来源 + engine**（NVML nvmlDeviceGetUtilizationRates().gpu = graphics/core 判据；
-
+//      LHM GPU Load；GCU 兜底）以及 NVML 同快照的 memory 控制器利用率（⚠️ 仅诊断参考，⛔ 不当核心占用）；
 //   ③ 新鲜度（数据年龄 / 上次真实采样间隔 / 是否过期）。
 //
+// ⚠️ 全程**只读**：⛔ 不写硬件/配置/注册表；⛔ 不触发新的 LHM 采样；⭐ NVML 部分只读上次快照（⛔ 不加原生调用）。
+// ⚠️ 每项独立 try/catch ⇒ ⛔ 单点失败不影响诊断包其余部分 ✅。
+// ⚠️ 行尾：纯 LF（与 DiagnosticCpuTempInfo / DiagnosticBaolongdaInfo 一致）✅。
 
 using System;
 using System.Text;
@@ -12,6 +17,7 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Diagnostics;
 
+/// <summary>⭐ 诊断包「占用率来源明细」一节 —— ⭐ **只读** ✅。</summary>
 internal static class DiagnosticUsageInfo
 {
 	internal const string SectionTitle = "[占用率来源明细（只读）]";
@@ -36,6 +42,7 @@ internal static class DiagnosticUsageInfo
 		return sb.ToString();
 	}
 
+	/// <summary>⭐ CPU 占用：⭐ 实际来源 + 值 + 新鲜度 + 采样间隔 + 兜底状态 ✅。</summary>
 	private static void AppendCpu(StringBuilder sb, bool includeGcu)
 	{
 		sb.AppendLine("  ── CPU 占用 ──");
@@ -58,6 +65,7 @@ internal static class DiagnosticUsageInfo
 		}
 	}
 
+	/// <summary>⭐ GPU 占用：⭐ 实际来源 + engine + 值 + 新鲜度 + NVML 原始细节（⭐ memory 利用率仅参考）✅。</summary>
 	private static void AppendGpu(StringBuilder sb)
 	{
 		sb.AppendLine("  ── GPU 占用 ──");
@@ -80,6 +88,7 @@ internal static class DiagnosticUsageInfo
 		}
 	}
 
+	/// <summary>⭐ NVML 原始细节：⭐ 同快照 memory 控制器利用率（⚠️ 仅参考）+ 句柄/返回码/TTL ✅。</summary>
 	private static void AppendNvmlDetail(StringBuilder sb)
 	{
 		try
@@ -103,6 +112,7 @@ internal static class DiagnosticUsageInfo
 		}
 	}
 
+	/// <summary>⭐ LHM GPU 负载候选（⭐ 只在非 NVIDIA 机型有意义：NVIDIA 机型 LHM 的 GPU 那支被关）✅。</summary>
 	private static void AppendLhmDetail(StringBuilder sb)
 	{
 		try
@@ -124,6 +134,7 @@ internal static class DiagnosticUsageInfo
 		}
 	}
 
+	/// <summary>⭐ 判据 / 基准 / 取不到时显示「—」的约定 ✅。</summary>
 	private static void AppendConclusion(StringBuilder sb)
 	{
 		sb.AppendLine("  ── 判据 / 对照基准 ──");
@@ -134,6 +145,7 @@ internal static class DiagnosticUsageInfo
 		sb.AppendLine("    · ⚠️ 取不到值 ⇒ 主界面/悬浮窗显示「—」，⛔ **不显示 0% 冒充**（⭐ 0% 只在「确实空闲」时才会出现 ✅）");
 	}
 
+	/// <summary>⭐ 占用率值 → 人读文本（⭐ 不新鲜 ⇒ 「—」✅）。</summary>
 	private static string DescribeUsage(int? value, bool fresh)
 	{
 		if (!fresh || !value.HasValue)
@@ -143,16 +155,19 @@ internal static class DiagnosticUsageInfo
 		return value.Value + "%";
 	}
 
+	/// <summary>⭐ 来源 → 人读文本（⭐ 空 = 还没采到 ✅）。</summary>
 	private static string DescribeSource(string source)
 	{
 		return string.IsNullOrEmpty(source) ? "（还没有来源）" : source;
 	}
 
+	/// <summary>⭐ 毫秒 → 「距离现在多久」文本（⭐ -1 = 未知）✅。</summary>
 	private static string DescribeAge(long ageMs)
 	{
 		return (ageMs < 0L) ? "未知" : ((ageMs / 1000.0).ToString("F1") + "s");
 	}
 
+	/// <summary>⭐ 采样间隔 → 人读文本 ✅。</summary>
 	private static string DescribeInterval(int intervalMs)
 	{
 		return (intervalMs <= 0) ? "未知" : (intervalMs + "ms");

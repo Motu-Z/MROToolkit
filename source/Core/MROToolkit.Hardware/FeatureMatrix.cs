@@ -76,9 +76,9 @@ public sealed class FeatureMatrix
 		}
 		return featureBitDefinition.Missing switch
 		{
-			FeatureMissingPolicy.VendorConstantOn => true,
-			FeatureMissingPolicy.VendorConstantNonCommercial => !IsCommercial,
-			_ => false,
+			FeatureMissingPolicy.VendorConstantOn => true, 
+			FeatureMissingPolicy.VendorConstantNonCommercial => !IsCommercial, 
+			_ => false, 
 		};
 	}
 

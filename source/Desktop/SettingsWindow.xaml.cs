@@ -107,7 +107,7 @@ public partial class SettingsWindow : Window
 
 		string tag = item.Tag as string ?? "auto";
 		MROToolkit.AppConfig.Set("kbd_kind_override", tag);
-
+		// 立刻重探一次，免得用户改完还得重启才生效。
 		try { WpfBackend.MarkEcKeyboardActive(); } catch { }
 		Status("键盘灯类型纠偏：" + item.Content);
 	}
@@ -126,6 +126,10 @@ public partial class SettingsWindow : Window
         }));
     }
 
+    /// <summary>
+    /// ⭐ 外设电量：与旧版 <c>RefreshPeripheralsBattery</c> 同一时机（设置页可见后延迟 2.5s、后台读一次）。
+    /// <para>⛔ 不新增定时器/高频轮询；服务内部 60s 缓存，失败或没有设备时卡片保持隐藏。</para>
+    /// </summary>
     private void SchedulePeripheralBatteryRefresh()
     {
         if (_peripheralRefreshScheduled)
@@ -140,7 +144,7 @@ public partial class SettingsWindow : Window
     {
         try
         {
-
+            // 旧版 SettingsForm 在界面显示后 Task.Delay(2500) 再调 RefreshPeripheralsBattery，
             // 这里沿用同一延迟，避免和设置页自身的加载/主题/后端刷新抢资源。
             await Task.Delay(2500);
             if (!IsVisible)
@@ -154,7 +158,7 @@ public partial class SettingsWindow : Window
         }
         catch
         {
-
+            // 读取失败（无蓝牙/HID 权限、无设备等）：保持卡片隐藏，⛔ 不弹错
             TryHidePeripheralCard();
         }
     }
@@ -315,7 +319,7 @@ public partial class SettingsWindow : Window
         {
             return;
         }
-
+        // 档位只决定行内项目，电池开关保持用户当前勾选。
         int mask = OverlayWindow.PresetFor(OverlayValues().Mode) | (SelectedItemMask() & OverlayWindow.ItemBattery);
         MROToolkit.AppConfig.Set("overlay_items", mask | OverlayWindow.ItemsMarker);
         ApplyItemChecks(mask);
@@ -785,7 +789,7 @@ public partial class SettingsWindow : Window
         string? saved = MROToolkit.Mode.ModeSystemSnapshot.Get(field);
         if (string.IsNullOrWhiteSpace(saved))
         {
-
+            // 从未记录和「记录了 0（不限频）」必须在显示上分开，否则用户以为这里什么都没写。
             return WpfStrings.L(
                 "—  未记录（第一次要改它时，自动记录当时的系统值）",
                 "—  Not captured yet (captured automatically the first time this field has to change)");
@@ -1687,7 +1691,7 @@ public partial class SettingsWindow : Window
             }
             else
             {
-
+                // 记忆归硬件层（GCU/EC 各自下发成功即落盘）⇒ 界面只显示结果，⛔ 不写配置。
                 Status(requested ? WpfStrings.DisplayResponseOn : WpfStrings.DisplayResponseOff);
             }
         }

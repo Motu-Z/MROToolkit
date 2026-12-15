@@ -40,6 +40,7 @@ internal static class UefiDisplayModeDiagnostics
 
 	private static long _pendingRouteCacheAt;
 
+	// 2026-10-13：读取失败标志独立成位。旧实现失败时把时间戳存成 -now-1，
 	// 使 `now - cacheAt < 5000` 永远不成立 ⇒ 失败情形下缓存永不命中、UI 每次刷新都读固件。
 	private static bool _pendingRouteCacheReadFailed;
 
@@ -90,6 +91,11 @@ internal static class UefiDisplayModeDiagnostics
 		return ok;
 	}
 
+	/// <summary>
+	/// 2026-10-13：清空 5 秒缓存，让下一次 UI 刷新真的去读固件。
+	/// 用途：刚下发一次显卡模式切换时，缓存里很可能是「下发之前」的旧读数；
+	/// 用它判定「待生效已满足」会让按钮高亮与「重启以应用」标签互相打架。
+	/// </summary>
 	internal static void InvalidatePendingRouteCache()
 	{
 		_pendingRouteCacheAt = 0L;
@@ -227,7 +233,7 @@ internal static class UefiDisplayModeDiagnostics
 			default:
 			{
 				byte value = array[98];
-
+				// 2026-10-05 fix: 平台原先被写死成 Intel，导致 AMD 机器上
 				// Direct(1) 被误标成 IgpuOnly、Hybrid(0) 被标成 unrecognized。
 				GpuRoute? gpuRoute = GpuRouteInference.DecodeOemDisplayMode(value, isAmd);
 				return $"NVRAM display byte @0x{98:X}={value} (len={firmwareEnvironmentVariableW}, {(isAmd ? "amd" : "intel")}-decoded={gpuRoute?.ToString() ?? "unrecognized"}; offset unverified)";

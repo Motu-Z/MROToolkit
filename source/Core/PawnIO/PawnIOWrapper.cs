@@ -174,7 +174,7 @@ public sealed class PawnIOWrapper : IDisposable
 		byte[]? array3 = ((num2 > 0) ? new byte[num2 * 8] : null);
 		if (!DeviceIoControl(_safe!, Ctl.Execute, array, (uint)array.Length, array3, (uint)(array3?.Length ?? 0), out var ret, IntPtr.Zero) || !HasCompleteOutput(ret, num2))
 		{
-
+			// ⭐ 仪表化：记录失败原因（Win32 错误码）—— ⛔ 不改变控制流 ✅
 			LastError = Marshal.GetLastWin32Error();
 			return false;
 		}

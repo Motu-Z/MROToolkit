@@ -97,7 +97,7 @@ internal static class ShellPersonalization
 			bool flag = (GetTaskbarState() & 1) != 0 == autoHide;
 			if (!flag)
 			{
-
+				// Windows 11 有时第一次 ABM_SETSTATE 只改状态不重排任务栏，补发一次。
 				SHAppBarMessage(10u, ref pData);
 				Thread.Sleep(180);
 				flag = (GetTaskbarState() & 1) != 0 == autoHide;
@@ -142,7 +142,7 @@ internal static class ShellPersonalization
 			{
 				key?.SetValue("Settings", settings, RegistryValueKind.Binary);
 			}
-
+			// 通知 Explorer 重新读取任务栏设置。
 			SendMessageTimeout(65535, 26u, 0, "TraySettings", 2u, 100u, out var _);
 			Thread.Sleep(120);
 			bool now = (GetTaskbarState() & 1) != 0;

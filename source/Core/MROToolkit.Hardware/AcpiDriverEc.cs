@@ -5,6 +5,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// UWACPIDriver 的 EC IOCTL 通道。NUC/UMI 原厂地址通过 \\.\ACPIDriver 读写，
+/// 比 LPC mailbox 更接近原厂控制台的行为。
+/// </summary>
 internal static class AcpiDriverEc
 {
     private const uint GenericRead = 0x80000000;
@@ -161,7 +165,7 @@ internal static class AcpiDriverEc
 
     internal static bool TryWriteByte(int address, int value)
     {
-
+        // 第一次写 EC 之前存一份 0x700..0x7FF 基线，12 秒后自动对比。
         if (address < 0 || address > ushort.MaxValue || value < 0 || value > 255)
         {
             return false;
@@ -178,7 +182,7 @@ internal static class AcpiDriverEc
             BitConverter.GetBytes((uint)value).CopyTo(input, 4);
             byte[] output = new byte[4];
             bool ok = DeviceIoControl(handle, IoctlEcWrite, input, 8, output, 4, out _, IntPtr.Zero);
-
+            // 写寄存器追踪：同一「地址+值」只记一行，翻日志就能看出我们到底动了哪个字节。
             string mark = "ecw-" + address + "-" + value;
             if (Logger.TryMarkChanged(mark, mark))
             {

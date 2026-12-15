@@ -7,6 +7,18 @@ using System.Text;
 
 namespace MROToolkit;
 
+/// <summary>
+/// 2026-10-09（exportperm）：设置的一键导出 / 一键导入（zip）。
+///
+/// 背景：用户设置只落在两处，此前除了单代 config.json.bak 没有任何导出/导入：
+///   - %APPDATA%\MROToolkit\：config.json（+ .bak）、rgb.cfg、lightbar.cfg、keyboard.cfg、lhm_sensors.txt；
+///   - %ProgramData%\MROToolkit\：config.json（+ .bak，机器级回退副本，AppConfig 日志里
+///     "Config loaded from C:\ProgramData\MROToolkit\config.json" 指的就是这份）。
+///
+/// 本类只处理**用户设置**：日志（log.txt / crash.txt）与诊断产物一律不进备份包。
+/// 导入是"按文件整体覆盖 + 覆盖前先备份"，不做逐键合并；键的作用域语义
+/// （ModelScopedConfig / AppConfig 的机型作用域键）完全不在这里解释，交给下次启动的 LM 去读。
+/// </summary>
 internal static class SettingsBackup
 {
 	/// <summary>备份包里的恢复说明（导入时不会被还原到磁盘）。</summary>
@@ -17,6 +29,7 @@ internal static class SettingsBackup
 
 	internal const string ProgramDataEntryFolder = "ProgramData";
 
+	/// <summary>导入前自动备份现有设置时用的目录名前缀（最终形如 userdata-backup-20261009-200000）。</summary>
 	internal const string BackupFolderPrefix = "userdata-backup-";
 
 	/// <summary>%APPDATA%\MROToolkit 里参与备份的设置文件（缺失即跳过，并在 README 与结果里如实列出）。</summary>
@@ -177,6 +190,7 @@ internal static class SettingsBackup
 		return "MRT-设置备份-" + timestamp.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".zip";
 	}
 
+	/// <summary>默认保存/打开目录：桌面 → 下载 → 文档 → 程序目录（与诊断包导出的取向一致）。</summary>
 	internal static string ResolveDefaultDirectory()
 	{
 		string folderPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -197,6 +211,7 @@ internal static class SettingsBackup
 		return AppContext.BaseDirectory;
 	}
 
+	/// <summary>把两处设置文件打成一个 zip（含 README-restore.txt）。失败即抛，由调用方如实报错。</summary>
 	internal static SettingsBackupExportResult Export(string zipPath, DateTime timestamp)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(zipPath, "zipPath");
@@ -232,6 +247,10 @@ internal static class SettingsBackup
 		return new SettingsBackupExportResult(fullPath, new FileInfo(fullPath).Length, included, skipped);
 	}
 
+	/// <summary>
+	/// 导入：先整体校验（不落盘），再把现有设置备份到 %APPDATA%\MROToolkit\userdata-backup-&lt;时间戳&gt;\，
+	/// 最后把包里的文件覆盖回两处。单个文件写失败不会被吞掉 —— 记进 Failed 由调用方如实展示。
+	/// </summary>
 	internal static SettingsBackupImportResult Import(string zipPath, DateTime timestamp)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(zipPath, "zipPath");

@@ -10,6 +10,11 @@ internal static class WmiStoredLimitProbe
 
 	private const uint ErrorSentinel = 0xFEFEFEFE;
 
+	/// <summary>
+	/// B 路写入（正式路径）：写 0x087F 存储上限并回读校验；成功返回 true。
+	/// <para>percent ≥ 100 时写 0（= 取消存储上限/恢复默认充电）；40..99 写该值。</para>
+	/// <para>只写 0x087F 一个地址，不碰门控/ROMID；失败不重试。</para>
+	/// </summary>
 	internal static bool TryWriteStoredLimit(int percent, out string detail)
 	{
 		detail = string.Empty;
@@ -61,6 +66,7 @@ internal static class WmiStoredLimitProbe
 		}
 	}
 
+
 	private static uint? Write(ManagementObject instance, ushort address, byte value)
 	{
 		try
@@ -103,3 +109,4 @@ internal static class WmiStoredLimitProbe
 		}
 	}
 }
+

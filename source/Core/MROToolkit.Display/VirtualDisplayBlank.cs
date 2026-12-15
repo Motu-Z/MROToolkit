@@ -31,6 +31,7 @@ internal static class VirtualDisplayBlank
 
 	internal const int PollIntervalMs = 100;
 
+	/// <summary>鼠标位移超过该值（像素）视为用户动作，恢复显示。</summary>
 	internal const int MouseMoveThresholdPx = 20;
 
 	/// <summary>切换拓扑后的输入稳定期：忽略显示器切换本身造成的鼠标坐标抖动。</summary>
@@ -52,17 +53,34 @@ internal static class VirtualDisplayBlank
 	private static bool _active;
 
 	private static bool _restoring;
-
+	// （本机：息屏永久卡「an earlier blank session…」）：恢复开始时刻 —— 用于识别残留会话
 	private static DateTime _restoreStartedUtc;
 
 	private static DateTime _blankStartedUtc;
 
+	/// <summary>
+	/// 2026-10-12（「息屏恢复后虚拟屏没被拆掉」修复）：本次息屏是否**已经把虚拟显示屏打开**。
+	/// ⚠️ 必须在调用 enableidd 1 **之前**置 true —— 置位晚于动作的话，恢复/强杀恰好落在中间时，
+	/// 拆除逻辑就不知道"屏可能已经开过"，虚拟屏会永久留在系统里。
+	/// 只有复检到 0 个虚拟屏之后才清回 false。
+	/// </summary>
 	private static bool _virtualDisplayOn;
 
+	/// <summary>
+	/// 2026-10-12（同上）：本次息屏是否**已经把显示拓扑切到外接/虚拟屏**。只有切过才切回，
+	/// ⛔ 避免在用户本来就接了真实外接屏时被启动清理/退出路径改掉多屏布局。
+	/// </summary>
 	private static bool _topologySwitched;
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-17（真机反馈「外接显示器情况下关闭息屏后内屏亮、外屏不亮」）：
+	///   ⭐ 息屏**前**记录当时的显示拓扑，恢复时**按它**切回 ⚠️
+	///   ⛔ 不再无条件 `displayswitch /internal` —— 那是「仅电脑屏幕」，
+	///      会**把所有外接屏关掉** ⇒ 有外接屏的用户恢复后外屏就黑了 ❌
+	/// </summary>
 	private static DisplayNative.DISPLAYCONFIG_TOPOLOGY_ID _topologyBeforeBlank;
 
+	/// <summary>usbmmidd 单设备最多 4 个虚拟显示屏，且 enableidd 一次只关 1 个（驱动 idd_instructions.txt 语义）。</summary>
 	internal const int MaxVirtualMonitors = 4;
 
 	/// <summary>拆除串行化闸门：恢复线程 / 黑屏线程 / 启动清理可能同时要拆，这里只让一个真正动手。</summary>
@@ -91,6 +109,11 @@ internal static class VirtualDisplayBlank
 		public string DeviceKey;
 	}
 
+	/// <summary>
+	/// 只读枚举显示适配器：lpDevice=null 表示枚举所有适配器；dwFlags=0 时返回适配器本身。
+	/// ⚠️ 参数刻意**不写可空注解**（本文件没有 #nullable 上下文，写 `string?` 只会多一条 CS8632），
+	/// 语义等价（只传 null）。
+	/// </summary>
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	private static extern bool EnumDisplayDevices(string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
 
@@ -116,6 +139,10 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// 启动息屏序列（同步检查 + 后台执行）。返回 null = 已启动；返回字符串 = 启动被拒绝的原因
+	/// （已在息屏/恢复中、驱动组件缺失），调用方应把该原因展示给用户。
+	/// </summary>
 	internal static string Start()
 	{
 		bool staleReset = false;
@@ -164,7 +191,7 @@ internal static class VirtualDisplayBlank
 			_active = true;
 			_blankStartedUtc = DateTime.UtcNow;
 			_restoreStartedUtc = default(DateTime);
-
+			// ⭐ 息屏前先记拓扑（必须在 displayswitch /external 之前）⇒ 恢复时按它切回 ✅
 			_topologyBeforeBlank = ReadCurrentTopology();
 		}
 		if (staleReset)
@@ -197,6 +224,12 @@ internal static class VirtualDisplayBlank
 		RestoreCore("suspend");
 	}
 
+	/// <summary>
+	/// 立即恢复（退出 / 会话结束 / 序列失败 / 崩溃兜底）。
+	/// 2026-10-12（残屏修复）：拆除判据从"<c>_active</c> 仍为 true"改成**设备侧状态**
+	/// （<c>_virtualDisplayOn</c> / <c>_topologySwitched</c>）。旧实现里只要 <c>_active</c> 已被置 false
+	/// （序列的 finally、异常路径）这里就直接 return，虚拟屏永远留在系统里。
+	/// </summary>
 	private static void RestoreCore(string reason)
 	{
 		bool needTeardown;
@@ -245,7 +278,7 @@ internal static class VirtualDisplayBlank
 			EnsureDriverInstalled(driverDir);
 			if (!IsActive)
 			{
-
+				// 恢复已经先跑过（退出/睡眠/失败）：⛔ 不要再开虚拟屏，否则它的拆除会跑在 enableidd 1 前面 ⇒ 残屏。
 				return;
 			}
 			lock (Gate)
@@ -282,6 +315,13 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// 启动时清一次残留（幂等、尽力而为、全程写日志）。
+	/// 2026-10-12（残屏修复）：崩溃或被强杀（部署脚本 <c>Process.Kill()</c>、任务管理器结束任务）时
+	/// RestoreImmediate 根本不会执行，虚拟显示屏会一直留在系统里 —— 用户看到的就是"显示器 2 关不掉"。
+	/// 本方法只关本程序自己的 usbmmidd 虚拟屏：⛔ 不切显示拓扑（不动用户真实多屏布局）、
+	/// ⛔ 不卸载驱动、⛔ 不删设备节点、⛔ 不碰其它虚拟显示适配器。
+	/// </summary>
 	internal static void CleanupResidualOnStartup()
 	{
 		try
@@ -305,6 +345,11 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// 拆除虚拟显示屏（可选切回内屏 + 关闭全部虚拟屏）。恢复 / 看门狗 / 退出 / 启动清理共用这一个入口。
+	/// 幂等、尽力而为、⛔ 不静默失败：每步都写日志，复检仍有残留会写 ⚠️ 行并保留下次重试的机会。
+	/// ⛔ 只操作 usbmmidd 虚拟屏：不卸载驱动、不删设备节点、不碰其它显示适配器。
+	/// </summary>
 	private static void TeardownVirtualDisplay(string reason, bool restoreTopology)
 	{
 		lock (TeardownGate)
@@ -318,7 +363,7 @@ internal static class VirtualDisplayBlank
 					{
 						_topologySwitched = false;
 					}
-
+					// ⭐ 2026-10-17：按息屏前记录的拓扑恢复（⛔ 不再无条件 /internal —— 那会关掉外接屏）
 					RestoreTopology();
 					Thread.Sleep(PostRestoreDelayMs);
 				}
@@ -340,14 +385,14 @@ internal static class VirtualDisplayBlank
 				int after = CountVirtualDisplays();
 				if (after != 0)
 				{
-
+					// 2026-10-12（本机实测硬事实，也是用户「虚拟屏没关掉」的根因）：
 					// usbmmidd 自带的 `enableidd 0` **退出码 0 但什么都不做** —— 连call 4 次后设备仍是
 					// Started、4 个虚拟屏适配器一个没少（这就是为什么旧代码"恢复成功"的日志照写、屏照留）。
 					// deviceinstaller64.exe 本体就是 devcon（`help` 列的是 devcon 的命令表：
 					// disable/enable/status/find/remove/...），所以这里退回 `disable usbmmidd`：
-
+					// 只**禁用**设备 —— 虚拟屏适配器立刻全部消失（实测 4 → 0，显示器设备 OK → PHANTOM），
 					// 而**驱动保留**（设备节点还在，只是 Disabled）⇒ 下次息屏只多一条 `enable usbmmidd`，仍然快。
-
+					// ⛔ 不是卸载驱动（remove / dp_delete）、⛔ 不删设备节点、⛔ 不碰其它虚拟显示适配器。
 					int disableExit = RunHidden(tool, "disable usbmmidd", driverDir);
 					Logger.WriteLine("VirtualDisplayBlank: 'enableidd 0' left " + after + " virtual display(s); fell back to 'disable usbmmidd' exit=" + disableExit + ".");
 					lastExit = disableExit;
@@ -374,6 +419,12 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// 只读枚举当前系统里的 usbmmidd 虚拟显示屏数量（EnumDisplayDevices，⛔ 不依赖 pnputil 的本地化输出，
+	/// ⛔ 不创建/不删除任何显示设备）。返回 -1 = 枚举失败（不确定；调用方按"可能有残留"处理）。
+	/// 匹配判据同时看 DeviceID（实测 usbmmidd 适配器 = <c>usbmmidd</c>）与 DeviceString 兜底；
+	/// 其它虚拟显示适配器（如第三方 GameViewerIddDriver）不会命中。
+	/// </summary>
 	private static int CountVirtualDisplays()
 	{
 		try
@@ -400,6 +451,10 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// 等待退出条件：鼠标移动 &gt; <see cref="MouseMoveThresholdPx"/>px（NullSignal 行为）或看门狗到点；
+	/// 期间若被 RestoreCore 置 _active=false（退出/睡眠），也立即退出。
+	/// </summary>
 	private static void WaitForExitCondition()
 	{
 		// displayswitch 切换拓扑时鼠标坐标会跳变；先等输入稳定，再取基准点。
@@ -499,7 +554,7 @@ internal static class VirtualDisplayBlank
 	private static void EnableVirtualDisplay(string driverDir)
 	{
 		string tool = Path.Combine(driverDir, "deviceinstaller64.exe");
-
+		// 2026-10-12：拆除现在会把 IDD 设备**禁用**（`disable usbmmidd`，见 TeardownVirtualDisplay），
 		// 所以激活前必须先确保设备是启用状态；已启用时这条命令幂等（devcon 会报 1 device(s) are enabled）。
 		int enableExit = RunHidden(tool, "enable usbmmidd", driverDir);
 		if (enableExit != 0)
@@ -534,6 +589,10 @@ internal static class VirtualDisplayBlank
 		}
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-17：按**息屏前记录的拓扑**恢复（映射到 displayswitch 的 4 个参数）。
+	/// ⛔ 旧实现无条件 `/internal`（仅电脑屏幕）⇒ 有外接屏的用户恢复后外屏全黑 ❌
+	/// </summary>
 	private static void RestoreTopology()
 	{
 		string arg = _topologyBeforeBlank switch
@@ -559,11 +618,16 @@ internal static class VirtualDisplayBlank
 		int exitCode = RunHidden(displayswitch, external ? "/external" : "/internal", null);
 		if (exitCode != 0)
 		{
-
+			// ⛔ 不静默失败：拓扑没切成功也要留证据（旧实现把退出码整个丢掉）。
 			Logger.WriteLine("VirtualDisplayBlank: displayswitch " + (external ? "/external" : "/internal") + " exit=" + exitCode + ".");
 		}
 	}
 
+	/// <summary>
+	/// 隐藏执行外部工具并等它退出（⛔ 不弹窗、不留窗口）。返回退出码，-1 = 启动失败 / 超时（已 Kill）。
+	/// 2026-10-12（残屏修复）：旧实现是 <c>void</c> 且把退出码整个丢掉 —— enableidd 0 失败也当成功，
+	/// 于是"恢复成功"的日志照写、虚拟屏照留。现在失败一律写日志。
+	/// </summary>
 	private static int RunHidden(string fileName, string args, string workingDir)
 	{
 		try

@@ -3,6 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace MROToolkit.Hardware;
 
+
+/// <summary>
+/// UMI / Intel NUC X15 灯带：走 \\.\ACPIDriver 的 ACPI H2RAM 地址。
+/// 地址与控制位沿用 30 系 NUC 控制台的灯带实现。
+/// </summary>
 internal static class UmiLightbar
 {
     private const string DevicePath = "\\\\.\\ACPIDriver";
@@ -44,7 +49,7 @@ internal static class UmiLightbar
             red = Read(handle, AcR) / 2;
             green = Read(handle, AcG) / 2;
             blue = Read(handle, AcB) / 2;
-
+            // 原厂控制位：bit2=关闭；bit0=灯带使能。
             on = (ctrl & 0x04) == 0 && (ctrl & 0x01) != 0;
             return true;
         }
@@ -63,7 +68,7 @@ internal static class UmiLightbar
         }
         try
         {
-
+            // 原厂灯带电源：读改写 1864/2018，保留其它位，只动 bit0/bit2。
             // 开 = (ctrl & 0xFA) | 1；关 = (ctrl & 0xFA) | 5。
             // （旧实现直接写 0/8 会覆盖固件当前模式位，导致“关不掉”。）
             int acOld = Read(handle, AcCtrl);
@@ -101,7 +106,7 @@ internal static class UmiLightbar
             bool colorful = effect is "Colorful" or "Rainbow" or "ColorMarquee" or "Welcome" or "ColorfulMode" or "Mix";
             bool breathing = string.Equals(effect, "Breathing", StringComparison.OrdinalIgnoreCase);
             bool off = string.Equals(effect, "Off", StringComparison.OrdinalIgnoreCase);
-
+            // 原厂 ApplySetting/ApplyOnOff 的控制字节语义：
             //   保留 0x72 的模式位；单色=bit0，呼吸=bit3，彩色/循环=bit7+bit3；
             //   关闭=bit2+bit0（0x05）。不再整字节覆盖。
             byte ctrlFor(int old)
@@ -118,7 +123,7 @@ internal static class UmiLightbar
 
             if (color.HasValue)
             {
-
+                // 控制台的 R/G/B_level 是 0..100，固件再 *2；UI 的 ARGB 是 0..255。
                 // 旧写法把 0..255 再乘亮度，实际写入严重偏色/偏亮，导致“设置和显示不一致”。
                 float factor = lightLevel switch
                 {

@@ -6,6 +6,7 @@ using System.Threading;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>⭐ 写通道（⛔ 不代表 SMU 邮箱命令；`SmuEcLpc` 实为 LPC 端口 I/O）✅</summary>
 internal enum FanWriteChannel
 {
 	None,
@@ -15,6 +16,7 @@ internal enum FanWriteChannel
 	VendorEc
 }
 
+/// <summary>⭐⭐ 风扇写入统一门面（ACPI EC → LPC；回读校验/恢复都在内部）✅。</summary>
 internal enum FanApplyResult
 {
 	Failed,
@@ -83,6 +85,10 @@ internal static class FanWriter
 
 	private static string FormatMask(int value, bool valid = true) => valid && value >= 0 ? "0x" + value.ToString("X2") : "读不到";
 
+	/// <summary>
+	/// 接管位能不能写：声明表说这机型有风扇写入通道，或本机是已实证模具；未知机型一律不写。
+	/// <para>地址表没验证过的机器上盲写接管位，会让固件和软件同时管风扇。</para>
+	/// </summary>
 	internal static bool TakeoverWriteAllowed(out string reason)
 	{
 		reason = "";
@@ -409,6 +415,7 @@ internal static class FanWriter
 		return false;
 	}
 
+	/// <summary>⭐ 交回后校验：掩码位已清 + 目标 0 + WMI 13 观察 ≤3 s；低于 800 RPM ⇒ 不安全 ✅。</summary>
 	private static bool VerifyReleased(FanWriteChannel channel, int cpuTempC, int gpuTempC, out string verifyDetail, out int minRpm, out int maxRpm, out double waitedSeconds)
 	{
 		minRpm = -1;
@@ -454,6 +461,11 @@ internal static class FanWriter
 		return maskClear && targetsZero;
 	}
 
+	/// <summary>
+	/// 零转速定性：同一个“0 RPM”既可能是 EC 按低温正常停转，也可能是没被接住或堵转。
+	/// CPU 与 GPU 都不高于 <see cref="LowTempIdleC" /> ⇒ 低温停转（EC 的既定策略，不必干预）；
+	/// 任一温度不低于 <see cref="HotNoSpinC" /> ⇒ 异常，记 error；温度读不到/中间区间只记录不下结论。
+	/// </summary>
 	private static string JudgeZeroSpin(int lastRpm, int cpuTempC, int gpuTempC)
 	{
 		if (lastRpm != 0)
@@ -480,6 +492,10 @@ internal static class FanWriter
 		return " · 零转速 · " + tempText + "（中间区间，仅记录）";
 	}
 
+	/// <summary>
+	/// 交回前的预热：掩码仍置位（我们正接管）且转速低于 1200 RPM 时，先写一个 50% 目标把风扇带起来，
+	/// 保持 PreSpinHoldMs 后再走交回流程。掩码本来就没置位（风扇一直在 EC 手上）⇒ 一个字节都不写。
+	/// </summary>
 	private static void PreSpinBeforeRelease(FanWriteChannel channel, int preMask)
 	{
 		try
@@ -541,6 +557,7 @@ internal static class FanWriter
 		return idx < 0 ? channelDetail : channelDetail.Substring(idx);
 	}
 
+	/// <summary>⭐ 只读：两路转速字节 0xC834/0xC835（≈RPM/100，稳定读；ACPI 优先）✅。</summary>
 	internal static bool TryReadRpmUnits(out int fan1Units, out int fan2Units, out string detail)
 	{
 		fan1Units = -1;
@@ -648,9 +665,13 @@ internal static class FanWriter
 	}
 }
 
+/// <summary>
+/// ⭐⭐ 闸门配置：`%APPDATA%\MechrevoLite\fan_ec_verified.cfg` ✅。
+/// <para>⭐ 默认无文件 ⇒ 未验证 ⇒ UI 隐藏；只有 `--fan-smu-ec-test` 验证通过才写 `fan_ec_verified_30=1`/`_40=1`（或通用 `fan_ec_verified=1`）✅</para>
+/// </summary>
 internal static class FanEcVerifyStore
 {
-
+	// ⭐ 进程内缓存（⭐ 属性/闭环每 tick 都会查闸门 ⇒ ⛔ 不能每次读文件）✅
 	private static bool? _cached30;
 
 	private static bool? _cached40;
@@ -660,6 +681,7 @@ internal static class FanEcVerifyStore
 		return Path.Combine(SettingsBackup.RoamingDirectory, "fan_ec_verified.cfg");
 	}
 
+	/// <summary>⭐ 读“已验证”标记（默认 false；文件不存在/读失败都按 false；进程内缓存）✅</summary>
 	internal static bool Load(bool is30Series)
 	{
 		bool? cached = is30Series ? _cached30 : _cached40;
@@ -728,6 +750,7 @@ internal static class FanEcVerifyStore
 		return result;
 	}
 
+	/// <summary>⭐ 写“已验证”标记（仅验证命令调用；⛔ 产品运行期不写）✅</summary>
 	internal static bool Save(bool is30Series, bool verified, out string detail)
 	{
 		detail = "";
@@ -743,7 +766,7 @@ internal static class FanEcVerifyStore
 			File.WriteAllText(path,
 				"# MROToolkit fan EC verification (written by a verification command only)\n"
 				+ key + "=" + (verified ? "1" : "0") + "\n");
-
+			// ⭐ 更新进程内缓存（保存后当前进程立即可见；UI 仍需重启才重新读闸门）✅
 			if (is30Series)
 			{
 				_cached30 = verified;
@@ -762,11 +785,13 @@ internal static class FanEcVerifyStore
 		}
 	}
 
+	/// <summary>⭐ 验证标记文件路径（⭐ `--fan-gate-status` 只读展示用）✅</summary>
 	internal static string GetConfigPath()
 	{
 		return ConfigPath();
 	}
 
+	/// <summary>⭐ 标记文件是否存在（⭐ 只读）✅</summary>
 	internal static bool MarkerExists()
 	{
 		try
@@ -779,6 +804,10 @@ internal static class FanEcVerifyStore
 		}
 	}
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-18（本机：`--fan-ec-test` 成功也要放行 UI）：⭐ **两个验证命令共用的写标记函数** ✅。
+	/// <para>⛔ 只在验证判定 True 时由命令调用；⛔ 产品运行期不写；⭐ 日志固定一行 ✅</para>
+	/// </summary>
 	internal static bool MarkVerifiedFromTest(bool is30Series, out string detail)
 	{
 		bool ok = Save(is30Series, verified: true, out detail);

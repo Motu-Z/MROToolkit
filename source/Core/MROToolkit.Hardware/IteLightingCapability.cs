@@ -11,6 +11,7 @@ internal readonly record struct IteLightingCapability(byte Raw, bool IsIdxFamily
 	/// <summary>灯带（base / coastline）。</summary>
 	internal bool Lightbar => IsIdxFamily ? Raw is 4 or 6 : Raw is 1 or 3 or 4 or 5 or 7 or 9 or 11;
 
+	/// <summary>铰链灯（电源指示灯 / 风道灯同一路）。</summary>
 	internal bool Hinge => IsIdxFamily ? Raw is 0 or 1 or 4 or 5 or 6 : Raw is 0 or 2 or 3 or 4 or 6 or 7 or 10 or 11;
 
 	/// <summary>图标形 Logo（原通道）。</summary>

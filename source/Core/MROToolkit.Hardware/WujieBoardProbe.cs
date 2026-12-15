@@ -17,6 +17,12 @@ internal enum WujieBoardKind
 	Bld
 }
 
+/// <summary>
+/// 无界办公本的板号判据（DMI 板号 + 产品名，两维都要命中）。
+/// <para>⚠️ 只做身份识别：不写任何寄存器、不改后端选择。</para>
+/// <para>⚠️ 宝龙达办公本（T140 板）与宝龙达游戏本（蛟龙 MRID6 板）是两回事，不能混：
+/// 本类只认 T140/PHX 这类办公本板号，MRID6 不在任何模式里。</para>
+/// </summary>
 internal static class WujieBoardProbe
 {
 	private static readonly string[] XSeriesBoards =

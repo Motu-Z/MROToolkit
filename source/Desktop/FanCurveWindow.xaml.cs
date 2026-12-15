@@ -93,9 +93,6 @@ public partial class FanCurveWindow : Window
         _wideInline = wideInline;
         _profileOnly = profileOnly;
         InitializeComponent();
-        CpuCurve.ShowAllSlots = GpuCurve.ShowAllSlots = wideInline && Mold != FanCurveMold.Ip3;
-        if (GpuCurve.ShowAllSlots && FanCurveTarget.GpuDisplaySlotLimit is int gpuSlotLimit)
-            GpuCurve.DisplaySlotLimit = gpuSlotLimit;
         OpenEditors.Add(new WeakReference<FanCurveWindow>(this));
         _modeId = modeId;
         try
@@ -122,7 +119,7 @@ public partial class FanCurveWindow : Window
         {
             GpuSection.Visibility = Visibility.Collapsed;
         }
-
+        // 声明表说本机只有一路 PWM（fanCurve.params.gpuCurve=0）时同样不展示 GPU 曲线：
         // 那种机型第二个风扇由同一个 PWM 表驱动，编辑 GPU 表既无通道也不会有任何效果。
         if (!FanCurveTarget.ShowGpuCurve)
         {
@@ -311,6 +308,10 @@ public partial class FanCurveWindow : Window
             return;
         }
         FanCurveLoadOutcome outcome = FanCurveLoadService.Load(_modeId, useProfile: _wideInline || _profileOnly);
+        var mold = Mold;
+        CpuCurve.ShowAllSlots = GpuCurve.ShowAllSlots = _wideInline && mold is not (FanCurveMold.Gcu or FanCurveMold.Ip3);
+        CpuCurve.DisplaySlotLimit = FanCurveTarget.CpuDisplaySlotLimit ?? FanCurveCanvas.PointCount;
+        GpuCurve.DisplaySlotLimit = FanCurveTarget.GpuDisplaySlotLimit ?? FanCurveCanvas.PointCount;
         if (FanCurveTarget.UsesSoftwareCurve)
             PushFanCurveCheck.IsChecked = FanCurveTarget.SoftwareCurveEnabled(_modeId);
         if (outcome.BaolongdaLoop.HasValue)
@@ -324,7 +325,8 @@ public partial class FanCurveWindow : Window
         // 五点机型：温度轴由固件固定，只显示与编辑 5 个占空比。
         if (FanCurveTarget.UsesFixedPoints)
         {
-            if (FanCurveTarget.TryReadFixedPoints(out int[] fiveDuties, out int count))
+            if (FanCurveTarget.TryReadFixedPoints(_modeId, _wideInline || _profileOnly,
+                out int[] fiveDuties, out int count))
             {
                 CpuCurve.LoadPoints(count, fiveDuties);
             }
@@ -563,7 +565,8 @@ public partial class FanCurveWindow : Window
             FanCurveSaveResult result = await FanCurveSaveService.SaveGcuAsync(_modeId,
                 CpuCurve.Duties, GpuCurve.Duties, PushFanCurveCheck?.IsChecked != false,
                 CpuCurve.Temperatures, GpuCurve.Temperatures);
-            _dirty = result.Dirty;
+            if (!result.PreserveDirty)
+                _dirty = result.Dirty;
             StatusText.Text = result.Detail;
         }
         catch (Exception ex)
@@ -585,7 +588,7 @@ public partial class FanCurveWindow : Window
     {
         if (!FanCurveTarget.Available) return;
         // EC 直连/无界：只把编辑器换成内置默认曲线，不擅自改写 EC 表；下发由「应用」执行。
-
+        // 无界与同方同一套 16 点表，默认曲线同样是本机的表，交还固件等于丢掉曲线。
         if (_profileOnly || Mold == FanCurveMold.Ec || Mold == FanCurveMold.NucUmi || Mold == FanCurveMold.Wujie)
         {
             // 无界的默认轴从 45℃ 起（控制器 45℃ 以下是交还区间），其余后端用同一套 16 点表。
@@ -692,6 +695,7 @@ public partial class FanCurveWindow : Window
             }
         }
     }
+
 
     private static int[] TempsToInts(byte[] temps)
     {

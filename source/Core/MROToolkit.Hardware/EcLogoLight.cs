@@ -3,6 +3,13 @@ using System.Drawing;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// A 面 EC Logo 下发：颜色 0x769-0x76B、效果与亮度档 0x7AB、提交位 0x78C、触发位 0x767。
+/// <para>每个字节都按位读-改-写，只动自己那几位；任一字节读不到就整条不写。
+/// 0x7AB 高三位控制亮度，低五位由固件维护。0x78C 只置提交位。</para>
+/// <para>0x767 只置 Logo 位（bit6）与彩虹位（bit7），<b>不碰 bit5</b>：bit5 是键盘背光的提交位，
+/// 置了会让固件认为键盘那次提交没被消化，之后键盘写入不再驱动灯（灯必须重新开关才恢复）。</para>
+/// </summary>
 internal static class EcLogoLight
 {
 	// 三个地址可被声明表覆盖（channelProfiles 里的 logoLight.params），没声明就用默认值。

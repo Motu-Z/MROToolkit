@@ -13,6 +13,13 @@ internal enum GcuEcKeyboardKind
     EcWhite
 }
 
+/// <summary>
+/// 同方 GCU 机型 EC 模式（GCU 离线）的键盘灯分流。
+/// 判定顺序：HID 单键 → HID 四分区 → EC 单区（0x766 bit2）→ EC 白光 → 无。
+/// <para>只有 EC 首页启动后（<see cref="MarkActive"/>）才生效；GCU 路由下 <see cref="Active"/> 恒为 false，
+/// 所有调用方都先判 Active，GCU 的键盘灯逻辑不受影响。</para>
+/// <para>HID 单键与 GCU 模式共用 KeyboardRgb 路径（本来就不经过 GCU）。</para>
+/// </summary>
 internal static class GcuEcKeyboard
 {
     private const ushort IteVendorId = 0x048D;
@@ -60,7 +67,7 @@ internal static class GcuEcKeyboard
             _active = true;
             Logger.WriteError("[gcu-ec-kbd] 键盘灯分流 ⇒ " + _kind + "（" + detail + "）");
         }
-
+        // ⭐ EC 模式下顺手把「GCU 又起来了」守护挂上：这个入口每次启动必跑，比 UI 启动分支可靠。
         try { GcuEcMode.EnsureGuardIfEcMode(); } catch { }
         // EC 路由下没有 GCU 报文可等，灯带/Logo 证据只能本地采集一次，之后门控只读缓存。
         IteLightingLocal.PrimeCaches();
@@ -173,7 +180,7 @@ internal static class GcuEcKeyboard
             detail = hid + typeText;
             return GcuEcKeyboardKind.HidFourZone;
         }
-
+        // ⭐ 同方收敛：EC 单区只认「0x766 bit2=1 **且** 能力位没表明“不是单分区键盘”」。
         // 能力位说是单键/其它分区机型时，即使这一位可读也不走 EC 单区 ⇒ 软件轮播只在真·单分区键盘上跑。
         bool ecSingleBit = NucKeyboardLighting.IsSingleZone();
         bool capabilityNotSingle = ecSingleBit && CapabilitySaysNotSingleZone();
@@ -277,7 +284,7 @@ internal static class GcuEcKeyboard
         if (IsEcWhite || EcKeyboardLight.IsWhiteOnly)
         {
             // 亮度键是 0~4 档，白光只有关/暗/亮三态：0 => 关，1~2 => 暗，3~4 => 亮。
-
+            // （原来直接夹到 0~2，导致 2/4 被当成"亮"，中间那一档看起来没反应。）
             int white = (level <= 0) ? 0 : ((level >= 3) ? 2 : 1);
             bool ok = ApplyWhite(white > 0, Math.Max(1, white));
             if (ok && white > 0)

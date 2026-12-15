@@ -6,9 +6,16 @@ using MROToolkit.Hardware.Architecture;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 屏幕开关（分区控光 / LCD Overdrive）的记忆重放。
+/// <para>这两项在多数同方机型上只有下发、没有回读，固件开机回自己的默认值 ⇒ 只能记住上次选择并在启动时重放。</para>
+/// <para>⭐ 记忆写在硬件层（<see cref="MechrevoService.SaveDisplayToggleIntent" />），这里只把记忆重新下发一次；
+/// "开"的边沿由 <see cref="WpfBackend.ApplyLocalDimming" /> 内部先关再开完成（固件只在状态变化时真正生效）。</para>
+/// <para>⛔ 本机没有记忆（配置里没有这个键）时不动固件状态；失败只补发一次，不做无界重试。</para>
+/// </summary>
 internal static class DisplayToggleRestore
 {
-
+    /// <summary>补发前的等待：只补一次，避免开机阶段反复打硬件。</summary>
     private const int RetryDelayMs = 1000;
 
     internal static async Task RunOnceAsync()
@@ -25,6 +32,7 @@ internal static class DisplayToggleRestore
                 return;
             }
 
+            // 分区控光：-1 = 本机从没记录过 ⇒ 不动固件状态（别把官方控制台的设置改掉）。
             int ld = AppConfig.Get(MechrevoService.LocalDimmingSavedKey, -1);
             if (ld >= 0)
             {
@@ -58,7 +66,7 @@ internal static class DisplayToggleRestore
         }
         finally
         {
-
+            // 给界面一个"重放已经有结论"的信号：没生效时提示用户点一下，而不是让按钮默默显示已开。
             WpfBackend.MarkDisplayToggleReplayDone();
         }
     }

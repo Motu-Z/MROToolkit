@@ -217,13 +217,14 @@ internal static class UpdateChecker
 		}
 	}
 
+	/// <summary>取 -beta 后的发布版本号；以后主版本号可移除，不再依赖 0.293.x。</summary>
 	private static string BetaVersion(string? version)
 	{
 		if (string.IsNullOrWhiteSpace(version)) return "";
 		string text = version.Trim().TrimStart('v', 'V');
 		int idx = text.IndexOf("-beta", StringComparison.OrdinalIgnoreCase);
 		if (idx >= 0) return text[(idx + 5)..];
-
+		// 以后 tag 可以只写 beta23.6.9，不再带 0.293.x 主版本。
 		if (text.StartsWith("beta", StringComparison.OrdinalIgnoreCase)) return text[4..];
 		return "";
 	}
@@ -232,7 +233,7 @@ internal static class UpdateChecker
 	{
 		string candidateBeta = BetaVersion(candidate);
 		string currentBeta = BetaVersion(current);
-
+		// beta 包之间只看 beta 后面的版本，避免被 0.293.6.9 这类主版本号绑死。
 		if (candidateBeta.Length > 0 && currentBeta.Length > 0)
 		{
 			return UpdateVersion.Compare(candidateBeta, currentBeta) > 0;
@@ -305,7 +306,7 @@ internal static class UpdateChecker
 				return IsMrtUpdateAsset(name) || IsMrtSetupAsset(name);
 			}) == true;
 			if (!hasUsableAsset) continue;
-
+			// 按发布时间取最新 Release，不再按版本号挑“最高版本”。
 			DateTime published = ReleasePublishedAt(release);
 			if (newest == null || published > newestPublished)
 			{

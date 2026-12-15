@@ -7,6 +7,7 @@ using System.Text.Json;
 
 namespace MROToolkit.Usage;
 
+// 2026-10-06 step8 (upstream 0.290.6 A-2，本地加固):
 // 待上传日志批次的磁盘 Outbox。
 //  - 原子落盘：先写 .tmp → Flush(flushToDisk:true) → File.Move
 //  - 容量上限默认 32 批（键 telemetry_outbox_max_batches，可配置 8~128），超限时按文件名序（= 时间序）删最旧
@@ -14,13 +15,14 @@ namespace MROToolkit.Usage;
 //  - 落盘失败向上抛出，由 UsageTelemetry.PersistLog 记 "usage log backlog write failed"（可观测）
 internal sealed class TelemetryLogOutbox
 {
-
+	// 旧版常量：32 批。这里保留同名常量，实际上限由 AppConfig 覆盖。
 	internal const int MaxBatches = 32;
 
 	internal const int MinBatches = 8;
 
 	internal const int AbsoluteMaxBatches = 128;
 
+	// 旧版单批上限 131072 B（序列化后）；这里放宽到 196608 留出 JSON 包装余量再判。
 	internal const int MaxEntryBytes = 196608;
 
 	// 隔离的坏条目最多保留这么多，再坏的按最旧淘汰，避免 *.invalid 无限堆积吃满磁盘。

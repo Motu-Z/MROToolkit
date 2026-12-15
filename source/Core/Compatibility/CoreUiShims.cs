@@ -7,7 +7,11 @@ using PawnIO;
 
 namespace MROToolkit
 {
-
+    /// <summary>
+    /// 旧 WinForms 入口 <c>Program</c> 的 Core 兼容门面。
+    /// 只保留业务程序集实际引用的静态状态/安全动作；UI 动作一律 no-op（由未来 UI 层实现）。
+    /// ⚠️ 该类同时解决 Probe.dll 全局 internal Program 造成的 CS0122 绑定歧义。
+    /// </summary>
     internal static class Program
     {
         internal enum PowerSource
@@ -94,6 +98,10 @@ namespace MROToolkit
         }
     }
 
+    /// <summary>
+    /// 旧 <c>SettingsForm</c> 的 Core shim：业务只通过它做 UI 通知（Visualise*/Invoke），
+    /// 这里不创建控件；方法仅执行委托/记录，保证语义“通知到 UI”，不承载业务。
+    /// </summary>
     internal sealed class SettingsForm : System.Windows.Forms.IWin32Window
     {
         internal bool IsDisposed => false;
@@ -205,7 +213,10 @@ namespace MROToolkit
 
     namespace Mode
     {
-
+        /// <summary>
+        /// 旧 ModeControl 的 Core shim：仅保留业务实际调用的**纯逻辑**（SMU 单例、模式键同步）；
+        /// UI 相关（SetModeLabel/设置窗协调）不进入 Core。
+        /// </summary>
         internal class ModeControl
         {
             private static readonly object _smuLock = new();
@@ -262,3 +273,4 @@ namespace MROToolkit
         }
     }
 }
+

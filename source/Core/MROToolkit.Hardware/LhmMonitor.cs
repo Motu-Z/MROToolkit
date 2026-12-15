@@ -18,6 +18,7 @@ public class LhmMonitor : IDisposable
 
 	private long _lastUpdateTicks;
 
+	/// <summary>⭐ 2026-10-18：⭐ 被 1 s 限频 / 并发更新跳过（未真正 Update）的次数（⭐ 诊断用，见 <see cref="UpdateSkips" />）✅。</summary>
 	private int _updateSkips;
 
 	private long _lastOpenAttemptTicks;
@@ -32,6 +33,7 @@ public class LhmMonitor : IDisposable
 
 	private bool _reopenGaveUp;
 
+	/// <summary>(e) 2026-10-09：NVIDIA 硬件的原生化更新单独降频（LHM 的 NVML/NVAPI 调用是本次崩溃点所在）。</summary>
 	internal const int NvidiaUpdateIntervalMs = 2000;
 
 	/// <summary>(b) 连续失败到该阈值，调用方（HardwareControl）应重建监控对象。</summary>
@@ -62,7 +64,7 @@ public class LhmMonitor : IDisposable
 	private static int _gpuPowerChangeCount;
 
 	private static bool _gpuPowerFrozen;
-
+	// （本机：待机恒定属正常，不能只凭"6 次相同"判冻结）： 必须看到 load/temp 在变而功率不动才判冻结
 	private static bool _gpuPowerMovementSeen;
 
 	private static int? _gpuPowerLastLoad;
@@ -73,26 +75,48 @@ public class LhmMonitor : IDisposable
 
 	private static float? _lastGpuPowerLoggedValue;
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-16（宝龙达适配 · "接传感器"）：⭐ **CPU 温度（摄氏度）** —— 取自 LM 自带的
+	/// LibreHardwareMonitor ✅。
+	/// <para>⭐ 这是"LM 自带传感器"这一侧的**温度来源**，⭐ 按用户 2026-10-16 的要求
+	/// **优先于宝龙达 WMI 的功能号 22** 使用 ✅。</para>
+	/// <para>⚠️ 取不到时为 <c>null</c>（⭐ 例如 LHM 驱动没起来 / ⭐ 非管理员 / ⭐ 传感器名不匹配 ✅）
+	/// ⇒ ⭐ 调用方据此**回退到宝龙达 WMI** ✅。</para>
+	/// </summary>
 	public float? CpuTemperature { get; private set; }
 
+	/// <summary>⭐ 实际选中的 CPU 温度传感器名（⭐ 诊断用：⭐ 让我们知道到底读到的是哪一个 ✅）。</summary>
 	public string CpuTemperatureSensorName { get; private set; }
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-18（本机：30 系 CPU 温度 80℃ 不动 · 诊断包 <c>lm-…-161007</c>）：
+	/// ⭐ <b>CPU 温度来源档位</b>（⭐ 数值越小越优先 ✅）。
+	/// <para>⭐ 优先级（⭐ 用户/官方判据）：<c>Tctl/Tdie</c>（AMD 真实结温）＞
+	/// <c>CPU Package</c> ＞ <c>Core Max</c> ＞ 其余（<c>Core Average</c> / <c>Core #N</c> 等）✅。</para>
+	/// <para>⚠️ 「ACPI 热区」不在本枚举里 —— ⭐ 它由 <c>HardwareControl</c> 插在 <see cref="Package" />
+	/// 与 <see cref="Other" /> 之间参与取源 ✅。</para>
+	/// </summary>
 	internal enum CpuTemperatureTier
 	{
-
+		/// <summary>⭐ 本轮没读到任何 CPU 温度 ✅。</summary>
 		None = 0,
-
+		/// <summary>⭐⭐ 最优先：⭐ AMD 的 <c>Core (Tctl/Tdie)</c> / <c>CCD (Tdie)</c> —— **真实结温**（官方控制台判据）✅。</summary>
 		TctlTdie = 1,
-
+		/// <summary>⭐ 次优先：⭐ <c>CPU Package</c> ✅；⭐ 再没有就是 <c>Core Max</c> ✅。</summary>
 		Package = 2,
-
+		/// <summary>⭐ 第三：⭐ 单核最高值（<c>Core Max</c> / <c>CPU Max</c>）—— 封装读不到时用它 ✅。</summary>
 		CoreMax = 3,
-
+		/// <summary>⭐ 最后：⭐ 其余温度名（⭐ <c>Core Average</c> / <c>Core #1</c> 等 ⚠️ —— 不进优先档）。</summary>
 		Other = 4,
-
+		/// <summary>⛔ 不参与选源：⭐ <c>Distance to TjMax</c> 之类语义相反/无关的温度名 ⚠️。</summary>
 		Excluded = 5
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-18：⭐ <b>一个 CPU 温度传感器的快照</b>（⭐ 名称 / 值 / 档位 / 上次值变化时刻 ✅）。
+	/// <para>⭐ 用途：⭐ ① 诊断包「CPU 温度来源明细」逐行列出（⭐ 值 + 更新时间 ✅）；
+	/// ⭐ ② 「疑似异常」提示判据（⭐ 这个值多久没变过 ⚠️）。</para>
+	/// </summary>
 	internal sealed class CpuTemperatureSensorReading
 	{
 		internal string Name { get; init; } = "";
@@ -101,8 +125,10 @@ public class LhmMonitor : IDisposable
 
 		internal CpuTemperatureTier Tier { get; init; }
 
+		/// <summary>⭐ 这个传感器的值**上一次真正变化**的时刻（<see cref="Environment.TickCount64" />；0 = 未知）✅。</summary>
 		internal long LastChangeTicks { get; init; }
 
+		/// <summary>⭐ 距上次变化的毫秒数（⭐ -1 = 未知 / 还没变过 ✅）。</summary>
 		internal long UnchangedMs
 		{
 			get
@@ -117,6 +143,7 @@ public class LhmMonitor : IDisposable
 		}
 	}
 
+	/// <summary>⭐ 2026-10-18：⭐ 跨轮保存每个 CPU 温度传感器的「上次值 / 上次变化时刻」（⭐ 卡死与诊断判据用 ✅）。</summary>
 	private sealed class CpuTemperatureSensorState
 	{
 		internal float Value;
@@ -124,18 +151,28 @@ public class LhmMonitor : IDisposable
 		internal long LastChangeTicks;
 	}
 
+	/// <summary>⭐ 2026-10-18：⭐ 本轮所有 CPU 温度传感器快照（⭐ 每轮 <see cref="Update" /> 重建、整数组替换 ✅）。</summary>
 	private CpuTemperatureSensorReading[] _cpuTemperatureSensors = Array.Empty<CpuTemperatureSensorReading>();
 
+	/// <summary>⭐ 2026-10-18：⭐ 每个 CPU 温度传感器的跨轮状态（⭐ 判"上次变化时刻"✅）。</summary>
 	private readonly Dictionary<string, CpuTemperatureSensorState> _cpuTemperatureState = new Dictionary<string, CpuTemperatureSensorState>(StringComparer.Ordinal);
 
+	/// <summary>⭐ 2026-10-18：⭐ 上一次选中的 CPU 温度值 / 它开始保持不变的时刻（⭐ 只用于诊断"多久没变" ✅）。</summary>
 	private float? _cpuTemperatureLastValue;
 
 	private long _cpuTemperatureLastChangeTicks;
 
+	/// <summary>⭐ 2026-10-18：⭐ 当前选中 CPU 温度传感器所属档位（⭐ 选源/诊断用 ✅）。</summary>
 	internal CpuTemperatureTier CpuTemperatureSelectedTier { get; private set; }
 
+	/// <summary>
+	/// ⭐ 2026-10-18：⭐ <b>本机 LHM 暴露的全部 CPU 温度传感器快照</b> ✅
+	/// （⭐ 诊断包「CPU 温度来源明细」逐行列出：⭐ 名称 / 值 / 档位 / 上次变化时刻 ✅）。
+	/// <para>⚠️ 只读快照、整数组替换 ⇒ ⭐ 诊断线程读取时**不需要加锁**（⭐ 最差读到上一轮 ✅）。</para>
+	/// </summary>
 	internal IReadOnlyList<CpuTemperatureSensorReading> CpuTemperatureSensors => _cpuTemperatureSensors;
 
+	/// <summary>⭐ 2026-10-18：⭐ 当前选中的 CPU 温度值**已经多久没变过**（毫秒；⭐ -1 = 还没选到 ✅）。</summary>
 	internal long CpuTemperatureUnchangedMs
 	{
 		get
@@ -149,8 +186,10 @@ public class LhmMonitor : IDisposable
 		}
 	}
 
+	/// <summary>⭐ 2026-10-18：⭐ LHM 枚举到的 CPU 硬件对象数（⭐ 0 ⇒ 温度必然读不到；⭐ 诊断用 ✅）。</summary>
 	internal int CpuHardwareCount { get; private set; }
 
+	/// <summary>⭐ 2026-10-18：⭐ LHM 最近一次 <see cref="Update" /> 距今多久（毫秒；⭐ -1 = 还没更新过；⭐ 诊断用 ✅）。</summary>
 	internal long LastUpdateAgeMs
 	{
 		get
@@ -164,10 +203,27 @@ public class LhmMonitor : IDisposable
 		}
 	}
 
+	/// <summary>⭐ 2026-10-18：⭐ LHM 最近一次 <see cref="Update" /> 的时刻（<see cref="Environment.TickCount64" />；⭐ 0 = 还没更新过 ✅）。</summary>
 	internal long LastUpdateTicks => Interlocked.Read(in _lastUpdateTicks);
 
+	/// <summary>
+	/// ⭐ 2026-10-18（本机：CPU 温度显示不跟随真实温度）：⭐ <b>被 1 s 限频/并发跳过的 Update 次数</b>（⭐ 诊断用）✅
+	/// <para>⭐ 用途：⭐ 区分「本 tick 真的 Update 了」与「在 1 s 限频内、读到的是上一次的缓存」⚠️
+	/// —— ⭐ `[cpu-temp]` 日志里会标成 <c>LHM=Update</c> / <c>LHM=缓存(ns前)</c> ✅。</para>
+	/// </summary>
 	internal int UpdateSkips => Volatile.Read(in _updateSkips);
 
+	/// <summary>
+	/// ⭐ 2026-10-18：⭐ 把一个 CPU 温度传感器名**分档**（⭐ 选源用）✅。
+	/// <list type="bullet">
+	/// <item><c>Tctl</c> / <c>Tdie</c> ⇒ <see cref="CpuTemperatureTier.TctlTdie" />（⭐ AMD 真实结温，官方判据）✅</item>
+	/// <item><c>CPU Package</c> ⇒ <see cref="CpuTemperatureTier.Package" />（⭐ 封装温度，优先）✅</item>
+	/// <item><c>Core Max</c> / <c>CPU Max</c> ⇒ <see cref="CpuTemperatureTier.CoreMax" />（⭐ 单核最高值：封装读不到时用它）✅</item>
+	/// <item><c>Core Average</c> ⇒ <see cref="CpuTemperatureTier.Other" />（⭐ 均值：⛔ 不进优先档）⚠️</item>
+	/// <item><c>Distance to TjMax</c> 之类 ⇒ <see cref="CpuTemperatureTier.Excluded" />（⭐ 语义相反，⛔ 不参与）⚠️</item>
+	/// <item>其余（<c>Core #N</c> 等）⇒ <see cref="CpuTemperatureTier.Other" /> ✅</item>
+	/// </list>
+	/// </summary>
 	internal static CpuTemperatureTier ClassifyCpuTemperatureSensorName(string name)
 	{
 		if (string.IsNullOrEmpty(name))
@@ -197,6 +253,10 @@ public class LhmMonitor : IDisposable
 		return CpuTemperatureTier.Other;
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-18：⭐ 收集本轮一个 CPU 温度传感器（⭐ 值 + 档位 + 上次变化时刻）✅。
+	/// <para>⚠️ 变化判据按 **0.05℃** 容差 ⇒ ⭐ 浮点抖动不算"变化"（⛔ 免得把"不变"误判成"在变" ⚠️）。</para>
+	/// </summary>
 	private void CollectCpuTemperatureSensor(string name, float value, long nowTicks, List<CpuTemperatureSensorReading> readings)
 	{
 		if (!_cpuTemperatureState.TryGetValue(name, out CpuTemperatureSensorState state))
@@ -222,6 +282,14 @@ public class LhmMonitor : IDisposable
 		});
 	}
 
+	/// <summary>
+	/// ⭐ 2026-10-18（本机：CPU 温度 80℃ 不动）：⭐ <b>本轮选源</b> ✅ ——
+	/// ⭐ 在**本轮全部** CPU 温度传感器里按 <c>Tctl/Tdie &gt; CPU Package &gt; Core Max &gt; 其余</c> 选一个 ✅；
+	/// ⭐ 同档多个（⭐ 如 CCD1/CCD2 两个 Tdie）⇒ ⭐ **取最高值**（⭐ 最接近"整颗 CPU 最热处" ✅）。
+	/// <para>⚠️⚠️ 这条**必须在每轮 <see cref="Update" /> 里重新执行** —— 以前用
+	/// <c>!CpuTemperature.HasValue</c> 做闸门 ⇒ ⭐ 一个实例只在第一次读到值后**再也不更新** ❌
+	/// （⭐ 真机证据：同一个实例连续 20 分钟恒 90℃、重启后新实例恒 80℃ ⚠️）。</para>
+	/// </summary>
 	private void SelectCpuTemperature(List<CpuTemperatureSensorReading> readings, long nowTicks)
 	{
 		_cpuTemperatureSensors = readings.ToArray();
@@ -257,17 +325,50 @@ public class LhmMonitor : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-16（"接传感器"）：⭐ **GPU 温度（摄氏度）** —— 同样来自 LM 自带的 LHM ✅。
+	/// <para>⚠️⚠️ <b>生产上多半是 <c>null</c></b>：⭐ 因为本类一旦检测到 NVIDIA 就
+	/// <c>IsGpuEnabled = false</c>（⭐ 历史上的 NVML 原生崩溃修复 ⚠️）
+	/// ⇒ ⭐ **NVIDIA 机型拿不到** ✅；⭐ **AMD/Intel 独显或无独显机型可以拿到** ✅。</para>
+	/// <para>⭐ 这正是"LHM 能读就用 LHM、⭐ 读不到才用厂商接口/⭐ NVML"⭐ 这条通用规则里的"读不到"情形 ✅
+	/// ⇒ ⭐ 调用方（<c>HardwareControl.ApplySensorPriority</c>）会自动回退 ✅。</para>
+	/// </summary>
 	public float? GpuTemperature { get; private set; }
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-16（"接传感器"）：⭐ **GPU 核心频率（MHz）** —— 同样来自 LM 自带的 LHM ✅。
+	/// <para>⭐ 依据用户 2026-10-16：「⭐ 显卡 / cpu 频率温度 LHM 应该都能读」✅</para>
+	/// <para>⚠️ 与 <see cref="GpuTemperature" /> 同一个限制：⭐ NVIDIA 机型下 LHM 的 GPU 那支被关
+	/// ⇒ ⭐ 那些机型由加固过的 <c>NvmlHelper</c> 提供 ✅（⭐ 见 <c>HardwareControl.ApplySensorPriority</c> ✅）</para>
+	/// </summary>
 	public float? GpuClockMhz { get; private set; }
 	internal float? AmdGpuMemoryClockMhz { get; private set; }
 
+	/// <summary>
+	/// ⭐⭐ 2026-10-18（本机：GPU 占用率显示不对）：⭐ <b>GPU 核心负载（0–100 %）</b> ——
+	/// ⭐ 来自 LHM 的 <c>SensorType.Load</c>（⭐ 只在 **非 NVIDIA** 机型才可能命中 ✅：
+	/// 本类检测到 NVIDIA 会把 LHM 的 GPU 那支整体关掉 ⚠️ —— ⭐ 那些机型由 <c>NvmlHelper.GetGpuUtilization</c> 提供 ✅）。
+	/// <para>⚠️ **每轮 <see cref="Update" /> 都会清空重读**（⛔ 不重蹈 CPU 温度"只写一次"的覆辙 ✅；
+	/// 取不到时保持 <c>null</c> ⇒ 界面显示「—」，⛔ 不用 0% 冒充 ✅）。</para>
+	/// <para>⚠️ 与"显存占用"不是一回事：⭐ 这里只取 <c>Load</c> 里**核心/3D** 那一支（⭐ 显存/视频/总线负载一律排除 ✅）。</para>
+	/// </summary>
 	public int? GpuLoadPercent { get; private set; }
 
+	/// <summary>⭐ 实际选中的 GPU 负载传感器名（⭐ 诊断用 ✅）。</summary>
 	public string GpuLoadSensorName { get; private set; }
 
+	/// <summary>
+	/// ⭐ **显卡遥测能力位**：本轮 Update 里枚举到了任意 GPU 硬件（独显或核显，⛔ 不看机型名）。
+	/// <para>用途：界面「显卡」那一行该不该显示 —— 有传感器就显示，没有就收起。
+	/// ⛔ 每轮不重置：一旦见过就保持（避免瞬时读不到导致整行闪没）。</para>
+	/// </summary>
 	public bool GpuHardwareSeen { get; private set; }
 
+	/// <summary>
+	/// ⭐ 2026-10-18：⭐ 判断某 <c>Load</c> 传感器是不是"GPU 核心负载"✅。
+	/// <para>⭐ LHM 实测名字：⭐ NVIDIA = <c>GPU Core</c>（⭐ 生产被关）· ⭐ AMD 核显 = <c>D3D 3D</c> ✅。</para>
+	/// <para>⚠️ 刻意排除：⭐ <c>Memory</c> / ⭐ <c>Video</c> / ⭐ <c>Bus</c> / ⭐ <c>Copy</c> —— ⭐ 那些不是核心 3D 占用 ⚠️。</para>
+	/// </summary>
 	internal static bool IsGpuLoadSensorName(string name)
 	{
 		if (string.IsNullOrEmpty(name))
@@ -286,6 +387,13 @@ public class LhmMonitor : IDisposable
 			|| name.IndexOf("3D", StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 
+	/// <summary>
+	/// ⭐ 判断某个 GPU 温度传感器名是不是我们要的（⭐ 取"核心"那一个 ✅）。
+	/// <para>⭐ 实测（⭐ `--sensor-dump`）：⭐ NVIDIA = ⭐ <c>GPU Core</c> ✅；
+	/// ⭐ AMD 核显 = ⭐ <c>GPU VR SoC</c> ✅。</para>
+	/// <para>⚠️ **刻意不取** <c>Hot Spot</c> / ⭐ <c>Memory Junction</c>（⭐ 那是热点与显存结温，
+	/// ⭐ 比核心高十几度 ⚠️）⇒ ⭐ 界面要的是**核心温度**，⭐ 混用会让人以为过热 ✅。</para>
+	/// </summary>
 	internal static bool IsGpuTemperatureSensorName(string? name)
 	{
 		if (string.IsNullOrEmpty(name))
@@ -304,13 +412,20 @@ public class LhmMonitor : IDisposable
 			|| name.IndexOf("GPU", StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 
+	/// <summary>
+	/// ⭐ 判断某个 CPU 温度传感器名是不是我们要的。
+	/// <para>⭐ 依据实测（⭐ `--sensor-dump`）：⭐ AMD 上是 ⭐ <c>Core (Tctl/Tdie)</c> ✅；
+	/// ⭐ Intel 上通常是 ⭐ <c>CPU Package</c> / ⭐ <c>Core Average</c> / ⭐ <c>Core Max</c> ✅（⭐ 仍会收集，只是 <c>Core Max</c> 选源档位更低）。</para>
+	/// <para>⚠️ 刻意**不取** <c>Distance to TjMax</c>（⭐ 那是"距离上限还有多少度"，⭐ 语义相反 ❌）；
+	/// ⭐ 也**不取**各种 <c>Core #N</c> 单核值（⭐ 想优先要"封装/最高"那种整体值 ✅）。</para>
+	/// </summary>
 	internal static bool IsCpuTemperatureSensorName(string? name)
 	{
 		if (string.IsNullOrEmpty(name))
 		{
 			return false;
 		}
-
+		// ⚠️ 先排除语义相反的
 		if (name.IndexOf("Distance", StringComparison.OrdinalIgnoreCase) >= 0
 			|| name.IndexOf("TjMax", StringComparison.OrdinalIgnoreCase) >= 0)
 		{
@@ -347,9 +462,9 @@ public class LhmMonitor : IDisposable
 
 	public LhmMonitor(bool temperatureOnly = false)
 	{
-
+		// 2026-10-09（NVML 原生崩溃修复）：检测到 NVIDIA 独显时**不启用** LHM 的 GPU 监控。
 		// 事故栈顶正是 LibreHardwareMonitor.Interop.NvidiaML.NvmlDeviceGetPowerUsage ← Gpu.NvidiaGpu.Update()：
-
+		// LHM 内部把 NVML 设备句柄/导出地址长期缓存，NVML 上下文或 nvml.dll 映射失效后调用它会踩到未映射内存，
 		// 在 CoreCLR 的 P/Invoke 桩里触发 0xc0000005（出错模块 coreclr.dll），这类 AV 不可捕获、直接带走进程。
 		// GPU 功耗/显存改由加固后的 NvmlHelper 提供（每次现取句柄 + 模块存活守卫 + 失败降级），数据来源同样是 NVML，
 		// 功能不损失；AMD/Intel 机器不受影响（LHM 走 ADL/自有路径，根本不涉及 NVML）。
@@ -412,7 +527,7 @@ public class LhmMonitor : IDisposable
 		long tickCount = Environment.TickCount64;
 		if (tickCount - Interlocked.Read(in _lastUpdateTicks) < 1000)
 		{
-
+			// ⭐ 2026-10-18：⭐ 1 s 限频内 ⇒ 本次**没有真正 Update**（⭐ 记数供诊断区分"Update / 缓存" ✅）
 			Interlocked.Increment(ref _updateSkips);
 			SensorPollingCounters.Increment(SensorPollingMetric.LhmRateLimitSkips);
 			return;
@@ -445,13 +560,17 @@ public class LhmMonitor : IDisposable
 				GpuMemoryUsedMb = 0;
 				GpuSharedMemoryTotalMb = 0;
 				GpuSharedMemoryUsedMb = 0;
-
+				// ⭐⭐ 2026-10-18（本机：30 系 CPU 温度 80℃ 不动 · 诊断包 lm-…-161007）：
+				//   ⚠️⚠️ **根因**：⭐ 这里原来**没有**把 CPU 温度清成 null，而采集分支又带
+				//   `!CpuTemperature.HasValue` 闸门 ⚠️ ⇒ ⭐ 一个 <see cref="LhmMonitor" /> 实例
+				//   **只在第一次读到值之后就不再更新** ❌（⭐ 真机证据：[cpu-temp] 在同一实例里
+				//   连续 20 分钟恒 90℃、重启后新实例恒 80℃ ⚠️）⇒ ⭐ 每轮必须清空、重新选 ✅。
 				CpuTemperature = null;
 				CpuTemperatureSensorName = null;
 				CpuTemperatureSelectedTier = CpuTemperatureTier.None;
 				List<CpuTemperatureSensorReading> cpuTempReadings = new List<CpuTemperatureSensorReading>();
 				int cpuHardwareCount = 0;
-
+				// ⭐ 2026-10-18（本机：GPU 占用率显示不对）：⭐ GPU 负载同样**每轮清空重读**（⛔ 不冻结 ✅）
 				GpuLoadPercent = null;
 				GpuLoadSensorName = null;
 				int? gpuLoad = null;
@@ -465,7 +584,7 @@ public class LhmMonitor : IDisposable
 				{
 					TryReopen();
 				}
-
+				// ⭐ 本轮收集所有 GPU 功耗传感器（名称+值）与温度：一次性诊断日志 + AMD 核显选源 ✅
 				List<(HardwareType Type, string Hardware, string Name, float Value)> gpuPowerSensors = new List<(HardwareType, string, string, float)>();
 				List<(string Name, float Value)> gpuTemps = new List<(string, float)>();
 				foreach (IHardware item in _computer.Hardware)
@@ -542,12 +661,18 @@ public class LhmMonitor : IDisposable
 							// 只有明确的 GHz 量级（<20）才换算；600/800 这类按 MHz 原样保留。
 							CpuClockMhz = (rawClock > 0f && rawClock < 20f) ? rawClock * 1000f : rawClock;
 						}
-
+						// ⭐⭐ 2026-10-18（本机：30 系 CPU 温度 80℃ 不动 · 诊断包 lm-…-161007）：
+						//   ⚠️ 原来这里用 `!CpuTemperature.HasValue` 做闸门（⭐ 一旦有值就再也不进）
+						//   ⇒ ⭐ 温度**冻结在实例的第一个读数上** ❌（⭐ 真机证据：同一实例 20 分钟恒 90℃、
+						//   重启后新实例恒 80℃；⭐ 官方控制台同期也在变 ⚠️）。
+						//   ⭐ 现在：⭐ **收集本轮全部 CPU 温度传感器**（⭐ 名称/值/档位/上次变化时刻 ✅），
+						//   循环结束后由 `SelectCpuTemperature` 统一按「Tctl/Tdie ＞ CPU Package ＞ 其余」选源 ✅。
+						//   ⭐ 官方判据：⭐ AMD 的 `Core (Tctl/Tdie)` = 真实结温（官方控制台读数）；⭐ Intel 为 `CPU Package` ✅
 						else if (sensor.SensorType == SensorType.Temperature && item.HardwareType == HardwareType.Cpu)
 						{
 							CollectCpuTemperatureSensor(sensor.Name, sensor.Value.Value, tickCount, cpuTempReadings);
 						}
-
+						// ⭐⭐ 2026-10-16：⭐ GPU 温度（⭐ 只在 LHM 的 GPU 那支启用时才可能命中 ✅）
 						else if (sensor.SensorType == SensorType.Temperature && IsGpuHardwareType(item.HardwareType)
 							&& !GpuTemperature.HasValue && IsGpuTemperatureSensorName(sensor.Name))
 						{
@@ -580,7 +705,9 @@ public class LhmMonitor : IDisposable
 						{
 							GpuSharedMemoryUsedMb = (int)sensor.Value.Value;
 						}
-
+						// ⭐⭐ 2026-10-18（本机：GPU 占用率显示不对）：⭐ GPU 核心负载（⭐ 只在**非 NVIDIA** 机型命中 ✅）
+						//   ⚠️ 关键：⭐ 与本轮温度一样**每轮都收集** ⇒ ⛔ 不会重蹈"只写一次就冻结"的覆辙 ✅
+						//   ⚠️ 只取 <c>Load</c> 里的**核心/3D** 那支（⭐ 显存/视频/总线负载由 `IsGpuLoadSensorName` 排除 ✅）
 						else if (sensor.SensorType == SensorType.Load && IsGpuHardwareType(item.HardwareType)
 							&& IsGpuLoadSensorName(sensor.Name) && sensor.Value.Value >= 0f && sensor.Value.Value <= 100f)
 						{
@@ -593,13 +720,13 @@ public class LhmMonitor : IDisposable
 						}
 					}
 				}
-
+				// ⭐ 2026-10-18（本机：GPU 占用率显示不对）：⭐ 本轮 GPU 负载结果（⭐ 没有就保持 null ⇒ 界面「—」✅）
 				GpuLoadPercent = gpuLoad;
 				GpuLoadSensorName = gpuLoadName;
-
+				// ⭐⭐ 2026-10-18（本机：CPU 温度 80℃ 不动）：⭐ 本轮 CPU 温度选源（⭐ 在全部传感器里按档位选 ✅）
 				CpuHardwareCount = cpuHardwareCount;
 				SelectCpuTemperature(cpuTempReadings, tickCount);
-
+				// （本机：无界 780M 核显功耗不随负载变化）：AMD 核显优先选源 + 全量诊断日志 + 冻结判据
 				bool gcuStylePower = false;
 				if (ContainsAmdGpuHardware())
 				{
@@ -635,7 +762,7 @@ public class LhmMonitor : IDisposable
 				}
 				float? gpuPowerSelected = SelectGpuPower(flag, nvidiaPower, flag2, amdPower, integratedPower);
 				GpuPower = ApplyGpuPowerFreezeGuard(gpuPowerSelected, flag2 && !flag, gpuLoad, GpuTemperature);
-
+				// ⭐ 门控审计：诊断/tick/启用日志只对 **AMD 核显** 打印（NVIDIA 日志/行为逐位不变）✅
 				if (flag2 && !flag)
 				{
 					LogGpuPowerDiagnostics(gpuPowerSensors, gpuTemps, flag, flag2, amdIgpuSource, amdIgpuPower);
@@ -715,6 +842,10 @@ public class LhmMonitor : IDisposable
 		Logger.WriteLineThrottled("lhm-update", $"{what}（{num}/{FailureThreshold}）：{ex.GetType().Name} {ex.Message}");
 	}
 
+	/// <summary>
+	/// (b) NVIDIA 原生模块存活判定：nvml.dll / nvapi64.dll 被卸载或换址后，LHM 缓存的句柄与函数地址全部失效，
+	/// 再调用就会踩未映射内存（不可捕获的原生 AV）。这里只查 kernel32，不进入驱动，安全。
+	/// </summary>
 	private bool IsNvidiaNativeStale()
 	{
 		if (!NativeDriverGuard.IsStale("nvml.dll", out nint _) && !NativeDriverGuard.IsStale("nvapi64.dll", out nint _))
@@ -798,7 +929,7 @@ public class LhmMonitor : IDisposable
 			return false;
 		}
 	}
-
+	// （本机：直接参照 GCU Monitor igpu_w()）
 	private (float? Power, float? Temp, int? Load, string Detail, string TempDetail) ReadAmdIgpuByGcuStyle()
 	{
 		List<(string Key, float Value)> powers = new List<(string, float)>();
@@ -868,7 +999,7 @@ public class LhmMonitor : IDisposable
 		}
 		return (total, temp, load, detail, tempDetail);
 	}
-
+	// ⭐ 合理性/尖峰过滤状态（AMD 核显专用；NVIDIA 不进入）✅
 	private static readonly Dictionary<string, float> _igpuLastValidWatts = new Dictionary<string, float>();
 
 	private static readonly List<float> _igpuRecentWatts = new List<float>();
@@ -992,6 +1123,7 @@ public class LhmMonitor : IDisposable
 		return true;
 	}
 
+	/// <summary>⭐ 诊断（去重、默认可见）：把 LHM 上**所有** GPU 功耗/温度传感器名+值打印一次 ✅</summary>
 	private static void LogGpuPowerDiagnostics(List<(HardwareType Type, string Hardware, string Name, float Value)> sensors,
 		List<(string Name, float Value)> temps, bool nvidiaPresent, bool amdPresent, string selectedSource, float? selectedValue)
 	{
@@ -1026,13 +1158,17 @@ public class LhmMonitor : IDisposable
 		}
 	}
 
+	/// <summary>
+	/// ⭐⭐ 冻结值判据（仅 AMD 核显）：连续 6 次（≈15s）读数完全一致 ⇒ 视为冻结，
+	/// 返回 null（悬浮窗显示「—」），⛔ 不显示假实时值 ✅。
+	/// </summary>
 	private static float? ApplyGpuPowerFreezeGuard(float? value, bool amdIgpu, int? gpuLoad, float? gpuTemp)
 	{
 		if (!amdIgpu || !value.HasValue)
 		{
 			return value;
 		}
-
+		// ⭐ 负载/温度是否在动（待机恒定 = 正常，不能判冻结）✅
 		bool moved = (gpuLoad.HasValue && _gpuPowerLastLoad.HasValue && Math.Abs(gpuLoad.Value - _gpuPowerLastLoad.Value) >= 10)
 			|| (gpuTemp.HasValue && _gpuPowerLastTemp.HasValue && Math.Abs(gpuTemp.Value - _gpuPowerLastTemp.Value) >= 3f);
 		if (moved)
@@ -1060,6 +1196,7 @@ public class LhmMonitor : IDisposable
 		return _gpuPowerFrozen ? ((float?)null) : value;
 	}
 
+	/// <summary>⭐⭐ 逐 tick 日志（10s 节流）：load/temp/全部功耗传感器/选源/变化状态 ✅</summary>
 	private static void LogGpuPowerTick(List<(HardwareType Type, string Hardware, string Name, float Value)> sensors,
 		List<(string Name, float Value)> temps, string selectedSource, float? selectedValue, int? gpuLoad, float? gpuTemp)
 	{
@@ -1125,6 +1262,7 @@ public class LhmMonitor : IDisposable
 			|| text.Equals("Board Power", StringComparison.OrdinalIgnoreCase);
 	}
 
+	/// <summary>⭐ 原窄判据（NVIDIA 专用，保持改动前判据逐位不变）✅</summary>
 	private static bool IsGpuPowerSensorNameLegacy(string? name)
 	{
 		if (string.IsNullOrWhiteSpace(name))

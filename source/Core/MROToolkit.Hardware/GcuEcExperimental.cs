@@ -33,6 +33,7 @@ internal static class GcuEcExperimental
             && now1 == want1 && now2 == want2;
     }
 
+    /// <summary>风扇五点 PWM（0x743-0x747）：本机型作 L1-L5 档位值，只读采样。</summary>
     private const int FanRampAddress = 1927;
     private static int _probeLogged;
 
@@ -42,6 +43,7 @@ internal static class GcuEcExperimental
     /// <summary>EC 本地灯带可用。</summary>
     internal static bool LocalLightbar => Enabled && IteLightingLocal.HasLightbar;
 
+    /// <summary>EC 本地 Logo 灯可用：有独立 Logo 证据，或用户在设置里显式指定了通道。</summary>
     internal static bool LocalLogoLight => Enabled
         && (IteLightingLocal.LogoChannelOverride != 0 || IteLightingLocal.HasLogoChannel);
 
@@ -57,6 +59,7 @@ internal static class GcuEcExperimental
     /// <summary>EC 本地快捷键可用。</summary>
     internal static bool LocalQuickSwitch => Enabled;
 
+    /// <summary>用户明确选择 EC 时直接进入 EC-only，不等待 GCU 连接。</summary>
     internal static bool DirectMode =>
         string.Equals(Environment.GetEnvironmentVariable("LM_GCU_EC_DIRECT"), "1", StringComparison.Ordinal)
         || AppConfig.Get("gcu_ec_direct", 0) != 0;
@@ -89,6 +92,11 @@ internal static class GcuEcExperimental
     {
         return Environment.TickCount64 - System.Threading.Interlocked.Read(ref _lastSelfWriteTicks) <= ms;
     }
+
+    /// <summary>
+    /// 让固件把性能键上报成 ACPI 事件：EC 1857 的 bit0（AP 存在位）置 1。
+    /// 该位为 0 时按键由固件内部消化，用户态收不到任何事件。
+    /// </summary>
 
     /// <summary>机型身份里带「无界」/WUJIE 的整机；仅在未声明独立性能键时交还固件。</summary>
 
@@ -164,6 +172,10 @@ internal static class GcuEcExperimental
         }
     }
 
+    /// <summary>
+    /// 办公档（标准/节能）在 EC 上同值时的区分：先读声明指定的风扇档首字节
+    /// （Code 01 实测 平衡 0x46 / 静音 0x40），读不到再退回本程序记的办公预设。
+    /// </summary>
     private static int DecodeOfficeMode(bool boostOn)
     {
         // ① PL 槽值最可靠：切档时 LM 按档位写它，回读能读到（静音 25=0x19 / 平衡 45=0x2D）。
@@ -187,7 +199,7 @@ internal static class GcuEcExperimental
         catch
         {
         }
-
+        // ② 风扇档字节：只在用户真改过风扇速度时才不同，强冷期间更不可信 ⇒ 放后面且强冷时跳过。
         try
         {
             int addr = boostOn ? -1 : DeclaredByteAddress("officeFanTier");
@@ -245,6 +257,10 @@ internal static class GcuEcExperimental
         {
             return false;
         }
+        if (TongfangEcLegacyPerformanceMode.InUse)
+        {
+            return TongfangEcLegacyPerformanceMode.TryRead(out visualMode);
+        }
         try
         {
             if (!AcpiDriverEc.TryReadByte(ModeIndexAddress, out byte mode)
@@ -257,7 +273,7 @@ internal static class GcuEcExperimental
             // 节能开关位是可选判据：读不到就退回软件记忆，不影响其余档位判定。
             bool quietKnown = AcpiDriverEc.TryReadByte(QuietModeAddress, out byte quietMode);
             // clamp(1873) 高半字节才是可靠档位：固件改档时不一定会清 mode 的 bit4，
-
+            // 用 mode bit4 优先会把"实际静音/平衡"误判成狂暴（实测：静音 clamp=0xA0 + mode=0x10）。
             // 自定义门控字节（0x0706）只作辅助判据：固件在档位写完之后会把它周期性锁存成自定义槽，
             // 而实际档位/性能仍是内置档，所以只有本程序确实在自定义档时才认这一位。
             // 声明了 customByMemory 的机型：自定义档没有任何可信的硬件标志（门控字节是固件自己的计数器），
@@ -279,7 +295,7 @@ internal static class GcuEcExperimental
                 int officeHigh = clampMode & 0xF0;
                 if (officeHigh == 0xA0)
                 {
-
+                    // 强冷开着时风扇档字节会被改，⛔ 不能拿它当办公档的区分依据。
                     visualMode = DecodeOfficeMode(boostOn: (clamp & 0x40) != 0);
                 }
                 else if (officeHigh == 0x10)
@@ -370,6 +386,9 @@ internal static class GcuEcExperimental
         }
     }
 
+    /// <summary>
+    /// plCustom 声明里的开关项：未声明或写 1 表示写该字节；写 0/false 表示本机型不写。
+    /// </summary>
     private static bool PlSwitch(string key)
     {
         string? text = DeclarationRuntime.Param("plCustom", key);
@@ -409,6 +428,7 @@ internal static class GcuEcExperimental
         return channel.StartsWith("ec", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>0x770 平台改写字节：老版本写入的 4/5 会让功能键错位，读到就复位成中性值。</summary>
     private static void RestorePlatformOverride()
     {
         const int PlatformOverrideAddress = 0x770;
@@ -425,6 +445,9 @@ internal static class GcuEcExperimental
             "[startup] 0x770 平台改写字节=0x" + raw.ToString("X2") + "（老版本写入的残留值）⇒ 复位 0xFF " + (ok ? "成功" : "失败"));
     }
 
+    /// <summary>0x706 自定义门控：bit0 表示“自定义槽在场”。</summary>
+    /// <para>这个字节同时是风扇曲线的门控：自定义档下发曲线前必须先把它置位，否则曲线不生效。</para>
+    /// <para>记忆里不是自定义档却还留着 bit0 ⇒ 启动时清掉，避免门控卡在“自定义在场”。</para>
     private static void RestoreCustomModeFlag()
     {
         const int CustomGateAddress = 0x706;
@@ -486,10 +509,16 @@ internal static class GcuEcExperimental
             detail = "EC 通道未启用";
             return false;
         }
-
+        if (TongfangEcLegacyPerformanceMode.InUse)
+        {
+            return TongfangEcLegacyPerformanceMode.TryApply(visualMode, out detail);
+        }
+        // 本机固件没有自定义档位：自定义只由软件记忆表达，⛔ 不能落到 EC 档位字节上。
+        // 自定义档的档位/功耗字节本机由软件记忆表达，不落到 EC 上；
+        // 但门控字节 0x706 必须写 —— 它同时是风扇曲线的门控（实测）。
         if (visualMode == 3 && (NoFirmwareCustomSlot() || !PerformanceModeDeclaresEc()))
         {
-
+            // 自定义档的档位/功耗字节本机由软件记忆表达，不写；但门控字节必须写：
         // 它同时是风扇曲线的门控：不置位的话自定义曲线下发不生效。
             bool flagOk = WriteCustomStateOnly();
             detail = flagOk

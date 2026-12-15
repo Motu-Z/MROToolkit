@@ -41,7 +41,7 @@ public sealed class FanCurveCanvas : FrameworkElement
 
     internal int DisplaySlotLimit { get; set; } = PointCount;
 
-    private int VisibleCount => _showAllSlots && !_fixedPoints ? DisplaySlotLimit : _valid;
+    private int VisibleCount => _fixedPoints ? _valid : _showAllSlots ? DisplaySlotLimit : Math.Min(DisplaySlotLimit, _valid);
     private int FirstEditableSlot => _showAllSlots && !_fixedPoints ? _prefix : 0;
     private int EditableCount => Math.Min(_valid, Math.Max(0, VisibleCount - FirstEditableSlot));
 

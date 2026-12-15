@@ -2,7 +2,10 @@ namespace MROToolkit.Contracts;
 
 internal readonly record struct LightChannelSettings(string Effect, int Light, int Speed, int ColorArgb, bool PowerOn, int[]? ManualIndexes = null, int BreathingIndex = 1, int MonochromeIndex = 4, bool UsePresetColor = false, bool PowerExplicit = false, int[] MixColors = null, int BrightnessPct = -1)
 {
-
+	/// <summary>
+	/// 重放用亮度百分比：有精确值（0..100）就用它，否则按档位折算成 0/25/50/75/100。
+	/// <para>⭐ HID 单键键盘亮度是连续的；EC/白色背光只有档位，靠这里统一折算。</para>
+	/// </summary>
 	internal int RestoreBrightnessPercent => BrightnessPct >= 0
 		? System.Math.Clamp(BrightnessPct, 0, 100)
 		: System.Math.Clamp(Light, 0, 4) * 25;
@@ -61,6 +64,13 @@ internal readonly record struct LightChannelSettings(string Effect, int Light, i
 		System.Drawing.Color.FromArgb(6, 8, 10).ToArgb()
 	};
 
+	/// <summary>
+	/// ⭐ 2026-10-17：⭐ 界面当前选中的**真实颜色**（ARGB）✅。
+	/// <para>⚠️ 预设色板只保存 <see cref="MonochromeIndex" />（1~29）⇒ 直接读 <see cref="ColorArgb" />
+	/// 拿到的是**默认白** ❌；而宝龙达 WMI（功能号 17）只吃 3 字节 RGB ⇒ 必须在这里把索引
+	/// 换算成调色板颜色 ✅（否则用户选任何预设色，下发仍是 #FFFFFF）。</para>
+	/// <para>⭐ 非宝龙达不受影响：它们各自按 <see cref="MonochromeIndex" /> 走 GCU 协议 ✅。</para>
+	/// </summary>
 	internal int EffectiveColorArgb()
 	{
 		if (UsePresetColor && MonochromeIndex >= 1 && MonochromeIndex <= 29)

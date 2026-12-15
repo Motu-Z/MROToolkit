@@ -11,17 +11,39 @@ using MROToolkit.Helpers;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// V 线 · V1：顶层窗口背景模式（纯色 / 云母 Mica）。
+/// <para>默认 <see cref="BackdropMode.Solid"/>（= 现状逐像素不变）；只有配置 <c>ui_backdrop = mica</c> 且
+/// Windows 11 22H2+ 才会尝试 Mica，任何一步失败都会把窗口恢复原样并回退成纯色。</para>
+/// </summary>
 internal enum BackdropMode
 {
     Solid = 0,
     Mica = 1
 }
 
+/// <summary>
+/// V 线 · V1/V2：把 <c>DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)</c> 接到 WPF 窗口上。
+/// <para>⚠️ 关键点（Mica 不生效的头号原因）：<see cref="WindowChrome.GlassFrameThickness"/> 必须是 <c>-1</c>
+/// （把玻璃frame扩展到整个客户区），XAML 里现在写的是 <c>0</c>；同时窗口 <see cref="Window.Background"/>
+/// 必须是「带 alpha 的底色」——V5 起是 <c>WindowBgBrush 主题基色 + ui_mica_tint 算出的 alpha</c>
+/// （tint=0 时 alpha=0，等价于原来的全透明），否则 WPF 会把一整块不透明画布盖在 DWM 背景上面。</para>
+/// <para>⚠️ <see cref="WindowChrome"/> 可能是被多个窗口共享的实例：这里一律 <c>Clone()</c> 后再
+/// <see cref="WindowChrome.SetWindowChrome"/>，绝不原地改 XAML 里那个实例（否则会影响同实例的其它窗口，
+/// 回退时也没法保证「原样」）。</para>
+/// </summary>
 internal static class WindowBackdrop
 {
     /// <summary>配置键：<c>solid</c>（缺省）/ <c>mica</c>。读写都走 <see cref="MROToolkit.AppConfig" />。</summary>
     internal const string ConfigKey = "ui_backdrop";
 
+    /// <summary>
+    /// V 线 · V5：云母强度配置键，<b>0–100</b>。
+    /// <para>语义：<c>0</c> = 窗口底色完全透明（DWM 的 Mica 最强）、<c>100</c> = 完全不透明（云母看不见）。
+    /// 缺省 <see cref="DefaultTint" />（55）：深色下留 45% 的云母透过率，观感和 Win11 原生设置页接近。</para>
+    /// <para>⚠️ 这个键只在 Mica 真的生效时起作用：<see cref="Mode" /> 不是 Mica / 套用失败时窗口背景走回退逻辑，
+    /// 强度既不读也不写（关闭 Mica 后必须逐像素回到原来的 <c>WindowBgBrush</c>）。</para>
+    /// </summary>
     internal const string TintConfigKey = "ui_mica_tint";
 
     /// <summary>云母强度缺省值（0–100）。</summary>
@@ -36,11 +58,17 @@ internal static class WindowBackdrop
     /// <summary>DWMSBT_MAINWINDOW = Mica。</summary>
     private const int DwmsbtMainWindow = 2;
 
+    /// <summary>22H2 = 22621 起才有 DWMWA_SYSTEMBACKDROP_TYPE；更低版本一律回退。</summary>
     private const int MinimumMicaBuild = 22621;
 
+    /// <summary>
+    /// 每个成功套用 Mica 的窗口的「原样」快照，用于关闭 Mica / 失败回退时逐项还原。
+    /// 用 <see cref="ConditionalWeakTable{TKey,TValue}"/>：窗口关掉就自动回收，不会拖住 UI 对象。
+    /// </summary>
     private sealed class AppliedState
     {
-
+        /// <summary>改背景前 <see cref="DependencyObject.ReadLocalValue" /> 拿到的本地值（通常是
+        /// <c>{DynamicResource WindowBgBrush}</c> 的资源引用表达式，而不是解析后的画刷），优先还它。</summary>
         internal object? OriginalLocalBackground;
 
         /// <summary>改背景前解析出来的画刷（资源引用还原失败时的兜底）。</summary>
@@ -64,7 +92,7 @@ internal static class WindowBackdrop
         get
         {
             string? raw = MROToolkit.AppConfig.GetString(ConfigKey);
-
+            // 缺省 = 云母；用户显式选过 solid 时仍尊重配置。
             if (string.IsNullOrWhiteSpace(raw))
             {
                 return BackdropMode.Mica;
@@ -102,6 +130,13 @@ internal static class WindowBackdrop
         get => Math.Clamp(MROToolkit.AppConfig.Get(TintConfigKey, DefaultTint), 0, 100);
     }
 
+    /// <summary>
+    /// Mica 生效时窗口 <see cref="Window.Background" /> = 「主题基色 + 按强度算出的 alpha」。
+    /// <para>基色直接取主题资源 <c>WindowBgBrush</c>（<see cref="AppTheme" /> 深/浅各维护一份），
+    /// 所以深浅主题的云母底不会串色；<c>ui_card_opacity</c> 动的是 CardBrush，不影响这里。</para>
+    /// <para>alpha = tint / 100：tint 0 ⇒ 全透明（窗口底色不挡，云母最强，等同改动前的
+    /// <c>Brushes.Transparent</c>），tint 100 ⇒ 全不透明（DWM 的 Mica 被整块盖住，看不见）。</para>
+    /// </summary>
     private static SolidColorBrush CreateTintBrush()
     {
         Color baseColor = ResolveBaseColor();
@@ -130,6 +165,7 @@ internal static class WindowBackdrop
         return Color.FromRgb(0x0B, 0x0D, 0x10);
     }
 
+    /// <summary>把一个已套 Mica 的窗口的底色重算成当前强度/主题，并记下这次的基色快照。</summary>
     private static void ApplyTintBrush(Window window, AppliedState state)
     {
         window.Background = CreateTintBrush();
@@ -227,7 +263,7 @@ internal static class WindowBackdrop
                 chrome.GlassFrameThickness = new Thickness(-1);
                 WindowChrome.SetWindowChrome(window, chrome);
                 // V 线 · V5：不再是 Brushes.Transparent，而是「主题基色 × 云母强度」的半透明底色。
-
+                // 强度 0 时 alpha = 0，与改动前完全等价（Mica 最强）。
                 window.Background = CreateTintBrush();
                 int backdrop = DwmsbtMainWindow;
                 hr = DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int));
@@ -279,6 +315,7 @@ internal static class WindowBackdrop
         }
     }
 
+    /// <summary>把窗口恢复到「Mica 之前」：DWM 背景类型改回 NONE → 还原 WindowChrome → 还原背景画刷。</summary>
     private static void Restore(Window window, AppliedState state, int build)
     {
         int hr = 0;
@@ -324,11 +361,16 @@ internal static class WindowBackdrop
         }
         catch
         {
-
+            // 表达式还原不了（理论上不会走到）：退回快照画刷，至少视觉和原来一致。
             window.Background = originalBackground;
         }
     }
 
+    /// <summary>
+    /// 已套 Mica 的窗口被点了一下：排一次 Idle 对色。按钮的 Click 在 MouseUp 里才触发，
+    /// Idle 这一拍跑在它之后 —— 所以「在这一下点击里换了主题」也能当帧跟上，不用去改 AppTheme / 各窗口的主题按钮。
+    /// 平时只是一次颜色比较，几乎零成本；不轮询、不 Sleep。
+    /// </summary>
     private static void OnWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Window window)
@@ -345,7 +387,7 @@ internal static class WindowBackdrop
             state.TintRefreshQueued = false;
             try
             {
-
+                // 排队期间用户可能刚好关了云母（Restore 已经把 Background 还原成「原本地值」）——
                 // 这时状态已被移出 Applied，绝不能再往上写底色。
                 if (!Applied.TryGetValue(window, out AppliedState? current) || !ReferenceEquals(current, state))
                 {

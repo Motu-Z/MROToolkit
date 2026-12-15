@@ -8,7 +8,11 @@ namespace MROToolkit.Contracts;
 /// </summary>
 internal static class HidStreamerEffects
 {
-
+    /// <summary>
+    /// 界面选项编号转本地模式。
+    /// <para>⛔ 不再提供 100+ 那套附加选项：它们全部映射到基础列表已有的 0..9，
+    /// 属于同一效果的别名，列表里放着只会让人觉得"换了没反应"。编号翻译保留，兼容旧存档。</para>
+    /// </summary>
     internal static int ToLocalModeFromSelection(int effect)
         => effect >= 100 ? ToLocalMode(effect) : effect;
 

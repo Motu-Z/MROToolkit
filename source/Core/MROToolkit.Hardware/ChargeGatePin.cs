@@ -4,6 +4,13 @@ using System.Threading.Tasks;
 
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 充电门控的选择、钉住和原值恢复。
+/// <para>默认关闭：沿用"临时开门控 → 让固件把上限抄进存储区 → 还原"的做法，零残留。</para>
+/// <para>打开后：写完不还原门控，门控保持到下次关闭该开关为止；用于固件没有在保持窗口内
+/// 把上限抄进存储区、表现为"设置后重启就丢"的机型。</para>
+/// <para>关闭开关后，下一次写入会把门控还原成当初记录的原始值。</para>
+/// </summary>
 internal static class ChargeGatePin
 {
     internal const string ConfigKey = "charge_gate_pin";
@@ -123,10 +130,10 @@ internal static class ChargeGatePin
         {
             try
             {
-
+                // 无界这类机型：0x7C3 保持 4 期间 Fn 功能键会错乱，写回 7 立即恢复（实测）；
                 // 钉住会让它一直停在 4，所以这些机型默认不钉住；临时开闸那一次就足以把充电限住，不需要长期保持。
                 // （wujie_allow_gate_pin=1 可强制打开，仅供调试）。
-
+                				// 老同方机型（只写上限那一类）同样不钉住：长期开闸有损坏电池的风险（CVE-2026-64143）。
 				if (MROToolkit.Hardware.EcChargeLimit.UpperOnly)
 				{
 				    return false;

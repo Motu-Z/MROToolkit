@@ -11,6 +11,16 @@ using MROToolkit.Properties;
 
 namespace MROToolkit;
 
+/// <summary>
+/// 从外置 GCU 包导入并安装 GCU（用于精简安装包 / 手动删过 GCU 的机器）。
+/// <para>只对 GCU 机型开放：非 GCU 后端（宝龙达 / 老接口）点状态条不弹导入。</para>
+/// <para>识别方式（不只看文件名）：</para>
+/// <list type="bullet">
+/// <item>标准名：1020/30/40/50/WJ.7z；</item>
+/// <item>改名字的 .7z/.zip：解开看内容，按 GCUService.exe 版本/体积判变体后重打包；</item>
+/// <item>已解压的树（含 AiStoneService\MyControlCenter\GCUService.exe）：直接重打包成变体 7z。</item>
+/// </list>
+/// </summary>
 internal static class GcuPackageImport
 {
 
@@ -24,7 +34,7 @@ internal static class GcuPackageImport
 		{
 			return true;
 		}
-
+		// 明确不是 GCU 的机型不给导入入口：宝龙达（本机不装 GCU）/ 老接口（不经过 GCU）
 		if (hw.ActiveBackend == MechrevoBackendKind.Baolongda || hw.ActiveBackend == MechrevoBackendKind.LegacyMifs)
 		{
 			return false;
@@ -32,6 +42,9 @@ internal static class GcuPackageImport
 		return !hw.IsConnected || !MechrevoHw.IsGcuServiceInstalled;
 	}
 
+	/// <summary>选包 → 解出变体 payload → 调用安装脚本。</summary>
+	/// <param name="askConfirm">只在自动弹出（后端连不上 GCU）时为 true：先问一句要不要导入；
+	/// 用户自己点「导入 GCU 包」进来时为 false，不再重复问一遍。</param>
 	private static int _busy;
 
 	internal static async Task OfferAsync(IWin32Window owner, bool askConfirm = true)
@@ -198,7 +211,7 @@ internal static class GcuPackageImport
 			string installVariant = ((stagedVariants.Length == 1) ? stagedVariants[0] : "Auto");
 			if (stagedVariants.Length == 1)
 			{
-
+				// 单变体：仍做一次“本机需要 vs 实际提供”的校验提示（不阻止，用户确认后按所选变体安装）
 				string expectedSingle = ExpectedVariant();
 				// 40 系优先 40；只有缺 40 时才允许用 50（不再弹“变体不匹配”）
 				if (expectedSingle == "40" && string.Equals(installVariant, "50", StringComparison.OrdinalIgnoreCase))
@@ -274,6 +287,8 @@ internal static class GcuPackageImport
 			TryDeleteDirectory(staging);
 		}
 	}
+
+
 
 	/// <summary>解压目录里任意层级的标准变体 7z（只认固定文件名，避免误收无关包）。</summary>
 	private static int StageNestedArchives(string root, string staging)
@@ -652,6 +667,7 @@ internal static class GcuPackageImport
 		}
 	}
 
+	/// <summary>按版本/体积判变体（与安装器/应用内的 GCU 变体判定同判据）。</summary>
 	private static string DetectVariant(string exePath)
 	{
 		try

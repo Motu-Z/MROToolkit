@@ -1,5 +1,10 @@
 namespace MROToolkit.Hardware;
 
+/// <summary>
+/// 系统电源广播（WM_POWERBROADCAST）的判定策略。
+/// <para>⭐ 必须先判消息号再取 wParam：其他消息的 wParam 可能超出 int 范围，
+/// 先转换会抛 OverflowException（曾导致窗口每条消息都记一次崩溃）。</para>
+/// </summary>
 internal static class PowerBroadcastPolicy
 {
 	internal const int WmPowerBroadcast = 0x0218;

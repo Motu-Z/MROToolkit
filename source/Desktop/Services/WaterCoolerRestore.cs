@@ -4,6 +4,10 @@ using MROToolkit;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 水冷档位的"记住 + 开机重放"：固件不保存上次下发的档位，
+/// 开机后必须再收到一次才会工作，这里把用户最后选的档位记下来并在启动时补发。
+/// </summary>
 internal static class WaterCoolerRestore
 {
 	internal const string PumpKey = "water_pump_profile";
@@ -12,6 +16,7 @@ internal static class WaterCoolerRestore
 
 	private static bool _ran;
 
+	/// <summary>保存用户最后成功下发的档位（-1 = 自动）。</summary>
 	internal static void Save(int pump, int fan)
 	{
 		try

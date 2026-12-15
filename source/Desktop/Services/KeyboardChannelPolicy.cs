@@ -2,6 +2,13 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Desktop.Services;
 
+/// <summary>
+/// 键盘灯「走 HID 单键帧流」还是「走后端固件/EC 通道」的判据。
+/// <para>⚠️ 原先这段判断写在窗口里（<c>OriginalStyleWindow.IsHidKeyboard</c>），属于
+/// UI 直连硬件；收口到服务层后窗口只做一次转发，判据只有这一处。</para>
+/// <para>⭐ 判据顺序：EC 模式以实际探测为准 → 宝龙达/无界 APU/GCU 分区键盘一律非 HID →
+/// HID 不可用或亮度未生效时回落 GCU 固件面板 → 其余按 HID 单键处理。</para>
+/// </summary>
 internal static class KeyboardChannelPolicy
 {
     // 此板的 GCU 键盘电源命令会联动灯带。已选中 HID 通道时，仅由 HID 控制键盘电源。
@@ -86,7 +93,7 @@ internal static class KeyboardChannelPolicy
                 // 逐键 HID 键盘接口，就按 HID 单键处理，不再信能力位。
                 return WpfBackend.rgb is { IsConnected: true } || KeyboardRgb.HasPerKeyHidDevice();
             }
-
+            // 用户纠偏优先：显式指定为单键 RGB 且控制器在线时，不再被后面的回落策略拦回。
             // 只认 perkey —— single/four 是固件分区键盘，不走 HID 单键帧流。
             if (perkeyForced && WpfBackend.rgb is { IsConnected: true })
             {
