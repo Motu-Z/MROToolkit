@@ -675,7 +675,7 @@ public partial class HidKeyboardWindow : Window
             return;
         }
         bool ok = await Task.Run(() => _rgb.PlayFirmwareCustomFrame(colors, persist: false));
-        StatusText.Text = ok ? "已预览自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
+        StatusText.Text = ok ? "已下发自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
     }
 
     private void OpenCustomFrameEditor()
@@ -684,7 +684,7 @@ public partial class HidKeyboardWindow : Window
         editor.ShowDialog();
         if (_rgb.HasSavedCustomFrame)
         {
-            StatusText.Text = "自定义画面已保存，可点「应用」预览到键盘。";
+            StatusText.Text = "自定义画面已保存，可点「应用」下发到键盘。";
         }
     }
 

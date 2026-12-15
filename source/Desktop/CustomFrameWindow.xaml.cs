@@ -12,7 +12,7 @@ using DrawingColor = System.Drawing.Color;
 
 namespace MROToolkit.Desktop;
 
-/// <summary>固件自定义逐键画面（1051）编辑窗口：102 键画布 + HSV/HEX 调色 + 预览/保存。</summary>
+/// <summary>固件自定义逐键画面（1051）编辑窗口：102 键画布 + HSV/HEX 调色；改动实时下发，单个「保存」写入闪存。</summary>
 public partial class CustomFrameWindow : Window
 {
     private const double Unit = 28;
@@ -37,6 +37,12 @@ public partial class CustomFrameWindow : Window
     private double _val = 100;
     private int _stroke;
     private bool _busy;
+    private readonly object _pushLock = new();
+    private readonly System.Threading.SemaphoreSlim _sendGate = new(1, 1);
+    private DrawingColor[]? _pendingColors;
+    private bool _pushRequested;
+    private bool _pushRunning;
+    private bool _closed;
 
     public CustomFrameWindow(PerKeyRgbView rgb)
     {
@@ -62,8 +68,9 @@ public partial class CustomFrameWindow : Window
         int colored = CountColored();
         StatusText.Text = colored > 0
             ? $"已载入上次保存的画面 · {colored} 键着色"
-            : "新画面：选好颜色后点按键涂色，点「预览」看键盘，点「保存」写入键盘";
+            : "新画面：选好颜色后点按键涂色，改动实时下发到键盘，点「保存」写入键盘";
         PreviewMouseUp += (_, _) => _stroke = 0;
+        Closed += (_, _) => _closed = true;
     }
 
     private static KeyLayout[] BuildLayout()
@@ -211,6 +218,82 @@ public partial class CustomFrameWindow : Window
     private void MarkEdited()
     {
         StatusText.Text = $"已着色 {CountColored()} 键 · 未保存";
+        RequestPush();
+    }
+
+    private void RequestPush()
+    {
+        DrawingColor[] snapshot = (DrawingColor[])_colors.Clone();
+        lock (_pushLock)
+        {
+            _pendingColors = snapshot;
+            _pushRequested = true;
+            if (_pushRunning) return;
+            _pushRunning = true;
+        }
+        _ = Task.Run(PushLoopAsync);
+    }
+
+    private async Task PushLoopAsync()
+    {
+        while (true)
+        {
+            DrawingColor[] colors;
+            lock (_pushLock)
+            {
+                if (_closed || !_pushRequested || _pendingColors == null)
+                {
+                    _pushRunning = false;
+                    return;
+                }
+                colors = _pendingColors;
+                _pendingColors = null;
+                _pushRequested = false;
+            }
+            try
+            {
+                await _sendGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (_closed) return;
+                    if (!await EnsureReadyCoreAsync().ConfigureAwait(false))
+                    {
+                        PostPushStatus(false, "键盘未连接：" + _rgb.LastError);
+                        continue;
+                    }
+                    bool ok = await Task.Run(() => _rgb.PlayFirmwareCustomFrame(colors, persist: false)).ConfigureAwait(false);
+                    PostPushStatus(ok, ok ? null : "键盘未接受自定义画面");
+                }
+                finally
+                {
+                    _sendGate.Release();
+                }
+            }
+            catch (Exception ex)
+            {
+                PostPushStatus(false, "下发失败：" + ex.Message);
+            }
+            await Task.Delay(40).ConfigureAwait(false);
+        }
+    }
+
+    private void PostPushStatus(bool ok, string? error)
+    {
+        if (_closed) return;
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closed || _busy) return;
+                StatusText.Text = ok
+                    ? $"已着色 {CountColored()} 键 · 实时下发到键盘（未保存）"
+                    : error ?? "键盘未接受自定义画面";
+            }));
+        }
+        catch
+        {
+            // 窗口已关闭
+        }
     }
 
     private void RefreshKey(int index)
@@ -351,60 +434,18 @@ public partial class CustomFrameWindow : Window
         RefreshColorUi();
     }
 
-    private void Frame_Click(object sender, RoutedEventArgs e)
-    {
-        if (_rgb.TryCaptureLocalFrame(out DrawingColor[] captured) && captured.Length == _colors.Length)
-        {
-            Array.Copy(captured, _colors, _colors.Length);
-            RefreshCanvas();
-            StatusText.Text = $"已从当前效果取帧 · 已着色 {CountColored()} 键 · 未保存";
-        }
-        else
-        {
-            StatusText.Text = "当前没有本程序渲染的灯效画面可截取（请先选一个本程序灯效）";
-        }
-    }
-
     private void Clear_Click(object sender, RoutedEventArgs e)
     {
         for (int i = 0; i < _colors.Length; i++) _colors[i] = DrawingColor.FromArgb(255, 0, 0, 0);
         RefreshCanvas();
-        StatusText.Text = "已清空画布 · 未保存";
+        MarkEdited();
     }
 
-    private async void Preview_Click(object sender, RoutedEventArgs e) => await PreviewAsync();
-
-    private async Task<bool> EnsureReadyAsync()
+    private async Task<bool> EnsureReadyCoreAsync()
     {
         if (_rgb.IsConnected) return true;
-        if (await _rgb.EnsureHidReadyAsync() || _rgb.Connect()) return true;
-        StatusText.Text = "键盘未连接：" + _rgb.LastError;
-        return false;
-    }
-
-    private async Task PreviewAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        PreviewButton.IsEnabled = false;
-        SaveButton.IsEnabled = false;
-        try
-        {
-            if (!await EnsureReadyAsync()) return;
-            DrawingColor[] colors = (DrawingColor[])_colors.Clone();
-            bool ok = await Task.Run(() => _rgb.PlayFirmwareCustomFrame(colors, persist: false));
-            StatusText.Text = ok ? "已预览到键盘（未保存，点「保存」写入键盘）" : "键盘未接受自定义画面";
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = "预览失败：" + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            PreviewButton.IsEnabled = true;
-            SaveButton.IsEnabled = true;
-        }
+        if (await _rgb.EnsureHidReadyAsync().ConfigureAwait(false)) return true;
+        return _rgb.Connect();
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e) => await SaveAsync();
@@ -413,17 +454,24 @@ public partial class CustomFrameWindow : Window
     {
         if (_busy) return;
         _busy = true;
-        PreviewButton.IsEnabled = false;
         SaveButton.IsEnabled = false;
+        bool gateTaken = false;
         try
         {
+            lock (_pushLock)
+            {
+                _pushRequested = false;
+                _pendingColors = null;
+            }
+            await _sendGate.WaitAsync();
+            gateTaken = true;
             DrawingColor[] colors = (DrawingColor[])_colors.Clone();
             if (!_rgb.SaveCustomFrame(colors, out string saveError))
             {
                 StatusText.Text = "保存到本机失败：" + saveError;
                 return;
             }
-            if (!await EnsureReadyAsync())
+            if (!await EnsureReadyCoreAsync())
             {
                 StatusText.Text = "已保存到本机；键盘未连接，未写入键盘闪存";
                 return;
@@ -439,8 +487,8 @@ public partial class CustomFrameWindow : Window
         }
         finally
         {
+            if (gateTaken) _sendGate.Release();
             _busy = false;
-            PreviewButton.IsEnabled = true;
             SaveButton.IsEnabled = true;
         }
     }

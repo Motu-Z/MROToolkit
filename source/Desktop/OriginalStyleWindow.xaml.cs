@@ -13380,7 +13380,7 @@ return;
                 bool customOk = await Task.Run(() => rgb.PlayFirmwareCustomFrame(customColors, persist: false));
                 if (showStatus)
                 {
-                    StatusText.Text = customOk ? "已预览自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
+                    StatusText.Text = customOk ? "已下发自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
                 }
                 return customOk;
             }
