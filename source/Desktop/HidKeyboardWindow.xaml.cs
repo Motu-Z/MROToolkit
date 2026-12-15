@@ -234,6 +234,7 @@ public partial class HidKeyboardWindow : Window
                 {
                     0 => _rgb.BreathColor,
                     3 => _rgb.ReactiveColor,
+                    5 or 6 => _rgb.EffectColor,
                     _ => _rgb.StaticColor
                 };
             }
@@ -630,6 +631,11 @@ public partial class HidKeyboardWindow : Window
         if (mode is 18 or 19 or 20)
         {
             _rgb.StaticColor = _color;
+        }
+        if (mode is 5 or 6)
+        {
+            _rgb.EffectColor = _color;
+            _rgb.EffectRandom = false;
         }
         ApplyExtras(mode);
     }

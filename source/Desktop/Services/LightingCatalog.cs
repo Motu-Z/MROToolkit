@@ -122,16 +122,48 @@ internal static class LightingCatalog
     internal static LayerComponent[] LayerComponents()
     {
         var list = new System.Collections.Generic.List<LayerComponent>();
-        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
+        var seen = new System.Collections.Generic.HashSet<int>();
+        foreach (EffectVariant variant in EffectRegistry.Variants)
         {
-            bool palette = row.Mode is 7 or 8 or 9;
-            bool hasColor = palette || row.Mode is 0 or 3 or 10 or 18 or 19;
-            bool random = row.Mode is 3 or 10;
-            bool direction = row.Mode == 4;
-            bool angle = row.Mode is 1 or 18;
-            list.Add(new LayerComponent(row.Mode, row.Name, hasColor, palette, random, direction, angle));
+            if (variant.Backend != EffectBackend.Local || variant.Mode == 44) continue;
+            if (!seen.Add(variant.Mode)) continue;
+            string name = EffectLabel(variant.EffectId);
+            HidEffectItem? effect = FindLocalEffect(variant.EffectId);
+            if (effect is { Styles.Length: > 1 } && !string.IsNullOrEmpty(StyleLabel(variant.StyleId)))
+            {
+                name += "·" + StyleLabel(variant.StyleId);
+            }
+            bool palette = variant.Mode is 7 or 8 or 9 or 36 or 39 or 42;
+            bool hasColor = variant.EditableColor || palette;
+            bool random = variant.Mode is 3 or 10 || (variant.Backend == EffectBackend.Local && variant.EditableColor && !palette && variant.Mode is not (0 or 18 or 19));
+            bool direction = variant.Mode is 4;
+            bool angle = variant.Mode is 1 or 18;
+            list.Add(new LayerComponent(variant.Mode, name, hasColor, palette, random, direction, angle));
         }
         return list.ToArray();
+    }
+
+    private static HidEffectItem? FindLocalEffect(string effectId)
+    {
+        foreach (string family in LocalFamilyOrder)
+        {
+            foreach (EffectVariant variant in EffectRegistry.Variants)
+            {
+                if (variant.Backend == EffectBackend.Local && variant.FamilyId == family && variant.EffectId == effectId)
+                {
+                    var styles = new System.Collections.Generic.List<HidStyleItem>();
+                    foreach (EffectVariant item in EffectRegistry.Variants)
+                    {
+                        if (item.Backend == EffectBackend.Local && item.EffectId == effectId)
+                        {
+                            styles.Add(new HidStyleItem(item.Mode, StyleLabel(item.StyleId), item.Aspect));
+                        }
+                    }
+                    return new HidEffectItem(effectId, EffectLabel(effectId), styles.ToArray());
+                }
+            }
+        }
+        return null;
     }
 
     // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。

@@ -133,7 +133,7 @@ internal static class EffectRegistry
     {
         var list = new List<EffectVariant>
         {
-            Local(EffectFamilies.Panel, "static", "steady", EffectGroup.Panel, 9, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Local(EffectFamilies.Panel, "static", "steady", EffectGroup.Panel, 9, EffectColorBehavior.Single, editableColor: false, speed: false),
             Local(EffectFamilies.Panel, "lively", "lively", EffectGroup.Panel, 25, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Panel, "breathing", "single", EffectGroup.Panel, 0, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Panel, "breathing", "rainbow", EffectGroup.Panel, 29, EffectColorBehavior.Single, editableColor: true, speed: true),
@@ -149,7 +149,7 @@ internal static class EffectRegistry
             Local(EffectFamilies.Waves, "wave", "quicksand", EffectGroup.Waves, 36, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Waves, "wave", "aurora", EffectGroup.Waves, 21, EffectColorBehavior.None, editableColor: false, speed: true),
             Local(EffectFamilies.Waves, "ice", "ice", EffectGroup.Waves, 41, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Waves, "flame", "flame", EffectGroup.Waves, 6, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Waves, "flame", "flame", EffectGroup.Waves, 6, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Waves, "ripple", "ripple", EffectGroup.Waves, 19, EffectColorBehavior.Single, editableColor: true, speed: true),
 
             Local(EffectFamilies.Rings, "rainbow", "center", EffectGroup.Rings, 4, EffectColorBehavior.None, editableColor: false, speed: true),
@@ -176,7 +176,7 @@ internal static class EffectRegistry
             Local(EffectFamilies.Particles, "raindrop", "dots", EffectGroup.Particles, 32, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Particles, "raindrop", "light-rain", EffectGroup.Particles, 7, EffectColorBehavior.None, editableColor: false, speed: true),
             Local(EffectFamilies.Particles, "blaze", "blaze", EffectGroup.Particles, 40, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local(EffectFamilies.Particles, "lightning", "lightning", EffectGroup.Particles, 5, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Particles, "lightning", "lightning", EffectGroup.Particles, 5, EffectColorBehavior.Single, editableColor: true, speed: true),
             Local(EffectFamilies.Particles, "matrix", "diagonal", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 0),
             Local(EffectFamilies.Particles, "matrix", "column", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 1),
             Local(EffectFamilies.Particles, "matrix", "laser", EffectGroup.Particles, 8, EffectColorBehavior.None, editableColor: false, speed: true, aspect: 2),

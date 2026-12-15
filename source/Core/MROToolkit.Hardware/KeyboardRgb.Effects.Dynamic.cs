@@ -18,7 +18,7 @@ public partial class KeyboardRgb
 {
 	private void EffectRaindropDots(int gen)
 	{
-		const int MaxDrops = 15;
+		const int MaxDrops = 10;
 		double[] row = new double[MaxDrops];
 		double[] xPos = new double[MaxDrops];
 		double[] hue = new double[MaxDrops];
@@ -30,7 +30,7 @@ public partial class KeyboardRgb
 		FrameLoop(gen, (byte[] buf) =>
 		{
 			double rate = Math.Clamp(EffectSpeed, 1, 20) / 10.0;
-			double interval = 90.0 / rate;
+			double interval = 150.0 / rate;
 			double now = Stopwatch.GetElapsedTime(clockStart).TotalMilliseconds;
 			if (!spawnedOnce)
 			{
@@ -43,7 +43,7 @@ public partial class KeyboardRgb
 				row[count] = -Random.Shared.Next(6);
 				xPos[count] = Random.Shared.Next(18);
 				hue[count] = Random.Shared.Next(360);
-				speed[count] = (0.08 + Random.Shared.Next(100) / 400.0) * rate;
+				speed[count] = (0.08 + Random.Shared.Next(100) / 400.0) * rate * 0.55;
 				count++;
 			}
 			for (int d = 0; d < count; d++)
@@ -461,7 +461,7 @@ public partial class KeyboardRgb
 				double alpha = 1.0 - Math.Pow(1.0 - coefficient, curStep);
 				previous[i] += (target - previous[i]) * alpha;
 				double glow = previous[i];
-				SetKeyLinear(buf, Keymap[i].Offset, 0.0012 + glow * 0.90, 0.0012 + glow * 0.90, 0.0044 + glow);
+				EffectMixColor(buf, Keymap[i].Offset, (0.0012 + glow * 0.90) * 255.0, (0.0012 + glow * 0.90) * 255.0, (0.0044 + glow) * 255.0);
 			}
 		}, step =>
 		{
@@ -519,7 +519,7 @@ public partial class KeyboardRgb
 					g = byte.MaxValue;
 					b = (byte)((num7 - 170) * 3);
 				}
-				SetKey(buf, Keymap[k].Offset, r, g, b);
+				EffectMixColor(buf, Keymap[k].Offset, r, g, b);
 			}
 		}, scale =>
 		{
