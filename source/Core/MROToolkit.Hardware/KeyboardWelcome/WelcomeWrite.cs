@@ -128,6 +128,7 @@ internal sealed class WelcomeWrite
             if (!IsColdBoot && palette.Length > 0)
             {
                 touched = true;
+                KeyboardWelcomeProtocol.SendReport(keyboard, new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 }, "清 08H 通道", log);
                 SendColors(keyboard, palette, 9, palette.Length, false, "欢迎模式", log);
             }
             if (change.HasChanges)
@@ -142,6 +143,8 @@ internal sealed class WelcomeWrite
             }
             verified = true;
             touched = true;
+            if (!IsColdBoot && change.Enabled && initialization == null)
+                SendWelcomeStore(keyboard, log);
             if (saveDaily)
             {
                 if (dailyColors.Length > 0)
@@ -214,8 +217,15 @@ internal sealed class WelcomeWrite
         throw new IOException("键盘未确认临时参数，已在提交 NVRAM 和发送保存帧之前停止。");
     }
 
-    private void SendColor(HidDeviceWin keyboard, Color color, int slot, string stage, Action<string> log)
+    // 厂商 Set_Welcome_Effect：色槽 9–15 → {8,3,效果,速度,亮度,8,方向,1}，随后再存日常与计时。
+    private void SendWelcomeStore(HidDeviceWin keyboard, Action<string> log)
     {
+        (byte effect, byte direction) = KeyboardWelcomeProtocol.ResolveExtendedEffect(change.StoredEffect, change.Direction);
+        byte[] frame = { 0, 8, 3, effect, change.Speed, change.Light, 8, direction, 1 };
+        KeyboardWelcomeProtocol.SendReport(keyboard, frame, "欢迎模式存储", log);
+    }
+
+    private void SendColor(HidDeviceWin keyboard, Color color, int slot, string stage, Action<string> log)    {
         var c = KeyboardWelcomeProtocol.DeviceColor(color, firmware);
         var report = new byte[] { 0, 0x14, 0, (byte)slot, c.R, c.G, c.B, 0, 0 };
         KeyboardWelcomeProtocol.SendReport(keyboard, report, $"{stage}色槽 {slot}", log);
