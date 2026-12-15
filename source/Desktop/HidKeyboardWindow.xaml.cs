@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Linq;
 using System.Windows.Controls;
@@ -22,7 +23,7 @@ public partial class HidKeyboardWindow : Window
     {
         InitializeComponent();
         _rgb = rgb;
-        _groups = LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram);
+        _groups = FilterGroups(LightingCatalog.VisibleHidEffectGroups(WpfBackend.HwOrProgram));
         PowerCheck.IsChecked = _rgb.KbPowerOn;
         PowerCheck.Click += (_, _) => _powerEditPending = true;
         InputSourceCombo.SelectedIndex = _rgb.UseGlobalInput ? 0 : 1;
@@ -57,6 +58,17 @@ public partial class HidKeyboardWindow : Window
             }
         }
         RefreshParams();
+    }
+
+    private static (string Category, (int Mode, string Name)[] Items)[] FilterGroups((string Category, (int Mode, string Name)[] Items)[] groups)
+    {
+        var list = new List<(string, (int, string)[])>();
+        foreach ((string category, (int Mode, string Name)[] items) in groups)
+        {
+            (int Mode, string Name)[] kept = items.Where(item => !LightingCatalog.IsNewUserEffect(item.Mode)).ToArray();
+            if (kept.Length > 0) list.Add((category, kept));
+        }
+        return list.ToArray();
     }
 
     internal void ObservePowerFrom(OriginalStyleWindow? owner)
@@ -98,6 +110,7 @@ public partial class HidKeyboardWindow : Window
         int mode = HidStreamerEffects.ToLocalModeFromSelection(SelectedMode);
         bool customFrame = LightingCatalog.IsCustomFrame(mode);
         CustomFrameEditButton.Visibility = customFrame ? Visibility.Visible : Visibility.Collapsed;
+        CustomEffectEditButton.Visibility = LightingCatalog.IsUserEffectMode(mode) ? Visibility.Visible : Visibility.Collapsed;
         ColorRow.Visibility = HidStreamerEffects.HasColor(mode) ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = HidStreamerEffects.HasSpeed(mode) ? Visibility.Visible : Visibility.Collapsed;
         bool firmware = HidStreamerEffects.IsFirmware(mode);
@@ -617,6 +630,7 @@ public partial class HidKeyboardWindow : Window
                     _rgb.ApplyBrightnessToDevice();
                 });
             }
+            if (LightingCatalog.IsUserEffectMode(localMode)) _rgb.SelectUserEffectMode(localMode);
             _rgb.KbHidMode = localMode;
             _rgb.SaveConfig();
             // ⭐ 2026-11-19（本机）：HID 键盘亮度是连续的 0..100 ⇒ 精确值也写进通道存档，
@@ -689,6 +703,14 @@ public partial class HidKeyboardWindow : Window
     }
 
     private void CustomFrameEdit_Click(object sender, RoutedEventArgs e) => OpenCustomFrameEditor();
+
+    private void CustomEffectEdit_Click(object sender, RoutedEventArgs e)
+    {
+        var editor = new CustomEffectWindow(_rgb) { Owner = this };
+        editor.ShowDialog();
+        RefreshParams();
+        StatusText.Text = "自定义灯效编辑窗口已关闭。";
+    }
 
     private void Close_Click(object sender, RoutedEventArgs e)
     {

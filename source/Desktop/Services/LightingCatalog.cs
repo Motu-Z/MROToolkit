@@ -107,6 +107,32 @@ internal static class LightingCatalog
 
     internal static bool IsCustomFrame(int mode) => mode == CustomFirmwareMode;
 
+    /// <summary>下拉里的「新建…」占位项（不是真实 mode）。</summary>
+    internal const int NewUserEffectItem = -2;
+
+    internal static bool IsNewUserEffect(int mode) => mode == NewUserEffectItem;
+
+    /// <summary>自定义效果（本地合成 500–519）的槽位模式号。</summary>
+    internal static bool IsUserEffectMode(int mode) => KeyboardRgb.IsCustomMode(mode);
+
+    /// <summary>自定义效果一层的可选元件（取既有本地效果表里已有中文名的 17 项）。</summary>
+    internal sealed record LayerComponent(int Mode, string Name, bool HasColor, bool Palette, bool AllowsRandom, bool HasDirection, bool HasAngle);
+
+    internal static LayerComponent[] LayerComponents()
+    {
+        var list = new System.Collections.Generic.List<LayerComponent>();
+        foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
+        {
+            bool palette = row.Mode is 7 or 8 or 9;
+            bool hasColor = palette || row.Mode is 0 or 3 or 10 or 18 or 19;
+            bool random = row.Mode is 3 or 10;
+            bool direction = row.Mode == 4;
+            bool angle = row.Mode is 1 or 18;
+            list.Add(new LayerComponent(row.Mode, row.Name, hasColor, palette, random, direction, angle));
+        }
+        return list.ToArray();
+    }
+
     // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。
     private static readonly (int Code, string Zh, string En)[] FirmwareEffectRows =
     {
@@ -132,6 +158,7 @@ internal static class LightingCatalog
         "Flow" => MROToolkit.Desktop.Resources.WpfStrings.L("流动", "Flow"),
         "Dynamic" => MROToolkit.Desktop.Resources.WpfStrings.L("动感", "Dynamic"),
         "Firmware" => MROToolkit.Desktop.Resources.WpfStrings.L("固件", "Firmware"),
+        "UserCustom" => MROToolkit.Desktop.Resources.WpfStrings.L("用户自定义", "User effects"),
         _ => category
     };
 
@@ -154,6 +181,27 @@ internal static class LightingCatalog
         foreach (var group in HidEffectRows.GroupBy(row => row.Category))
         {
             groups.Add((CategoryLabel(group.Key), group.Select(row => (row.Mode, row.Name)).ToArray()));
+        }
+        // 用户自定义效果：已保存的效果 + 「新建…」；仅逐键 HID 设备可见。
+        if (KeyboardRgb.HasPerKeyHidDevice())
+        {
+            var userItems = new System.Collections.Generic.List<(int Mode, string Name)>();
+            KeyboardRgb? rgb = WpfBackend.rgb;
+            if (rgb != null)
+            {
+                int slot = 0;
+                foreach (UserEffect effect in rgb.UserEffects)
+                {
+                    if (slot >= KeyboardRgb.CustomModeSlots) break;
+                    string name = string.IsNullOrWhiteSpace(effect.Name)
+                        ? MROToolkit.Desktop.Resources.WpfStrings.L("未命名", "Untitled")
+                        : effect.Name;
+                    userItems.Add((KeyboardRgb.CustomModeBase + slot, name));
+                    slot++;
+                }
+            }
+            userItems.Add((NewUserEffectItem, MROToolkit.Desktop.Resources.WpfStrings.L("新建…", "New…")));
+            groups.Add((CategoryLabel("UserCustom"), userItems.ToArray()));
         }
         // 固件组排在最后：选中的是 1000+码，直接下发固件帧。按固件支持的码过滤。
         var firmware = VisibleFirmwareEffects(includeCustom: true);

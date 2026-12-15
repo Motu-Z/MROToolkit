@@ -474,4 +474,153 @@ public class UserEffectTests
         Assert.Equal(500, plain.CustomMode);
         Assert.Equal(first.Id.ToString(), plain.CustomModeId);
     }
+
+    [Fact]
+    public void SaveUserEffectUpsertsAndPersistsToStore()
+    {
+        using var temp = new TempDir();
+        string configPath = Path.Combine(temp.Path, "rgb.cfg");
+        string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
+        var rgb = new KeyboardRgb(configPath);
+        UserEffect effect = UserEffect.CreateDefault("first");
+        Assert.True(rgb.SaveUserEffect(effect, out string error));
+        Assert.Equal("", error);
+        Assert.Single(rgb.UserEffects);
+        Assert.True(File.Exists(effectsPath));
+        Assert.Equal(KeyboardRgb.CustomModeBase, rgb.CustomModeFor(effect.Id));
+
+        // 同名同 ID 更新，不新增条目。
+        UserEffect updated = KeyboardRgb.CloneUserEffect(effect);
+        updated.Name = "renamed";
+        updated.Layers[0].Opacity = 40;
+        Assert.True(rgb.SaveUserEffect(updated, out _));
+        Assert.Single(rgb.UserEffects);
+        Assert.Equal("renamed", rgb.UserEffects[0].Name);
+        Assert.Equal(40, rgb.UserEffects[0].Layers[0].Opacity);
+
+        // 重新加载后仍在。
+        var reloaded = new KeyboardRgb(configPath);
+        Assert.Single(reloaded.UserEffects);
+        Assert.Equal("renamed", reloaded.UserEffects[0].Name);
+        Assert.Equal(KeyboardRgb.CustomModeBase, reloaded.CustomModeFor(effect.Id));
+
+        // 无效效果（没有有效层）被拒绝。
+        UserEffect broken = new() { Id = Guid.NewGuid(), Name = "bad", Layers = new List<UserLayer>() };
+        Assert.False(rgb.SaveUserEffect(broken, out string brokenError));
+        Assert.NotEqual("", brokenError);
+        Assert.Single(rgb.UserEffects);
+    }
+
+    [Fact]
+    public void DeleteUserEffectPersistsAndFallsBackToStaticWhenSelected()
+    {
+        using var temp = new TempDir();
+        string configPath = Path.Combine(temp.Path, "rgb.cfg");
+        string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
+        UserEffect first = UserEffect.CreateDefault("first");
+        UserEffect second = UserEffect.CreateDefault("second");
+        Assert.True(UserEffectStore.Save(effectsPath, new[] { first, second }, out _));
+
+        var rgb = new KeyboardRgb(configPath);
+        rgb.LoadConfigLines(new[] { "kbHidMode=500", "customMode=" + first.Id });
+        Assert.Equal(500, rgb.CustomMode);
+
+        Assert.True(rgb.DeleteUserEffect(first.Id, out string error));
+        Assert.Equal("", error);
+        Assert.Single(rgb.UserEffects);
+        Assert.Equal(second.Id, rgb.UserEffects[0].Id);
+        Assert.Null(rgb.CustomModeId);
+        Assert.Equal(KeyboardRgb.ModeStatic, rgb.KbHidMode);
+        Assert.Equal(-1, rgb.CustomModeFor(first.Id));
+
+        // 磁盘同步删除。
+        var reloaded = new KeyboardRgb(configPath);
+        Assert.Single(reloaded.UserEffects);
+        Assert.Equal(second.Id, reloaded.UserEffects[0].Id);
+
+        Assert.False(rgb.DeleteUserEffect(Guid.NewGuid(), out string missingError));
+        Assert.NotEqual("", missingError);
+    }
+
+    [Fact]
+    public void PreviewUserEffectStaysInMemoryAndReloadDiscards()
+    {
+        using var temp = new TempDir();
+        string configPath = Path.Combine(temp.Path, "rgb.cfg");
+        string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
+        UserEffect saved = UserEffect.CreateDefault("saved");
+        Assert.True(UserEffectStore.Save(effectsPath, new[] { saved }, out _));
+
+        var rgb = new KeyboardRgb(configPath);
+        UserEffect draft = UserEffect.CreateDefault("draft");
+        int mode = rgb.PreviewUserEffect(draft, out string error);
+        Assert.Equal("", error);
+        Assert.Equal(KeyboardRgb.CustomModeBase + 1, mode);
+        Assert.Equal(2, rgb.UserEffects.Count);
+        Assert.NotNull(rgb.UserEffectForMode(mode));
+        // 预览不改写磁盘。
+        var onDisk = new KeyboardRgb(configPath);
+        Assert.Single(onDisk.UserEffects);
+
+        // 再预览同 ID 是更新同一槽位。
+        UserEffect edited = KeyboardRgb.CloneUserEffect(draft);
+        edited.Layers[0].Speed = 9;
+        Assert.Equal(mode, rgb.PreviewUserEffect(edited, out _));
+        Assert.Equal(9, rgb.UserEffectForMode(mode)!.Layers[0].Speed);
+
+        // Reload 丢弃未保存预览。
+        rgb.ReloadUserEffects();
+        Assert.Single(rgb.UserEffects);
+        Assert.Null(rgb.UserEffectForMode(mode));
+
+        // 编辑现有已保存效果也只改内存。
+        UserEffect editSaved = KeyboardRgb.CloneUserEffect(saved);
+        editSaved.Name = "preview-name";
+        Assert.Equal(KeyboardRgb.CustomModeBase, rgb.PreviewUserEffect(editSaved, out _));
+        Assert.Equal("preview-name", rgb.UserEffectForMode(KeyboardRgb.CustomModeBase)!.Name);
+        var stillOnDisk = new KeyboardRgb(configPath);
+        Assert.Equal("saved", stillOnDisk.UserEffects[0].Name);
+    }
+
+    [Fact]
+    public void SelectUserEffectWritesCustomModeId()
+    {
+        using var temp = new TempDir();
+        string configPath = Path.Combine(temp.Path, "rgb.cfg");
+        string effectsPath = Path.Combine(temp.Path, UserEffectStore.FileName);
+        UserEffect first = UserEffect.CreateDefault("first");
+        UserEffect second = UserEffect.CreateDefault("second");
+        Assert.True(UserEffectStore.Save(effectsPath, new[] { first, second }, out _));
+
+        var rgb = new KeyboardRgb(configPath);
+        rgb.SelectUserEffect(second.Id);
+        Assert.Equal(second.Id.ToString(), rgb.CustomModeId);
+        Assert.Equal(501, rgb.CustomMode);
+        Assert.Contains("customMode=" + second.Id, rgb.SerializeConfig());
+
+        rgb.SelectUserEffectMode(KeyboardRgb.CustomModeBase);
+        Assert.Equal(first.Id.ToString(), rgb.CustomModeId);
+        Assert.Equal(500, rgb.CustomMode);
+
+        // 不存在的 ID 不改变选中。
+        rgb.SelectUserEffect(Guid.NewGuid());
+        Assert.Equal(first.Id.ToString(), rgb.CustomModeId);
+    }
+
+    [Fact]
+    public void CloneUserEffectDeepCopiesLayersAndColors()
+    {
+        UserEffect source = UserEffect.CreateDefault("source");
+        source.Layers[1].Colors = new[] { "#FF0000", "#00FF00" };
+        source.Layers[1].Params["waveSpeed"] = 7;
+        UserEffect copy = KeyboardRgb.CloneUserEffect(source);
+        copy.Name = "copy";
+        copy.Layers[0].Opacity = 10;
+        copy.Layers[1].Colors[0] = "#0000FF";
+        copy.Layers[1].Params["waveSpeed"] = 3;
+        Assert.Equal("source", source.Name);
+        Assert.Equal(100, source.Layers[0].Opacity);
+        Assert.Equal("#FF0000", source.Layers[1].Colors[0]);
+        Assert.Equal(7, source.Layers[1].Params["waveSpeed"]);
+    }
 }

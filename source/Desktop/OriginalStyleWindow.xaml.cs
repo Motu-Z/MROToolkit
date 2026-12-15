@@ -13195,6 +13195,17 @@ return;
         if (effect.StartsWith("hid:", StringComparison.Ordinal))
         {
             int hidMode = int.TryParse(effect.AsSpan(4), out int parsedHidMode) ? parsedHidMode : 1;
+            if (LightingCatalog.IsNewUserEffect(hidMode))
+            {
+                var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                if (perKeyView != null)
+                {
+                    var editor = new CustomEffectWindow(perKeyView, startNew: true) { Owner = this };
+                    editor.ShowDialog();
+                }
+                _ = Dispatcher.BeginInvoke(new Action(FillKeyboardEffects));
+                return;
+            }
             if (LightingCatalog.IsCustomFrame(hidMode))
             {
                 if (KeyboardLightSwitch.IsChecked != true)
@@ -13215,6 +13226,10 @@ return;
                 if (MROToolkit.Desktop.Services.WpfBackend.rgb != null)
                 {
                     MROToolkit.Desktop.Services.WpfBackend.rgb.KbHidMode = hidMode;
+                    if (LightingCatalog.IsUserEffectMode(hidMode))
+                    {
+                        MROToolkit.Desktop.Services.PerKeyRgbView.Attach()?.SelectUserEffectMode(hidMode);
+                    }
                     MROToolkit.Desktop.Services.WpfBackend.rgb.QueueSaveConfig();
                 }
                 return;
@@ -13405,6 +13420,7 @@ return;
                 if (independentHidPower && !started) return false;
                 if (!independentHidPower) rgb.ApplyBrightnessToDevice();
             }
+            if (LightingCatalog.IsUserEffectMode(mode)) rgb.SelectUserEffectMode(mode);
             rgb.KbHidMode = mode;
             rgb.SaveConfig();
             // 记住用户选的效果号：开机重放靠这条还原，否则只能回退到设备当前模式/单色常亮。

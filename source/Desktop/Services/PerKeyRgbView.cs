@@ -299,6 +299,83 @@ public sealed class PerKeyRgbView
 
     public bool PlayFirmwareCustomFrame(IReadOnlyList<System.Drawing.Color> colors, bool persist = false) => _rgb.PlayFirmwareCustomFrame(colors, persist);
 
+    public IReadOnlyList<UserEffectView> ListUserEffects()
+    {
+        var list = new List<UserEffectView>();
+        foreach (UserEffect effect in _rgb.UserEffects) list.Add(UserEffectViewMapper.ToView(effect));
+        return list;
+    }
+
+    public string? CustomEffectsError => _rgb.CustomEffectsError;
+
+    public string? SelectedUserEffectId => _rgb.CustomModeId;
+
+    public int SelectedUserEffectMode => _rgb.CustomMode;
+
+    public bool IsUserEffectMode(int mode) => KeyboardRgb.IsCustomMode(mode);
+
+    public int UserEffectModeFor(string id) => Guid.TryParse(id, out Guid guid) ? _rgb.CustomModeFor(guid) : -1;
+
+    public bool SaveUserEffect(UserEffectView view, out string error) =>
+        _rgb.SaveUserEffect(UserEffectViewMapper.ToModel(view), out error);
+
+    public bool DeleteUserEffect(string id, out string error)
+    {
+        error = "";
+        if (!Guid.TryParse(id, out Guid guid))
+        {
+            error = "无效的效果 ID";
+            return false;
+        }
+        return _rgb.DeleteUserEffect(guid, out error);
+    }
+
+    public int PreviewUserEffect(UserEffectView view, out string error) =>
+        _rgb.PreviewUserEffect(UserEffectViewMapper.ToModel(view), out error);
+
+    public void ReloadUserEffects() => _rgb.ReloadUserEffects();
+
+    public void SelectUserEffect(string id)
+    {
+        if (Guid.TryParse(id, out Guid guid)) _rgb.SelectUserEffect(guid);
+    }
+
+    public void SelectUserEffectMode(int mode) => _rgb.SelectUserEffectMode(mode);
+
+    /// <summary>保存并选中自定义效果：写 custom-effects.json、customMode/kbHidMode 与通道存档。</summary>
+    public bool SaveAndSelectUserEffect(UserEffectView view, out int mode, out string error)
+    {
+        mode = -1;
+        error = "";
+        if (!_rgb.SaveUserEffect(UserEffectViewMapper.ToModel(view), out error)) return false;
+        if (!Guid.TryParse(view.Id, out Guid id)) id = Guid.Empty;
+        int slot = _rgb.CustomModeFor(id);
+        if (slot < 0)
+        {
+            error = "保存后未找到该自定义效果";
+            return false;
+        }
+        mode = slot;
+        _rgb.SelectUserEffectMode(slot);
+        _rgb.KbHidMode = slot;
+        _rgb.SaveConfig();
+        try
+        {
+            var savedChannel = WpfBackend.LoadLightChannelSettings("Keyboard/Ctrl", "hid:" + slot) with
+            {
+                Effect = "hid:" + slot,
+                BrightnessPct = _rgb.Brightness,
+                Light = WpfBackend.MapPercentToLevel(_rgb.Brightness)
+            };
+            WpfBackend.SaveLightChannelSettings("Keyboard/Ctrl", savedChannel);
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteLine("[light-cfg] 自定义效果存档失败：" + ex.GetType().Name);
+        }
+        return true;
+    }
+
     public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
 
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();
@@ -306,6 +383,8 @@ public sealed class PerKeyRgbView
     public bool ApplyBrightnessToDevice() => _rgb.ApplyBrightnessToDevice();
 
     public bool Connect() => _rgb.Connect();
+
+    public bool ReInitCustomMode() => _rgb.ReInitCustomMode();
 
     public Task<bool> EnsureHidReadyAsync() => _rgb.EnsureHidReadyAsync();
 }
