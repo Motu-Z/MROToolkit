@@ -478,8 +478,15 @@ public partial class KeyboardRgb : IDisposable
 		return (read[3], HidStreamerEffects.SpeedFromByte(read[4]), HidStreamerEffects.BrightnessFromByte(read[5]), read[7]);
 	}
 
-	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。</summary>
-	public volatile bool UseGlobalInput = true;
+	private volatile bool _useGlobalInput = true;
+	private KeyboardRgb? _inputHost;
+
+	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。自定义层引擎共用宿主设置。</summary>
+	public bool UseGlobalInput
+	{
+		get => _inputHost?.UseGlobalInput ?? _useGlobalInput;
+		set => _useGlobalInput = value;
+	}
 
 	/// <summary>内置键盘按键状态提供者；由 UI 层原始输入监听注入。</summary>
 	public static Func<int, bool>? BuiltInKeyDownProvider;
@@ -738,6 +745,12 @@ public partial class KeyboardRgb : IDisposable
 	private static readonly byte[] Step3 = new byte[9] { 0, 18, 0, 0, 8, 0, 0, 0, 0 };
 
 	private readonly byte[] _scaledFrame = new byte[512];
+
+	/// <summary>自定义层引擎的帧捕获钩子：非空时帧写进该缓冲而不是 HID。</summary>
+	internal Action<byte[], int>? FrameCapture;
+
+	/// <summary>true=作为自定义层的子渲染引擎运行（不下发 HID、不写日志/配置）。</summary>
+	internal bool IsLayerEngine;
 
 	private readonly byte[][] _frameChunks = (from _ in Enumerable.Range(0, 8)
 		select new byte[65]).ToArray();
@@ -1242,6 +1255,12 @@ public partial class KeyboardRgb : IDisposable
 
 	private bool SendFrame(byte[] buf, int? effectGeneration, int? brightness = null)
 	{
+		if (effectGeneration is int captureGen && FrameCapture != null)
+		{
+			if (_stop || captureGen != _generation) return false;
+			FrameCapture(buf, captureGen);
+			return true;
+		}
 		bool flag;
 		if (_firmwareWriting || _disposed || _ending) return false;
 		lock (_lock)
@@ -1511,8 +1530,13 @@ public partial class KeyboardRgb : IDisposable
 			// 之后的重放/热切换全按无效模式处理。
 			if (mode < 0)
 			{
-				LogBootHid($"skip(mode={mode} · 模式号无效 · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false})");
+				if (!IsLayerEngine) LogBootHid($"skip(mode={mode} · 模式号无效 · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false})");
 				return;
+			}
+			if (IsCustomMode(mode) && UserEffectForMode(mode) == null)
+			{
+				Logger.WriteError($"[custom-fx] 自定义效果 mode={mode} 不可用，回落静态");
+				mode = ModeStatic;
 			}
 			// 帧线程还在跑：只登记目标效果，由它自己在当前帧结束后切换。
 			// 不再「停止 → 刷单色常亮 → 重建线程」：那一步会把灯刷成单色，看起来像换效果没反应。
@@ -1535,14 +1559,20 @@ public partial class KeyboardRgb : IDisposable
 					return;
 				}
 				Interlocked.Exchange(ref _pendingMode, mode);
-				LogBootHid($"hot-switch(mode={mode} · activeMode={_activeMode} · threadAlive={_effectThread.IsAlive})");
-				Logger.WriteError("[hid-fx] 热切换请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
+				if (!IsLayerEngine)
+				{
+					LogBootHid($"hot-switch(mode={mode} · activeMode={_activeMode} · threadAlive={_effectThread.IsAlive})");
+					Logger.WriteError("[hid-fx] 热切换请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
+				}
 				return;
 			}
 			if (ShouldRestartEffect(mode, _activeMode, _stop, _effectThread?.IsAlive ?? false))
 			{
-				LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive={_effectThread?.IsAlive ?? false})");
-				Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
+				if (!IsLayerEngine)
+				{
+					LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive={_effectThread?.IsAlive ?? false})");
+					Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
+				}
 				// 重新起帧不发熄灯帧：发了固件就把显示关掉，新效果推上去也不亮。
 				StopEffectInternal(sendOffFrame: false);
 				int gen = Interlocked.Increment(ref _generation);
@@ -1831,8 +1861,11 @@ public partial class KeyboardRgb : IDisposable
 	/// </summary>
 	private void StopEffectInternal(bool sendOffFrame)
 	{
-		LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · offFrame={sendOffFrame})");
-		Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
+		if (!IsLayerEngine)
+		{
+			LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · offFrame={sendOffFrame})");
+			Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
+		}
 		_stop = true;
 		Interlocked.Increment(ref _generation);
 		_stopSignal.Set();
@@ -1865,6 +1898,11 @@ public partial class KeyboardRgb : IDisposable
 			{
 				break;
 			}
+			if (IsCustomMode(next) && UserEffectForMode(next) == null)
+			{
+				Logger.WriteError($"[custom-fx] 自定义效果 mode={next} 不可用，回落静态");
+				next = ModeStatic;
+			}
 			_activeMode = next;
 			mode = next;
 			Logger.WriteError("[hid-fx] 热切换生效 mode=" + mode);
@@ -1880,6 +1918,11 @@ public partial class KeyboardRgb : IDisposable
 		}
 		try
 		{
+			if (IsCustomMode(mode))
+			{
+				EffectUserCustom(mode, generation);
+				return;
+			}
 			switch (mode)
 			{
 			case 0:
@@ -2110,7 +2153,10 @@ public partial class KeyboardRgb : IDisposable
 			PaceFrame(TargetFps);
 		}
 		// 帧流退出 = 灯效停在最后一帧/变黑：记清是谁让它停的（区别于 generation 换代）
-		Logger.WriteError("[hid-fx] frame-loop-exit(mode=" + _activeMode + " · gen=" + generation + " · stopping=" + _stop + " · frames=" + frames + ")");
+		if (!IsLayerEngine)
+		{
+			Logger.WriteError("[hid-fx] frame-loop-exit(mode=" + _activeMode + " · gen=" + generation + " · stopping=" + _stop + " · frames=" + frames + ")");
+		}
 	}
 
 	private static void Swap(ref byte[] a, ref byte[] b) => (a, b) = (b, a);
@@ -2626,6 +2672,7 @@ public partial class KeyboardRgb : IDisposable
 		handler.AppendLiteral("kbHidMode=");
 		handler.AppendFormatted(KbHidMode);
 		stringBuilder37.AppendLine(ref handler);
+		stringBuilder.AppendLine($"customMode={_customModeId ?? ""}");
 		stringBuilder.AppendLine($"firmwareSpeed={FirmwareSpeed}");
 		stringBuilder.AppendLine($"firmwareReverse={(FirmwareReverse ? 1 : 0)}");
 		stringBuilder2 = stringBuilder;
@@ -2768,6 +2815,9 @@ public partial class KeyboardRgb : IDisposable
 				continue;
 			case "touchCurrentColors":
 				LoadColors(text2, TouchCurrentColors);
+				continue;
+			case "customMode":
+				_customModeId = text2.Length == 0 ? null : text2;
 				continue;
 			}
 			if (int.TryParse(text2, out var result))
@@ -2940,6 +2990,11 @@ public partial class KeyboardRgb : IDisposable
 					break;
 				case "kbHidMode":
 				{
+					if (IsCustomMode(result))
+					{
+						KbHidMode = result;
+						break;
+					}
 					int localMode = Math.Clamp(result, 0, 50);
 					KbHidMode = HidStreamerEffects.IsFirmware(result)
 						? HidStreamerEffects.ResolveSavedMode(result)
@@ -2993,6 +3048,7 @@ public partial class KeyboardRgb : IDisposable
 			}
 		}
 		SanitizeArchiveConfig();
+		SanitizeCustomConfig();
 		static void LoadColors(string text3, Color[] target)
 		{
 			string[] array = text3.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
