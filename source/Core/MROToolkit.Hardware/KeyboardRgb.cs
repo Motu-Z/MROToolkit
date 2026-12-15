@@ -3814,8 +3814,13 @@ public class KeyboardRgb : IDisposable
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : (Math.Clamp(result, 0, 23) == 13 ? ModeLocalRipple : Math.Clamp(result, 0, 23));
+				{
+					int localMode = Math.Clamp(result, 0, 23);
+					KbHidMode = HidStreamerEffects.IsFirmware(result)
+						? HidStreamerEffects.ResolveSavedMode(result)
+						: LegacyModeMap.Resolve(localMode);
 					break;
+				}
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
 					break;

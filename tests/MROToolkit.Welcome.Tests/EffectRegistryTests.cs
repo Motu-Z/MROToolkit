@@ -91,4 +91,44 @@ public class EffectRegistryTests
         Assert.True(HidStreamerEffects.HasSpeed(Mode(2)));
         Assert.False(HidStreamerEffects.HasSpeed(Mode(1)));
     }
+
+    [Fact]
+    public void VariantsCarryFamilyEffectAndStyleIds()
+    {
+        Assert.All(EffectRegistry.Variants, v =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(v.FamilyId));
+            Assert.False(string.IsNullOrWhiteSpace(v.EffectId));
+            Assert.False(string.IsNullOrWhiteSpace(v.StyleId));
+            Assert.False(string.IsNullOrWhiteSpace(v.SchemaId));
+        });
+
+        EffectVariant rainbow = EffectRegistry.Find(4)!;
+        Assert.Equal(EffectFamilies.Flow, rainbow.FamilyId);
+        Assert.Equal("rainbow", rainbow.EffectId);
+        Assert.Equal("center-k", rainbow.StyleId);
+        Assert.Equal(EffectFamilies.Firmware, EffectRegistry.Find(Mode(3))!.FamilyId);
+        Assert.Equal(EffectFamilies.Ambient, EffectRegistry.Find(11)!.FamilyId);
+        Assert.Equal(EffectFamilies.Dynamic, EffectRegistry.Find(23)!.FamilyId);
+    }
+
+    [Fact]
+    public void LegacyModesRedirectWithoutRewritingConfig()
+    {
+        Assert.Equal(18, LegacyModeMap.Entries[12]);
+        Assert.Equal(19, LegacyModeMap.Entries[13]);
+        Assert.Equal(18, LegacyModeMap.Entries[14]);
+        Assert.Equal(26, LegacyModeMap.Entries[15]);
+        Assert.Equal(26, LegacyModeMap.Entries[16]);
+        Assert.Equal(26, LegacyModeMap.Entries[17]);
+        Assert.Equal(28, LegacyModeMap.Entries[22]);
+
+        Assert.Equal(18, LegacyModeMap.Resolve(12));
+        Assert.Equal(19, LegacyModeMap.Resolve(13));
+        Assert.Equal(18, LegacyModeMap.Resolve(14));
+        Assert.True(EffectRegistry.IsVerified(LegacyModeMap.Resolve(15)));
+        Assert.True(EffectRegistry.IsVerified(LegacyModeMap.Resolve(22)));
+        Assert.Equal(23, LegacyModeMap.Resolve(23));
+        Assert.Equal(2, LegacyModeMap.Resolve(2));
+    }
 }

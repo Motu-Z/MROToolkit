@@ -51,6 +51,7 @@
                 <TextBlock Text="faintonce/open-revo — GPL-3.0" />
                 <TextBlock Text="https://github.com/faintonce/open-revo" TextWrapping="Wrap" />
                 <TextBlock Text="GaoXanSheng/JiaolongControl — MIT" />
+                <TextBlock Text="BetterRGB Adaptive (TheYamo, ZavierChen) — MIT" />
                 <TextBlock Text="KanzakiK/DOUZHANZHE-Control — GPL-3.0" />
 
                 <TextBlock Text="{x:Static loc:WpfStrings.LicensesWindow_Text_2}"

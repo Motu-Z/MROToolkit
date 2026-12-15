@@ -141,6 +141,22 @@ public class LightingConfigTests
     }
 
     [Fact]
+    public void LegacyLocalHidModesFallBackOnLoad()
+    {
+        var mode12 = new KeyboardRgb("unused.cfg");
+        mode12.LoadConfigLines(new[] { "kbHidMode=12" });
+        Assert.Equal(18, mode12.KbHidMode);
+
+        var alias = new KeyboardRgb("unused.cfg");
+        alias.LoadConfigLines(new[] { "kbHidMode=13" });
+        Assert.Equal(19, alias.KbHidMode);
+
+        var disabled = new KeyboardRgb("unused.cfg");
+        disabled.LoadConfigLines(new[] { "kbHidMode=2" });
+        Assert.Equal(2, disabled.KbHidMode);
+    }
+
+    [Fact]
     public void ParamKeysAreUnique()
     {
         var keys = LightingParams.All.Select(p => p.Key).ToArray();

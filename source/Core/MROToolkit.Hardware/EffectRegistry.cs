@@ -42,13 +42,27 @@ internal enum EffectDirectionKind
     ExtendedWave
 }
 
+internal static class EffectFamilies
+{
+    internal const string Basic = "basic";
+    internal const string Flow = "flow";
+    internal const string Key = "key";
+    internal const string Dynamic = "dynamic";
+    internal const string Ambient = "ambient";
+    internal const string Firmware = "firmware";
+    internal const string Custom = "custom";
+}
+
 /// <summary>
-/// 效果家族/变体注册表：本地模式（0..23）与固件码（1000+码）的唯一数据源。
-/// <para>EditableColor 是界面颜色行兼容标记；Color 是下发/存档实际使用的配色行为。</para>
+/// 效果注册表：本地模式（0..23）与固件码（1000+码）的唯一数据源。
+/// <para>FamilyId/EffectId/StyleId 是界面条目与样式归属；SchemaId 是参数表键。</para>
 /// </summary>
 internal sealed record EffectVariant(
     string Id,
     string FamilyId,
+    string EffectId,
+    string StyleId,
+    string SchemaId,
     EffectGroup Group,
     EffectBackend Backend,
     int Mode,
@@ -74,7 +88,7 @@ internal static class EffectRegistry
 
     internal static EffectVariant? Find(int mode)
     {
-        if (mode == 13) mode = KeyboardRgbAliases.LegacyRippleMode;
+        if (mode == 13) mode = LegacyModeMap.Direct(mode);
         return ByMode.TryGetValue(mode, out EffectVariant? variant) ? variant : null;
     }
 
@@ -127,62 +141,64 @@ internal static class EffectRegistry
     {
         var list = new List<EffectVariant>
         {
-            Local("static", EffectGroup.Basic, 9, EffectColorBehavior.Single, editableColor: true, speed: false),
-            Local("breathing", EffectGroup.Basic, 0, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local("random-dot", EffectGroup.Basic, 23, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("reactive", EffectGroup.Key, 3, EffectColorBehavior.Single, editableColor: true, speed: false),
-            Local("colorful-ripple", EffectGroup.Key, 10, EffectColorBehavior.None, editableColor: false, speed: false),
-            Local("dawn", EffectGroup.Key, 22, EffectColorBehavior.None, editableColor: false, speed: false, status: EffectStatus.Disabled),
-            Local("wave", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local("flow-rainbow", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("smooth-sine", EffectGroup.Waves, 15, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("smooth-interlace", EffectGroup.Waves, 16, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("smooth-diagonal", EffectGroup.Waves, 17, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("mix", EffectGroup.Waves, 12, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("thinking", EffectGroup.Waves, 14, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("rainbow-wheel", EffectGroup.Waves, 4, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("ripple", EffectGroup.Waves, 19, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local("marquee", EffectGroup.Flow, 20, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Local("raindrop", EffectGroup.Flow, 7, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("aurora", EffectGroup.Flow, 21, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("blink", EffectGroup.Dynamic, 2, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
-            Local("lightning", EffectGroup.Dynamic, 5, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("flame", EffectGroup.Dynamic, 6, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("matrix", EffectGroup.Dynamic, 8, EffectColorBehavior.None, editableColor: false, speed: true),
-            Local("audio-reactive", EffectGroup.Dynamic, 11, EffectColorBehavior.None, editableColor: false, speed: false),
+            Local(EffectFamilies.Basic, "static", "solid", EffectGroup.Basic, 9, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Local(EffectFamilies.Basic, "breathing", "single", EffectGroup.Basic, 0, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Dynamic, "blink", "random-dot", EffectGroup.Basic, 23, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Key, "reactive", "light-up", EffectGroup.Key, 3, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Local(EffectFamilies.Key, "ripple", "key-ring", EffectGroup.Key, 10, EffectColorBehavior.None, editableColor: false, speed: false),
+            Local(EffectFamilies.Key, "reactive", "legacy-warm", EffectGroup.Key, 22, EffectColorBehavior.None, editableColor: false, speed: false, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "wave", "single", EffectGroup.Waves, 18, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Flow, "wave", "angle-rainbow", EffectGroup.Waves, 1, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Flow, "wave", "legacy-sine", EffectGroup.Waves, 15, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "wave", "legacy-interlace", EffectGroup.Waves, 16, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "wave", "legacy-diagonal", EffectGroup.Waves, 17, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "wave", "legacy-mix", EffectGroup.Waves, 12, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "wave", "legacy-thinking", EffectGroup.Waves, 14, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Flow, "rainbow", "center-k", EffectGroup.Waves, 4, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Key, "ripple", "continuous", EffectGroup.Waves, 19, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Flow, "marquee", "comet-tail", EffectGroup.Flow, 20, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Local(EffectFamilies.Dynamic, "raindrop", "basic", EffectGroup.Flow, 7, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Flow, "wave", "aurora", EffectGroup.Flow, 21, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Dynamic, "blink", "particles", EffectGroup.Dynamic, 2, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled),
+            Local(EffectFamilies.Dynamic, "lightning", "basic", EffectGroup.Dynamic, 5, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Dynamic, "flame", "basic", EffectGroup.Dynamic, 6, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Dynamic, "matrix", "auto", EffectGroup.Dynamic, 8, EffectColorBehavior.None, editableColor: false, speed: true),
+            Local(EffectFamilies.Ambient, "audio", "realtime", EffectGroup.Dynamic, 11, EffectColorBehavior.None, editableColor: false, speed: false),
 
-            Firmware("static", 1, EffectColorBehavior.Single, editableColor: true, speed: false),
-            Firmware("breathing", 2, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Firmware("wave", 3, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
-            Firmware("random-dot", 4, EffectColorBehavior.Single, editableColor: true, speed: false, direction: EffectDirectionKind.Binary),
-            Firmware("flow-rainbow", 5, EffectColorBehavior.None, editableColor: false, speed: true),
-            Firmware("ripple", 6, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
-            Firmware("dawn", 7, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("marquee", 9, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
-            Firmware("raindrop", 10, EffectColorBehavior.Single, editableColor: true, speed: true),
-            Firmware("aurora", 14, EffectColorBehavior.Palette7, editableColor: false, speed: true),
-            Firmware("spark", 17, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
-            Firmware("blink", 18, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("mix", 19, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("gaming", 21, EffectColorBehavior.Palette7, editableColor: false, speed: false),
-            Firmware("ripple-o", 22, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("thinking", 33, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
-            Firmware("colorful-wave", 52, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled, requiresFirmware20: true),
-            Firmware("smooth-sine", 163, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware("smooth-interlace", 164, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
-            Firmware("smooth-diagonal", 165, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true)
+            Firmware(1, EffectColorBehavior.Single, editableColor: true, speed: false),
+            Firmware(2, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Firmware(3, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
+            Firmware(4, EffectColorBehavior.Single, editableColor: true, speed: false, direction: EffectDirectionKind.Binary),
+            Firmware(5, EffectColorBehavior.None, editableColor: false, speed: true),
+            Firmware(6, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
+            Firmware(7, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
+            Firmware(9, EffectColorBehavior.Palette7, editableColor: true, speed: true, direction: EffectDirectionKind.Wave4),
+            Firmware(10, EffectColorBehavior.Single, editableColor: true, speed: true),
+            Firmware(14, EffectColorBehavior.Palette7, editableColor: false, speed: true),
+            Firmware(17, EffectColorBehavior.Single, editableColor: true, speed: true, direction: EffectDirectionKind.Binary),
+            Firmware(18, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
+            Firmware(19, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
+            Firmware(21, EffectColorBehavior.Palette7, editableColor: false, speed: false),
+            Firmware(22, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
+            Firmware(33, EffectColorBehavior.Single, editableColor: true, speed: true, status: EffectStatus.Disabled),
+            Firmware(52, EffectColorBehavior.None, editableColor: false, speed: true, status: EffectStatus.Disabled, requiresFirmware20: true),
+            Firmware(163, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
+            Firmware(164, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true),
+            Firmware(165, EffectColorBehavior.None, editableColor: false, speed: true, direction: EffectDirectionKind.ExtendedWave, status: EffectStatus.Disabled, extendedWavesOnly: true)
         };
         return list.ToArray();
     }
 
-    private static EffectVariant Local(string family, EffectGroup group, int mode, EffectColorBehavior color,
-        bool editableColor, bool speed, EffectStatus status = EffectStatus.Verified) =>
-        new("local:" + mode, family, group, EffectBackend.Local, mode, 0, color, editableColor, speed, EffectDirectionKind.None, status);
+    private static EffectVariant Local(string family, string effect, string style, EffectGroup group, int mode,
+        EffectColorBehavior color, bool editableColor, bool speed, EffectStatus status = EffectStatus.Verified) =>
+        new("local:" + mode, family, effect, style, family + "." + effect, group, EffectBackend.Local, mode, 0,
+            color, editableColor, speed, EffectDirectionKind.None, status);
 
-    private static EffectVariant Firmware(string family, int code, EffectColorBehavior color, bool editableColor,
+    private static EffectVariant Firmware(int code, EffectColorBehavior color, bool editableColor,
         bool speed, EffectDirectionKind direction = EffectDirectionKind.None, EffectStatus status = EffectStatus.Verified,
         bool extendedWavesOnly = false, bool requiresFirmware20 = false) =>
-        new("fw:" + code, family, EffectGroup.Firmware, EffectBackend.Firmware, FirmwareBase + code, code,
+        new("fw:" + code, EffectFamilies.Firmware, "firmware-default", "code-" + code, "firmware.default",
+            EffectGroup.Firmware, EffectBackend.Firmware, FirmwareBase + code, code,
             color, editableColor, speed, direction, status, extendedWavesOnly, requiresFirmware20);
 
     private static Dictionary<int, EffectVariant> IndexByMode()
@@ -207,9 +223,4 @@ internal static class EffectRegistry
         }
         return map;
     }
-}
-
-internal static class KeyboardRgbAliases
-{
-    internal const int LegacyRippleMode = 19;
 }
