@@ -102,20 +102,6 @@ internal static class GcuEcKeyboard
     private static GcuEcKeyboardKind Detect(out string detail)
     {
         bool perKey = false;
-	// 手动纠偏优先：设置里指定了类型就按它走，不再看 HID/能力位。
-	string forcedKind = EcKeyboardLight.ForcedKindName;
-	if (forcedKind is "white" or "single" or "four" or "perkey")
-	{
-		detail = "手动纠偏=" + forcedKind;
-		return forcedKind switch
-		{
-			"white" => GcuEcKeyboardKind.EcWhite,
-			"single" => GcuEcKeyboardKind.EcSingleZone,
-			"four" => GcuEcKeyboardKind.HidFourZone,
-			_ => GcuEcKeyboardKind.HidPerKey
-		};
-	}
-
         bool fourZone = false;
         List<string> seen = new();
         int kbType = 0;
@@ -170,14 +156,35 @@ internal static class GcuEcKeyboard
             seen.Add("HID 枚举异常 " + ex.GetType().Name);
         }
         string hid = seen.Count == 0 ? "无 ITE HID" : string.Join("; ", seen);
+        // 手动纠偏优先，但 HID 类纠偏必须有对应接口在场；没有就忽略并按实测分流。
+        string forcedKind = EcKeyboardLight.ForcedKindName;
+        string forcedNote = "";
+        if (forcedKind is "white" or "single" or "four" or "perkey")
+        {
+            GcuEcKeyboardKind? forced = forcedKind switch
+            {
+                "white" => GcuEcKeyboardKind.EcWhite,
+                "single" => GcuEcKeyboardKind.EcSingleZone,
+                "four" => fourZone ? GcuEcKeyboardKind.HidFourZone : null,
+                _ => perKey ? GcuEcKeyboardKind.HidPerKey : null
+            };
+            if (forced != null)
+            {
+                detail = hid + typeText + " · 手动纠偏=" + forcedKind;
+                return forced.Value;
+            }
+            forcedNote = " · 手动纠偏=" + forcedKind + " 被忽略（无对应 HID）";
+            Logger.WriteErrorIfChanged("kbd-kind-override-" + forcedKind,
+                "[gcu-ec-kbd] 手动纠偏=" + forcedKind + " 未探测到对应 HID 接口 ⇒ 按实测分流");
+        }
         if (perKey)
         {
-            detail = hid + typeText;
+            detail = hid + typeText + forcedNote;
             return GcuEcKeyboardKind.HidPerKey;
         }
         if (fourZone)
         {
-            detail = hid + typeText;
+            detail = hid + typeText + forcedNote;
             return GcuEcKeyboardKind.HidFourZone;
         }
         // ⭐ 同方收敛：EC 单区只认「0x766 bit2=1 **且** 能力位没表明“不是单分区键盘”」。
@@ -186,17 +193,17 @@ internal static class GcuEcKeyboard
         bool capabilityNotSingle = ecSingleBit && CapabilitySaysNotSingleZone();
         if (ecSingleBit && !capabilityNotSingle)
         {
-            detail = hid + typeText + " · 0x766 bit2=1";
+            detail = hid + typeText + forcedNote + " · 0x766 bit2=1";
             return GcuEcKeyboardKind.EcSingleZone;
         }
         if (EcKeyboardLight.ReadRegister() >= 0)
         {
-            detail = hid + typeText
+            detail = hid + typeText + forcedNote
                 + (capabilityNotSingle ? " · 0x766 bit2=1 但能力位表明非单分区 ⇒ 不按 EC 单区处理" : " · 0x766 bit2=0")
                 + " · 0x78C 可读";
             return GcuEcKeyboardKind.EcWhite;
         }
-        detail = hid + typeText + " · EC 不可读";
+        detail = hid + typeText + forcedNote + " · EC 不可读";
         return GcuEcKeyboardKind.None;
     }
 

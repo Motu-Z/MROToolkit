@@ -27,6 +27,7 @@ internal sealed class AudioSpectrumSource : IDisposable
     private int _channels;
     private int _bytesPerSample;
     private bool _isFloat;
+    private int[]? _bandEdges;
 
     internal AudioSpectrumSource()
     {
@@ -157,10 +158,18 @@ internal sealed class AudioSpectrumSource : IDisposable
     internal float[] ReadSpectrum(int bands)
     {
         float[] result = new float[Math.Max(1, bands)];
-        if (Environment.TickCount64 - Volatile.Read(ref _lastSampleTick) > 250) return result;
+        ReadSpectrum(result);
+        return result;
+    }
+
+    /// <summary>写入调用方复用缓冲，避免每帧分配。</summary>
+    internal void ReadSpectrum(float[] result)
+    {
+        Array.Clear(result);
+        if (Environment.TickCount64 - Volatile.Read(ref _lastSampleTick) > 250) return;
         lock (_ringLock)
         {
-            if (_ringCount < FftSize) return result;
+            if (_ringCount < FftSize) return;
             int start = (_ringWrite - FftSize + RingSize) % RingSize;
             for (int i = 0; i < FftSize; i++)
             {
@@ -169,23 +178,33 @@ internal sealed class AudioSpectrumSource : IDisposable
             }
         }
         Fft(_re, _im);
-        MapBands(_re, _im, result, 44100);
-        return result;
+        if (_bandEdges == null || _bandEdges.Length != result.Length + 1)
+        {
+            _bandEdges = BuildBandEdges(result.Length, 44100, FftSize / 2);
+        }
+        MapBands(_re, _im, result, _bandEdges);
     }
 
     internal static void MapBands(float[] re, float[] im, float[] bands, int sampleRate)
+        => MapBands(re, im, bands, BuildBandEdges(bands.Length, sampleRate, re.Length / 2));
+
+    private static int[] BuildBandEdges(int bandCount, int sampleRate, int half)
     {
-        int half = re.Length / 2;
         double nyquist = sampleRate / 2.0;
         double low = 40.0;
         double high = Math.Min(12000.0, nyquist);
-        double peak = 1e-6;
-        var edges = new int[bands.Length + 1];
-        for (int i = 0; i <= bands.Length; i++)
+        var edges = new int[bandCount + 1];
+        for (int i = 0; i <= bandCount; i++)
         {
-            double freq = low * Math.Pow(high / low, (double)i / bands.Length);
+            double freq = low * Math.Pow(high / low, (double)i / bandCount);
             edges[i] = Math.Clamp((int)Math.Round(freq / nyquist * half), 1, half - 1);
         }
+        return edges;
+    }
+
+    private static void MapBands(float[] re, float[] im, float[] bands, int[] edges)
+    {
+        double peak = 1e-6;
         for (int i = 0; i < bands.Length; i++)
         {
             double sum = 0;
