@@ -23,6 +23,43 @@ public class CorePolicyTests
             c => Assert.Equal(c.Expected, CpuFrequencySampler.IsWithinPlausibleRange(c.Mhz, c.BaseMhz, c.ReportedMaxMhz)));
     }
 
+    [Theory]
+    [InlineData(0x00, 0x00, 1)]
+    [InlineData(0x40, 0x00, 1)]
+    [InlineData(0xA0, 0x00, 0)]
+    [InlineData(0xE0, 0x00, 0)]
+    [InlineData(0x10, 0x00, 2)]
+    [InlineData(0x50, 0x00, 2)]
+    [InlineData(0x00, 0x40, 3)]
+    [InlineData(0x90, 0x00, -1)]
+    [InlineData(0xFF, 0x00, -1)]
+    [InlineData(0x00, 0xFF, -1)]
+    public void WujieLnlModeReadbackPreservesBoostAndRejectsInvalidValues(int mode, int flags, int expected)
+    {
+        Assert.Equal(expected, WujieLnlTelemetry.DecodeOperatingMode((byte)mode, (byte)flags));
+        Assert.Equal(-1, WujieLnlTelemetry.PowerValue(0));
+        Assert.Equal(-1, WujieLnlTelemetry.PowerValue(255));
+        Assert.Equal(30, WujieLnlTelemetry.PowerValue(30));
+    }
+
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 1, 2)]
+    [InlineData(true, 2, -1)]
+    [InlineData(false, 0, 2)]
+    [InlineData(false, 1, 3)]
+    [InlineData(false, 2, 1)]
+    public void XingyaoPerformanceMappingUsesThePlatformModeCount(bool twoModes, int visualMode, int firmwareMode)
+    {
+        Assert.Equal(firmwareMode, XingyaoPerformanceMode.ToFirmwareMode(visualMode, twoModes));
+        if (firmwareMode >= 0)
+            Assert.Equal(visualMode, XingyaoPerformanceMode.FromFirmwareMode(firmwareMode, twoModes));
+        Assert.Equal(-1, XingyaoPerformanceMode.FromFirmwareMode(0, twoModes));
+        if (twoModes)
+            Assert.Equal(-1, XingyaoPerformanceMode.FromFirmwareMode(3, twoModes));
+    }
+
+
     [Fact]
     public void AperfMperfRatioHandlesCounterWrapAndRangeChecks()
     {

@@ -1891,6 +1891,51 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	public int Pl1 { get; private set; }
 
+	private readonly object _wujieLnlTelemetryGate = new object();
+	private long _wujieLnlLastRead = long.MinValue;
+	internal WujieLnlTelemetry? WujieLnlSnapshot { get; private set; }
+
+	internal void RefreshWujieLnlTelemetry(bool force = false)
+	{
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily != true) return;
+		lock (_wujieLnlTelemetryGate)
+		{
+			long now = Environment.TickCount64;
+			if (!force && _wujieLnlLastRead != long.MinValue && now - _wujieLnlLastRead < 5000) return;
+			_wujieLnlLastRead = now;
+			WujieLnlSnapshot = WujieLnlTelemetry.Read();
+			Pl1 = WujieLnlSnapshot?.Pl1 ?? -1;
+			Pl2 = WujieLnlSnapshot?.Pl2 ?? -1;
+			Pl4 = WujieLnlSnapshot?.Pl4 ?? -1;
+			Pl4Double = WujieLnlSnapshot is { } powerSnapshot
+				&& powerSnapshot.Registers[0x727] != byte.MaxValue && (powerSnapshot.Registers[0x727] & 0x80) != 0;
+			TccOffset = WujieLnlSnapshot?.TccOffset ?? -1;
+			TccTarget = TccOffset >= 0 && TjMax > TccOffset ? TjMax - TccOffset : -1;
+			TccSwitch = WujieLnlSnapshot?.TccEnabled == true;
+			if (WujieLnlSnapshot is not { } snapshot)
+			{
+				OperatingMode = -1;
+				foreach (string key in new[] { "fnkey", "winkey", "usb", "acrecovery", "fanboost", "webcam" }) QuickSwitches.TryRemove(key, out _);
+				return;
+			}
+			OperatingMode = snapshot.OperatingMode;
+			UpdateLnlSwitch("fnkey", snapshot.Registers[0x74E], 0x10);
+			UpdateLnlSwitch("winkey", snapshot.Registers[0x768], 0x01);
+			UpdateLnlSwitch("usb", snapshot.Registers[0x767], 0x10);
+			UpdateLnlSwitch("acrecovery", snapshot.Registers[0x726], 0x08);
+			UpdateLnlSwitch("fanboost", snapshot.Registers[0x751], 0x40);
+			UpdateLnlSwitch("webcam", snapshot.Registers[0x727], 0x08, inverted: true);
+			FanBoost = QuickSwitches.TryGetValue("fanboost", out bool boost) && boost;
+			UsbCharger = QuickSwitches.TryGetValue("usb", out bool usb) && usb;
+		}
+	}
+
+	private void UpdateLnlSwitch(string key, byte value, int mask, bool inverted = false)
+	{
+		if (value == byte.MaxValue) QuickSwitches.TryRemove(key, out _);
+		else QuickSwitches[key] = ((value & mask) != 0) != inverted;
+	}
+
 	public int Pl2 { get; private set; }
 
 	public int CpuAmdSpl { get; private set; } = -1;
@@ -2155,7 +2200,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// ⚠️ 判据是**后端在不在**，不是"有没有跟 GCU 说过话"：老接口在而 GCU 从未连上时本属性为 true
 	/// ⇒ 依赖 GCU 上报的功能仍必须各自用 <see cref="IsGcuConnected" /> / 能力位把关（已逐点分类，见本轮报告 ②）。
 	/// </summary>
-	public bool IsConnected => UsesBuiltInModes || IsGcuConnected || _nucLocalReady || _xingyaoLocalReady;
+	public bool IsConnected => UsesBuiltInModes || IsGcuConnected || _nucLocalReady || _xingyaoLocalReady
+		|| (_activeBackend == MechrevoBackendKind.TongfangEc && BackendRouter.LastDecision?.Identity.WujieLnlFamily == true);
 
 	internal void MarkNucLocalReady()
 	{
@@ -2697,6 +2743,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			try
 			{
 				await Task.Delay(5000).ConfigureAwait(continueOnCapturedContext: false);
+				if (BackendRouter.CurrentIdentity.WujieLnlFamily) return;
 				SyncEcFanBoostState();
 				// EC 直连：开机先用 EC 回读把档位补上，否则档位对账读到 -1 会每次重放。
 				if (GcuEcMode.IsEcMode && !IsGcuConnected && GcuEcExperimental.TryReadVisualMode(out int ecModeAtBoot))
@@ -6556,6 +6603,12 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		{
 			return false;
 		}
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+		{
+			bool rpmRead = EcFanRpm.TryRead(out cpuRpm, out gpuRpm);
+			bool dutyRead = TryReadGcuEcFanDuties();
+			return rpmRead || dutyRead;
+		}
 		// 先读占空比：0xFFFF 在风扇停转时也可能是“全 1/停转”标志，
 		// 若占空比为 0 就按 0 RPM 处理，而不是当成 65535 转速。
 		bool dutyOk = TryReadGcuEcFanDuties();
@@ -8547,6 +8600,12 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				if (kind == MechrevoBackendKind.TongfangEc)
 				{
 					_activeBackend = kind;
+					if (BackendRouter.LastDecision?.Identity.WujieLnlFamily == true)
+					{
+						Logger.WriteLine("[backend] 无界 LNL：同方 EC 只读遥测");
+						RefreshWujieLnlTelemetry();
+						return true;
+					}
 					if (!GcuEcMode.IsRuntimeActive)
 					{
 						GcuEcMode.MarkActive();
@@ -8585,7 +8644,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			}
 			if (_allowLegacyProbe && _legacyProbed && _activeBackend != MechrevoBackendKind.Gcu)
 			{
-				return _nucLocalReady || _xingyaoLocalReady;
+				return IsConnected;
 			}
 			// 只有同方模具且当前选择 GCU 模式时才建立/重建 GCU 会话；本地后端在上方已提前返回。
 			if (!IsTongfangFamily || GcuEcMode.IsEcMode)
@@ -8875,6 +8934,11 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	internal async Task RequestInitialStateAsync()
 	{
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+		{
+			await Task.Run(() => RefreshWujieLnlTelemetry()).ConfigureAwait(false);
+			return;
+		}
 		// 2026-10-15（C-1 第 2 步，对照 A-22）：老接口后端**没有 MQTT**，一条 GETSTATUS 都不发 ——
 		// 只读一次老接口档位。⛔ GCU 分支一字未动。
 		// ⭐ 2026-10-16：⭐ 宝龙达同样没有 MQTT ⇒ ⭐ 也走这一支 ✅

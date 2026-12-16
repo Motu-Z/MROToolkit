@@ -76,6 +76,7 @@ public static class BatteryControl
 
 	public static void AutoBattery(bool init = false)
 	{
+		if (XingyaoPmc2.IsXingyaoPlatform()) return;
 		// 2026-10-10（限充门控 · 实测现象「1补 2不动 3改完」「另能不能想办法修了」）：本方法是**所有自动路径**
 		// 的唯一出口 —— 开机 Program.SetAutoModes(init:true)、会话结束 SystemEvents_SessionEnding，
 		// 以及 SettingsForm.HandlePowerBroadcast 的挂起恢复/合盖/显示器点亮三处。
@@ -180,6 +181,7 @@ public static class BatteryControl
 
 	public static bool SetBatteryChargeLimit(int setLimit = -1)
 	{
+		if (XingyaoPmc2.IsXingyaoPlatform()) return false;
 		if (setLimit < 0)
 		{
 			setLimit = AppConfig.Get("charge_limit");
@@ -316,7 +318,7 @@ public static class BatteryControl
 	/// </summary>
 	internal static bool ReestablishArmed()
 	{
-		return LockEnabled() || AppConfig.Is(SliderConfigKey);
+		return !XingyaoPmc2.IsXingyaoPlatform() && (LockEnabled() || AppConfig.Is(SliderConfigKey));
 	}
 
 	/// <summary>

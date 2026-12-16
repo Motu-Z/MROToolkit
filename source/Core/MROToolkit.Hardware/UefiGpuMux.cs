@@ -183,6 +183,11 @@ internal static class UefiGpuMux
     internal static bool TryWriteColdMode(int visualMode, out string detail)
     {
         detail = "";
+        if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+        {
+            detail = "此机型仅支持读取 EC 遥测";
+            return false;
+        }
         if (visualMode < 0 || visualMode > 2)
         {
             detail = "只支持核显/混合/独显直连";

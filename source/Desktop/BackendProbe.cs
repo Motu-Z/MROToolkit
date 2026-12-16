@@ -858,11 +858,12 @@ internal sealed class BackendProbe : IDisposable
 
             // 星耀 WMAA 快捷开关不依赖 GCU service。
             if (MROToolkit.Hardware.XingyaoQuickSwitch.IsApplicable(_hw)
-                && (key is "winkey" or "fnkey" or "copilot" or "touchpad")
-                && MROToolkit.Hardware.XingyaoQuickSwitch.TrySet(key, on, out string xingyaoDetail))
+                && MROToolkit.Hardware.XingyaoQuickSwitch.SupportsKey(key))
             {
+                bool applied = MROToolkit.Hardware.XingyaoQuickSwitch.TrySet(key, on, out string xingyaoDetail);
                 Logger.WriteLine("[xingyao-quick] " + xingyaoDetail);
-                return true;
+                if (applied) _hw!.QuickSwitches[key] = on;
+                return applied;
             }
             // 关机 USB 供电：GCU 在线时走绝对 ON/OFF 命令，拿得到设备状态；
             // 没有 GCU 时走 同方 EC 电平写并回读确认，开关状态以软件记忆（usb_charge）为准。
@@ -1915,6 +1916,15 @@ internal sealed class BackendProbe : IDisposable
         {
             return false;
         }
+        if (XingyaoQuickSwitch.IsApplicable(_hw) && XingyaoQuickSwitch.SupportsKey(key))
+        {
+            if (XingyaoQuickSwitch.TryGet(key, out bool state, out _))
+            {
+                _hw.QuickSwitches[key] = state;
+                return state;
+            }
+            return _hw.QuickSwitches.TryGetValue(key, out bool previous) && previous;
+        }
         if (string.Equals(key, "touchpad", StringComparison.OrdinalIgnoreCase))
         {
             // 宝龙达：状态以硬件功能号 12 回读为准（Windows 的 PTP 状态不随厂商通道变化）。
@@ -1960,11 +1970,6 @@ internal sealed class BackendProbe : IDisposable
         if (system.HasValue)
         {
             return system.Value;
-        }
-        if (MROToolkit.Hardware.XingyaoQuickSwitch.IsApplicable(_hw)
-            && MROToolkit.Hardware.XingyaoQuickSwitch.TryGet(key, out bool xingyaoQuick, out _))
-        {
-            return xingyaoQuick;
         }
         if (string.Equals(key, "logolight", StringComparison.OrdinalIgnoreCase)
             && _hw.UsesBaolongda && _hw.TryReadLogoLightViaBackend(out bool logoOn))

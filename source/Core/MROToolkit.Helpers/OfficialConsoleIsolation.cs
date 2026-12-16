@@ -155,7 +155,10 @@ public static class OfficialConsoleIsolation
 	private static int ecTakeoverChanging;
 
 	internal static bool EcTakeoverRequested => AppConfig.IsNotFalse(EcTakeoverKey);
-	internal static bool Available => Hardware.FeatureVisibility.ControlModeCard(Program.hw);
+	internal static bool Available => Hardware.FeatureVisibility.ControlModeCard(Program.hw)
+		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family;
+	internal static bool UsesLocalControl => Hardware.GcuEcMode.IsEcMode
+		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family;
 	internal static bool CanDetect => Available || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
 	internal static bool CanIsolate => Available && StartupGcuServices.Value.Length != 0;
 	internal static bool WasGcuServiceInstalledAtStartup(string name) => StartupGcuServices.Value.Contains(name);
@@ -163,7 +166,8 @@ public static class OfficialConsoleIsolation
 	{
 		if (CanDetect) _ = StartupGcuServices.Value;
 	}
-	internal static bool EcReadOnly => Hardware.GcuEcMode.IsEcMode
+	internal static bool EcReadOnly => Hardware.BackendRouter.CurrentIdentity.WujieLnlFamily
+		|| UsesLocalControl
 		&& (!EcTakeoverRequested || !ecTakeoverReady || EcTakeoverChanging)
 		&& CanIsolate;
 	internal static bool EcTakeoverChanging => Volatile.Read(ref ecTakeoverChanging) != 0;
@@ -227,7 +231,7 @@ public static class OfficialConsoleIsolation
 
 	public static IsolationStatus GetStatus()
 	{
-		bool ecMode = Hardware.GcuEcMode.IsEcMode || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
+		bool ecMode = UsesLocalControl || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
 		bool gcuInstalled = StartupGcuServices.Value.Length != 0;
 		bool isolated = Available && gcuInstalled && (ecMode ? EcTakeoverRequested : IsIsolated);
 		bool uiRunning = IsOfficialUiRunning();
@@ -435,7 +439,7 @@ public static class OfficialConsoleIsolation
 	public static async Task<OperationResult> SetIsolationAsync(bool isolate)
 	{
 		if (!CanIsolate) return new(false, Strings.OffConsoleNotDetected, 0);
-		if (Hardware.GcuEcMode.IsEcMode)
+		if (UsesLocalControl)
 			return await SetEcTakeoverAsync(isolate);
 		if (Interlocked.Exchange(ref ecTakeoverChanging, 1) != 0)
 			return new(false, Strings.OffConsoleElevationIncomplete, 0);
@@ -453,7 +457,7 @@ public static class OfficialConsoleIsolation
 
 	internal static async Task<OperationResult> SetEcTakeoverAsync(bool takeOver)
 	{
-		if (!CanIsolate || !Hardware.GcuEcMode.IsEcMode)
+		if (!CanIsolate || !UsesLocalControl)
 			return new(false, Strings.OffConsoleNotDetected, 0);
 		if (Interlocked.Exchange(ref ecTakeoverChanging, 1) != 0)
 			return new(false, Strings.OffConsoleElevationIncomplete, 0);
@@ -465,6 +469,9 @@ public static class OfficialConsoleIsolation
 				if (!takeOver) Hardware.GcuEcMode.StopIsolationGuard();
 				lock (StateLock)
 				{
+					if (!takeOver && Hardware.BackendRouter.CurrentIdentity.Xingyao14Family
+						&& !Hardware.XingyaoFanCurve.ReleaseForOfficialConsole())
+						return new OperationResult(false, "风扇自动控制恢复未确认", 0);
 					AppConfig.Set(EcTakeoverKey, takeOver ? 1 : 0);
 					AppConfig.Flush();
 					if (takeOver)
@@ -483,7 +490,7 @@ public static class OfficialConsoleIsolation
 		finally
 		{
 			Volatile.Write(ref ecTakeoverChanging, 0);
-			if (takeOver && !EcReadOnly && ecTakeoverReady)
+			if (takeOver && !EcReadOnly && ecTakeoverReady && !Hardware.BackendRouter.CurrentIdentity.Xingyao14Family)
 				Hardware.GcuEcExperimental.TryEnableHotkeyNotify();
 			NotifyEcTakeoverStateChanged();
 			Hardware.GcuEcMode.RefreshIsolationGuard();
@@ -539,7 +546,7 @@ public static class OfficialConsoleIsolation
 	public static void StartGuardIfNeeded()
 	{
 		StopGuard();
-		if (!CanIsolate || (Hardware.GcuEcMode.IsEcMode && !EcTakeoverRequested)) return;
+		if (!CanIsolate || (UsesLocalControl && !EcTakeoverRequested)) return;
 		IsolationSnapshot? isolationSnapshot = TryReadSnapshot();
 		if (isolationSnapshot == null || !isolationSnapshot.Isolated)
 		{

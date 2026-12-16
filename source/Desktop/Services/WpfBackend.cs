@@ -103,20 +103,47 @@ internal static class WpfBackend
 
     /// <summary>星耀性能档是否适用（按机型事实判定）。</summary>
     internal static bool XingyaoPerformanceModeApplicable(MechrevoHw? hw) => XingyaoPerformanceMode.IsApplicable(hw);
+    internal static bool XingyaoUsesTwoPerformanceModes => XingyaoPerformanceMode.UsesTwoModes;
 
     /// <summary>星耀快捷键（灯光休眠等）是否适用。</summary>
     internal static bool XingyaoQuickSwitchApplicable(MechrevoHw? hw) => XingyaoQuickSwitch.IsApplicable(hw);
 
     /// <summary>读星耀限充（档位上下限）。</summary>
     internal static bool XingyaoReadChargeLimit(bool downloadIfMissing, out bool enabled, out int low, out int high, out string detail)
-        => XingyaoPmc2.TryReadChargeLimit(out enabled, out low, out high, out detail, downloadIfMissing);
+    {
+        bool ok = XingyaoPmc2.TryReadChargeLimit(out enabled, out low, out high, out string diagnostic, out bool usedInpOut, downloadIfMissing);
+        detail = FormatXingyaoChargeStatus(ok, usedInpOut, writing: false, enabled, low, high, diagnostic);
+        return ok;
+    }
 
     /// <summary>写星耀限充。</summary>
     internal static bool XingyaoApplyChargeLimit(bool enabled, int low, int high, out string detail)
-        => XingyaoPmc2.TryApplyChargeLimit(enabled, low, high, out detail);
+    {
+        bool ok = XingyaoPmc2.TryApplyChargeLimit(enabled, low, high, out string diagnostic, out bool usedInpOut);
+        detail = FormatXingyaoChargeStatus(ok, usedInpOut, writing: true, enabled, low, high, diagnostic);
+        return ok;
+    }
 
     /// <summary>恢复星耀限充原状。</summary>
-    internal static bool XingyaoRestoreChargeLimit(out string detail) => XingyaoPmc2.TryRestoreChargeLimit(out detail);
+    internal static bool XingyaoRestoreChargeLimit(out string detail) => XingyaoApplyChargeLimit(false, 0, 0, out detail);
+
+    private static string FormatXingyaoChargeStatus(bool ok, bool usedInpOut, bool writing, bool enabled,
+        int low, int high, string diagnostic)
+    {
+        string channel = usedInpOut ? "InpOut" : WpfStrings.L("限充模块", "Charge limit module");
+        if (!ok)
+        {
+            Logger.WriteError("[xingyao-pmc2] " + diagnostic);
+            return channel + (writing ? WpfStrings.L("·写入失败", " · Write failed")
+                : WpfStrings.L("·读取失败", " · Read failed"));
+        }
+
+        Logger.WriteLine("[xingyao-pmc2] " + diagnostic);
+        string result = writing ? WpfStrings.L("·写入成功", " · Write successful") : WpfStrings.L("·已读取", " · Read successful");
+        string limits = enabled ? WpfStrings.L($" 上限 {high}% 下限 {low}%", $" Upper {high}% Lower {low}%")
+            : WpfStrings.L(" 限充已关闭", " Charge limit off");
+        return channel + result + limits;
+    }
 
     /// <summary>星耀性能档下发。</summary>
     internal static bool XingyaoApplyVisualMode(int mode, out string detail) => XingyaoPerformanceMode.TryApplyVisualMode(mode, out detail);
@@ -164,9 +191,11 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static void SuppressGcuConnectRetry(string reason) => GcuEcMode.SuppressConnectRetryForRun(reason);
 
     internal static bool IsDeclaredAbsent(string feature) => FeatureVisibility.IsDeclaredAbsent(feature);
-    internal static bool ShowControlModeCard => MROToolkit.Helpers.OfficialConsoleIsolation.Available;
+    internal static bool ShowControlModeCard => FeatureVisibility.ControlModeCard(HwOrProgram);
+    internal static void RefreshOfficialIsolationGuard() => GcuEcMode.RefreshIsolationGuard();
     internal static bool ShowChargeLimitCard => FeatureVisibility.ChargeLimitCard;
     internal static bool ChargeLimitSliderAllowed => FeatureVisibility.ChargeLimitSliderAllowed;
+    internal static bool ChargeLimitSliderPlatformSupported => FeatureVisibility.ChargeLimitSliderPlatformSupported;
     internal static bool ChargeLimitUsesSteppedLevels => FeatureVisibility.ChargeLimitUsesSteppedLevels;
     internal static bool SyncEcModeVisual => FeatureVisibility.SyncEcModeVisual;
     internal static bool ShowDgpuRows => FeatureVisibility.DgpuRows(HwOrProgram);

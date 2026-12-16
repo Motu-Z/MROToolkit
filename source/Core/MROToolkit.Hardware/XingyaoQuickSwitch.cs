@@ -60,6 +60,11 @@ internal static class XingyaoQuickSwitch
     internal static bool TrySet(string key, bool on, out string detail)
     {
         detail = "";
+        if (Helpers.OfficialConsoleIsolation.EcReadOnly)
+        {
+            detail = "官方控制台未接管，当前只读";
+            return false;
+        }
         if (!TryResolveAction(key, out int getSfid, out int setSfid))
         {
             detail = "未知快捷开关：" + key;
@@ -181,6 +186,11 @@ internal static class XingyaoQuickSwitch
 
 	private static bool TryWriteKeyboardState(byte value, out string detail)
 	{
+		if (Helpers.OfficialConsoleIsolation.EcReadOnly)
+		{
+			detail = "官方控制台未接管，当前只读";
+			return false;
+		}
 		detail = "";
 		byte[] input = new byte[InputSize];
 		input[0] = 0x03;
@@ -202,6 +212,8 @@ internal static class XingyaoQuickSwitch
 		}
 		return ok;
 	}
+
+    internal static bool SupportsKey(string key) => TryResolveAction(key, out _, out _);
 
     private static bool TryResolveAction(string key, out int getSfid, out int setSfid)
     {

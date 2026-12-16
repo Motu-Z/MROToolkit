@@ -146,6 +146,11 @@ internal static class XingyaoFanCurve
 		}
 	}
 
+	internal static bool ReleaseForOfficialConsole()
+	{
+		lock (Gate) return Release("交回官方控制台", attempts: 3);
+	}
+
 	private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
 	{
 		lock (Gate)
@@ -175,6 +180,11 @@ internal static class XingyaoFanCurve
 		{
 			if (_timer == null || _suspended || _runtimeProfile is not { } profile)
 				return;
+			if (Helpers.OfficialConsoleIsolation.EcReadOnly)
+			{
+				_requestSensors?.Invoke(false);
+				return;
+			}
 
 			PerfModeService? perf = PerfModeService.Instance;
 			if (perf?.PendingModeId != null)

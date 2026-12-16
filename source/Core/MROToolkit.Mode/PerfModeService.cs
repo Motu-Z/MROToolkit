@@ -1953,6 +1953,10 @@ internal sealed class PerfModeService
 		string intentId = string.IsNullOrEmpty(bootIntentId) ? PerfModeStore.ActiveModeId : bootIntentId;
 		string intentSource = string.IsNullOrEmpty(bootIntentId) ? "active" : "boot-intent";
 		PerfModeDefinition mode = string.IsNullOrEmpty(intentId) ? null : Find(intentId);
+		if (mode?.Kind == PerfModeKind.Silent && XingyaoPerformanceMode.UsesTwoModes)
+		{
+			mode = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced));
+		}
 		if (mode == null)
 		{
 			Logger.WriteLine("[perfmode] 开机重放：没有可用的档位意图 ⇒ 跳过");
@@ -2992,9 +2996,12 @@ internal sealed class PerfModeService
 			}
 			onBattery = turboLike || (powerSourceChanged && (object)target == null);
 		}
-		if (onBattery)
+		if (onBattery || target?.Kind == PerfModeKind.Silent)
 		{
-			target = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Silent));
+			if (XingyaoPerformanceMode.UsesTwoModes)
+				target = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced));
+			else if (onBattery)
+				target = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Silent));
 		}
 		if ((object)target == null)
 		{

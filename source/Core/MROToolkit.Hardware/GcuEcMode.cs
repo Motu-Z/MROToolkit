@@ -56,7 +56,8 @@ public static class GcuEcMode
         !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
 
     /// <summary>EC 控制模式是否生效：运行时已进入 EC、用户明确选择 EC，或没装 GCU 时默认 EC。</summary>
-    public static bool IsEcMode => IsRuntimeActive || IsDirectConfigured || ImplicitDirect;
+    public static bool IsEcMode => (IsRuntimeActive || IsDirectConfigured || ImplicitDirect)
+        && !BackendRouter.CurrentIdentity.WujieLnlFamily;
 
     /// <summary>EC 模式来源，供日志/诊断区分“已接管”和“用户强制”。</summary>
     public static string Reason => IsRuntimeActive
@@ -66,6 +67,7 @@ public static class GcuEcMode
     /// <summary>进入 EC 后端时标记，供灯光/校准/风扇等本地通道判断。</summary>
     public static void MarkActive()
     {
+        if (BackendRouter.CurrentIdentity.WujieLnlFamily) return;
         System.Threading.Volatile.Write(ref _active, 1);
         Helpers.OfficialConsoleIsolation.NotifyEcTakeoverStateChanged();
         // EC 模式下把「GCU 又起来了」的守护一并挂上（开机就是 EC 模式时也走这里）。
@@ -80,6 +82,8 @@ public static class GcuEcMode
 
     internal static bool ShouldOfferGcuImport(MechrevoHw? hw) => hw != null
         && !hw.IsIp3Mold
+        && !BackendRouter.CurrentIdentity.WujieLnlFamily
+        && !BackendRouter.CurrentIdentity.Xingyao14Family
         && hw.ActiveBackend != MechrevoBackendKind.Baolongda
         && hw.ActiveBackend != MechrevoBackendKind.LegacyMifs
         && !hw.IsTongfang1020EcLocal
@@ -122,6 +126,7 @@ public static class GcuEcMode
     /// <returns>本次是否真的改变了状态（用于调用方决定要不要记日志）。</returns>
     public static bool AutoEnterEcModeWhenGcuMissing(string reason)
     {
+        if (BackendRouter.CurrentIdentity.WujieLnlFamily) return false;
         bool alreadyDirect = IsDirectConfigured;
         bool alreadyActive = IsRuntimeActive;
         if (alreadyDirect && alreadyActive)
@@ -145,7 +150,7 @@ public static class GcuEcMode
 
     private static (bool Ok, string Detail) SetMode(bool ecMode)
     {
-        if (!Helpers.OfficialConsoleIsolation.Available)
+        if (!FeatureVisibility.ControlModeCard(MROToolkit.Program.hw))
             return (false, "此机型不支持切换控制模式");
         try
         {
@@ -254,7 +259,7 @@ public static class GcuEcMode
     {
         lock (GuardLock)
         {
-            bool ec = IsEcMode;
+            bool ec = Helpers.OfficialConsoleIsolation.UsesLocalControl;
             if (!Helpers.OfficialConsoleIsolation.CanIsolate || Helpers.OfficialConsoleIsolation.EcTakeoverChanging
                 || (ec ? !Helpers.OfficialConsoleIsolation.EcTakeoverRequested : !Helpers.OfficialConsoleIsolation.IsIsolated))
             {
@@ -272,7 +277,7 @@ public static class GcuEcMode
 
     public static void EnsureGuardIfEcMode()
     {
-        if (IsEcMode && _guard == null) RefreshIsolationGuard();
+        if (Helpers.OfficialConsoleIsolation.UsesLocalControl && _guard == null) RefreshIsolationGuard();
     }
 
     private static void StopGcuGuard()
@@ -322,7 +327,7 @@ public static class GcuEcMode
     internal static bool StartConfiguredServices()
     {
         MachineIdentity identity = BackendRouter.CurrentIdentity;
-        if (IsEcMode || !identity.TongfangFamily || identity.Tongfang1020Family || !GcuServiceInstalled) return false;
+        if (IsEcMode || !identity.TongfangFamily || identity.WujieLnlFamily || identity.Tongfang1020Family || !GcuServiceInstalled) return false;
         var restored = MROToolkit.Helpers.OfficialConsoleIsolation.ResumeGcuServicesForEcMode();
         Logger.WriteLine("[gcu-svc] 服务启动类型恢复：" + restored.Detail);
         bool autoStartReady = restored.Ok;

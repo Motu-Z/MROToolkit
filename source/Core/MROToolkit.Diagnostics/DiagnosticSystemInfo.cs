@@ -99,6 +99,12 @@ internal static class DiagnosticSystemInfo
 		// ⚠️ 有了这一节，下一份诊断包才能直接判别"被外部改回"还是"写进去了但没生效"。
 		// ⛔ 纯只读：不写 EC/注册表/配置，不改写入行为，不改任何状态；读不到就如实写"不可读 + 原因"。
 		AppendChargeLimitEc(stringBuilder);
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily && Program.hw is { } lnlHardware)
+		{
+			lnlHardware.RefreshWujieLnlTelemetry(force: true);
+			stringBuilder.AppendLine(lnlHardware.WujieLnlSnapshot?.Describe()
+				?? "[无界 LNL EC 只读状态] ACPIDriver 读取失败，当前值未知。");
+		}
 		// 2026-10-22（本机：0xc0000005 原生崩溃来不及写 crash.txt / 星耀诊断）：追加 WER/转储清单；
 		// 星耀 PMC2 只读探针只在星耀平台执行，其它机型不产生这一节。
 		try

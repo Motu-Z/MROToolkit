@@ -1420,6 +1420,7 @@ public static class HardwareControl
 	/// </summary>
 	private static void ApplySensorPriority(LhmMonitor lhmMonitor, AdlPowerReader.ApuTelemetry ip3Telemetry, NvmlHelper.TelemetrySnapshot nvidia)
 	{
+		Program.hw?.RefreshWujieLnlTelemetry();
 		MechrevoHw hw;
 		try
 		{

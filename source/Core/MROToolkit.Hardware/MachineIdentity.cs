@@ -63,7 +63,7 @@ internal sealed record MachineIdentity(
 	internal bool Xingyao15Family { get; init; }
 
 	/// <summary>
-	/// 无界 LNL（Intel）：身份单独识别，暂时挂靠 GCU 控制（未有实测反馈）；
+	/// 无界 Lunar Lake：同方 EC 只读机型。
 	/// 与无界 APU（AMD，走本地 SMU/EC）区分开，不混成一个家族。
 	/// </summary>
 	internal bool WujieLnlFamily { get; init; }
@@ -93,7 +93,7 @@ internal sealed record MachineIdentity(
 	/// </summary>
 	internal bool Tongfang1020Family =>
 		TongfangFamily && !IsIntelNuc && !BaolongdaWhitelisted && !BaolongdaT14Family
-		&& !Xingyao14Family && !WujieIp3
+		&& !Xingyao14Family && !WujieIp3 && !WujieLnlFamily
 		&& (IsTongfang1020ProjectId(TongfangEcProjectId)
 			|| IsX10TiSBoard);
 
@@ -300,9 +300,12 @@ internal sealed record MachineIdentity(
         string tongfangSource = wujieBoard == WujieBoardKind.Ip3
             ? Ip3IdentitySource(board)
             : knownNonGcuBackend ? "dedicated-local-backend" : "unknown";
-        bool tongfangFamily = !knownNonGcuBackend && ProbeTongfangFamily(board, model, processorVendor, whitelisted,
-            hasTongfangNvram, hasNvidiaDgpu, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource);
-        if (tongfangFamily && includeGcuFacts)
+        bool wujieLnl = !knownNonGcuBackend && !wujieApu && processorVendor == CpuVendorKind.Intel
+            && IsWujieProduct(model, board) && EcChargeLimit.IsLunarLakeCpu();
+        bool tongfangFamily = !knownNonGcuBackend && (wujieLnl || ProbeTongfangFamily(board, model, processorVendor, whitelisted,
+            hasTongfangNvram, hasNvidiaDgpu, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource));
+        if (wujieLnl) tongfangSource = "wujie-lnl";
+        if (tongfangFamily && !wujieLnl && includeGcuFacts)
         {
             try { gcuInstalled = MechrevoHw.IsGcuServiceInstalled; } catch { }
             if (gcuInstalled)
@@ -328,9 +331,7 @@ internal sealed record MachineIdentity(
 			Xingyao14Family = xingyao14Family,
 			BaolongdaT14Family = baolongdaT14Family,
 			WujieBoard = wujieBoard,
-			WujieLnlFamily = wujieBoard != WujieBoardKind.Ip3 && !wujieApu && CpuVendor.IsIntel
-				&& (model.Contains("无界", StringComparison.OrdinalIgnoreCase)
-					|| model.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)),
+			WujieLnlFamily = wujieLnl,
             GcuPayloadPresent = gcuPayloadPresent,
             GcuPayloadSource = gcuPayloadSource,
 			TongfangEcProjectId = tongfangEcProjectId,
@@ -345,10 +346,15 @@ internal sealed record MachineIdentity(
 				+ " · 星耀14=" + (xingyaoBoard && !xingyao15)
 				+ " 星耀15=" + xingyao15
 				+ " · EC项目=" + (tongfangEcProjectId >= 0 ? "0x" + tongfangEcProjectId.ToString("X2") : "?")
-				+ " 无界LNL=" + (wujieBoard != WujieBoardKind.Ip3 && !wujieApu && CpuVendor.IsIntel
-					&& (model.Contains("无界", StringComparison.OrdinalIgnoreCase) || model.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)))
+				+ " 无界LNL=" + wujieLnl
 		};
 	}
+
+	private static bool IsWujieProduct(string model, string board) =>
+		model.Contains("无界", StringComparison.OrdinalIgnoreCase)
+		|| model.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)
+		|| board.Contains("WUJIE", StringComparison.OrdinalIgnoreCase)
+		|| board.StartsWith("WJ", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// 仅供离线自测/探针构造**合成事实**（不触碰真实硬件）。

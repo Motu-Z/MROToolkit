@@ -181,6 +181,11 @@ public class MechrevoService
 	/// GCU 对紧连切换指令处理慢（数秒）且完成后推送不及时，因此周期性 GETSTATUS 直至拿到变化后的稳定值。</summary>
 	public async Task<int> RefreshCurrentModeAsync(int fallbackMode, CancellationToken cancellationToken = default)
 	{
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+		{
+			await Task.Run(() => _hw.RefreshWujieLnlTelemetry(), cancellationToken).ConfigureAwait(false);
+			return _hw.OperatingMode >= 0 ? CurrentMode : -1;
+		}
 		if (_hw.IsIp3Mold)
 			return await _hw.RefreshLegacyModeAsync(cancellationToken).ConfigureAwait(false) ? CurrentMode : -1;
 
@@ -448,6 +453,15 @@ public class MechrevoService
 			}
 			requestCts.Token.ThrowIfCancellationRequested();
 			MechrevoHw hw = _hw;
+			if (mode is >= 0 and <= 2 && XingyaoPerformanceMode.UsesTwoModes && XingyaoPerformanceMode.IsApplicable(hw))
+			{
+				bool applied = XingyaoPerformanceMode.TryApplyVisualMode(mode, out string detail);
+				Logger.WriteLine($"[xingyao-mode] SwitchMode({mode}) confirmed={applied} · {detail}");
+				if (!applied) return ModeSwitchResult.Failed;
+				ModeControl.SyncExternalModeStatic(mode);
+				ModeChanged?.Invoke(mode);
+				return ModeSwitchResult.Ok;
+			}
 			if (mode == 3 && hw?.IsIp3Mold == true && !hw.Ip3AmdSmuApu)
 			{
 				Logger.WriteLine("[ip3] SMU 自定义通道未就绪");

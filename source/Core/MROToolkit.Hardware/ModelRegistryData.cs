@@ -550,6 +550,7 @@ public sealed class ModelRegistryData
 		reason = null;
 		foreach (MachineManifest manifest in Manifests)
 		{
+			if (manifest.Id == "wujie-lnl") continue;
 			if (manifest.Id == "umi-nuc" && !intelProcessor)
 			{
 				continue;
@@ -575,6 +576,12 @@ public sealed class ModelRegistryData
 
 	internal MachineManifest? MatchManifest(MachineIdentity identity, out string reason)
 	{
+		if (identity.WujieLnlFamily)
+		{
+			MachineManifest? manifest = Manifests.FirstOrDefault(entry => entry.Id == "wujie-lnl");
+			reason = manifest == null ? "missing-wujie-lnl-manifest" : "wujie-lnl";
+			return manifest;
+		}
 		if (identity.WujieIp3)
 		{
 			MachineManifest? manifest = Manifests.FirstOrDefault(entry => entry.Id == "IP3_ARN39");
@@ -588,7 +595,7 @@ public sealed class ModelRegistryData
 
 	/// <summary>
 	/// 取本机该用哪份通道定义。
-	/// <para>顺序：先排除宝龙达白名单与非同方产品线（星耀 14/15、无界 LNL）→ 按声明顺序找专门声明
+	/// <para>顺序：先排除宝龙达白名单与非同方产品线 → 按声明顺序找专门声明
 	/// → 同方家族且确实开放本地 EC 才回落到 <c>tongfang.ec.core</c> 通用默认 → 否则 null。</para>
 	/// </summary>
 	public MachineManifest? MatchOrDefault(ManifestQuery query, out string reason)

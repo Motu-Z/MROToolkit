@@ -41,7 +41,7 @@ public readonly record struct ManifestQuery(string? Board, string? Model, string
 	/// <summary>宝龙达白名单：必须排除，永远拿不到同方通道。</summary>
 	public bool BaolongdaWhitelisted { get; init; }
 
-	/// <summary>星耀 14（本地 WMAA）与星耀 15、无界 LNL（暂挂 GCU）：都不走同方通道。</summary>
+	/// <summary>不使用同方通道的产品线。</summary>
 	public bool NonTongfangFamily { get; init; }
 
 	/// <summary>EC 0x0740 项目号；未读到时为 -1。</summary>

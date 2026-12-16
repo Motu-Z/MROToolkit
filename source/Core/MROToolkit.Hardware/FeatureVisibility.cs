@@ -23,7 +23,7 @@ public static class FeatureVisibility
 	internal static bool ControlModeCard(MechrevoHw? hw)
 	{
 		MachineIdentity identity = BackendRouter.CurrentIdentity;
-		return identity.TongfangFamily && !identity.Tongfang1020Family && !identity.IsIntelNuc
+		return identity.TongfangFamily && !identity.WujieLnlFamily && !identity.Tongfang1020Family && !identity.IsIntelNuc
 			&& !IsDeclaredAbsent("controlMode")
 			&& (hw?.SupportsControlModeSwitch ?? FeatureGate.ResolveSupportOrLegacy(
 				FeatureId.ControlModeSwitch, null, legacySupport: true));
@@ -34,6 +34,15 @@ public static class FeatureVisibility
 		: !DeclarationRuntime.FeatureBlocked("chargeLimit", "ec");
 
 	internal static bool ChargeLimitSliderAllowed => !ChargeGatePin.IsWujieLike();
+
+	internal static bool ChargeLimitSliderPlatformSupported
+	{
+		get
+		{
+			MachineIdentity identity = BackendRouter.CurrentIdentity;
+			return !identity.WujieLnlFamily && (identity.TongfangFamily || identity.IsIntelNuc);
+		}
+	}
 
 	internal static bool HideIp3FanCurvePage(MechrevoHw? hw) =>
 		(hw?.IsIp3Mold == true || BackendRouter.CurrentIdentity.WujieIp3)

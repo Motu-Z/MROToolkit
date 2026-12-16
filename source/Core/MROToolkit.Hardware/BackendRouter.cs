@@ -51,6 +51,7 @@ internal static class BackendRouter
 		Xingyao14Family,
 		BaolongdaT14Family,
 		WujieIp3,
+		WujieLnlFamily,
 		Tongfang1020Family,
 		Tongfang1020EcReady,
 		EcLocalAvailable
@@ -107,6 +108,8 @@ internal static class BackendRouter
         // ③ 同方系：代际佐证 + 服务已装 + 载荷真的在 + GCU 确实连得上，才走 GCU 控制模式。
         // Explicit local NUC/UMI route precedes GCU candidates.
         new RuleSpec(5, "NUC/UMI local -> NucUmiLocal", MechrevoBackendKind.NucUmiLocal, new[] { new RuleCondition(RouteFact.NucLocalReady) }),
+        new RuleSpec(12, "Wujie LNL -> TongfangEc (read-only)", MechrevoBackendKind.TongfangEc,
+            new[] { new RuleCondition(RouteFact.WujieLnlFamily) }),
         // 10/16/20 系按 EC 项目号与 ACPIDriver 证据直接走本地同方 EC。
         new RuleSpec(11, "Tongfang 10/16/20 family -> TongfangEc", MechrevoBackendKind.TongfangEc,
             new[] { new RuleCondition(RouteFact.TongfangFamily), new RuleCondition(RouteFact.Tongfang1020Family) }),
@@ -189,7 +192,7 @@ internal static class BackendRouter
 			"板号白名单 MRID6 / MRID6-* 与 T14 模具（WUJIE14 / T14x）都走宝龙达 WMI；无 GCU"),
 		new BackendDeclaration(MechrevoBackendKind.Gcu, "GCU",
 			new[] { "gcuServiceInstalled", "gpuGeneration" },
-			identity => identity.TongfangFamily && !identity.Tongfang1020Family && !identity.BaolongdaWhitelisted
+			identity => identity.TongfangFamily && !identity.WujieLnlFamily && !identity.Tongfang1020Family && !identity.BaolongdaWhitelisted
 				&& !identity.BaolongdaT14Family && !identity.Xingyao14Family && !identity.IsIntelNuc,
 			"仅同方机型可走 GCU；已声明本地后端的机型除外"),
 		new BackendDeclaration(MechrevoBackendKind.LegacyMifs, "LegacyMifs",
@@ -360,6 +363,7 @@ internal static class BackendRouter
 			RouteFact.Xingyao14Family => identity.Xingyao14Family,
 			RouteFact.BaolongdaT14Family => identity.BaolongdaT14Family,
 			RouteFact.WujieIp3 => identity.WujieIp3,
+			RouteFact.WujieLnlFamily => identity.WujieLnlFamily,
 			RouteFact.Tongfang1020Family => identity.Tongfang1020Family,
 			RouteFact.Tongfang1020EcReady => identity.Tongfang1020EcReady,
 			RouteFact.EcLocalAvailable => av.EcLocalAvailable,
@@ -501,9 +505,11 @@ internal static class BackendRouter
 		// ② 星耀15：身份单独识别，但暂时挂靠 GCU 控制（有本机未反馈、带 GCU 载荷）
 		Check("星耀15（暂挂 GCU）⇒ Gcu", MechrevoBackendKind.Gcu, 3,
 			MachineIdentity.ForTest(board: "GM6XY15", generation: "Gen50", gcuInstalled: true) with { Model = "星耀15 Pro Series GM6XY15", Xingyao15Family = true }, pass, fail);
-		// ② LNL 无界：身份单独识别，暂时挂靠 GCU 控制（与无界 APU 分开）
-		Check("无界 LNL（暂挂 GCU）⇒ Gcu", MechrevoBackendKind.Gcu, 3,
-			MachineIdentity.ForTest(board: "GM6LNL", generation: "Gen50", gcuInstalled: true) with { WujieLnlFamily = true }, pass, fail);		// ② 40 系 + 已装 GCU ⇒ Gcu（代际佐证）
+		Check("无界 LNL + 已装 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
+			MachineIdentity.ForTest(board: "GM6LNL", generation: "NoDgpu", gcuInstalled: true) with { WujieLnlFamily = true, TongfangFamily = true }, pass, fail);
+		Check("无界 LNL + 无 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
+			MachineIdentity.ForTest(board: "GM6LNL", generation: "NoDgpu") with { WujieLnlFamily = true, TongfangFamily = true }, pass, fail);
+		// ② 40 系 + 已装 GCU ⇒ Gcu（代际佐证）
 		Check("Gen40 + 已装 GCU ⇒ Gcu", MechrevoBackendKind.Gcu, 3,
 			MachineIdentity.ForTest(board: "GM5HG0A", generation: "Gen40", gcuInstalled: true), pass, fail);
 		// ③ 代际未知但已装 GCU ⇒ Gcu（规则 3）

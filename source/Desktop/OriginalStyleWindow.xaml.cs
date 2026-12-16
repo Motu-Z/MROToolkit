@@ -869,7 +869,7 @@ public partial class OriginalStyleWindow : Window
         }
     }
     private static bool ShouldShowSilentTurbo(BackendProbe? probe) =>
-        UiQaShowAll.Enabled || WpfBackend.SilentTurboSupported(probe);
+        UiQaShowAll.Enabled || (!WpfBackend.XingyaoUsesTwoPerformanceModes && WpfBackend.SilentTurboSupported(probe));
 
     internal int WideCurrentMode => WpfBackend.Tongfang30Preview ? _previewPerformanceMode
         : _backendProbe != null ? ResolveDisplayMode(_backendProbe) : VisualModeForId(MROToolkit.Mode.ModeSettings.ActiveModeId);
@@ -1615,7 +1615,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     internal (bool Toggle, int Value) WideBatteryLimitSlider()
     {
-        return (ChargeSliderToggle.IsChecked == true, (int)Math.Round(BatteryLimitSlider.Value));
+        return (WpfBackend.ChargeLimitSliderPlatformSupported && ChargeSliderToggle.IsChecked == true, (int)Math.Round(BatteryLimitSlider.Value));
     }
 
     internal void WideSetBatteryLimitSlider(int value)
@@ -1710,7 +1710,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             try
             {
                 // 步进三档方案：没有百分比寄存器 ⇒ 无极限充滑块不建行（三档按钮照常）。
-                if (!WpfBackend.ShowChargeLimitCard || ChargeLimitUsesSteppedLevels)
+                if (!WpfBackend.ChargeLimitSliderPlatformSupported || !WpfBackend.ShowChargeLimitCard || ChargeLimitUsesSteppedLevels)
                 {
                     return false;
                 }
@@ -1778,6 +1778,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     internal void WideSetChargeExperiment(bool enabled)
     {
+        if (!WpfBackend.ChargeLimitSliderPlatformSupported) return;
         ChargeSliderToggle.IsChecked = enabled;
         ChargeSliderToggle_Click(ChargeSliderToggle, new RoutedEventArgs());
     }
@@ -1975,10 +1976,21 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
     /// <summary>宝龙达的充电上限是专属「限制充电」三档面板；通用三档/EC 滑块只给 GCU 机型。</summary>
     internal bool WideBatteryModeVisible => _backendProbe?.Hw != null;
 
+    private bool UseRememberedLocalBatteryMode => ChargeSliderToggle.IsChecked != true
+        && !ChargeLimitUsesSteppedLevels
+        && !WpfBackend.MachineGcuConnected
+        && !WpfBackend.MachineIsBaolongda
+        && !WpfBackend.MachineIsNucUmiFamily;
+
     internal (string Info, int Mode, string Charge) WideBattery()
     {
         try
         {
+            if (BatteryModeLocked && !ChargeLimitUsesWmiMailbox)
+            {
+                return (BatteryInfo.Text, _batteryModeLockedMode, ChargeLimitStatus.Text);
+            }
+
             int mode = _services?.Battery.CurrentMode ?? _backendProbe?.BatteryMode ?? -1;
             var hw = _backendProbe?.Hw;
             bool thresholdBackend = ChargeLimitUsesWmiMailbox;
@@ -2008,7 +2020,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                     && !MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda
                     && !MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily
                     && !IsXingyaoPlatform;
-                if (gcuMode)
+                if (gcuMode || (UseRememberedLocalBatteryMode && !IsXingyaoPlatform))
                 {
                     mode = ModeForPercent(MROToolkit.Battery.BatteryControl.SelectedModePercent());
                 }
@@ -3635,7 +3647,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             return;
         }
-        ChargeSliderToggle.IsChecked = !ChargeLimitUsesSteppedLevels && AppConfig.Is("charge_limit_slider");
+        ChargeSliderToggle.IsChecked = WpfBackend.ChargeLimitSliderPlatformSupported
+            && !ChargeLimitUsesSteppedLevels && AppConfig.Is("charge_limit_slider");
         BatteryLimitSlider.Visibility = ChargeSliderToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (BatteryLimitSliderText != null) BatteryLimitSliderText.Visibility = ChargeSliderToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         RefreshChargeGatePinRow(ChargeSliderToggle.IsChecked == true);
@@ -3715,7 +3728,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         ChargeLimitRow.Visibility = thresholdRows;
         ChargeLimitInputRow.Visibility = thresholdRows;
         ChargeLimitStatus.Visibility = visibility;
-        ChargeSliderToggle.Visibility = (visibility == Visibility.Visible && !baolongda && !ChargeLimitUsesSteppedLevels) ? Visibility.Visible : Visibility.Collapsed;
+        ChargeSliderToggle.Visibility = (WpfBackend.ChargeLimitSliderPlatformSupported
+            && visibility == Visibility.Visible && !baolongda && !ChargeLimitUsesSteppedLevels) ? Visibility.Visible : Visibility.Collapsed;
         _ = RefreshXingyaoChargeLimitUiAsync();
         if (!supported)
         {
@@ -3757,28 +3771,21 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         try
         {
             if (downloadIfMissing)
-                XingyaoChargeStatus.Text = "正在准备 InpOutx64 并读取星耀限充…";
+                XingyaoChargeStatus.Text = WpfStrings.L("正在读取星耀限充…", "Reading Xingyao charge limits…");
             var (ok, xyEnabled, xyT1, xyT2, xyDetail) = await Task.Run(() =>
             {
                 bool read = WpfBackend.XingyaoReadChargeLimit(downloadIfMissing,
                     out bool enabled, out int low, out int high, out string detail);
                 return (read, enabled, low, high, detail);
             });
-            if (ok)
+            if (ok && !_xingyaoChargeLoaded)
             {
-                if (!_xingyaoChargeLoaded)
-                {
-                    _xingyaoChargeLoaded = true;
-                    XingyaoChargeEnable.IsChecked = xyEnabled;
-                    XingyaoChargeLowBox.Text = xyT1.ToString();
-                    XingyaoChargeHighBox.Text = xyT2.ToString();
-                }
-                XingyaoChargeStatus.Text = xyDetail;
+                _xingyaoChargeLoaded = true;
+                XingyaoChargeEnable.IsChecked = xyEnabled;
+                XingyaoChargeLowBox.Text = xyT1.ToString();
+                XingyaoChargeHighBox.Text = xyT2.ToString();
             }
-            else
-            {
-                XingyaoChargeStatus.Text = "PMC2 读取失败：" + xyDetail;
-            }
+            XingyaoChargeStatus.Text = xyDetail;
         }
         catch (Exception ex)
         {
@@ -3811,7 +3818,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             });
             XingyaoChargeStatus.Text = detail;
             StatusText.Text = ok ? "星耀充电上限已下发" : "星耀充电上限下发失败";
-            Logger.WriteError("[xingyao-pmc2] " + detail);
         }
         catch (Exception ex)
         {
@@ -3844,7 +3850,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 StatusText.Text = "星耀充电限充恢复失败";
             }
-            Logger.WriteError("[xingyao-pmc2] " + detail);
         }
         catch (Exception ex)
         {
@@ -4187,6 +4192,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private async void ChargeSliderToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (!WpfBackend.ChargeLimitSliderPlatformSupported) return;
         bool on = ChargeSliderToggle.IsChecked == true;
         if (_services != null) { _services.ChargeLimit.SetSliderEnabled(on); } else { AppConfig.Set("charge_limit_slider", on ? 1 : 0); }
         BatteryLimitSlider.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -4208,7 +4214,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private void BatteryLimitSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncingBatteryLimit || BatteryLimitSlider == null || !IsLoaded)
+        if (_syncingBatteryLimit || BatteryLimitSlider == null || !IsLoaded
+            || ChargeSliderToggle?.IsChecked != true || !WpfBackend.ChargeLimitSliderPlatformSupported)
         {
             return;
         }
@@ -4258,6 +4265,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     private void ApplyBatteryLimitNow(int value)
     {
+        if (ChargeSliderToggle.IsChecked != true || !WpfBackend.ChargeLimitSliderPlatformSupported) return;
         ChargeSliderOutcome outcome = ChargeLimitApplyService.ApplySliderPercent(_backendProbe?.Hw, value);
         if (!outcome.Ok)
         {
@@ -4567,6 +4575,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             SetTongfang30PreviewMode(mode);
             return;
         }
+        if (mode == 2 && WpfBackend.XingyaoUsesTwoPerformanceModes) return;
         bool turboSubModeSupported = mode == 1 && WpfBackend.SilentTurboSupported(_backendProbe);
         if (silentTurbo == true && !turboSubModeSupported)
         {
@@ -4810,6 +4819,8 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
     /// <summary>宽屏/迷你三档区域是否显示狂暴档；办公本不支持时保持隐藏。</summary>
     internal bool WideTurboModeVisible => TurboModeButton.Visibility == Visibility.Visible;
+
+    internal bool WideSilentModeVisible => SilentModeButton.Visibility == Visibility.Visible;
 
     internal bool WideExtremeModeVisible => ExtremeModeButton.Visibility == Visibility.Visible;
 
@@ -5712,10 +5723,15 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             }
             return 3;
         }
-        if (XingyaoPerfApplicable()
-            && MROToolkit.Desktop.Services.WpfBackend.XingyaoReadVisualMode(out int xingyaoMode, out _))
+        if (XingyaoPerfApplicable())
         {
-            return xingyaoMode;
+            if (WpfBackend.XingyaoReadVisualMode(out int xingyaoMode, out _)) return xingyaoMode;
+            if (WpfBackend.XingyaoUsesTwoPerformanceModes)
+            {
+                int remembered = VisualModeForId(MROToolkit.Mode.PerfModeService.Instance?.ActiveModeId
+                    ?? MROToolkit.Mode.ModeSettings.ActiveModeId);
+                return remembered == 2 ? 0 : remembered;
+            }
         }
         if (IsNucLike())
         {
@@ -5873,6 +5889,12 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
 
             if (await TryHandlePerformanceKeyOverrideAsync())
             {
+                return;
+            }
+
+            if (WpfBackend.XingyaoUsesTwoPerformanceModes)
+            {
+                RefreshFromBackend();
                 return;
             }
 
@@ -7299,7 +7321,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                 StatusText.Text = WpfStrings.BatteryModeFailed + " " + xyDetail;
                 RefreshFromBackend();
             }
-            Logger.WriteError("[xingyao-pmc2] " + xyDetail);
             return;
         }
 
@@ -8553,11 +8574,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             : snapshot.BatteryMode;
         // 无 GCU 的本地 EC 档位：固件可能在刷新间隙把 0x7A6 清掉，后台刷新
         // 不能再用瞬时回读覆盖用户刚选中的档位，否则按钮会来回弹。
-        if (ChargeSliderToggle.IsChecked != true
-            && !ChargeLimitUsesSteppedLevels
-            && !MROToolkit.Desktop.Services.WpfBackend.MachineGcuConnected
-            && !MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda
-            && !MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily)
+        if (UseRememberedLocalBatteryMode)
         {
             batteryMode = ModeForPercent(MROToolkit.Battery.BatteryControl.SelectedModePercent());
         }
@@ -9660,6 +9677,8 @@ hasKeyboard = false;
             // 换界面时判据还在后端，不会因为重写界面把入口丢掉。
             bool customAllowed = WpfBackend.ShowCustomMode(IsEcModeActive);
             CustomModeButton.Visibility = customAllowed ? Visibility.Visible : Visibility.Collapsed;
+            SilentModeButton.Visibility = !WpfBackend.XingyaoUsesTwoPerformanceModes || ForceFiveModes
+                ? Visibility.Visible : Visibility.Collapsed;
             if (UsesIp3Lighting)
             {
                 string? tip = Ip3SmuUnavailableTip;

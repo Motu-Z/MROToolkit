@@ -217,15 +217,16 @@ public partial class App : Application
         {
             try
             {
-                if (!MROToolkit.Desktop.Services.WpfBackend.IsTongfangFamily) return;
+                if (!MROToolkit.Helpers.OfficialConsoleIsolation.CanDetect) return;
                 MROToolkit.Helpers.OfficialConsoleIsolation.DetectGcuServicesAtStartup();
-                bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
-                if (ecMode) MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
+                bool ecMode = MROToolkit.Helpers.OfficialConsoleIsolation.UsesLocalControl;
+                if (MROToolkit.Desktop.Services.WpfBackend.EcModeActive) MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
                 if (!MROToolkit.Helpers.OfficialConsoleIsolation.CanIsolate) return;
                 if (ecMode)
                 {
                     (bool ok, string detail) = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                     Logger.WriteLine("[official-console] 启动对齐(EC) ⇒ " + (ok ? "完成" : "未完全生效") + " · " + detail);
+                    MROToolkit.Desktop.Services.WpfBackend.RefreshOfficialIsolationGuard();
                 }
                 else
                 {

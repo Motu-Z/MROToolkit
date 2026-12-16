@@ -425,6 +425,7 @@ internal static class EcKeyboardLight
 
 	private static bool Write(nint handle, int address, byte value)
 	{
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily) return false;
 		nint inBuf = Marshal.AllocHGlobal(8);
 		nint outBuf = Marshal.AllocHGlobal(16);
 		try

@@ -2817,6 +2817,7 @@ public partial class MainWindow : Window
         PerfCurrentText.Text = _owner.WidePerformanceText;
         GpuCurrentText.Text = _owner.WideGpuModeText;
         bool silentTurboVisible = !WpfBackend.Tongfang30Preview && _owner.WideSilentTurboVisible;
+        HomePerf静音.Visibility = WpfBackend.Tongfang30Preview || _owner.WideSilentModeVisible ? Visibility.Visible : Visibility.Collapsed;
         HomePerf狂暴.Visibility = WpfBackend.Tongfang30Preview || _owner.WideTurboModeVisible ? Visibility.Visible : Visibility.Collapsed;
         EnsureWideSilentTurboButton(silentTurboVisible);
         EnsureWideExtremeButton(!WpfBackend.Tongfang30Preview && _owner.WideExtremeModeVisible);
@@ -2864,10 +2865,9 @@ public partial class MainWindow : Window
         }
         if (_chargeLimitText != null)
         {
-            string chargeText = _owner.WideBattery().Charge;
-            _chargeLimitText.Text = chargeText;
-            _chargeLimitText.Visibility = !string.IsNullOrWhiteSpace(chargeText)
-                && !string.Equals(chargeText, _chargeStatus?.Text, StringComparison.Ordinal)
+            _chargeLimitText.Text = batteryCharge;
+            _chargeLimitText.Visibility = !string.IsNullOrWhiteSpace(batteryCharge)
+                && !string.Equals(batteryCharge, _chargeStatus?.Text, StringComparison.Ordinal)
                 ? Visibility.Visible : Visibility.Collapsed;
         }
         (string info, int currentHz, int maxHz, bool auto, int brightness) = MROToolkit.Desktop.Services.UiTrace.Measure("home-display", () => _owner.WideDisplay());

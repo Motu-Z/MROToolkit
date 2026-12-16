@@ -34,17 +34,20 @@ internal static class EcTakeoverInteraction
     {
         controls.PreviewMouseDown += (_, e) =>
         {
-            if (e.ChangedButton == MouseButton.Left && IsControl(e.OriginalSource))
+            if (e.ChangedButton == MouseButton.Left && IsControl(e.OriginalSource)
+                && OfficialConsoleIsolation.EcReadOnly && OfficialConsoleIsolation.Available)
                 e.Handled = PromptIfReadOnly(Window.GetWindow(controls));
         };
         controls.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key is not (Key.Tab or Key.Escape) && IsControl(e.OriginalSource))
+            if (e.Key is not (Key.Tab or Key.Escape) && IsControl(e.OriginalSource)
+                && OfficialConsoleIsolation.EcReadOnly && OfficialConsoleIsolation.Available)
                 e.Handled = PromptIfReadOnly(Window.GetWindow(controls));
         };
         controls.PreviewMouseWheel += (_, e) =>
         {
-            if (OfficialConsoleIsolation.EcReadOnly && IsControl(e.OriginalSource, wheel: true))
+            if (IsControl(e.OriginalSource, wheel: true) && OfficialConsoleIsolation.EcReadOnly
+                && OfficialConsoleIsolation.Available)
                 e.Handled = PromptIfReadOnly(Window.GetWindow(controls));
         };
     }
@@ -64,6 +67,7 @@ internal static class EcTakeoverInteraction
     internal static bool PromptIfReadOnly(Window? owner)
     {
         if (!OfficialConsoleIsolation.EcReadOnly) return false;
+        if (!OfficialConsoleIsolation.Available) return true;
         var dispatcher = owner?.Dispatcher ?? Application.Current.Dispatcher;
         if (!dispatcher.CheckAccess())
         {

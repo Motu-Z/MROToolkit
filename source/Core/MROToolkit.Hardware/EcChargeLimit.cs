@@ -671,7 +671,7 @@ internal static class EcChargeLimit
 
 	/// 判据：CPU 名匹配 Core Ultra xxxV，或 CPUID family 6 / model 0xBD（Lunar Lake）。只读，不写任何东西。</summary>
 
-	private static bool IsLunarLakeCpu()
+	internal static bool IsLunarLakeCpu()
 
 	{
 

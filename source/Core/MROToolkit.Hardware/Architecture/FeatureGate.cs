@@ -131,14 +131,22 @@ internal static class FeatureGate
 		BackendKind backend = facts.Backend == BackendKind.None && facts.DeclaredBackend != BackendKind.None
 			? facts.DeclaredBackend
 			: facts.Backend;
+		if (facts.Identity?.WujieLnlFamily == true
+			&& feature is not (FeatureId.DisplayEffect or FeatureId.ColorCalibration or FeatureId.RefreshRate))
+		{
+			return new FeatureDecision(feature, FeatureAvailability.Unsupported, backend,
+				BackendChannel.None, "无界 LNL 仅开放 EC 遥测", new[] { "machine:wujie-lnl" });
+		}
 		// 声明表优先，且必须在「后端是否可用/是否登记」之前：
 		// 表里明确写了本机没有这条路 ⇒ 直接判不支持，不让后端缺失或旧判据把它盖回来。
 		string declaredKey = FeatureKeyOf(feature);
 		bool nucLightbar = feature == FeatureId.Lightbar && backend == BackendKind.NucUmiLocal
 			&& string.Equals(DeclarationRuntime.ChannelOf(declaredKey), "umi-hdram", StringComparison.OrdinalIgnoreCase);
+		bool xingyaoCharge = feature == FeatureId.ChargeLimit && backend == BackendKind.XingyaoPmc;
 		if (declaredKey.Length > 0
 			&& !nucLightbar
-			&& DeclarationRuntime.FeatureBlocked(declaredKey, "ec", "gcu", "wmi-mailbox", "wmi-white", "local", "ip3-wmi"))
+			&& (xingyaoCharge ? DeclarationRuntime.FeatureBlocked(declaredKey, "pmc2")
+				: DeclarationRuntime.FeatureBlocked(declaredKey, "ec", "gcu", "wmi-mailbox", "wmi-white", "local", "ip3-wmi")))
 		{
 			return new FeatureDecision(feature, FeatureAvailability.Unsupported, backend,
 				BackendChannel.None, "声明表：本机无此通道", new[] { "manifest:" + declaredKey });

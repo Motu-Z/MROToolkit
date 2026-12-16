@@ -62,7 +62,7 @@ internal static partial class XingyaoPmc2
 			{
 				return sb.ToString();
 			}
-			TryReadChargeLimit(out _, out _, out _, out string detail);
+			TryReadChargeLimit(out _, out _, out _, out string detail, out _);
 			sb.AppendLine(detail);
 			if (TryReadXramValues(out byte enabled, out byte t1, out byte t2, out string xramDetail))
 			{
@@ -141,30 +141,34 @@ internal static partial class XingyaoPmc2
 		}
 	}
 
-	internal static bool TryReadChargeLimit(out bool enabled, out int t1, out int t2, out string detail,
+	internal static bool TryReadChargeLimit(out bool enabled, out int t1, out int t2, out string detail, out bool usedInpOut,
 		bool downloadIfMissing = false)
 	{
 		bool state = false;
 		int low = 0, high = 0;
 		bool ok = Run((ChargeRead read, ChargeWrite _, out string note) => TryRead(read, out state, out low, out high, out note),
-			downloadIfMissing, out detail);
+			downloadIfMissing, out detail, out usedInpOut);
 		enabled = state;
 		t1 = low;
 		t2 = high;
 		return ok;
 	}
 
-	internal static bool TryRestoreChargeLimit(out string detail)
-		=> TryApplyChargeLimit(false, 0, 0, out detail);
-
-	internal static bool TryApplyChargeLimit(bool enabled, int t1, int t2, out string detail)
+	internal static bool TryApplyChargeLimit(bool enabled, int t1, int t2, out string detail, out bool usedInpOut)
 	{
+		if (Helpers.OfficialConsoleIsolation.EcReadOnly)
+		{
+			usedInpOut = false;
+			detail = "官方控制台未接管，当前只读";
+			return false;
+		}
 		if (enabled && (t1 < 0 || t2 > 100 || t1 > t2))
 		{
+			usedInpOut = false;
 			detail = "限充阈值必须满足 0 ≤ T1 ≤ T2 ≤ 100";
 			return false;
 		}
-		return Run((ChargeRead read, ChargeWrite write, out string note) => Apply(read, write, enabled, t1, t2, out note), true, out detail);
+		return Run((ChargeRead read, ChargeWrite write, out string note) => Apply(read, write, enabled, t1, t2, out note), true, out detail, out usedInpOut);
 	}
 
 	private static bool Apply(ChargeRead read, ChargeWrite write, bool enabled, int t1, int t2, out string detail)
@@ -277,8 +281,9 @@ internal static partial class XingyaoPmc2
 		return false;
 	}
 
-	private static bool Run(Transaction transaction, bool downloadIfMissing, out string detail)
+	private static bool Run(Transaction transaction, bool downloadIfMissing, out string detail, out bool usedInpOut)
 	{
+		usedInpOut = false;
 		if (!IsXingyaoPlatform())
 		{
 			detail = "此通道仅用于星耀 14 P916F";
@@ -296,9 +301,9 @@ internal static partial class XingyaoPmc2
 				detail = "PawnIO · " + detail;
 				return success;
 			}
-			bool fallbackOk = RunInpOut(transaction, downloadIfMissing, out detail);
-			detail += " · " + pawnDetail;
-			return fallbackOk;
+			usedInpOut = true;
+			Logger.WriteLineIfChanged("xingyao-charge-inpout", "[xingyao-pmc2] 回退至 InpOutx64：" + pawnDetail);
+			return RunInpOut(transaction, downloadIfMissing, out detail);
 		}
 		catch (Exception ex)
 		{

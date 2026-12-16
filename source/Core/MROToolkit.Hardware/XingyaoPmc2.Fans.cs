@@ -63,6 +63,11 @@ internal static partial class XingyaoPmc2
 		internal bool TrySetRpm(int main, int secondary, out string detail) =>
 			WithPmcLock((out string note) =>
 			{
+				if (Helpers.OfficialConsoleIsolation.EcReadOnly)
+				{
+					note = "官方控制台未接管，当前只读";
+					return false;
+				}
 				if (main < _profile.MainMinRpm || main > _profile.MainMaxRpm || main % XingyaoFanProfile.RpmStep != 0
 					|| secondary < _profile.SecondaryMinRpm || secondary > _profile.SecondaryMaxRpm
 					|| secondary % XingyaoFanProfile.RpmStep != 0)
