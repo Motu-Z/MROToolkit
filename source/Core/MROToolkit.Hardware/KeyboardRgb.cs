@@ -1948,9 +1948,6 @@ public partial class KeyboardRgb : IDisposable
 			case 6:
 				EffectFlame(generation);
 				break;
-			case 7:
-				EffectRain(generation);
-				break;
 			case 8:
 				EffectMatrix(generation);
 				break;

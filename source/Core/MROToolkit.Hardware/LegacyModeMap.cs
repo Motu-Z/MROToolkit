@@ -15,6 +15,7 @@ internal static class LegacyModeMap
         [15] = 26,
         [16] = 26,
         [17] = 26,
+        [7] = 32,
         [22] = 3,
         [28] = 3,
         [43] = 9,

@@ -18,7 +18,7 @@ public class EffectRegistryTests
             .Distinct()
             .OrderBy(m => m)
             .ToArray();
-        int[] expectedLocal = Enumerable.Range(0, 12)
+        int[] expectedLocal = Enumerable.Range(0, 12).Where(m => m != 7)
             .Concat(new[] { 18, 19, 20, 21 })
             .Concat(Enumerable.Range(23, 28).Where(m => m is not (28 or 43 or 45)))
             .Concat(new[] { 51, 52 })
@@ -32,7 +32,7 @@ public class EffectRegistryTests
             .OrderBy(c => c)
             .ToArray();
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 9, 10, 14, 17, 21, 51 }, firmwareCodes);
-        Assert.Equal(58, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
+        Assert.Equal(57, EffectRegistry.Variants.Select(v => v.Id).Distinct().Count());
     }
 
     [Fact]
@@ -161,6 +161,7 @@ public class EffectRegistryTests
         Assert.Equal(26, LegacyModeMap.Entries[15]);
         Assert.Equal(26, LegacyModeMap.Entries[16]);
         Assert.Equal(26, LegacyModeMap.Entries[17]);
+        Assert.Equal(32, LegacyModeMap.Entries[7]);
         Assert.Equal(3, LegacyModeMap.Entries[22]);
         Assert.Equal(3, LegacyModeMap.Entries[28]);
         Assert.Equal(9, LegacyModeMap.Entries[43]);
@@ -171,6 +172,7 @@ public class EffectRegistryTests
         Assert.Equal(18, LegacyModeMap.Resolve(14));
         Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(15)));
         Assert.NotNull(EffectRegistry.Find(LegacyModeMap.Resolve(22)));
+        Assert.Equal(32, LegacyModeMap.Resolve(7));
         Assert.Equal(3, LegacyModeMap.Resolve(28));
         Assert.Null(EffectRegistry.Find(28));
         Assert.Equal(9, LegacyModeMap.Resolve(43));

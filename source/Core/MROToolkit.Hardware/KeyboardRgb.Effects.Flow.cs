@@ -30,7 +30,7 @@ public partial class KeyboardRgb
 			}
 		}, step =>
 		{
-			t += EffectPhase(0.8, 10.0, step);
+			t += EffectPhase(2.0, 10.0, step);
 		});
 	}
 
@@ -352,7 +352,7 @@ public partial class KeyboardRgb
 			}
 		}, step =>
 		{
-			WaveState += WaveSpeed * 0.07 * step;
+			WaveState += WaveSpeed * 0.035 * step;
 		});
 	}
 
@@ -382,31 +382,63 @@ public partial class KeyboardRgb
 		});
 	}
 
-	/// <summary>极光：青绿到蓝紫的宽色带沿对角缓慢漂移。</summary>
+	/// <summary>极光跑马：每行随机起一点，向左右两侧扩散，扩散完本行随机换位。</summary>
 	private void EffectMarqueeAurora(int gen)
 	{
-		double t = 0.0;
-		const double Period = 28.0;
+		const int Rows = 8;
+		double[] rowMin = new double[Rows];
+		double[] rowMax = new double[Rows];
+		for (int r = 0; r < Rows; r++) { rowMin[r] = double.MaxValue; rowMax[r] = double.MinValue; }
+		foreach (KeyEntry key in Keymap)
+		{
+			int r = EffectVisualRow(key);
+			if (r < 0 || r >= Rows) continue;
+			double x = GetKeyX(key);
+			if (x < rowMin[r]) rowMin[r] = x;
+			if (x > rowMax[r]) rowMax[r] = x;
+		}
+		double[] origin = new double[Rows];
+		double[] radius = new double[Rows];
+		for (int r = 0; r < Rows; r++)
+		{
+			if (rowMin[r] > rowMax[r]) { rowMin[r] = 0.0; rowMax[r] = 19.0; }
+			origin[r] = rowMin[r] + Random.Shared.NextDouble() * (rowMax[r] - rowMin[r]);
+			radius[r] = Random.Shared.NextDouble() * 6.0;
+		}
 		FrameLoop(gen, (byte[] buf) =>
 		{
-			double head = t % Period;
+			double travelSpeed = 3.0 + Math.Clamp(EffectSpeed, 1, 20) * 0.9;
 			foreach (KeyEntry key in Keymap)
 			{
-				double x = GetKeyX(key);
-				double d = x - head;
-				if (d > Period / 2) d -= Period;
-				if (d < -Period / 2) d += Period;
-				double level = d <= 0.0
-					? Math.Exp(d / 3.6)
-					: Math.Exp(-d / 1.1);
-				if (d < -11.0 || level < 0.02) continue;
-				double hue = 150.0 + Math.Clamp((d + 10.0) / 11.0, 0.0, 1.0) * 110.0;
-				HsvToRgb(hue, out byte r, out byte g, out byte b);
-				EffectMixColor(buf, key.Offset, r * level, g * level, b * level);
+				int r = EffectVisualRow(key);
+				if (r < 0 || r >= Rows) continue;
+				double x = GetKeyX(key) - origin[r];
+				double dist = Math.Abs(x);
+				double delta = Math.Abs(dist - radius[r]);
+				double level = Math.Exp(-(delta * delta) / 0.72);
+				if (radius[r] > dist)
+				{
+					level += 0.28 * Math.Exp(-(radius[r] - dist) / 1.4);
+				}
+				if (level < 0.02) continue;
+				double hue = 145.0 + Math.Clamp((radius[r] - dist) / 3.5, 0.0, 1.0) * 115.0;
+				HsvToRgb(hue, out byte cr, out byte cg, out byte cb);
+				EffectMixColor(buf, key.Offset, cr * level, cg * level, cb * level);
 			}
 		}, step =>
 		{
-			t += EffectPhase(0.34, 10.0, step);
+			double travelSpeed = 3.0 + Math.Clamp(EffectSpeed, 1, 20) * 0.9;
+			double dt = step / 30.0;
+			for (int r = 0; r < Rows; r++)
+			{
+				radius[r] += travelSpeed * dt;
+				double maxDist = Math.Max(origin[r] - rowMin[r], rowMax[r] - origin[r]) + 0.8;
+				if (radius[r] >= maxDist)
+				{
+					origin[r] = rowMin[r] + Random.Shared.NextDouble() * (rowMax[r] - rowMin[r]);
+					radius[r] = 0.0;
+				}
+			}
 		});
 	}
 

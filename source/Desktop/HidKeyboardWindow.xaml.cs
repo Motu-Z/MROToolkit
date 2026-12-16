@@ -15,6 +15,7 @@ public partial class HidKeyboardWindow : Window
     private OriginalStyleWindow? _powerOwner;
     private bool _powerEditPending;
     private bool _applying;
+    private int _angleMode = -1;
 
     private readonly (string Category, LightingCatalog.HidEffectItem[] Items)[] _groups;
     private System.Drawing.Color _color = System.Drawing.Color.FromArgb(0, 120, 255);
@@ -31,6 +32,7 @@ public partial class HidKeyboardWindow : Window
         BrightnessText.Text = ((int)BrightnessSlider.Value) + "%";
         BrightnessSlider.ValueChanged += (_, e) => BrightnessText.Text = ((int)e.NewValue) + "%";
         int savedMode = _rgb.KbHidMode;
+        _angleMode = savedMode;
         int selectedGroup = 0;
         int selectedEffect = 0;
         int selectedStyle = 0;
@@ -210,6 +212,11 @@ public partial class HidKeyboardWindow : Window
         AngleRow.Visibility = wave ? Visibility.Visible : Visibility.Collapsed;
         if (wave)
         {
+            if (mode != _angleMode)
+            {
+                _angleMode = mode;
+                _rgb.WaveAngle = MROToolkit.Contracts.EffectRegistry.DefaultAngle(mode);
+            }
             int directionIndex = Math.Abs(_rgb.WaveAngle - 180) < 45 ? 1
                 : Math.Abs(_rgb.WaveAngle - 90) < 45 ? 2
                 : Math.Abs(_rgb.WaveAngle - 270) < 45 ? 3
