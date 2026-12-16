@@ -6,23 +6,35 @@ namespace MROToolkit.Tests;
 
 public class ColorfulRippleTests
 {
-    [Theory]
-    [InlineData(5, 1.0, 0.315)]
-    [InlineData(1, 1.0, 0.135)]
-    [InlineData(20, 1.0, 0.99)]
-    [InlineData(100, 1.0, 0.99)]
-    [InlineData(5, 0.5, 0.1575)]
-    public void RippleExpansion_ScalesWithSpeedAndProgress(int speed, double progress, double expected) =>
-        Assert.Equal(expected, KeyboardRgb.RippleExpansion(speed, progress), 6);
+    [Fact]
+    public void RippleExpansionScalesWithSpeedAndProgress()
+    {
+        var cases = new (int Speed, double Progress, double Expected)[]
+        {
+            (5, 1.0, 0.315),
+            (1, 1.0, 0.135),
+            (20, 1.0, 0.99),
+            (100, 1.0, 0.99),
+            (5, 0.5, 0.1575)
+        };
+        TestTable.Run("RippleExpansion", cases,
+            c => Assert.Equal(c.Expected, KeyboardRgb.RippleExpansion(c.Speed, c.Progress), 6));
+    }
 
-    [Theory]
-    [InlineData(0.0, 1.0)]
-    [InlineData(20.0, 1.0)]
-    [InlineData(23.0, 0.5)]
-    [InlineData(26.0, 0.0)]
-    [InlineData(40.0, 0.0)]
-    public void RippleOpacity_FullWithinRadiusThenFades(double radius, double expected) =>
-        Assert.Equal(expected, KeyboardRgb.RippleOpacity(radius), 6);
+    [Fact]
+    public void RippleOpacityIsFullWithinRadiusThenFades()
+    {
+        var cases = new (double Radius, double Expected)[]
+        {
+            (0.0, 1.0),
+            (20.0, 1.0),
+            (23.0, 0.5),
+            (26.0, 0.0),
+            (40.0, 0.0)
+        };
+        TestTable.Run("RippleOpacity", cases,
+            c => Assert.Equal(c.Expected, KeyboardRgb.RippleOpacity(c.Radius), 6));
+    }
 
     [Fact]
     public void RippleIntensity_PeaksAtRingEdgeAndUsesGamma()

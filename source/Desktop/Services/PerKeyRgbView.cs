@@ -99,6 +99,72 @@ public sealed class PerKeyRgbView
 
     public (int Effect, int Speed, int Brightness, int Direction)? ReadStoredFirmware() => _rgb.ReadStoredFirmware();
 
+    public System.Drawing.Color EffectColor
+    {
+        get => _rgb.EffectColor;
+        set => _rgb.EffectColor = value;
+    }
+
+    public bool EffectRandom
+    {
+        get => _rgb.EffectRandom;
+        set => _rgb.EffectRandom = value;
+    }
+
+    public int EffectSpeed
+    {
+        get => _rgb.EffectSpeed;
+        set => _rgb.EffectSpeed = value;
+    }
+
+    public int RainbowSpeed
+    {
+        get => _rgb.RainbowSpeed;
+        set => _rgb.RainbowSpeed = value;
+    }
+
+    public int TouchRippleSpeed
+    {
+        get => _rgb.TouchRippleSpeed;
+        set => _rgb.TouchRippleSpeed = value;
+    }
+
+    public int QuicksandSpeed
+    {
+        get => _rgb.QuicksandSpeed;
+        set => _rgb.QuicksandSpeed = value;
+    }
+
+    public int CurrentSpeed
+    {
+        get => _rgb.CurrentSpeed;
+        set => _rgb.CurrentSpeed = value;
+    }
+
+    public int TouchCurrentSpeed
+    {
+        get => _rgb.TouchCurrentSpeed;
+        set => _rgb.TouchCurrentSpeed = value;
+    }
+
+    public System.Drawing.Color[] QuicksandColors => _rgb.QuicksandColors;
+
+    public System.Drawing.Color[] CurrentColors => _rgb.CurrentColors;
+
+    public System.Drawing.Color[] TouchCurrentColors => _rgb.TouchCurrentColors;
+
+    public System.Drawing.Color RippleColor
+    {
+        get => _rgb.RippleColor;
+        set => _rgb.RippleColor = value;
+    }
+
+    public bool RippleRandom
+    {
+        get => _rgb.RippleRandom;
+        set => _rgb.RippleRandom = value;
+    }
+
     public int WaveSpeed
     {
         get => _rgb.WaveSpeed;
@@ -287,6 +353,97 @@ public sealed class PerKeyRgbView
 
     public void SaveConfig() => _rgb.SaveConfig();
 
+    public IReadOnlyList<string> CustomKeyNames => _rgb.CustomKeyNames;
+
+    public IReadOnlyList<(string Name, double X, double Y)> CustomKeyCenters() => _rgb.CustomKeyCenters();
+
+    public bool HasSavedCustomFrame => _rgb.HasSavedCustomFrame;
+
+    public System.Drawing.Color[]? LoadSavedCustomFrame(out string error) => _rgb.LoadSavedCustomFrame(out error);
+
+    public bool SaveCustomFrame(IReadOnlyList<System.Drawing.Color> colors, out string error) => _rgb.SaveCustomFrame(colors, out error);
+
+    public bool TryCaptureLocalFrame(out System.Drawing.Color[] colors) => _rgb.TryCaptureLocalFrame(out colors);
+
+    public bool PlayFirmwareCustomFrame(IReadOnlyList<System.Drawing.Color> colors, bool persist = false) => _rgb.PlayFirmwareCustomFrame(colors, persist);
+
+    public IReadOnlyList<UserEffectView> ListUserEffects()
+    {
+        var list = new List<UserEffectView>();
+        foreach (UserEffect effect in _rgb.UserEffects) list.Add(UserEffectViewMapper.ToView(effect));
+        return list;
+    }
+
+    public string? CustomEffectsError => _rgb.CustomEffectsError;
+
+    public string? SelectedUserEffectId => _rgb.CustomModeId;
+
+    public int SelectedUserEffectMode => _rgb.CustomMode;
+
+    public bool IsUserEffectMode(int mode) => KeyboardRgb.IsCustomMode(mode);
+
+    public int UserEffectModeFor(string id) => Guid.TryParse(id, out Guid guid) ? _rgb.CustomModeFor(guid) : -1;
+
+    public bool SaveUserEffect(UserEffectView view, out string error) =>
+        _rgb.SaveUserEffect(UserEffectViewMapper.ToModel(view), out error);
+
+    public bool DeleteUserEffect(string id, out string error)
+    {
+        error = "";
+        if (!Guid.TryParse(id, out Guid guid))
+        {
+            error = "无效的效果 ID";
+            return false;
+        }
+        return _rgb.DeleteUserEffect(guid, out error);
+    }
+
+    public int PreviewUserEffect(UserEffectView view, out string error) =>
+        _rgb.PreviewUserEffect(UserEffectViewMapper.ToModel(view), out error);
+
+    public void ReloadUserEffects() => _rgb.ReloadUserEffects();
+
+    public void SelectUserEffect(string id)
+    {
+        if (Guid.TryParse(id, out Guid guid)) _rgb.SelectUserEffect(guid);
+    }
+
+    public void SelectUserEffectMode(int mode) => _rgb.SelectUserEffectMode(mode);
+
+    /// <summary>保存并选中自定义效果：写 custom-effects.json、customMode/kbHidMode 与通道存档。</summary>
+    public bool SaveAndSelectUserEffect(UserEffectView view, out int mode, out string error)
+    {
+        mode = -1;
+        error = "";
+        if (!_rgb.SaveUserEffect(UserEffectViewMapper.ToModel(view), out error)) return false;
+        if (!Guid.TryParse(view.Id, out Guid id)) id = Guid.Empty;
+        int slot = _rgb.CustomModeFor(id);
+        if (slot < 0)
+        {
+            error = "保存后未找到该自定义效果";
+            return false;
+        }
+        mode = slot;
+        _rgb.SelectUserEffectMode(slot);
+        _rgb.KbHidMode = slot;
+        _rgb.SaveConfig();
+        try
+        {
+            var savedChannel = WpfBackend.LoadLightChannelSettings("Keyboard/Ctrl", "hid:" + slot) with
+            {
+                Effect = "hid:" + slot,
+                BrightnessPct = _rgb.Brightness,
+                Light = WpfBackend.MapPercentToLevel(_rgb.Brightness)
+            };
+            WpfBackend.SaveLightChannelSettings("Keyboard/Ctrl", savedChannel);
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteLine("[light-cfg] 自定义效果存档失败：" + ex.GetType().Name);
+        }
+        return true;
+    }
+
     public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
 
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();
@@ -294,6 +451,8 @@ public sealed class PerKeyRgbView
     public bool ApplyBrightnessToDevice() => _rgb.ApplyBrightnessToDevice();
 
     public bool Connect() => _rgb.Connect();
+
+    public bool ReInitCustomMode() => _rgb.ReInitCustomMode();
 
     public Task<bool> EnsureHidReadyAsync() => _rgb.EnsureHidReadyAsync();
 }

@@ -14,14 +14,15 @@ using System.Threading.Tasks;
 
 namespace MROToolkit.Hardware;
 
-public class KeyboardRgb : IDisposable
+public partial class KeyboardRgb : IDisposable
 {
 	/// <summary>⭐ 2026-10-19（同方单键 RGB 开机闪烁诊断）：进程启动时刻（只在前 15s 打 HID 时序日志）✅。</summary>
 	private static readonly long BootTick = Environment.TickCount64;
 
 	private record KeyEntry(string Name, int Offset, int Row, int Col)
 	{
-		internal double X { get; } = ComputeKeyX(Name, Col);
+		internal double X { get; } = ComputeKeyX(Name, Row, Col);
+		internal double Y { get; } = ComputeKeyY(Name, Row);
 	}
 
 	private enum ConnectOutcome
@@ -187,6 +188,18 @@ public class KeyboardRgb : IDisposable
 
 	public const int ModeRandomDot = 23;
 
+	public const int ModeFullRainbow = 29;
+
+	public const int ModeTouchRipple = 30;
+
+	public const int ModeQuicksand = 36;
+
+	public const int ModeCurrent = 39;
+
+	public const int ModeTouchCurrent = 42;
+
+	public const int ModeScreenAmbient = 43;
+
 	private HidDeviceWin? _stream;
 
 	private readonly object _lock = new object();
@@ -300,23 +313,21 @@ public class KeyboardRgb : IDisposable
 	private bool PlayFirmware(int mode, bool persist = false)
 	{
 		if (_stream == null || _reconnecting || !LightingFirmware.HasValue) return false;
+		if (!HidStreamerEffects.IsFirmwareAllowed(mode))
+		{
+			Logger.WriteError($"[hid-fx] 固件效果不可用 mode={mode}");
+			return false;
+		}
 		try
 		{
-			byte[] frame = HidStreamerEffects.FirmwareFrame(mode, LightingFirmware, Brightness, FirmwareSpeed, FirmwareReverse, persist: persist);
-			// firmware_native_waves=1 时原样发 163/164/165，用于判定固件是否自带三种扩展波浪。
-			byte raw = (byte)(mode - HidStreamerEffects.FirmwareBase);
-			if (raw is 163 or 164 or 165 && AppConfig.Get("firmware_native_waves", 0) == 1)
-			{
-				frame[3] = raw;
-				frame[7] = 0;
-			}
-			// 厂商流程：先清 08H 通道（Control=5）再下发效果，否则残留的固件状态会让方向字节与部分效果无效。
-			if (!_stream.SetFeature(new byte[] { 0, 8, 5, 0, 0, 0, 0, 0, 0 })) return false;
-			if (!SendFirmwareColors(_stream, mode, persist)) return false;
-			if (!_stream.SetFeature(frame)) return false;
+			FirmwareFrameSet set = BuildLiveFirmwareSet(mode, persist);
+			int written = set.WriteTo(_stream.SetFeature, _stream.Write, detail => Logger.WriteError("[hid-fx] " + detail));
+			if (written != set.Writes.Count) return false;
+			byte[] frame = set.EffectFrame;
 			byte[]? applied = KeyboardWelcomeProtocol.ReadLighting(_stream, Logger.WriteError, "固件效果");
 			Logger.WriteError($"[hid-fx] 固件效果 mode={mode} 下发={frame[3]} 方向=0x{frame[7]:X2} 保存={(persist ? 1 : 0)} 回读={(applied == null ? "无效" : applied[3].ToString())}");
 			_firmwarePlayback = true;
+			InvalidateLocalFrame();
 			return true;
 		}
 		catch (Exception ex)
@@ -326,24 +337,58 @@ public class KeyboardRgb : IDisposable
 		}
 	}
 
-	/// <summary>按效果类型下发色槽（多色=1–7，单色=槽 1）。返回是否全部写成功。</summary>
-	private bool SendFirmwareColors(HidDeviceWin stream, int mode, bool persist)
+	private byte[]? _firmwareCustomFrame;
+
+	/// <summary>把 512 字节逐键静态画面写到键盘（固件自定义画面 1051）；默认不写闪存，仅逐键 HID 机型可用。</summary>
+	public bool PlayFirmwareCustomFrame(byte[] frame, bool persist = false)
 	{
-		byte save = (byte)(persist ? 1 : 0);
-		if (HidStreamerEffects.IsPalette(mode))
+		if (frame == null || frame.Length != 512)
 		{
-			for (int slot = 0; slot < FirmwareColors.Length; slot++)
+			Logger.WriteError("[hid-fx] 自定义画面帧长度必须为 512");
+			return false;
+		}
+		if (!HasPerKeyHidDevice())
+		{
+			Logger.WriteError("[hid-fx] 当前机型无逐键 HID，不支持固件自定义画面");
+			return false;
+		}
+		lock (_startLock)
+		{
+			if (_disposed || _ending) return false;
+			_firmwareCustomFrame = (byte[])frame.Clone();
+			if (_firmwareWriting)
 			{
-				Color item = KeyboardWelcomeProtocol.DeviceColor(FirmwareColors[slot], _lightingFirmware);
-				if (!stream.SetFeature(new byte[] { 0, 0x14, 0, (byte)(slot + 1), item.R, item.G, item.B, 0, save })) return false;
+				_deferredFirmwareMode = FirmwareProtocol.CustomFrameMode;
+				return true;
+			}
+			StopEffectInternal(sendOffFrame: false);
+			lock (_lock)
+			{
+				if (PlayFirmware(FirmwareProtocol.CustomFrameMode, persist))
+				{
+					_activeMode = FirmwareProtocol.CustomFrameMode;
+					return true;
+				}
+				return false;
 			}
 		}
-		else if (HidStreamerEffects.HasColor(mode))
+	}
+
+	private FirmwareFrameSet BuildLiveFirmwareSet(int mode, bool persist)
+	{
+		if (FirmwareProtocol.IsCustomFrameMode(mode))
 		{
-			Color c = KeyboardWelcomeProtocol.DeviceColor(StaticColor, _lightingFirmware);
-			if (!stream.SetFeature(new byte[] { 0, 0x14, 0, 1, c.R, c.G, c.B, 0, save })) return false;
+			if (_firmwareCustomFrame == null) throw new InvalidOperationException("没有自定义画面帧");
+			return FirmwareFrameSet.BuildCustom(_firmwareCustomFrame, Brightness, persist);
 		}
-		return true;
+		Color[] colors = EffectRegistry.ColorOf(mode) switch
+		{
+			EffectColorBehavior.Single => new[] { StaticColor },
+			EffectColorBehavior.Palette7 => FirmwareColors,
+			_ => Array.Empty<Color>()
+		};
+		int direction = HidStreamerEffects.DirectionFromReverse(mode, FirmwareReverse);
+		return FirmwareFrameSet.Build(mode, LightingFirmware, Brightness, FirmwareSpeed, direction, colors, persist);
 	}
 
 	/// <summary>多色固件效果（极光/电竞）的七个色槽；应用内下发与存档共用。</summary>
@@ -352,7 +397,9 @@ public class KeyboardRgb : IDisposable
 	private int _archiveMode;
 	private int _archiveSpeed = 5;
 	private int _archiveLight = 50;
-	private bool _archiveReverse;
+	private int _archiveDirection;
+	private bool _archiveDirectionLoaded;
+	private bool _archiveLegacyReverse;
 	private readonly Color[] _archiveColors = (Color[])FirmwareArchive.DefaultColors.Clone();
 
 	/// <summary>存档的固件灯效；没有存档返回 null。</summary>
@@ -362,29 +409,37 @@ public class KeyboardRgb : IDisposable
 			Mode = _archiveMode,
 			Speed = _archiveSpeed,
 			Brightness = _archiveLight,
-			Reverse = _archiveReverse,
+			Direction = _archiveDirection,
 			Colors = (Color[])_archiveColors.Clone()
 		}
 		: null;
 
+	private bool WriteArchiveSet(HidDeviceWin stream, FirmwareFrameSet set, string action)
+	{
+		int written = set.WriteTo(stream.SetFeature, stream.Write, detail => Logger.WriteError("[kb-archive] " + detail));
+		_firmwarePlayback = true;
+		Logger.WriteError($"[kb-archive] {action} mode={set.Mode} 保存={(set.Persist ? 1 : 0)} 帧 {written}/{set.Writes.Count}");
+		return written == set.Writes.Count;
+	}
+
 	/// <summary>把一套固件灯效写进键盘闪存（保存位=1），写完立刻顶回当前播放帧。</summary>
 	public bool SaveArchive(FirmwareArchive archive)
 	{
-		if (archive == null || archive.Colors.Length == 0) return false;
-		bool sent = RunFirmwareWelcomeCommand(stream =>
+		FirmwareArchive? valid = FirmwareArchive.Resolve(archive);
+		if (valid == null)
 		{
-			byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: true);
-			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
-			_firmwarePlayback = true;
-			Logger.WriteError($"[kb-archive] 存档 mode={archive.Mode} 保存=1 帧 {written}/{frames.Length}");
-			return written == frames.Length;
-		}, resumePreviousMode: true, holdMs: 0);
+			Logger.WriteError("[kb-archive] 拒绝保存：灯效不可用或参数无效");
+			return false;
+		}
+		FirmwareFrameSet set = FirmwareFrameSet.Build(valid.Mode, _lightingFirmware, valid.Brightness, valid.Speed,
+			valid.Direction, valid.Colors, persist: true);
+		bool sent = RunFirmwareSession(stream => WriteArchiveSet(stream, set, "保存"), resumePreviousMode: true, holdMs: 0);
 		if (!sent) return false;
-		_archiveMode = archive.Mode;
-		_archiveSpeed = Math.Clamp(archive.Speed, 1, 10);
-		_archiveLight = Math.Clamp(archive.Brightness, 1, 100);
-		_archiveReverse = archive.Reverse;
-		Array.Copy(archive.Colors, _archiveColors, Math.Min(archive.Colors.Length, _archiveColors.Length));
+		_archiveMode = valid.Mode;
+		_archiveSpeed = valid.Speed;
+		_archiveLight = valid.Brightness;
+		_archiveDirection = valid.Direction;
+		Array.Copy(valid.Colors, _archiveColors, Math.Min(valid.Colors.Length, _archiveColors.Length));
 		SaveConfig();
 		return true;
 	}
@@ -392,15 +447,16 @@ public class KeyboardRgb : IDisposable
 	/// <summary>在键盘上试播一套固件灯效（不写闪存），播完切回当前效果。</summary>
 	public bool PreviewArchive(FirmwareArchive archive, int seconds = 3)
 	{
-		if (archive == null || archive.Colors.Length == 0) return false;
-		return RunFirmwareWelcomeCommand(stream =>
+		FirmwareArchive? valid = FirmwareArchive.Resolve(archive);
+		if (valid == null)
 		{
-			byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: false);
-			int written = KeyboardWelcomeProtocol.WriteFrames(frames, stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
-			_firmwarePlayback = true;
-			Logger.WriteError($"[kb-archive] 预览 mode={archive.Mode} 保存=0 帧 {written}/{frames.Length}");
-			return written == frames.Length;
-		}, resumePreviousMode: true, holdMs: Math.Clamp(seconds, 1, 10) * 1000);
+			Logger.WriteError("[kb-archive] 拒绝预览：灯效不可用或参数无效");
+			return false;
+		}
+		FirmwareFrameSet set = FirmwareFrameSet.Build(valid.Mode, _lightingFirmware, valid.Brightness, valid.Speed,
+			valid.Direction, valid.Colors, persist: false);
+		return RunFirmwareSession(stream => WriteArchiveSet(stream, set, "预览"), resumePreviousMode: true,
+			holdMs: Math.Clamp(seconds, 1, 10) * 1000);
 	}
 
 	/// <summary>丢掉本机存档记录；键盘闪存里那份要靠下一次保存覆盖。</summary>
@@ -414,17 +470,24 @@ public class KeyboardRgb : IDisposable
 	public (int Effect, int Speed, int Brightness, int Direction)? ReadStoredFirmware()
 	{
 		byte[]? read = null;
-		bool ok = RunFirmwareWelcomeCommand(stream =>
+		bool ok = RunFirmwareSession(stream =>
 		{
 			read = KeyboardWelcomeProtocol.ReadLighting(stream, Logger.WriteError, "灯效存档");
 			return read != null;
 		}, resumePreviousMode: true, holdMs: 0);
 		if (!ok || read == null || read.Length < 8) return null;
-		return (read[3], 11 - Math.Clamp((int)read[4], 1, 10), read[5], read[7]);
+		return (read[3], HidStreamerEffects.SpeedFromByte(read[4]), HidStreamerEffects.BrightnessFromByte(read[5]), read[7]);
 	}
 
-	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。</summary>
-	public volatile bool UseGlobalInput = true;
+	private volatile bool _useGlobalInput = true;
+	private KeyboardRgb? _inputHost;
+
+	/// <summary>true=允许外接键盘触发按键类效果；false=只认内置键盘。自定义层引擎共用宿主设置。</summary>
+	public bool UseGlobalInput
+	{
+		get => _inputHost?.UseGlobalInput ?? _useGlobalInput;
+		set => _useGlobalInput = value;
+	}
 
 	/// <summary>内置键盘按键状态提供者；由 UI 层原始输入监听注入。</summary>
 	public static Func<int, bool>? BuiltInKeyDownProvider;
@@ -592,6 +655,59 @@ public class KeyboardRgb : IDisposable
 
 	public volatile int MatrixColorCount = 1;
 
+	public Color RippleColor = Color.FromArgb(0, 180, 255);
+
+	public volatile bool RippleRandom = true;
+
+	public volatile int TouchRippleSpeed = 5;
+
+	public volatile int TouchRippleWidth = 2;
+
+	public volatile int RainbowSpeed = 6;
+
+	public volatile int QuicksandSpeed = 5;
+
+	public volatile int QuicksandScale = 5;
+
+	public Color[] QuicksandColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int CurrentSpeed = 5;
+
+	public volatile int CurrentWidth = 4;
+
+	public Color[] CurrentColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int TouchCurrentSpeed = 5;
+
+	public volatile int TouchCurrentWidth = 2;
+
+	public Color[] TouchCurrentColors = new Color[3]
+	{
+		Color.FromArgb(255, 0, 0),
+		Color.FromArgb(0, 255, 0),
+		Color.FromArgb(0, 0, 255)
+	};
+
+	public volatile int AmbientBlur = 3;
+
+	public volatile int AmbientResponse = 5;
+
+	public Color EffectColor = Color.White;
+
+	public volatile bool EffectRandom = true;
+
+	public volatile int EffectSpeed = 12;
+
 	public Color[] MatrixColors = new Color[3]
 	{
 		Color.FromArgb(0, 255, 60),
@@ -631,6 +747,12 @@ public class KeyboardRgb : IDisposable
 
 	private readonly byte[] _scaledFrame = new byte[512];
 
+	/// <summary>自定义层引擎的帧捕获钩子：非空时帧写进该缓冲而不是 HID。</summary>
+	internal Action<byte[], int>? FrameCapture;
+
+	/// <summary>true=作为自定义层的子渲染引擎运行（不下发 HID、不写日志/配置）。</summary>
+	internal bool IsLayerEngine;
+
 	private readonly byte[][] _frameChunks = (from _ in Enumerable.Range(0, 8)
 		select new byte[65]).ToArray();
 
@@ -662,13 +784,10 @@ public class KeyboardRgb : IDisposable
 	private double WaveState;
 
 	private double WheelState;
-	private double MixState;
-	private double ThinkState;
 
 	private double MarqueeState;
 
 	private double AuroraState;
-
 
 	private const int MaxStrikes = 4;
 
@@ -1137,6 +1256,12 @@ public class KeyboardRgb : IDisposable
 
 	private bool SendFrame(byte[] buf, int? effectGeneration, int? brightness = null)
 	{
+		if (effectGeneration is int captureGen && FrameCapture != null)
+		{
+			if (_stop || captureGen != _generation) return false;
+			FrameCapture(buf, captureGen);
+			return true;
+		}
 		bool flag;
 		if (_firmwareWriting || _disposed || _ending) return false;
 		lock (_lock)
@@ -1274,66 +1399,83 @@ public class KeyboardRgb : IDisposable
 
 	private static double GetKeyX(KeyEntry k) => k.X;
 
-	private static double ComputeKeyX(string name, int col)
+	private static double GetKeyY(KeyEntry k) => k.Y;
+
+	// 键心物理坐标（键距单位），与 BetterRGB get_key_x/get_key_y 一致。
+	internal static double ComputeKeyX(string name, int row, int col)
 	{
-		if (name == "AltGr")
+		return name switch
 		{
-			return 10.5;
-		}
-		if (name == "CopilotKey")
-		{
-			return 11.5;
-		}
-		if (name == "ArrowUp")
-		{
-			return 13.0;
-		}
-		if (name == "ArrowLeft")
-		{
-			return 12.0;
-		}
-		if (name == "ArrowDown")
-		{
-			return 13.0;
-		}
-		if (name == "ArrowRight")
-		{
-			return 14.0;
-		}
-		if (name == "Numpad0")
-		{
-			return 15.0;
-		}
-		if (name == "NumpadDecimal")
-		{
-			return 16.0;
-		}
-		if (name.StartsWith("Numpad") || name == "NumLock")
-		{
-			return (double)col + 1.5;
-		}
-		bool flag;
-		switch (name)
-		{
-		case "Del":
-		case "End":
-		case "PgDn":
-		case "PgUp":
-		case "Home":
-		case "FnLockCam":
-		case "PrtSc":
-			flag = true;
-			break;
-		default:
-			flag = false;
-			break;
-		}
-		if (flag)
-		{
-			return (double)col + 1.5;
-		}
-		return col;
+			"NumLock" or "Numpad7" or "Numpad4" or "Numpad1" => 15.5,
+			"NumpadDiv" or "Numpad8" or "Numpad5" or "Numpad2" => 16.5,
+			"NumpadMul" or "Numpad9" or "Numpad6" or "Numpad3" or "NumpadDecimal" => 17.5,
+			"NumpadMinus" or "NumpadPlus" or "NumpadEnter" => 18.5,
+			"Numpad0" => 16.0,
+			"Backspace" or "Enter" => 13.5,
+			"ShiftL" => 0.125,
+			"ShiftR" => 13.375,
+			"CtrlL" => 0.125,
+			"Fn" => 1.25,
+			"Windows" => 2.25,
+			"AltL" => 3.25,
+			"Space" => 6.25,
+			"AltGr" => 9.5,
+			"CopilotKey" => 10.75,
+			"ArrowUp" or "ArrowDown" => 12.75,
+			"ArrowLeft" => 12.25,
+			"ArrowRight" => 13.25,
+			_ => row switch
+			{
+				2 => col + 0.25,
+				3 => col + 0.375,
+				4 => col + 0.25,
+				_ => col
+			}
+		};
 	}
+
+	internal static double ComputeKeyY(string name, int row)
+	{
+		return name switch
+		{
+			"Enter" or "NumpadPlus" => 2.5,
+			"NumpadEnter" => 4.5,
+			"ArrowUp" => 4.75,
+			"ArrowLeft" or "ArrowDown" or "ArrowRight" => 5.25,
+			_ => row
+		};
+	}
+
+	internal static double WrapUnit(double value)
+	{
+		value %= 1.0;
+		return value < 0.0 ? value + 1.0 : value;
+	}
+
+	internal static double SmoothUnit(double value)
+	{
+		if (value <= 0.0) return 0.0;
+		if (value >= 1.0) return 1.0;
+		return value * value * (3.0 - 2.0 * value);
+	}
+
+	internal static double SrgbToLinear(byte value)
+	{
+		double c = value / 255.0;
+		return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+	}
+
+	internal static byte LinearToSrgb(double value)
+	{
+		if (value <= 0.0) return 0;
+		if (value >= 1.0) return 255;
+		double c = value <= 0.0031308 ? value * 12.92 : 1.055 * Math.Pow(value, 1.0 / 2.4) - 0.055;
+		int result = (int)(c * 255.0 + 0.5);
+		return (byte)Math.Clamp(result, 0, 255);
+	}
+
+	private static void SetKeyLinear(byte[] buf, int offset, double r, double g, double b) =>
+		SetKey(buf, offset, LinearToSrgb(r), LinearToSrgb(g), LinearToSrgb(b));
 
 	/// <summary>
 	/// ⭐ 2026-10-19（同方单键 RGB 开机闪烁诊断）：HID 帧流 start/stop 时序日志（仅开机前 15s、非宝龙达）✅。
@@ -1389,8 +1531,13 @@ public class KeyboardRgb : IDisposable
 			// 之后的重放/热切换全按无效模式处理。
 			if (mode < 0)
 			{
-				LogBootHid($"skip(mode={mode} · 模式号无效 · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false})");
+				if (!IsLayerEngine) LogBootHid($"skip(mode={mode} · 模式号无效 · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false})");
 				return;
+			}
+			if (IsCustomMode(mode) && UserEffectForMode(mode) == null)
+			{
+				Logger.WriteError($"[custom-fx] 自定义效果 mode={mode} 不可用，回落静态");
+				mode = ModeStatic;
 			}
 			// 帧线程还在跑：只登记目标效果，由它自己在当前帧结束后切换。
 			// 不再「停止 → 刷单色常亮 → 重建线程」：那一步会把灯刷成单色，看起来像换效果没反应。
@@ -1413,14 +1560,20 @@ public class KeyboardRgb : IDisposable
 					return;
 				}
 				Interlocked.Exchange(ref _pendingMode, mode);
-				LogBootHid($"hot-switch(mode={mode} · activeMode={_activeMode} · threadAlive={_effectThread.IsAlive})");
-				Logger.WriteError("[hid-fx] 热切换请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
+				if (!IsLayerEngine)
+				{
+					LogBootHid($"hot-switch(mode={mode} · activeMode={_activeMode} · threadAlive={_effectThread.IsAlive})");
+					Logger.WriteError("[hid-fx] 热切换请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
+				}
 				return;
 			}
 			if (ShouldRestartEffect(mode, _activeMode, _stop, _effectThread?.IsAlive ?? false))
 			{
-				LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive={_effectThread?.IsAlive ?? false})");
-				Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
+				if (!IsLayerEngine)
+				{
+					LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive={_effectThread?.IsAlive ?? false})");
+					Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
+				}
 				// 重新起帧不发熄灯帧：发了固件就把显示关掉，新效果推上去也不亮。
 				StopEffectInternal(sendOffFrame: false);
 				int gen = Interlocked.Increment(ref _generation);
@@ -1556,7 +1709,7 @@ public class KeyboardRgb : IDisposable
 	}
 
 	/// <summary>暂停帧流，串行发送固件帧，再按最新意图恢复。</summary>
-	internal bool RunFirmwareWelcomeCommand(Func<HidDeviceWin, bool> command, bool resumePreviousMode, int holdMs = 1500)
+	internal bool RunFirmwareSession(Func<HidDeviceWin, bool> command, bool resumePreviousMode, int holdMs = 1500)
 	{
 		if (!Monitor.TryEnter(_firmwareWriteGate)) return false;
 		try
@@ -1587,7 +1740,7 @@ public class KeyboardRgb : IDisposable
 			}
 			catch (Exception ex)
 			{
-				Logger.WriteError("[firmware-welcome] 固件命令失败：" + ex.GetType().Name + " " + ex.Message);
+				Logger.WriteError("[firmware-session] 固件命令失败：" + ex.GetType().Name + " " + ex.Message);
 				return false;
 			}
 			finally
@@ -1645,39 +1798,40 @@ public class KeyboardRgb : IDisposable
 				Logger.WriteError("[hid-fx] 退出交还跳过（灯是关的 · activeMode=" + previous + "）");
 				return false;
 			}
-			// 亮度按固件的 0..100 量纲下发：这个字节写 1..4 会让键盘退出后几乎全黑。
+			// 亮度按固件的 0..100 量纲填写，由帧构造统一换算到 0..50。
 			int light = Math.Clamp(Brightness, 1, 100);
 			StopEffectInternal(sendOffFrame: false);
 			if (_stream == null)
 			{
 				return false;
 			}
-			// [0, 8, 2, effect, speed, light, colorIndex, direction, save]：Control=2 键盘、Save=0 不写 eFlash。
 			// 交还的是固件自带动画（呼吸 + 内置配色），不依赖用户色槽，避免退出后停在某个被改过的单色上。
 			bool ok;
 			lock (_lock)
 			{
 				if (_stream == null) return false;
-				if (Archive is { } archive)
+				if (Archive is { } archive && FirmwareArchive.Resolve(archive) is { } validArchive)
 				{
 					// 存档优先：退出后键盘自己跑存档的那套。带保存位，保证关机再开机也是它。
-					byte[][] frames = FirmwareArchive.BuildFrames(archive, _lightingFirmware, persist: true);
-					int written = KeyboardWelcomeProtocol.WriteFrames(frames, _stream.SetFeature, detail => Logger.WriteError("[kb-archive] " + detail));
-					Logger.WriteError($"[kb-archive] 退出交还存档（mode={archive.Mode} · 保存=1 · 帧 {written}/{frames.Length}）");
-					return written == frames.Length;
+					FirmwareFrameSet set = FirmwareFrameSet.FromArchive(validArchive, _lightingFirmware, persist: true);
+					int written = set.WriteTo(_stream.SetFeature, _stream.Write, detail => Logger.WriteError("[kb-archive] " + detail));
+					Logger.WriteError($"[kb-archive] 退出交还存档（mode={set.Mode} · 保存=1 · 帧 {written}/{set.Writes.Count}）");
+					return written == set.Writes.Count;
 				}
-				if (HidStreamerEffects.IsFirmware(previous))
+				if (HidStreamerEffects.IsFirmwareAllowed(previous) && !(FirmwareProtocol.IsCustomFrameMode(previous) && _firmwareCustomFrame == null))
 				{
 					// 退出后键盘自己跑当前固件效果：重发一次（闪存在应用时已保存，这里不写 eFlash）。
-					byte[] frame = HidStreamerEffects.FirmwareFrame(previous, _lightingFirmware, light, FirmwareSpeed, FirmwareReverse);
-					ok = SendFirmwareColors(_stream, previous, false) && _stream.SetFeature(frame);
+					FirmwareFrameSet set = BuildLiveFirmwareSet(previous, persist: false);
+					int written = set.WriteTo(_stream.SetFeature, _stream.Write, detail => Logger.WriteError("[hid-fx] " + detail));
+					ok = written == set.Writes.Count;
 					Logger.WriteError($"[hid-fx] 退出交还固件效果（mode={previous} · control=2 · 保存=0 · light={light}）⇒ " + (ok ? "OK" : "FAIL"));
 					return ok;
 				}
-				// 本地渲染效果无法留驻：回落为静态（不写 eFlash）。
-				ok = _stream.SetFeature(new byte[] { 0, 8, 2, 2, 0, (byte)light, 8, 0, 0 });
+				// 本地渲染效果无法留驻：回落为固件呼吸（不写 eFlash）。
+				byte[] fallback = HidStreamerEffects.FirmwareFrame(HidStreamerEffects.FirmwareBase + 2, light, 5, 0);
+				ok = _stream.SetFeature(fallback);
 			}
-			Logger.WriteError("[hid-fx] 退出交还固件（原效果=" + previous + " · 静态 · light=" + light + "）⇒ " + (ok ? "OK" : "FAIL"));
+			Logger.WriteError("[hid-fx] 退出交还固件（原效果=" + previous + " · 呼吸 · light=" + light + "）⇒ " + (ok ? "OK" : "FAIL"));
 			return ok;
 		}
 		catch (Exception ex)
@@ -1708,9 +1862,13 @@ public class KeyboardRgb : IDisposable
 	/// </summary>
 	private void StopEffectInternal(bool sendOffFrame)
 	{
-		LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · offFrame={sendOffFrame})");
-		Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
+		if (!IsLayerEngine)
+		{
+			LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · offFrame={sendOffFrame})");
+			Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
+		}
 		_stop = true;
+		if (sendOffFrame) InvalidateLocalFrame();
 		Interlocked.Increment(ref _generation);
 		_stopSignal.Set();
 		Interlocked.Exchange(ref _pendingMode, -1);
@@ -1742,6 +1900,11 @@ public class KeyboardRgb : IDisposable
 			{
 				break;
 			}
+			if (IsCustomMode(next) && UserEffectForMode(next) == null)
+			{
+				Logger.WriteError($"[custom-fx] 自定义效果 mode={next} 不可用，回落静态");
+				next = ModeStatic;
+			}
 			_activeMode = next;
 			mode = next;
 			Logger.WriteError("[hid-fx] 热切换生效 mode=" + mode);
@@ -1757,6 +1920,11 @@ public class KeyboardRgb : IDisposable
 		}
 		try
 		{
+			if (IsCustomMode(mode))
+			{
+				EffectUserCustom(mode, generation);
+				return;
+			}
 			switch (mode)
 			{
 			case 0:
@@ -1780,9 +1948,6 @@ public class KeyboardRgb : IDisposable
 			case 6:
 				EffectFlame(generation);
 				break;
-			case 7:
-				EffectRain(generation);
-				break;
 			case 8:
 				EffectMatrix(generation);
 				break;
@@ -1794,22 +1959,6 @@ public class KeyboardRgb : IDisposable
 				break;
 			case 11:
 				EffectAudioReactive(generation);
-				break;
-			// 固件对 163/164/165 与普通波浪渲染相同，可改走本地渲染（config: firmware_wave_render=1）。
-			case 15:
-				EffectWaveVariant(generation, 163);
-				break;
-			case 16:
-				EffectWaveVariant(generation, 164);
-				break;
-			case 17:
-				EffectWaveVariant(generation, 165);
-				break;
-			case 12:
-				EffectMix(generation);
-				break;
-			case 14:
-				EffectThinking(generation);
 				break;
 			case 18:
 				EffectLocalWave(generation);
@@ -1823,11 +1972,95 @@ public class KeyboardRgb : IDisposable
 			case 21:
 				EffectAurora(generation);
 				break;
-			case 22:
-				EffectDawn(generation);
-				break;
 			case 23:
 				EffectRandomDot(generation);
+				break;
+			case 24:
+				EffectStrobeSync(generation);
+				break;
+			case 25:
+				EffectStaticLively(generation);
+				break;
+			case 26:
+				EffectWaveRainbow(generation);
+				break;
+			case 27:
+				EffectMarqueeComet(generation);
+				break;
+			case 28:
+				EffectReactiveSpread(generation);
+				break;
+			case 31:
+				EffectBreathingRainbow(generation);
+				break;
+			case 32:
+				EffectRaindropDots(generation);
+				break;
+			case 33:
+				EffectBlinkStarfield(generation);
+				break;
+			case 34:
+				EffectMarqueeLaser(generation);
+				break;
+			case 35:
+				EffectWaveDual(generation);
+				break;
+			case 37:
+				EffectMarqueeSnake(generation);
+				break;
+			case 38:
+				EffectAudioSpectrum(generation);
+				break;
+			case 40:
+				EffectFlameBlaze(generation);
+				break;
+			case 41:
+				EffectRaindropIce(generation);
+				break;
+			case 44:
+				EffectScreenCrosshair(generation);
+				break;
+			case 45:
+				EffectScreenSync(generation);
+				break;
+			case 46:
+				EffectStrobeNeon(generation);
+				break;
+			case 47:
+				EffectWaveSpectrum(generation);
+				break;
+			case 48:
+				EffectReactiveTypeWarm(generation);
+				break;
+			case 49:
+				EffectRipplePulse(generation);
+				break;
+			case 50:
+				EffectRotateAllKeys(generation);
+				break;
+			case 51:
+				EffectMarqueeAurora(generation);
+				break;
+			case 52:
+				EffectRippleAurora(generation);
+				break;
+			case 29:
+				EffectFullRainbow(generation);
+				break;
+			case 30:
+				EffectTouchRipple(generation);
+				break;
+			case 36:
+				EffectQuicksand(generation);
+				break;
+			case 39:
+				EffectCurrent(generation);
+				break;
+			case 42:
+				EffectTouchCurrent(generation);
+				break;
+			case 43:
+				EffectScreenAmbient(generation);
 				break;
 			}
 		}
@@ -1882,6 +2115,7 @@ public class KeyboardRgb : IDisposable
 		{
 			Array.Clear(cur);
 			fill(cur);
+			SnapshotLocalFrame(cur);
 			int brightness = Brightness;
 			bool brightnessChanged = brightness != lastBrightness;
 			if (staticFrame)
@@ -1925,209 +2159,73 @@ public class KeyboardRgb : IDisposable
 			PaceFrame(TargetFps);
 		}
 		// 帧流退出 = 灯效停在最后一帧/变黑：记清是谁让它停的（区别于 generation 换代）
-		Logger.WriteError("[hid-fx] frame-loop-exit(mode=" + _activeMode + " · gen=" + generation + " · stopping=" + _stop + " · frames=" + frames + ")");
+		if (!IsLayerEngine)
+		{
+			Logger.WriteError("[hid-fx] frame-loop-exit(mode=" + _activeMode + " · gen=" + generation + " · stopping=" + _stop + " · frames=" + frames + ")");
+		}
 	}
 
 	private static void Swap(ref byte[] a, ref byte[] b) => (a, b) = (b, a);
 
-	private void EffectBreath(int gen)
+	// 睡眠节拍共享：每帧 sleep = clamp(10*sleepP/speed, 5, 80) ms，相位按 speed/10 步进（参考 ROG 效果实现）。
+	private double EffectPhase(double perFrame, double sleepP, double step)
 	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double raw = (Math.Sin(BreathState - Math.PI / 2.0) + 1.0) / 2.0;
-			// BreathSmooth = 量化档位数，1 档为连续正弦。
-			int steps = Math.Max(1, BreathSmooth);
-			double level = steps == 1 ? raw : Math.Floor(raw * (double)steps) / (double)steps;
-			byte r = (byte)((double)(int)BreathColor.R * level);
-			byte g = (byte)((double)(int)BreathColor.G * level);
-			byte b = (byte)((double)(int)BreathColor.B * level);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
-			{
-				SetKey(buf, keyEntry.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			BreathState += (double)BreathSpeed / 100.0 * step;
-		});
+		double rate = Math.Clamp(EffectSpeed, 1, 20) / 10.0;
+		double ms = Math.Clamp(sleepP / rate, 5.0, 80.0);
+		return perFrame * rate * step * (1000.0 / ms) / 30.0;
 	}
 
-	private void EffectWave(int gen)
+	private double EffectFrames(double sleepP, double step)
 	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double num = (double)WaveAngle * Math.PI / 180.0;
-			double num2 = Math.Cos(num);
-			double num3 = Math.Sin(num);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
-			{
-				double num4 = GetKeyX(keyEntry) * num2 + (double)keyEntry.Row * num3;
-				HsvToRgb(WaveState + num4 * 15.0, out var r, out var g, out var b);
-				SetKey(buf, keyEntry.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			// 空间相位沿选定方向递增，时间相位递减才能让同一条色带向该方向移动。
-			WaveState -= WaveSpeed * step;
-		});
+		double rate = Math.Clamp(EffectSpeed, 1, 20) / 10.0;
+		double ms = Math.Clamp(sleepP / rate, 5.0, 80.0);
+		return step * (1000.0 / ms) / 30.0;
 	}
 
-	/// <summary>本地渲染的正弦/交织/斜向：163 正弦、164 交织、165 斜向。</summary>
-	private void EffectWaveVariant(int gen, int style)
+	// 随机模式输出原色；固定色按亮度乘到选定颜色上，白色视为不染色。
+	private void EffectMixColor(byte[] buf, int offset, double r, double g, double b)
 	{
-		FrameLoop(gen, (byte[] buf) =>
+		byte pr = (byte)Math.Clamp((int)r, 0, 255);
+		byte pg = (byte)Math.Clamp((int)g, 0, 255);
+		byte pb = (byte)Math.Clamp((int)b, 0, 255);
+		if (EffectRandom)
 		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double row = key.Row;
-				double phase = style switch
-				{
-					163 => Math.Sin(x * 0.42 + row * 0.18) * 60.0,
-					164 => (Math.Sin((x + row) * 0.34) + Math.Sin((x - row) * 0.34)) * 42.0,
-					_ => (x + row) * 24.0
-				};
-				HsvToRgb(WaveState + phase, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			double pace = 1.0 + (FirmwareSpeed - 5) * 0.25;
-			WaveState -= WaveSpeed * pace * 0.45 * (style == 165 ? 1.6 : 1.0) * step;
-		});
-	}
-
-	/// <summary>混合：两色交界随色相缓慢扫过整块键盘。</summary>
-	private void EffectMix(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double wave = Math.Sin(x * 0.34 + key.Row * 0.55 + MixState * 0.09);
-				double blend = (wave + 1.0) / 2.0;
-				HsvToRgb(MixState + blend * 200.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			MixState += (2.5 + (MixSpeed - 4) * 0.5) * step;
-		});
-	}
-
-	/// <summary>思维：低饱和的缓慢色相漂移，沿对角线缓慢流动。</summary>
-	private void EffectThinking(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double flow = Math.Sin(GetKeyX(key) * 0.16 - key.Row * 0.1 + ThinkState * 0.045);
-				HsvToRgb(ThinkState * 0.55 + flow * 22.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), 0.55 + 0.3 * flow);
-			}
-		}, step =>
-		{
-			ThinkState += (1.2 + (ThinkSpeed - 4) * 0.2) * step;
-		});
-	}
-
-	/// <summary>随机单点：整块键盘上同一时刻只亮一个随机键，短促渐灭后换下一个。</summary>
-	private void EffectRandomDot(int gen)
-	{
-		var life = new double[Keymap.Length];
-		var colors = new Color[Keymap.Length];
-		int current = -1;
-		_reactiveTick = 0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double progress = ReactiveProgress();
-			if (current < 0 || life[current] <= 0.05)
-			{
-				if (current >= 0) life[current] = 0.0;
-				current = Random.Shared.Next(Keymap.Length);
-				colors[current] = HueToColor(Random.Shared.NextDouble() * 360.0);
-				life[current] = 1.0;
-			}
-			double decay = (0.03 + (WaveSpeed - 4) * 0.004) * progress;
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				if (life[i] <= 0.01) continue;
-				SetKey(buf, Keymap[i].Offset, colors[i], life[i]);
-				life[i] = Math.Max(0.0, life[i] - decay);
-			}
-		}, _ => { });
-	}
-
-	/// <summary>曙光：一条暖色横带自下而上逐行升起，整行同时亮起。</summary>
-	private sealed class DawnWave
-	{
-		internal double OriginX { get; init; }
-		internal int Row { get; init; }
-		internal double Age { get; set; }
-	}
-
-	/// <summary>曙光：按键后该键所在行从按键位置向左右依次点亮，暖色，约 1.2 秒淡出。</summary>
-	private void EffectDawn(int gen)
-	{
-		var wasDown = new bool[Keymap.Length];
-		var vk = new int[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
-		{
-			vk[i] = VirtualKeyFor(Keymap[i].Name);
+			SetKey(buf, offset, pr, pg, pb);
+			return;
 		}
-		var waves = new List<DawnWave>(8);
-		_reactiveTick = 0;
-		FrameLoop(gen, (byte[] buf) =>
+		Color c = EffectColor;
+		if (c.R == 255 && c.G == 255 && c.B == 255)
 		{
-			double progress = ReactiveProgress();
-			double seconds = progress / Math.Max(1, TargetFps);
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				if (vk[i] <= 0) continue;
-				bool down = UseGlobalInput || BuiltInKeyDownProvider == null
-					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
-					: BuiltInKeyDownProvider(vk[i]);
-				if (down && !wasDown[i])
-				{
-					waves.Add(new DawnWave { OriginX = GetKeyX(Keymap[i]), Row = Keymap[i].Row });
-					if (waves.Count > 8) waves.RemoveAt(0);
-				}
-				wasDown[i] = down;
-			}
+			SetKey(buf, offset, pr, pg, pb);
+			return;
+		}
+		double peak = Math.Max(pr, Math.Max(pg, pb)) / 255.0;
+		SetKey(buf, offset, (byte)(c.R * peak), (byte)(c.G * peak), (byte)(c.B * peak));
+	}
 
-			for (int w = waves.Count - 1; w >= 0; w--)
-			{
-				waves[w].Age += seconds;
-				if (waves[w].Age > 1.2) waves.RemoveAt(w);
-			}
+	internal static void SamplePaletteLinear(Color[] colors, double phase, out double r, out double g, out double b)
+	{
+		double scaled = WrapUnit(phase) * 3.0;
+		int first = (int)Math.Floor(scaled);
+		if (first > 2) first = 2;
+		int second = (first + 1) % 3;
+		double mix = SmoothUnit(scaled - Math.Floor(scaled));
+		Color a = colors[first];
+		Color z = colors[second];
+		r = SrgbToLinear(a.R) * (1.0 - mix) + SrgbToLinear(z.R) * mix;
+		g = SrgbToLinear(a.G) * (1.0 - mix) + SrgbToLinear(z.G) * mix;
+		b = SrgbToLinear(a.B) * (1.0 - mix) + SrgbToLinear(z.B) * mix;
+	}
 
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double best = 0.0;
-				double origin = 0.0;
-				foreach (DawnWave wave in waves)
-				{
-					if (wave.Row != key.Row) continue;
-					double front = wave.Age * 22.0;      // 每秒向左右各扩 22 个 x 单位
-					double dx = Math.Abs(x - wave.OriginX);
-					double edge = Math.Clamp((front - dx) / 1.5, 0.0, 1.0);  // 前沿柔化
-					double level = edge * Math.Clamp(1.0 - wave.Age / 1.2, 0.0, 1.0);
-					if (level > best)
-					{
-						best = level;
-						origin = wave.OriginX;
-					}
-				}
-				if (best <= 0.02) continue;
-				// 离按键越远越偏金黄，近处偏暖白。
-				HsvToRgb(26.0 + Math.Abs(x - origin) * 1.1, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), best);
-			}
-		}, _ => { });
+	private static int EffectVisualRow(KeyEntry key)
+	{
+		return key.Name switch
+		{
+			"Enter" => 3,
+			"Backslash" => 2,
+			"ArrowLeft" or "ArrowDown" or "ArrowRight" => 6,
+			_ => key.Row
+		};
 	}
 
 	private (double X, double Row) GetKeyboardCenter()
@@ -2141,246 +2239,6 @@ public class KeyboardRgb : IDisposable
 		}
 		int count = Math.Max(1, Keymap.Length);
 		return (x / count, row / count);
-	}
-
-	/// <summary>波浪：单色波峰沿 Angle 方向扫过，亮度起伏。</summary>
-	private void EffectLocalWave(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double angle = (double)WaveAngle * Math.PI / 180.0;
-			double along = Math.Cos(angle);
-			double across = Math.Sin(angle);
-			Color color = StaticColor;
-			foreach (KeyEntry key in Keymap)
-			{
-				double phase = (GetKeyX(key) * along + (double)key.Row * across) * 0.5 - WaveState;
-				double level = 0.3 + 0.7 * (Math.Sin(phase) + 1.0) / 2.0;
-				SetKey(buf, key.Offset, color, level);
-			}
-		}, step =>
-		{
-			WaveState += WaveSpeed * 0.07 * step;
-		});
-	}
-
-	/// <summary>涟漪：沿左右方向排开多个环心，每个环心只有一圈在扩，彼此错开（固件 6 的形态）。</summary>
-	/// <remarks>不是从两侧边缘起环，也不是单点叠三环 —— 多个环心横排、各自单环连续外扩，
-	/// 到边缘淡出后从本环心重来，视觉上才是「一片水面多点涟漪」。</remarks>
-	private void EffectLocalRipple(int gen)
-	{
-		const int Sources = 4;
-		const double MaxRadius = 9.0;
-		double leftX = double.MaxValue;
-		double rightX = double.MinValue;
-		double midRow = 0.0;
-		foreach (KeyEntry key in Keymap)
-		{
-			double x = GetKeyX(key);
-			leftX = Math.Min(leftX, x);
-			rightX = Math.Max(rightX, x);
-			midRow += key.Row;
-		}
-		midRow /= Math.Max(1, Keymap.Length);
-		double[] centers = new double[Sources];
-		double[] radii = new double[Sources];
-		for (int i = 0; i < Sources; i++)
-		{
-			// 环心横排在 x 的 1/8…7/8 处，避开左右边缘（贴边起环会像两条竖线）。
-			centers[i] = (leftX + (rightX - leftX) * (i + 0.5) / Sources) * 0.62;
-			// 初相位错开，避免所有环同时归零造成「一跳一跳」。
-			radii[i] = MaxRadius * i / Sources;
-		}
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double dx = GetKeyX(key) * 0.62;
-				double dy = (double)key.Row - midRow;
-				double best = 0.0;
-				for (int i = 0; i < Sources; i++)
-				{
-					double delta = Math.Sqrt((dx - centers[i]) * (dx - centers[i]) + dy * dy) - radii[i];
-					double fade = 1.0 - radii[i] / MaxRadius;
-					if (fade <= 0.0) continue;
-					double level = Math.Exp(-delta * delta / 4.5) * fade;
-					if (level > best) best = level;
-				}
-				if (best <= 0.02) continue;
-				SetKey(buf, key.Offset, StaticColor, best);
-			}
-		}, step =>
-		{
-			double delta = 0.12 * (1.0 + (RippleOSpeed - 4) * 0.12) * step;
-			for (int i = 0; i < Sources; i++)
-			{
-				radii[i] += delta;
-				if (radii[i] > MaxRadius) radii[i] -= MaxRadius;
-			}
-		});
-	}
-
-	/// <summary>跑马：彩色彗尾从 Esc 起按键序（行优先）推进，带外留淡彩虹底色。</summary>
-	private void EffectMarquee(int gen)
-	{
-		int count = Keymap.Length;
-		// 色相沿键序绕 3 圈：102 键正好 1080°，走完一轮回到 Esc 时不跳色。
-		const double TurnsPerSweep = 1080.0;
-		double hueStep = TurnsPerSweep / count;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double phase = MarqueeState % count;
-			if (phase < 0.0) phase += count;
-			for (int i = 0; i < count; i++)
-			{
-				KeyEntry key = Keymap[i];
-				double behind = i - phase;
-				if (behind < 0.0) behind += count;
-				double level = behind < 3.0 ? 1.0 : 0.14 + 0.9 * Math.Exp(-(behind - 3.0) / 4.5);
-				HsvToRgb((i - phase) * hueStep, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), Math.Clamp(level, 0.0, 1.0));
-			}
-		}, step =>
-		{
-			MarqueeState += (0.6 + (WaveSpeed - 4) * 0.08) * step;
-		});
-	}
-
-	/// <summary>极光：青绿到蓝紫的宽色带沿对角缓慢漂移。</summary>
-	private void EffectAurora(int gen)
-	{
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			foreach (KeyEntry key in Keymap)
-			{
-				double x = GetKeyX(key);
-				double row = (double)key.Row;
-				double band = Math.Sin(x * 0.18 + row * 0.35 - AuroraState);
-				double drift = Math.Sin(x * 0.07 - row * 0.22 + AuroraState * 0.6);
-				HsvToRgb(150.0 + band * 30.0 + drift * 25.0, out byte r, out byte g, out byte b);
-				SetKey(buf, key.Offset, Color.FromArgb(r, g, b), 0.35 + 0.45 * (drift * 0.5 + 0.5));
-			}
-		}, step =>
-		{
-			AuroraState += (0.025 + (WaveSpeed - 4) * 0.004) * step;
-		});
-	}
-
-	private void EffectWheel(int gen)
-	{
-		var (cx, cy) = GetWheelCenter();
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double num = (WheelReverse ? (-1.0) : 1.0);
-			KeyEntry[] keymap = Keymap;
-			foreach (KeyEntry keyEntry in keymap)
-			{
-				double num2 = Math.Atan2((double)keyEntry.Row - cy, GetKeyX(keyEntry) - cx) * 180.0 / Math.PI;
-				HsvToRgb(WheelState * num + num2, out var r, out var g, out var b);
-				SetKey(buf, keyEntry.Offset, r, g, b);
-			}
-		}, step =>
-		{
-			WheelState += (double)WheelSpeed * step;
-		});
-	}
-
-	internal static (double X, double Y) GetWheelCenter()
-	{
-		KeyEntry keyEntry = Keymap.First((KeyEntry key) => key.Name == "K");
-		return (X: GetKeyX(keyEntry), Y: keyEntry.Row);
-	}
-
-	private void EffectSparkle(int gen)
-	{
-		double[] life = new double[Keymap.Length];
-		double[] maxLife = new double[Keymap.Length];
-		byte[] rr = new byte[Keymap.Length];
-		byte[] gg = new byte[Keymap.Length];
-		byte[] bb = new byte[Keymap.Length];
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			int num = Math.Clamp(SparkleDensity, 1, 20);
-			double num2 = Math.Max(8, 50 - SparkleSpeed * 4);
-			int num3 = life.Count((double l) => l > 0);
-			for (int num4 = 0; num4 < num - num3; num4++)
-			{
-				int num5 = -1;
-				for (int num6 = 0; num6 < 20; num6++)
-				{
-					int num7 = Random.Shared.Next(Keymap.Length);
-					if (life[num7] <= 0.0)
-					{
-						num5 = num7;
-						break;
-					}
-				}
-				if (num5 < 0)
-				{
-					break;
-				}
-				life[num5] = num2;
-				maxLife[num5] = num2;
-				rr[num5] = (byte)Random.Shared.Next(256);
-				gg[num5] = (byte)Random.Shared.Next(256);
-				bb[num5] = (byte)Random.Shared.Next(256);
-			}
-			for (int num8 = 0; num8 < Keymap.Length; num8++)
-			{
-				if (life[num8] > 0.0)
-				{
-					double num9 = life[num8] / maxLife[num8];
-					SetKey(buf, Keymap[num8].Offset, (byte)((double)(int)rr[num8] * num9), (byte)((double)(int)gg[num8] * num9), (byte)((double)(int)bb[num8] * num9));
-				}
-			}
-		}, scale =>
-		{
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				if (life[i] > 0.0) life[i] = Math.Max(0.0, life[i] - scale);
-			}
-		});
-	}
-
-	private void EffectReactive(int gen)
-	{
-		var wasDown = new bool[Keymap.Length];
-		var vk = new int[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
-		{
-			vk[i] = VirtualKeyFor(Keymap[i].Name);
-		}
-		var life = new double[Keymap.Length];
-		var colors = new Color[Keymap.Length];
-		// 按帧线性衰减：默认 ReactiveDuration 帧走完，帧率波动由 progress 归一。
-		double decay = 1.0 / Math.Max(5, ReactiveDuration);
-		_reactiveTick = 0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double progress = ReactiveProgress();
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				if (vk[i] <= 0) continue;
-				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
-					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
-					: BuiltInKeyDownProvider(vk[i]);
-				if (keyDown)
-				{
-					if (!wasDown[i]) colors[i] = HueToColor(Random.Shared.NextDouble() * 360.0);
-					wasDown[i] = true;
-					life[i] = 1.0;
-				}
-				else
-				{
-					wasDown[i] = false;
-					if (life[i] > 0.0) life[i] = Math.Max(0.0, life[i] - decay * progress);
-				}
-				if (life[i] > 0.02)
-				{
-					SetKey(buf, Keymap[i].Offset, ReactiveRandom ? colors[i] : ReactiveColor, life[i]);
-				}
-			}
-		}, _ => { });
 	}
 
 	private long _reactiveTick;
@@ -2398,760 +2256,12 @@ public class KeyboardRgb : IDisposable
 		return Math.Clamp(seconds * Math.Max(1, TargetFps), 0.5, 2.0);
 	}
 
-	/// <summary>按键位置起彩色涟漪：半宽 2.2、全亮半径 20、衰减 6、gamma 0.65。</summary>
-	private void EffectColorfulRipple(int gen)
-	{
-		const int RippleSpeed = 5;
-		var vk = new int[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
-		{
-			vk[i] = VirtualKeyFor(Keymap[i].Name);
-		}
-		var held = new bool[Keymap.Length];
-		var ripples = new List<RippleMark>(8);
-		_reactiveTick = 0;
-		int frames = 0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double progress = ReactiveProgress();
-			int pressed = 0;
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				if (vk[i] <= 0) continue;
-				bool keyDown = UseGlobalInput || BuiltInKeyDownProvider == null
-					? (GetAsyncKeyState(vk[i]) & 0x8000) != 0
-					: BuiltInKeyDownProvider(vk[i]);
-				if (!keyDown)
-				{
-					held[i] = false;
-					continue;
-				}
-				pressed++;
-				if (held[i]) continue;
-				held[i] = true;
-				ripples.Add(new RippleMark(GetKeyX(Keymap[i]), Keymap[i].Row, Random.Shared.NextDouble() * 360.0));
-				if (ripples.Count > 8) ripples.RemoveAt(0);
-			}
-			double frameMax = 0.0;
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				double x = GetKeyX(Keymap[i]);
-				double best = 0.0;
-				Color color = Color.Black;
-				foreach (RippleMark ripple in ripples)
-				{
-					double dx = x - ripple.X;
-					double dy = ((double)Keymap[i].Row - ripple.Y) * 2.1;
-					double distance = Math.Sqrt(dx * dx + dy * dy);
-					double lit = RippleIntensity(distance, ripple.Radius, ripple.Opacity);
-					if (lit <= best) continue;
-					best = lit;
-					color = HueToColor(ripple.Hue + distance * 18.0 + ripple.Radius * 7.0);
-				}
-				if (best > 0.01)
-				{
-					SetKey(buf, Keymap[i].Offset, color, best);
-					if (best > frameMax) frameMax = best;
-				}
-			}
-			if (++frames <= 3 || pressed > 0)
-			{
-				Logger.WriteError($"[ripple] frame={frames} pressed={pressed} rings={ripples.Count} max={frameMax:0.00}");
-			}
-			double expansion = RippleExpansion(RippleSpeed, progress);
-			for (int i = ripples.Count - 1; i >= 0; i--)
-			{
-				ripples[i].Radius += expansion;
-				ripples[i].Opacity = RippleOpacity(ripples[i].Radius);
-				if (ripples[i].Opacity <= 0.01) ripples.RemoveAt(i);
-			}
-		}, _ => { });
-	}
-
-	internal static double RippleExpansion(int speed, double progress) =>
-		(0.09 + Math.Clamp(speed, 1, 20) * 0.045) * progress;
-
-	internal static double RippleOpacity(double radius) =>
-		radius <= 20.0 ? 1.0 : Math.Max(0.0, 1.0 - (radius - 20.0) / 6.0);
-
-	internal static double RippleIntensity(double distance, double radius, double opacity)
-	{
-		double ring = Math.Abs(distance - radius);
-		double falloff = Math.Max(0.0, 1.0 - ring / 2.2) * opacity;
-		return falloff > 0.0 ? Math.Pow(falloff, 0.65) : 0.0;
-	}
-
-	private sealed class RippleMark(double x, double y, double hue)
-	{
-		internal double X { get; } = x;
-		internal double Y { get; } = y;
-		internal double Hue { get; } = hue;
-		internal double Radius { get; set; }
-		internal double Opacity { get; set; } = 1.0;
-	}
-
-	/// <summary>音频联动：输出回环频谱按列映射到键位高度。</summary>
-	private void EffectAudioReactive(int gen)
-	{
-		AudioSpectrumSource? spectrum;
-		try
-		{
-			spectrum = new AudioSpectrumSource();
-		}
-		catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or NotSupportedException)
-		{
-			Logger.WriteError("[audio-fx] 回环不可用：" + ex.Message);
-			spectrum = null;
-		}
-		if (spectrum == null)
-		{
-			_stream?.SetFeature(new byte[512]);
-			return;
-		}
-		using (spectrum)
-		{
-			if (!spectrum.IsActive)
-			{
-				_stream?.SetFeature(new byte[512]);
-				return;
-			}
-			double[] columns = Keymap.Select(item => GetKeyX(item)).Distinct().OrderBy(item => item).ToArray();
-			int bandCount = columns.Length;
-			int[] bandOf = new int[Keymap.Length];
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				bandOf[i] = Array.IndexOf(columns, GetKeyX(Keymap[i]));
-			}
-			var shown = new double[bandCount];
-			var previous = new double[bandCount];
-			var target = new double[bandCount];
-			var bands = new float[bandCount];
-			double peak = 0.0;
-			double average = 0.0;
-			double strength = Math.Clamp(AppConfig.Get("audio_strength", 50) / 100.0, 0.1, 2.0);
-			Color[] palette = AudioPalette();
-			_reactiveTick = 0;
-			int audioFrames = 0;
-			Logger.WriteError($"[audio-fx] start bands={bandCount} active={spectrum.IsActive}");
-			FrameLoop(gen, (byte[] buf) =>
-			{
-				double progress = ReactiveProgress();
-				spectrum.ReadSpectrum(bands);
-				if (++audioFrames <= 5 || audioFrames % 300 == 0)
-				{
-					float maxBand = 0f;
-					for (int i = 0; i < bandCount; i++) maxBand = Math.Max(maxBand, bands[i]);
-					Logger.WriteError($"[audio-fx] frame={audioFrames} max={maxBand:0.00}");
-				}
-				for (int i = 0; i < bandCount; i++)
-				{
-					target[i] = AudioColumnShape(bands, i, strength);
-				}
-				double mean = 0.0;
-				double delta = 0.0;
-				for (int i = 0; i < bandCount; i++)
-				{
-					mean += target[i];
-					delta += Math.Max(0.0, target[i] - previous[i]);
-					previous[i] = target[i];
-				}
-				mean /= Math.Max(1, bandCount);
-				delta /= Math.Max(1, bandCount);
-				double energy = Math.Clamp(delta * 5.0 + Math.Abs(mean - average) * 3.0, 0.0, 1.0);
-				average = mean;
-				peak += (energy - peak) * (1.0 - Math.Pow(energy > peak ? 0.72 : 0.94, progress));
-				double rise = (0.075 + peak * 0.12) * progress * (strength * 1.35);
-				double fall = (0.025 + peak * 0.065) * progress * (strength * 1.35);
-				for (int i = 0; i < bandCount; i++)
-				{
-					shown[i] = target[i] > shown[i]
-						? Math.Min(target[i], shown[i] + rise)
-						: Math.Max(target[i], shown[i] - fall);
-				}
-				for (int i = 0; i < Keymap.Length; i++)
-				{
-					int band = bandOf[i];
-					if (band < 0) continue;
-					double lit = AudioKeyLit(shown[band], Keymap[i].Row);
-					if (lit > 0.01)
-					{
-						SetKey(buf, Keymap[i].Offset, palette[band % palette.Length], lit);
-					}
-				}
-			}, _ => { });
-		}
-	}
-
-	/// <summary>音频列配色：audio_colors = 逗号分隔 RRGGBB，缺省用内置八色。</summary>
-	private static Color[] AudioPalette()
-	{
-		var colors = new List<Color>();
-		foreach (string item in (AppConfig.GetString("audio_colors", "") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-		{
-			string hex = item.Trim();
-			if (hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out int rgb)) continue;
-			colors.Add(Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255));
-		}
-		return colors.Count > 0 ? colors.ToArray() : AudioColumnColors;
-	}
-
 	private static readonly Color[] AudioColumnColors =
 	{
 		Color.FromArgb(0, 160, 255), Color.FromArgb(0, 220, 220), Color.FromArgb(120, 255, 120),
 		Color.FromArgb(255, 220, 80), Color.FromArgb(255, 140, 60), Color.FromArgb(255, 80, 140),
 		Color.FromArgb(190, 90, 255), Color.FromArgb(80, 150, 255)
 	};
-
-	/// <summary>单列频谱整形：邻带加权、列位渐亮、中段微凸、末端提亮，再按强度压曲线。</summary>
-	internal static double AudioColumnShape(float[] bands, int index, double strength)
-	{
-		int count = bands.Length;
-		double weighted = bands[index] * 0.68;
-		double weight = 0.68;
-		if (index > 0)
-		{
-			weighted += bands[index - 1] * 0.16;
-			weight += 0.16;
-		}
-		if (index + 1 < count)
-		{
-			weighted += bands[index + 1] * 0.16;
-			weight += 0.16;
-		}
-		double position = (double)index / Math.Max(1, count - 1);
-		double ramp = 0.92 + position * 0.08;
-		double centered = (position - 0.52) / 0.24;
-		double bump = 1.0 + 0.07 * Math.Exp(-centered * centered);
-		double edge = index >= count - 2 ? 1.08 : 1.0;
-		double value = Math.Clamp(weighted / weight * ramp * bump * edge, 0.0, 1.0);
-		if (value > 0.0 && value < 1.0)
-		{
-			double gamma = 0.75 + Math.Clamp(strength, 0.1, 2.0) * 0.25;
-			double raised = Math.Pow(value, gamma);
-			double lowered = Math.Pow(1.0 - value, gamma);
-			value = raised / (raised + lowered);
-		}
-		return value;
-	}
-
-	/// <summary>列能量 → 键位亮度：按行高从上往下点亮。</summary>
-	internal static double AudioKeyLit(double level, int row)
-	{
-		double lit = Math.Clamp(level * 8.6 - (6.0 - row), 0.0, 1.0);
-		return lit > 0.01 ? Math.Pow(lit, 0.82) : 0.0;
-	}
-
-	private void EffectLightning(int gen)
-	{
-		double[] headPos = new double[4];
-		double[] boltX = new double[4];
-		int[] countdown = new int[4];
-		var array = new double[Keymap.Length];
-		double boltAcc = 0.0;
-		double boltStep = 1.0;
-		int boltWhole = 0;
-		for (int i = 0; i < 4; i++)
-		{
-			headPos[i] = 100.0;
-			boltX[i] = 10.0;
-			countdown[i] = 10 + Random.Shared.Next(30);
-		}
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double num = 0.05 + (double)LightningSpeed * 0.08;
-			double num2 = (0.4 + (double)LightningSmooth * 0.15) * 2.5;
-			double num3 = 6.0 + num2 + 0.5;
-			double num4 = 0.35 + ((double)LightningWidth - 1.0) * 0.383;
-			int num5 = Math.Clamp(LightningConcurrent, 1, 4);
-			Array.Clear(array);
-			for (int j = 0; j < num5; j++)
-			{
-				if (headPos[j] > num3 && (countdown[j] -= boltWhole) <= 0)
-				{
-					headPos[j] = -2.0;
-					boltX[j] = Random.Shared.Next(20);
-					countdown[j] = 20 + Random.Shared.Next(40);
-				}
-				if (headPos[j] <= num3)
-				{
-					for (int k = 0; k < Keymap.Length; k++)
-					{
-						double num6 = headPos[j] - (double)Keymap[k].Row;
-						if (!(num6 < -0.3) && !(num6 > num2))
-						{
-							double num7 = Math.Abs(GetKeyX(Keymap[k]) - boltX[j]);
-							if (!(num7 > num4))
-							{
-								double num8 = ((num6 < 0.0) ? 1.0 : (1.0 - num6 / num2));
-								double num9 = 1.0 - num7 / num4;
-								if (num8 < 0.0)
-								{
-									num8 = 0.0;
-								}
-								if (num9 < 0.0)
-								{
-									num9 = 0.0;
-								}
-								double num10 = num8 * num9;
-								if (num10 > array[k])
-								{
-									array[k] = num10;
-								}
-							}
-						}
-					}
-					headPos[j] += num * boltStep;
-				}
-			}
-			for (int l = 0; l < Keymap.Length; l++)
-			{
-				if (array[l] > 0.0)
-				{
-					SetKey(buf, Keymap[l].Offset, (byte)(array[l] * 255.0), (byte)(array[l] * 255.0), byte.MaxValue);
-				}
-				else
-				{
-					SetKey(buf, Keymap[l].Offset, 4, 4, 14);
-				}
-			}
-		}, scale =>
-		{
-			boltStep = scale;
-			boltAcc += scale;
-			boltWhole = (int)boltAcc;
-			boltAcc -= boltWhole;
-		});
-	}
-
-	private void EffectFlame(int gen)
-	{
-		double[] heat = new double[Keymap.Length];
-		for (int i = 0; i < Keymap.Length; i++)
-		{
-			heat[i] = 100.0 + (double)Random.Shared.Next(60);
-		}
-		double flameAcc = 0.0;
-		double flameStep = 1.0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double num = 1.0 / (1.0 + (double)FlameSmooth * 0.6);
-			double num2 = 40.0 + (double)FlameSpeed * 18.0;
-			int num3 = Math.Max(1, 11 - FlameSpeed);
-			flameAcc += flameStep;
-			while (flameAcc >= num3)
-			{
-				flameAcc -= num3;
-				for (int j = 0; j < Keymap.Length; j++)
-				{
-					double num4 = (double)Keymap[j].Row / 6.0;
-					double num5 = 40.0 * num4;
-					double num6 = 90.0 + num5 + (Random.Shared.NextDouble() * num2 - num2 / 2.0);
-					heat[j] = Math.Clamp(heat[j] * (1.0 - num) + num6 * num, 0.0, 255.0);
-				}
-			}
-			for (int k = 0; k < Keymap.Length; k++)
-			{
-				int num7 = (int)heat[k];
-				byte r;
-				byte g;
-				byte b;
-				if (num7 < 85)
-				{
-					r = (byte)(num7 * 3);
-					g = 0;
-					b = 0;
-				}
-				else if (num7 < 170)
-				{
-					r = byte.MaxValue;
-					g = (byte)((num7 - 85) * 3);
-					b = 0;
-				}
-				else
-				{
-					r = byte.MaxValue;
-					g = byte.MaxValue;
-					b = (byte)((num7 - 170) * 3);
-				}
-				SetKey(buf, Keymap[k].Offset, r, g, b);
-			}
-		}, scale =>
-		{
-			flameStep = scale;
-		});
-	}
-
-	private void EffectRain(int gen)
-	{
-		double[] dropX = new double[20];
-		double[] dropRow = new double[20];
-		int[] dropColor = new int[20];
-		double rainStep = 1.0;
-		for (int i = 0; i < 20; i++)
-		{
-			dropX[i] = Random.Shared.Next(20);
-			dropRow[i] = -Random.Shared.Next(8);
-			dropColor[i] = Random.Shared.Next(Math.Max(1, RainColorCount));
-		}
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			double num = 0.05 + (double)RainSpeed * 0.03;
-			int num2 = Math.Clamp(RainColorCount, 1, 5);
-			int num3 = Math.Min(20, Math.Clamp(RainDensity, 1, 5) * 3);
-			for (int j = 0; j < num3; j++)
-			{
-				Color color = RainColors[dropColor[j] % num2];
-				for (int k = 0; k <= 6; k++)
-				{
-					double num4 = dropRow[j] - (double)k;
-					if (!(num4 < -0.3) && !(num4 > 1.8))
-					{
-						double num5 = ((num4 < 0.0) ? 1.0 : (1.0 - num4 / 1.8));
-						if (num5 < 0.0)
-						{
-							num5 = 0.0;
-						}
-						int num6 = -1;
-						double num7 = 1000000000.0;
-						for (int l = 0; l < Keymap.Length; l++)
-						{
-							if (Keymap[l].Row == k)
-							{
-								double num8 = Math.Abs(GetKeyX(Keymap[l]) - dropX[j]);
-								if (num8 < num7)
-								{
-									num7 = num8;
-									num6 = l;
-								}
-							}
-						}
-						if (num6 >= 0 && num7 < 1.2)
-						{
-							SetKey(buf, Keymap[num6].Offset, (byte)((double)(int)color.R * num5), (byte)((double)(int)color.G * num5), (byte)((double)(int)color.B * num5));
-						}
-					}
-				}
-				dropRow[j] += num * rainStep;
-				if (dropRow[j] > 8.0)
-				{
-					dropRow[j] = -Random.Shared.Next(5);
-					dropX[j] = Random.Shared.Next(20);
-					dropColor[j] = Random.Shared.Next(num2);
-				}
-			}
-		}, scale =>
-		{
-			rainStep = scale;
-		});
-	}
-
-	private void EffectMatrix(int gen)
-	{
-		double[] angle = new double[5];
-		double[] pos = new double[5];
-		double[] spd = new double[5];
-		int[] streakColor = new int[5];
-		for (int i = 0; i < 5; i++)
-		{
-			angle[i] = (double)Random.Shared.Next(360) * Math.PI / 180.0;
-			pos[i] = -30.0;
-			spd[i] = 0.2 + (double)Random.Shared.Next(100) / 100.0;
-			streakColor[i] = Random.Shared.Next(Math.Max(1, MatrixColorCount));
-		}
-		double[] colPos = new double[24];
-		double[] colSpeed = new double[24];
-		int[] colColor = new int[24];
-		for (int j = 0; j < 24; j++)
-		{
-			colPos[j] = -Random.Shared.Next(8);
-			colSpeed[j] = 0.05 + (double)Random.Shared.Next(100) / 300.0;
-			colColor[j] = Random.Shared.Next(Math.Max(1, MatrixColorCount));
-		}
-		double[] laserAngle = new double[3];
-		double[] laserPos = new double[3];
-		double[] laserSpd = new double[3];
-		int[] laserColor = new int[3];
-		for (int k = 0; k < 3; k++)
-		{
-			laserAngle[k] = (double)Random.Shared.Next(4) * (Math.PI / 2.0);
-			laserPos[k] = -30.0 - (double)k * 8.0;
-			laserSpd[k] = 0.6 + (double)Random.Shared.Next(100) / 100.0;
-			laserColor[k] = Random.Shared.Next(Math.Max(1, MatrixColorCount));
-		}
-		double[] rippleX = new double[3];
-		double[] rippleY = new double[3];
-		double[] rippleR = new double[3];
-		int[] rippleColor = new int[3];
-		for (int l = 0; l < 3; l++)
-		{
-			rippleX[l] = Random.Shared.Next(20);
-			rippleY[l] = Random.Shared.Next(7);
-			rippleR[l] = (double)l * 8.0;
-			rippleColor[l] = Random.Shared.Next(Math.Max(1, MatrixColorCount));
-		}
-		int activeStreaks = Math.Clamp(MatrixDensity, 1, 5);
-		double rerollCounter = 0.0;
-		double matrixStep = 1.0;
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			int num = Math.Clamp(MatrixColorCount, 1, 3);
-			int num2 = Math.Clamp(MatrixStyle, 0, 3);
-			double num3 = (0.3 + (double)MatrixSpeed * 0.15) * matrixStep;
-			switch (num2)
-			{
-			case 0:
-			{
-				rerollCounter += matrixStep;
-				if (rerollCounter >= 60.0)
-				{
-					activeStreaks = ComputeProbCount(Math.Clamp(MatrixDensity, 1, 5), 1, 5);
-					rerollCounter -= 60.0;
-				}
-				for (int num23 = 0; num23 < Keymap.Length; num23++)
-				{
-					double keyX3 = GetKeyX(Keymap[num23]);
-					double num24 = Keymap[num23].Row;
-					double num25 = 0.0;
-					int num26 = 0;
-					for (int num27 = 0; num27 < activeStreaks; num27++)
-					{
-						double num28 = Math.Cos(angle[num27]);
-						double num29 = Math.Sin(angle[num27]);
-						double num30 = Math.Abs(keyX3 * num28 + num24 * num29 - pos[num27]);
-						if (num30 < 1.5)
-						{
-							double num31 = 1.0 - num30 / 1.5;
-							if (num31 > num25)
-							{
-								num25 = num31;
-								num26 = streakColor[num27] % num;
-							}
-						}
-					}
-					if (num25 > 1.0)
-					{
-						num25 = 1.0;
-					}
-					Color color3 = MatrixColors[num26];
-					SetKey(buf, Keymap[num23].Offset, (byte)((double)(int)color3.R * num25), (byte)((double)(int)color3.G * num25), (byte)((double)(int)color3.B * num25));
-				}
-				for (int num32 = 0; num32 < activeStreaks; num32++)
-				{
-					pos[num32] += spd[num32] * num3;
-					if (pos[num32] > 30.0)
-					{
-						pos[num32] = -30.0;
-						angle[num32] = (double)Random.Shared.Next(360) * Math.PI / 180.0;
-						spd[num32] = 0.2 + (double)Random.Shared.Next(100) / 100.0;
-						streakColor[num32] = Random.Shared.Next(num);
-					}
-				}
-				break;
-			}
-			case 1:
-			{
-				for (int num33 = 0; num33 < Keymap.Length; num33++)
-				{
-					int num34 = Math.Clamp((int)(GetKeyX(Keymap[num33]) + 0.5), 0, 23);
-					double num35 = colPos[num34] - (double)Keymap[num33].Row;
-					double num36 = 0.0;
-					if (num35 >= -0.3 && num35 < 4.0)
-					{
-						num36 = ((num35 < 0.0) ? 1.0 : (1.0 - num35 / 4.0));
-					}
-					if (num36 < 0.0)
-					{
-						num36 = 0.0;
-					}
-					Color color4 = MatrixColors[colColor[num34] % num];
-					SetKey(buf, Keymap[num33].Offset, (byte)((double)(int)color4.R * num36), (byte)((double)(int)color4.G * num36), (byte)((double)(int)color4.B * num36));
-				}
-				for (int num37 = 0; num37 < 24; num37++)
-				{
-					colPos[num37] += colSpeed[num37] * num3;
-					if (colPos[num37] > 10.0)
-					{
-						colPos[num37] = -Random.Shared.Next(6);
-						colSpeed[num37] = 0.05 + (double)Random.Shared.Next(100) / 300.0;
-						colColor[num37] = Random.Shared.Next(num);
-					}
-				}
-				break;
-			}
-			case 2:
-			{
-				int num12 = ((Math.Clamp(MatrixDensity, 1, 5) >= 4) ? 3 : 2);
-				for (int num13 = 0; num13 < Keymap.Length; num13++)
-				{
-					double keyX2 = GetKeyX(Keymap[num13]);
-					double num14 = Keymap[num13].Row;
-					double num15 = 0.0;
-					int num16 = 0;
-					for (int num17 = 0; num17 < num12; num17++)
-					{
-						double num18 = Math.Cos(laserAngle[num17]);
-						double num19 = Math.Sin(laserAngle[num17]);
-						double num20 = Math.Abs(keyX2 * num18 + num14 * num19 - laserPos[num17]);
-						if (num20 < 0.6)
-						{
-							double num21 = 1.0 - num20 / 0.6;
-							if (num21 > num15)
-							{
-								num15 = num21;
-								num16 = laserColor[num17] % num;
-							}
-						}
-					}
-					if (num15 > 1.0)
-					{
-						num15 = 1.0;
-					}
-					Color color2 = MatrixColors[num16];
-					SetKey(buf, Keymap[num13].Offset, (byte)((double)(int)color2.R * num15), (byte)((double)(int)color2.G * num15), (byte)((double)(int)color2.B * num15));
-				}
-				for (int num22 = 0; num22 < num12; num22++)
-				{
-					laserPos[num22] += laserSpd[num22] * num3 * 1.5;
-					if (laserPos[num22] > 30.0)
-					{
-						laserPos[num22] = -30.0 - (double)Random.Shared.Next(20);
-						laserAngle[num22] = (double)Random.Shared.Next(4) * (Math.PI / 2.0);
-						laserSpd[num22] = 0.6 + (double)Random.Shared.Next(100) / 100.0;
-						laserColor[num22] = Random.Shared.Next(num);
-					}
-				}
-				break;
-			}
-			default:
-			{
-				for (int m = 0; m < Keymap.Length; m++)
-				{
-					double keyX = GetKeyX(Keymap[m]);
-					double num4 = Keymap[m].Row;
-					double num5 = 0.0;
-					int num6 = 0;
-					for (int n = 0; n < 3; n++)
-					{
-						double num7 = keyX - rippleX[n];
-						double num8 = num4 - rippleY[n];
-						double num9 = Math.Abs(Math.Sqrt(num7 * num7 + num8 * num8) - rippleR[n]);
-						if (num9 < 1.2)
-						{
-							double num10 = 1.0 - num9 / 1.2;
-							if (num10 > num5)
-							{
-								num5 = num10;
-								num6 = rippleColor[n] % num;
-							}
-						}
-					}
-					if (num5 > 1.0)
-					{
-						num5 = 1.0;
-					}
-					Color color = MatrixColors[num6];
-					SetKey(buf, Keymap[m].Offset, (byte)((double)(int)color.R * num5), (byte)((double)(int)color.G * num5), (byte)((double)(int)color.B * num5));
-				}
-				for (int num11 = 0; num11 < 3; num11++)
-				{
-					rippleR[num11] += num3 * 0.25;
-					if (rippleR[num11] > 24.0)
-					{
-						rippleX[num11] = Random.Shared.Next(20);
-						rippleY[num11] = Random.Shared.Next(7);
-						rippleR[num11] = 0.0;
-						rippleColor[num11] = Random.Shared.Next(num);
-					}
-				}
-				break;
-			}
-			}
-		}, scale =>
-		{
-			matrixStep = scale;
-		});
-	}
-
-	private static int ComputeProbCount(int target, int minCount, int maxCount)
-	{
-		if (target >= maxCount)
-		{
-			return maxCount;
-		}
-		int num = Random.Shared.Next(100);
-		if (num < 25)
-		{
-			return Math.Max(minCount, target - 1);
-		}
-		if (num < 75)
-		{
-			return target;
-		}
-		return Math.Min(maxCount, target + 1);
-	}
-
-	private void EffectStatic(int gen)
-	{
-		if (_xRank == null)
-		{
-			List<(double, int)> list = (from t in Keymap.Select((KeyEntry k, int i) => (x: GetKeyX(k), i: i))
-				orderby t.x
-				select t).ToList();
-			_xRank = new int[Keymap.Length];
-			for (int num = 0; num < list.Count; num++)
-			{
-				_xRank[list[num].Item2] = num;
-			}
-		}
-		FrameLoop(gen, (byte[] buf) =>
-		{
-			int max = ((StaticLayout == 0) ? 6 : 10);
-			int num2 = Math.Clamp(StaticZones, 1, max);
-			for (int i = 0; i < Keymap.Length; i++)
-			{
-				int num3 = 0;
-				if (num2 > 1)
-				{
-					if (StaticLayout == 0)
-					{
-						num3 = HorizontalZoneForRow(Keymap[i].Row, num2);
-					}
-					else
-					{
-						num3 = _xRank[i] * num2 / Keymap.Length;
-						if (num3 >= num2)
-						{
-							num3 = num2 - 1;
-						}
-					}
-				}
-				Color color = StaticColors[num3];
-				SetKey(buf, Keymap[i].Offset, color.R, color.G, color.B);
-			}
-		}, _ => { }, staticFrame: true);
-	}
-
-	private static int HorizontalZoneForRow(int row, int zoneCount)
-	{
-		return zoneCount switch
-		{
-			1 => 0, 
-			2 => (row > 3) ? 1 : 0, 
-			3 => (row > 1) ? ((row <= 4) ? 1 : 2) : 0, 
-			4 => (row != 0) ? ((row <= 2) ? 1 : ((row <= 4) ? 2 : 3)) : 0, 
-			5 => (row != 0) ? ((row == 1) ? 1 : ((row == 2) ? 2 : ((row <= 4) ? 3 : 4))) : 0, 
-			6 => row switch
-			{
-				4 => 4, 
-				3 => 3, 
-				2 => 2, 
-				1 => 1, 
-				0 => 0, 
-				_ => 5, 
-			}, 
-			_ => 0, 
-		};
-	}
 
 	private static int VkToKeymapIndex(int vk)
 	{
@@ -3343,7 +2453,12 @@ public class KeyboardRgb : IDisposable
 		StringBuilder stringBuilder3 = stringBuilder2;
 		StringBuilder.AppendInterpolatedStringHandler handler = new StringBuilder.AppendInterpolatedStringHandler(5, 1, stringBuilder2);
 		handler.AppendLiteral("mode=");
-		handler.AppendFormatted((_activeMode >= 0) ? _activeMode : Math.Max(0, _lastSavedMode));
+		int persistedMode = (_activeMode >= 0) ? _activeMode : Math.Max(0, _lastSavedMode);
+		if (FirmwareProtocol.IsCustomFrameMode(persistedMode))
+		{
+			persistedMode = _lastSavedMode >= 0 && !FirmwareProtocol.IsCustomFrameMode(_lastSavedMode) ? _lastSavedMode : 0;
+		}
+		handler.AppendFormatted(persistedMode);
 		stringBuilder3.AppendLine(ref handler);
 		stringBuilder2 = stringBuilder;
 		StringBuilder stringBuilder4 = stringBuilder2;
@@ -3567,6 +2682,7 @@ public class KeyboardRgb : IDisposable
 		handler.AppendLiteral("kbHidMode=");
 		handler.AppendFormatted(KbHidMode);
 		stringBuilder37.AppendLine(ref handler);
+		stringBuilder.AppendLine($"customMode={_customModeId ?? ""}");
 		stringBuilder.AppendLine($"firmwareSpeed={FirmwareSpeed}");
 		stringBuilder.AppendLine($"firmwareReverse={(FirmwareReverse ? 1 : 0)}");
 		stringBuilder2 = stringBuilder;
@@ -3581,10 +2697,29 @@ public class KeyboardRgb : IDisposable
 		handler.AppendLiteral("inputGlobal=");
 		handler.AppendFormatted(UseGlobalInput ? 1 : 0);
 		stringBuilder39.AppendLine(ref handler);
+		stringBuilder.AppendLine($"effectColor={EffectColor.ToArgb()}");
+		stringBuilder.AppendLine($"effectRandom={(EffectRandom ? 1 : 0)}");
+		stringBuilder.AppendLine($"effectSpeed={EffectSpeed}");
+		stringBuilder.AppendLine($"rippleColor={RippleColor.ToArgb()}");
+		stringBuilder.AppendLine($"rippleRandom={(RippleRandom ? 1 : 0)}");
+		stringBuilder.AppendLine($"rippleSpeed={TouchRippleSpeed}");
+		stringBuilder.AppendLine($"rippleWidth={TouchRippleWidth}");
+		stringBuilder.AppendLine($"rainbowSpeed={RainbowSpeed}");
+		stringBuilder.AppendLine($"quicksandSpeed={QuicksandSpeed}");
+		stringBuilder.AppendLine($"quicksandScale={QuicksandScale}");
+		stringBuilder.AppendLine($"quicksandColors={Colors(QuicksandColors)}");
+		stringBuilder.AppendLine($"currentSpeed={CurrentSpeed}");
+		stringBuilder.AppendLine($"currentWidth={CurrentWidth}");
+		stringBuilder.AppendLine($"currentColors={Colors(CurrentColors)}");
+		stringBuilder.AppendLine($"touchCurrentSpeed={TouchCurrentSpeed}");
+		stringBuilder.AppendLine($"touchCurrentWidth={TouchCurrentWidth}");
+		stringBuilder.AppendLine($"touchCurrentColors={Colors(TouchCurrentColors)}");
+		stringBuilder.AppendLine($"ambientBlur={AmbientBlur}");
+		stringBuilder.AppendLine($"ambientResponse={AmbientResponse}");
 		stringBuilder.AppendLine($"archiveMode={_archiveMode}");
 		stringBuilder.AppendLine($"archiveSpeed={_archiveSpeed}");
 		stringBuilder.AppendLine($"archiveLight={_archiveLight}");
-		stringBuilder.AppendLine($"archiveReverse={(_archiveReverse ? 1 : 0)}");
+		stringBuilder.AppendLine($"archiveDirection={_archiveDirection}");
 		stringBuilder.AppendLine("archiveColors=" + Colors(_archiveColors));
 		return stringBuilder.ToString();
 		static string Colors(IEnumerable<Color> values)
@@ -3657,6 +2792,8 @@ public class KeyboardRgb : IDisposable
 
 	internal void LoadConfigLines(IEnumerable<string> lines)
 	{
+		_archiveDirectionLoaded = false;
+		_archiveLegacyReverse = false;
 		foreach (string line in lines)
 		{
 			int num = line.IndexOf('=');
@@ -3680,13 +2817,28 @@ public class KeyboardRgb : IDisposable
 			case "archiveColors":
 				LoadColors(text2, _archiveColors);
 				continue;
+			case "quicksandColors":
+				LoadColors(text2, QuicksandColors);
+				continue;
+			case "currentColors":
+				LoadColors(text2, CurrentColors);
+				continue;
+			case "touchCurrentColors":
+				LoadColors(text2, TouchCurrentColors);
+				continue;
+			case "customMode":
+				_customModeId = text2.Length == 0 ? null : text2;
+				continue;
 			}
 			if (int.TryParse(text2, out var result))
 			{
 				switch (text)
 				{
 				case "mode":
-					_lastSavedMode = result;
+					if (!FirmwareProtocol.IsCustomFrameMode(result))
+					{
+						_lastSavedMode = result;
+					}
 					break;
 				case "archiveMode":
 					_archiveMode = result;
@@ -3697,8 +2849,12 @@ public class KeyboardRgb : IDisposable
 				case "archiveLight":
 					_archiveLight = Math.Clamp(result, 1, 100);
 					break;
+				case "archiveDirection":
+					_archiveDirection = result;
+					_archiveDirectionLoaded = true;
+					break;
 				case "archiveReverse":
-					_archiveReverse = result != 0;
+					_archiveLegacyReverse = result != 0;
 					break;
 				case "brightness":
 					Brightness = Math.Clamp(result, 0, 100);
@@ -3803,11 +2959,79 @@ public class KeyboardRgb : IDisposable
 				case "staticColor":
 					StaticColor = Color.FromArgb(result);
 					break;
+				case "rippleColor":
+					RippleColor = Color.FromArgb(result);
+					break;
+				case "rippleRandom":
+					RippleRandom = result != 0;
+					break;
+				case "rippleSpeed":
+					TouchRippleSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "rippleWidth":
+					TouchRippleWidth = Math.Clamp(result, 1, 4);
+					break;
+				case "rainbowSpeed":
+					RainbowSpeed = Math.Clamp(result, 1, 20);
+					break;
+				case "quicksandSpeed":
+					QuicksandSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "quicksandScale":
+					QuicksandScale = Math.Clamp(result, 1, 10);
+					break;
+				case "currentSpeed":
+					CurrentSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "currentWidth":
+					CurrentWidth = Math.Clamp(result, 2, 8);
+					break;
+				case "touchCurrentSpeed":
+					TouchCurrentSpeed = Math.Clamp(result, 1, 10);
+					break;
+				case "touchCurrentWidth":
+					TouchCurrentWidth = Math.Clamp(result, 1, 5);
+					break;
+				case "ambientBlur":
+					AmbientBlur = Math.Clamp(result, 1, 8);
+					break;
+				case "ambientResponse":
+					AmbientResponse = Math.Clamp(result, 1, 10);
+					break;
 				case "closeTimer":
 					CloseTimerMinutes = Math.Clamp(result, 0, 180);
 					break;
 				case "kbHidMode":
-					KbHidMode = HidStreamerEffects.IsFirmware(result) ? HidStreamerEffects.ResolveSavedMode(result) : (Math.Clamp(result, 0, 23) == 13 ? ModeLocalRipple : Math.Clamp(result, 0, 23));
+				{
+					if (IsCustomMode(result))
+					{
+						KbHidMode = result;
+						break;
+					}
+					int localMode = Math.Clamp(result, 0, 50);
+					KbHidMode = HidStreamerEffects.IsFirmware(result)
+						? HidStreamerEffects.ResolveSavedMode(result)
+						: LegacyModeMap.Resolve(localMode);
+					break;
+				}
+				case "effectColor":
+				case "rogColor":
+					if (result == -1)
+					{
+						EffectRandom = true;
+					}
+					else
+					{
+						EffectColor = Color.FromArgb(result);
+					}
+					break;
+				case "effectRandom":
+				case "rogRandom":
+					EffectRandom = result != 0;
+					break;
+				case "effectSpeed":
+				case "rogSpeed":
+					EffectSpeed = Math.Clamp(result, 1, 20);
 					break;
 				case "firmwareSpeed":
 					FirmwareSpeed = Math.Clamp(result, 1, 10);
@@ -3836,6 +3060,8 @@ public class KeyboardRgb : IDisposable
 				}
 			}
 		}
+		SanitizeArchiveConfig();
+		SanitizeCustomConfig();
 		static void LoadColors(string text3, Color[] target)
 		{
 			string[] array = text3.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -3847,6 +3073,25 @@ public class KeyboardRgb : IDisposable
 				}
 			}
 		}
+	}
+
+	private void SanitizeArchiveConfig()
+	{
+		if (_archiveMode <= 0) return;
+		int resolved = HidStreamerEffects.ResolveArchiveMode(_archiveMode);
+		if (resolved != _archiveMode)
+		{
+			Logger.WriteLine($"[kb-archive] 存档模式 {_archiveMode} 不可用，回落 {resolved}");
+			_archiveMode = resolved;
+		}
+		_archiveSpeed = Math.Clamp(_archiveSpeed, 1, 10);
+		_archiveLight = Math.Clamp(_archiveLight, 1, 100);
+		int direction = _archiveDirectionLoaded
+			? _archiveDirection
+			: _archiveLegacyReverse
+				? HidStreamerEffects.DirectionFromReverse(_archiveMode, true)
+				: HidStreamerEffects.DefaultDirection(_archiveMode);
+		_archiveDirection = HidStreamerEffects.NormalizeDirection(_archiveMode, direction);
 	}
 
 	public void Dispose()

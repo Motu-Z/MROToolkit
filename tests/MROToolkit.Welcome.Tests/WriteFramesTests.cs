@@ -15,26 +15,24 @@ public class WriteFramesTests
         new byte[] { 0, 0x1A, 0, 1, 4, 0, 0, 0, 1 }
     };
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void WriteFrames_StopsAtFirstFailure(int failAt)
+    [Fact]
+    public void WriteFrames_StopsAtFirstFailure()
     {
-        var sent = new List<byte[]>();
-        var logs = new List<string>();
-
-        int written = KeyboardWelcomeProtocol.WriteFrames(Frames, frame =>
+        TestTable.Run("WriteFrames", new[] { 0, 1, 2, 3, 4 }, failAt =>
         {
-            if (sent.Count == failAt) return false;
-            sent.Add(frame);
-            return true;
-        }, logs.Add);
+            var sent = new List<byte[]>();
+            var logs = new List<string>();
 
-        Assert.Equal(failAt, written);
-        Assert.Equal(Frames.Take(failAt).ToArray(), sent.ToArray());
-        Assert.Equal(failAt < Frames.Length ? 1 : 0, logs.Count);
+            int written = KeyboardWelcomeProtocol.WriteFrames(Frames, frame =>
+            {
+                if (sent.Count == failAt) return false;
+                sent.Add(frame);
+                return true;
+            }, logs.Add);
+
+            Assert.Equal(failAt, written);
+            Assert.Equal(Frames.Take(failAt).ToArray(), sent.ToArray());
+            Assert.Equal(failAt < Frames.Length ? 1 : 0, logs.Count);
+        });
     }
 }

@@ -28,10 +28,7 @@
         </Grid>
         <DockPanel Margin="0,0,0,8">
             <TextBlock Text="方向" Width="86" VerticalAlignment="Center" />
-            <ComboBox x:Name="DirectionChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="方向">
-                <ComboBoxItem Content="默认" />
-                <ComboBoxItem Content="反向" />
-            </ComboBox>
+            <ComboBox x:Name="DirectionChoice" Style="{DynamicResource RoundCombo}" AutomationProperties.Name="方向" />
         </DockPanel>
         <DockPanel Margin="0,0,0,8" MinHeight="26">
             <TextBlock Text="颜色" Width="86" VerticalAlignment="Center" />

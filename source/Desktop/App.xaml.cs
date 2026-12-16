@@ -48,7 +48,9 @@ public partial class App : Application
         }
     }
 
-    /// <summary>每个下拉框装载时挂一次展开事件（只挂一次，重复装载不会叠加）。</summary>
+    private static System.Windows.Controls.ComboBox? _openDropdownCombo;
+
+    /// <summary>每个下拉框装载时挂一次展开/收起事件（只挂一次，重复装载不会叠加）。</summary>
     private static void ComboLoaded(object? sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.ComboBox combo)
@@ -57,16 +59,19 @@ public partial class App : Application
         }
         combo.DropDownOpened -= ComboDropDownOpened;
         combo.DropDownOpened += ComboDropDownOpened;
+        combo.DropDownClosed -= ComboDropDownClosed;
+        combo.DropDownClosed += ComboDropDownClosed;
     }
 
-    /// <summary>列表展开：给 Popup 内容挂滚轮处理，鼠标停在列表上就能滚动。</summary>
+    /// <summary>列表展开：给 Popup 内容挂滚轮处理，并记下当前展开的下拉框。</summary>
     private static void ComboDropDownOpened(object? sender, EventArgs e)
     {
         if (sender is not System.Windows.Controls.ComboBox combo)
         {
             return;
         }
-        if (combo.Template?.FindName("PART_Popup", combo) is not System.Windows.Controls.Primitives.Popup { Child: { } child })
+        _openDropdownCombo = combo;
+        if (GetPopupChild(combo) is not { } child)
         {
             return;
         }
@@ -74,25 +79,60 @@ public partial class App : Application
         child.PreviewMouseWheel += PopupPreviewMouseWheel;
     }
 
+    private static void ComboDropDownClosed(object? sender, EventArgs e)
+    {
+        if (ReferenceEquals(_openDropdownCombo, sender))
+        {
+            _openDropdownCombo = null;
+        }
+    }
+
+    private static FrameworkElement? GetPopupChild(System.Windows.Controls.ComboBox combo) =>
+        combo.Template?.FindName("PART_Popup", combo) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement child }
+            ? child
+            : null;
+
+    /// <summary>弹出列表收不到滚轮时由宿主窗口隧道阶段转发。</summary>
+    private static void WindowPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (_openDropdownCombo == null || GetPopupChild(_openDropdownCombo) is not { IsVisible: true } child)
+        {
+            return;
+        }
+        Point pos = System.Windows.Input.Mouse.GetPosition(child);
+        if (pos.X < 0 || pos.Y < 0 || pos.X >= child.ActualWidth || pos.Y >= child.ActualHeight)
+        {
+            return;
+        }
+        if (ScrollPopup(child, e.Delta))
+        {
+            e.Handled = true;
+        }
+    }
+
     /// <summary>列表滚轮：一格 120px（与页面滚动同一档）；到底或没有可滚高度时交回默认处理，不吞事件。</summary>
     private static void PopupPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
     {
-        if (sender is not DependencyObject root)
+        if (sender is DependencyObject root && ScrollPopup(root, e.Delta))
         {
-            return;
+            e.Handled = true;
         }
+    }
+
+    private static bool ScrollPopup(DependencyObject root, int delta)
+    {
         System.Windows.Controls.ScrollViewer? scroll = FindInTree<System.Windows.Controls.ScrollViewer>(root);
         if (scroll == null || scroll.ScrollableHeight <= 0)
         {
-            return;
+            return false;
         }
-        double target = scroll.VerticalOffset - e.Delta;
-        if (target < 0 || target > scroll.ScrollableHeight)
+        double target = Math.Clamp(scroll.VerticalOffset - delta, 0, scroll.ScrollableHeight);
+        if (target == scroll.VerticalOffset)
         {
-            return;
+            return false;
         }
         scroll.ScrollToVerticalOffset(target);
-        e.Handled = true;
+        return true;
     }
 
     private static T? FindInTree<T>(DependencyObject root) where T : DependencyObject
@@ -163,6 +203,8 @@ public partial class App : Application
         // 所以在展开事件上给 Popup 内容挂一次滚轮处理，鼠标停在列表上即可滚动。
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ComboBox),
             FrameworkElement.LoadedEvent, new RoutedEventHandler(ComboLoaded), true);
+        EventManager.RegisterClassHandler(typeof(Window), UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(WindowPreviewMouseWheel), true);
         // GCU 预热窗口：首次安装本程序 / 首次装载 GCU / 从 EC 切回 GCU 后 5 分钟内，
         // GCU 未就绪属正常，不作为故障上报。
         if (MROToolkit.Desktop.Services.WpfBackend.IsTongfangFamily)

@@ -5,7 +5,7 @@
 ```powershell
 dotnet build MROToolkit.slnx -c Release -warnaserror
 dotnet run --project source/Build/LayerGuard -c Release --no-build
-dotnet test tests/MROToolkit.Tests/MROToolkit.Tests.csproj -c Release --no-build
+dotnet test tests/MROToolkit.Welcome.Tests/MROToolkit.Tests.csproj -c Release --no-build
 ```
 
 公开仓库使用 SHA-256 格式的 Git 对象 ID。当前 .NET 10 SDK 的 GitHub SourceLink 校验会拒绝 64 位十六进制提交 ID，因此公开仓库关闭 SourceLink。排查崩溃时保留对应构建的 PDB、提交 ID 和程序集。
@@ -19,7 +19,7 @@ dotnet test tests/MROToolkit.Tests/MROToolkit.Tests.csproj -c Release --no-build
 | `source/Contracts` | 跨层传递的 CPU 调节数据与显示配置类型。保持独立于窗口和驱动。 |
 | `source/Dependencies` | 编译时使用的第三方程序集。更新依赖时同步核对许可、版本和运行时输出。 |
 | `source/Build` | Windows 构建辅助脚本、PawnIO 安装脚本及分层检查。 |
-| `tests/MROToolkit.Tests` | 使用模拟输入的 xUnit 回归测试。 |
+| `tests/MROToolkit.Welcome.Tests` | 使用模拟输入的 xUnit 回归测试（工程文件名为 `MROToolkit.Tests.csproj`）。 |
 
 后端实现必须放在 Core。窗口和热键向同一领域入口提交意图，设备反馈由 Core 返回。审查时沿调用路径检查 `Services` 和 `BackendProbe`，这两个位置有历史例外，分层检查无法覆盖所有调用。预览开关仅在 Debug 构建中生效。
 

@@ -8420,7 +8420,11 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 string expectedHidTag = "hid:" + MROToolkit.Desktop.Services.WpfBackend.rgb.KbHidMode;
                 bool firmwareChanged = _listedKeyboardFirmware != WpfBackend.rgb?.LightingFirmware;
-                if (firmwareChanged || !string.Equals(selectedHidTag, expectedHidTag, StringComparison.Ordinal))
+                int selectedMode = selectedHidTag != null && selectedHidTag.StartsWith("hid:", StringComparison.Ordinal)
+                    && int.TryParse(selectedHidTag.AsSpan(4), out int parsedSelected) ? parsedSelected : -1;
+                // 自定义画面（1051）不写 KbHidMode：选中期间不把下拉拉回旧效果。
+                bool keepCustomSelection = LightingCatalog.IsCustomFrame(selectedMode);
+                if (firmwareChanged || (!keepCustomSelection && !string.Equals(selectedHidTag, expectedHidTag, StringComparison.Ordinal)))
                 {
                     FillKeyboardEffects();
                     if (firmwareChanged) WideUiVisibilityChanged?.Invoke();
@@ -13210,11 +13214,41 @@ return;
         if (effect.StartsWith("hid:", StringComparison.Ordinal))
         {
             int hidMode = int.TryParse(effect.AsSpan(4), out int parsedHidMode) ? parsedHidMode : 1;
+            if (LightingCatalog.IsNewUserEffect(hidMode))
+            {
+                var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                if (perKeyView != null)
+                {
+                    var editor = new CustomEffectWindow(perKeyView, startNew: true) { Owner = this };
+                    editor.ShowDialog();
+                }
+                _ = Dispatcher.BeginInvoke(new Action(FillKeyboardEffects));
+                return;
+            }
+            if (LightingCatalog.IsCustomFrame(hidMode))
+            {
+                if (KeyboardLightSwitch.IsChecked != true)
+                {
+                    var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                    if (perKeyView != null)
+                    {
+                        var editor = new CustomFrameWindow(perKeyView) { Owner = this };
+                        editor.ShowDialog();
+                    }
+                    return;
+                }
+                await ApplyKeyboardLightAsync();
+                return;
+            }
             if (KeyboardLightSwitch.IsChecked != true)
             {
                 if (MROToolkit.Desktop.Services.WpfBackend.rgb != null)
                 {
                     MROToolkit.Desktop.Services.WpfBackend.rgb.KbHidMode = hidMode;
+                    if (LightingCatalog.IsUserEffectMode(hidMode))
+                    {
+                        MROToolkit.Desktop.Services.PerKeyRgbView.Attach()?.SelectUserEffectMode(hidMode);
+                    }
                     MROToolkit.Desktop.Services.WpfBackend.rgb.QueueSaveConfig();
                 }
                 return;
@@ -13281,8 +13315,25 @@ return;
                 {
                     return;
                 }
+                if (LightingCatalog.IsCustomFrame(mode))
+                {
+                    if (!rgb.HasSavedCustomFrame) return;
+                    var customColors = rgb.LoadSavedCustomFrame(out _);
+                    if (customColors == null) return;
+                    rgb.PlayFirmwareCustomFrame(customColors, persist: false);
+                    MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
+                    return;
+                }
+                if (HidStreamerEffects.IsFirmware(mode))
+                {
+                    rgb.RestartMode(mode, persist: true);
+                    MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
+                    rgb.SaveConfig();
+                    return;
+                }
                 rgb.ReInitCustomMode();
                 rgb.RestartMode(mode);
+                if (LightingCatalog.IsUserEffectMode(mode)) rgb.SelectUserEffectMode(mode);
                 MROToolkit.Desktop.Services.WpfBackend.MarkKeyboardCustomStatusBaseline();
                 rgb.SaveConfig();
             }
@@ -13358,6 +13409,32 @@ return;
             }
             rgb.Brightness = Math.Clamp(rgb.Brightness, 1, 100);
             MROToolkit.Desktop.Services.WpfBackend.NotifyLightingUserIntent();
+            if (LightingCatalog.IsCustomFrame(mode))
+            {
+                if (!rgb.HasSavedCustomFrame)
+                {
+                    var perKeyView = MROToolkit.Desktop.Services.PerKeyRgbView.Attach();
+                    if (perKeyView != null)
+                    {
+                        var editor = new CustomFrameWindow(perKeyView) { Owner = this };
+                        editor.ShowDialog();
+                        if (showStatus) StatusText.Text = "已打开自定义键盘画面编辑窗口";
+                    }
+                    return true;
+                }
+                var customColors = rgb.LoadSavedCustomFrame(out string customError);
+                if (customColors == null)
+                {
+                    if (showStatus) StatusText.Text = "自定义画面存档读取失败：" + customError;
+                    return true;
+                }
+                bool customOk = await Task.Run(() => rgb.PlayFirmwareCustomFrame(customColors, persist: false));
+                if (showStatus)
+                {
+                    StatusText.Text = customOk ? "已下发自定义画面（未写入键盘闪存）" : "键盘未接受自定义画面";
+                }
+                return customOk;
+            }
             if (HidStreamerEffects.IsFirmware(mode))
             {
                 if (!await Task.Run(() => rgb.RestartMode(mode, persist: true)))
@@ -13379,6 +13456,7 @@ return;
                 if (independentHidPower && !started) return false;
                 if (!independentHidPower) rgb.ApplyBrightnessToDevice();
             }
+            if (LightingCatalog.IsUserEffectMode(mode)) rgb.SelectUserEffectMode(mode);
             rgb.KbHidMode = mode;
             rgb.SaveConfig();
             // 记住用户选的效果号：开机重放靠这条还原，否则只能回退到设备当前模式/单色常亮。
