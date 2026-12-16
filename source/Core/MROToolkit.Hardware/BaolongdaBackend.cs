@@ -348,7 +348,6 @@ internal sealed class BaolongdaBackend : IDisposable
 		return new MechrevoDeviceCapabilities
 		{
 			ProjectId = "Baolongda",
-			IsMechrevo = true,
 			ProfileAvailable = true,
 			TurboMode = true,
 			// ⭐⭐ 2026-10-16（"全部接入"第 1 步）：⭐ **LOGO 灯** ✅

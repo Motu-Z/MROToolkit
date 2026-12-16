@@ -36,8 +36,8 @@ internal static class Program
                 scale = double.Parse(a.Substring(8), CultureInfo.InvariantCulture);
         }
 
-        Assembly asm = typeof(MechrevoLite.Hardware.MechrevoHw).Assembly;
-        Type t = asm.GetType("MechrevoLite.BatteryLimitPanel", throwOnError: true);
+        Assembly asm = typeof(MROToolkit.Hardware.MechrevoHw).Assembly;
+        Type t = asm.GetType("MROToolkit.BatteryLimitPanel", throwOnError: true);
         object panel = Activator.CreateInstance(t, nonPublic: true);
         Control c = (Control)panel;
         c.Width = width - 12;

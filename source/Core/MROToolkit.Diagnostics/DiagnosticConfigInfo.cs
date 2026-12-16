@@ -759,7 +759,7 @@ internal static class DiagnosticConfigInfo
 		return (int)(((port & 0xFFu) << 8) | ((port >> 8) & 0xFFu));
 	}
 
-	private static void QueryServiceState(string serviceName, out uint state, out uint processId)
+	internal static void QueryServiceState(string serviceName, out uint state, out uint processId)
 	{
 		state = 0u;
 		processId = 0u;

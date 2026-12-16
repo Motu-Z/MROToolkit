@@ -63,6 +63,7 @@ public partial class LightEditorWindow : Window
         Func<string, string, int, int, int, bool, Task<bool>>? applyIntent = null)
     {
         InitializeComponent();
+        MROToolkit.Desktop.Services.EcTakeoverInteraction.Attach(this);
         bool keyboard = string.Equals(topic, LightingTopics.Keyboard, StringComparison.Ordinal);
         bool welcomeSupported = !keyboard || (!whiteBacklightOnly && WpfBackend.SupportsFirmwareWelcome);
         WelcomeAutoCheck.IsChecked = MROToolkit.AppConfig.Is("welcome_auto");

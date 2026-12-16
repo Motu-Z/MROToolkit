@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- task-41：机型分流只读探针（不引用 Core、不改 Core；用反射加载已构建的 MechrevoLite.Core.dll）。
+  <!-- task-41：机型分流只读探针（不引用 Core、不改 Core；用反射加载已构建的 MROToolkit.Core.dll）。
        用途：非管理员、只读地打印 MachineIdentity 事实 / BackendRouter 路由 / 规则矩阵自测。
        ⚠️ 只用于开发机取证；不参与 LM 打包。 -->
   <PropertyGroup>

@@ -8,8 +8,8 @@
 // 跑法：dotnet run --project tools\dev\bdprofile-selftest  （退出码 0 = 全过）
 
 using System;
-using MechrevoLite.Gpu;
-using MechrevoLite.Hardware;
+using MROToolkit.Gpu;
+using MROToolkit.Hardware;
 
 internal static class Program
 {

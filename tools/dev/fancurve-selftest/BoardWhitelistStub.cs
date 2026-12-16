@@ -1,4 +1,4 @@
-namespace MechrevoLite.Hardware;
+namespace MROToolkit.Hardware;
 
 // 自检只跑曲线/SMBIOS 无关逻辑，不引入 System.Management 依赖。
 internal static class BoardWhitelist

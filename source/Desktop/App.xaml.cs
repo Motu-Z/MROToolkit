@@ -218,10 +218,12 @@ public partial class App : Application
             try
             {
                 if (!MROToolkit.Desktop.Services.WpfBackend.IsTongfangFamily) return;
-                if (MROToolkit.Desktop.Services.WpfBackend.EcModeActive)
+                MROToolkit.Helpers.OfficialConsoleIsolation.DetectGcuServicesAtStartup();
+                bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
+                if (ecMode) MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
+                if (!MROToolkit.Helpers.OfficialConsoleIsolation.CanIsolate) return;
+                if (ecMode)
                 {
-                    // 开机就是 EC 模式：挂上"GCU 又起来了就再停一次"的守护（GCU 是手动服务，会被按需拉起）。
-                    MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
                     (bool ok, string detail) = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                     Logger.WriteLine("[official-console] 启动对齐(EC) ⇒ " + (ok ? "完成" : "未完全生效") + " · " + detail);
                 }

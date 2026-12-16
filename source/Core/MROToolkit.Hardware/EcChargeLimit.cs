@@ -831,21 +831,13 @@ internal static class EcChargeLimit
 
 	// 2026-11-16（已定）：30 系改为放开 EC 直写；10/16/20 系维持强制拦截。
 
-	// 判据选**安装器登记的 GCU 变体** HKLM\SOFTWARE\L-Mechrevo\GcuVariant —— 它直接编码代际
+	// 10/16/20 系按本地 EC 项目号 0x0740 识别，不再依赖已退役的 GCU 1020 变体。
 
-	// （Select-GcuPayload.ps1：'1020' = legacy 10/16/20-series、'30' = 30-series），随程序集持久化，
-
-	// 硬件没连上也能判，且与 GCU 载荷选择同源。
-
-	// ⛔ 不选 DgpuGenerationProbe：它只认 RTX 30/40/50（GTX 10/16 与 RTX 20 落 Gen30 或 Unknown），
-
-	//    既分不出 10/16/20 与 30，又会在「识别不出独显」的机器上误判。
-
-	// ⚠️ 读不到 / 变体不认识 / 注册表不可读 ⇒ 判**否**（不阻断）—— 天然关闭、零回归。
-
-	// ⚠️ 本判据**只读注册表**（⛔ 不写注册表），结果缓存一次。
+	// ⚠️ 读不到项目号 ⇒ 判否（不阻断）；未打开设备时本来也不会写入 EC。
 
 	private static int _legacyGenerationCache = -1;
+
+	private static int _legacyGenerationCachedProject = -2;
 
 
 
@@ -895,7 +887,7 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>本机是否属 10/16/20/30 系（GcuVariant 为 "1020" 或 "30"）—— 规则 B 的唯一判据。</summary>
+	/// <summary>本机是否属 10/16/20 系（EC 项目号 0x0740）—— 规则 B 的唯一判据。</summary>
 
 	internal static bool IsLegacyGenerationBlocked()
 
@@ -905,7 +897,9 @@ internal static class EcChargeLimit
 
 		{
 
-			if (_legacyGenerationCache >= 0)
+			int project = TongfangEcEvidence.ProjectId;
+
+			if (_legacyGenerationCache >= 0 && _legacyGenerationCachedProject == project)
 
 			{
 
@@ -913,17 +907,20 @@ internal static class EcChargeLimit
 
 			}
 
-			bool blocked = false;
+			if (_legacyGenerationCache >= 0)
 
-			string variant = null;
+			{
+
+				_legacyGenerationCache = -1;
+			}
+
+			bool blocked = false;
 
 			try
 
 			{
 
-				using Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\L-Mechrevo");
-
-				variant = key?.GetValue("GcuVariant") as string;
+				blocked = MachineIdentity.IsTongfang1020ProjectId(project);
 
 			}
 
@@ -931,23 +928,19 @@ internal static class EcChargeLimit
 
 			{
 
-				Logger.WriteLine("限充代系门控：读 GcuVariant 失败（按「不阻断」处理，零回归）：" + ex.Message);
+				Logger.WriteLine("限充代系门控：读取 EC 项目号失败（按「不阻断」处理）：" + ex.Message);
 
 			}
 
-			string family = GcuVariantFamily.Resolve(variant);
-
-			// 2026-11-16（已定）：30 系放开，只保留 10/16/20 系的强制拦截。
-
-			blocked = family == "1020";
-
 			_legacyGenerationCache = (blocked ? 1 : 0);
+
+			_legacyGenerationCachedProject = project;
 
 			if (blocked)
 
 			{
 
-				Logger.WriteLine($"限充代系门控：GcuVariant={family} 属 10/16/20 系 ⇒ EC 直写方式判为不可用（规则 B：可能损坏硬件，只保留 GCU 路；⛔ 未写任何寄存器/注册表）");
+				Logger.WriteLine("限充代系门控：EC 项目号属 10/16/20 系 ⇒ EC 直写方式判为不可用（可能损坏硬件；⛔ 未写任何寄存器/注册表）");
 
 			}
 
@@ -1255,7 +1248,7 @@ internal static class EcChargeLimit
 
 				//    （那由写后证据与可见文案承担），也不再拿未经证实的判据把可用机型挡在门外（无极限充滑块 ⇒ 恢复可用）。
 
-				// ⚠️ 仍然保留的真闸：IsLegacyGenerationBlocked()（10/16/20/30 系，可能损坏硬件，见上面）。
+				// ⚠️ 仍然保留的真闸：IsLegacyGenerationBlocked()（10/16/20 系，可能损坏硬件，见上面）。
 
 				//    ec_charge_limit=1 依旧作为逃生口放行。
 
@@ -2119,6 +2112,7 @@ internal static class EcChargeLimit
 	private static bool Write(nint handle, int address, byte value)
 
 	{
+		if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return false;
 
 		nint num = Marshal.AllocHGlobal(8);
 

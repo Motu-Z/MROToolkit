@@ -110,7 +110,9 @@ internal static class MechrevoBackendOrder
         new MechrevoBackendProbe(MechrevoBackendKind.XingyaoPmc, () => MechrevoHw.GcuBackendMarker),
         new MechrevoBackendProbe(MechrevoBackendKind.NucUmiLocal, () => MechrevoHw.GcuBackendMarker),
         new MechrevoBackendProbe(MechrevoBackendKind.Ip3Wmi, () => Ip3Wmi.TryCreate(BackendRouter.LastDecision?.Identity)),
-		new MechrevoBackendProbe(MechrevoBackendKind.TongfangEc, () => TongfangEcMarker),
+		new MechrevoBackendProbe(MechrevoBackendKind.TongfangEc, () =>
+			BackendRouter.LastDecision?.Identity is { Tongfang1020Family: true, Tongfang1020EcReady: false }
+				? null : TongfangEcMarker),
 	};
 
 	/// <summary>

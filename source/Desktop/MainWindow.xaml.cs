@@ -125,6 +125,8 @@ public partial class MainWindow : Window
     internal MainWindow(OriginalStyleWindow? owner = null, BackendProbe? probe = null)
     {
         InitializeComponent();
+        EcTakeoverInteraction.Attach(ControlPages);
+        EcTakeoverInteraction.AttachBadge(this, EcReadOnlyBadge);
         UpdateNavItems();
         MROToolkit.Desktop.Services.WindowWorkAreaPolicy.ClampOnLoaded(this);
         EnsureHomeView();

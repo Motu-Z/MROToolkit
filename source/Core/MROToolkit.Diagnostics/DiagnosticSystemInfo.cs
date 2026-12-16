@@ -307,12 +307,6 @@ internal static class DiagnosticSystemInfo
 		handler.AppendLiteral("项目 ID: ");
 		handler.AppendFormatted(Or(mechrevoDeviceCapabilities.ProjectId));
 		stringBuilder8.AppendLine(ref handler);
-		stringBuilder = sb;
-		StringBuilder stringBuilder9 = stringBuilder;
-		handler = new StringBuilder.AppendInterpolatedStringHandler(13, 1, stringBuilder);
-		handler.AppendLiteral("奥驰是否识别为机械革命: ");
-		handler.AppendFormatted(YesNo(mechrevoDeviceCapabilities.IsMechrevo));
-		stringBuilder9.AppendLine(ref handler);
 		sb.AppendLine();
 	}
 

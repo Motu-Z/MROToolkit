@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="..\..\..\source\PawnIO\PawnIOWrapper.cs" Link="PawnIOWrapper.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\EcPortIo.cs" Link="EcPortIo.cs" />
+    <Compile Include="..\..\..\source\Core\PawnIO\PawnIOWrapper.cs" Link="PawnIOWrapper.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\EcPortIo.cs" Link="EcPortIo.cs" />
   </ItemGroup>
 </Project>

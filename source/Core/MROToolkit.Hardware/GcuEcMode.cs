@@ -10,8 +10,6 @@ public static class GcuEcMode
 {
     private const string DirectKey = "gcu_ec_direct";
     private static int _active;
-    // GCU 服务装没装只问一次：判默认路由用；装/卸后在下次启动自然刷新。
-    private static int _gcuServiceInstalled = -1;
 
     /// <summary>运行时已进入 EC 后端。</summary>
     public static bool IsRuntimeActive =>
@@ -21,32 +19,8 @@ public static class GcuEcMode
     public static bool IsDirectConfigured =>
         MROToolkit.AppConfig.Get(DirectKey, 0) != 0;
 
-    /// <summary>本机登记了 GCU 服务（GCUBridge / GCUService 任一；只读一份缓存）。</summary>
-    /// <para>只认服务注册表本身，不看 ItemSupport 之类的历史快照：移除 GCU 后快照可能还留着，</para>
-    /// <para>会让「没装 GCU 就默认 EC」判不出来。</para>
-    private static bool GcuServiceInstalled
-    {
-        get
-        {
-            int cached = System.Threading.Volatile.Read(ref _gcuServiceInstalled);
-            if (cached >= 0)
-            {
-                return cached == 1;
-            }
-            bool installed;
-            try
-            {
-                installed = GcuServiceKeyExists("GCUBridge") || GcuServiceKeyExists("GCUService");
-            }
-            catch (Exception)
-            {
-                // 判不出来就当装了，维持旧行为。
-                installed = true;
-            }
-            System.Threading.Volatile.Write(ref _gcuServiceInstalled, installed ? 1 : 0);
-            return installed;
-        }
-    }
+    private static bool GcuServiceInstalled => Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUBridge")
+        || Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUService");
 
     /// <summary>本机是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
     private static bool MachineNeedsNoGcu()
@@ -93,19 +67,38 @@ public static class GcuEcMode
     public static void MarkActive()
     {
         System.Threading.Volatile.Write(ref _active, 1);
+        Helpers.OfficialConsoleIsolation.NotifyEcTakeoverStateChanged();
         // EC 模式下把「GCU 又起来了」的守护一并挂上（开机就是 EC 模式时也走这里）。
         RefreshIsolationGuard();
     }
 
-    public static void ClearActive() => System.Threading.Volatile.Write(ref _active, 0);
+    public static void ClearActive()
+    {
+        System.Threading.Volatile.Write(ref _active, 0);
+        Helpers.OfficialConsoleIsolation.NotifyEcTakeoverStateChanged();
+    }
 
     internal static bool ShouldOfferGcuImport(MechrevoHw? hw) => hw != null
         && !hw.IsIp3Mold
         && hw.ActiveBackend != MechrevoBackendKind.Baolongda
         && hw.ActiveBackend != MechrevoBackendKind.LegacyMifs
+        && !hw.IsTongfang1020EcLocal
+        && !IsTongfang1020Machine()
         && !hw.SmuCustomApu
         && !hw.IsNucUmiFamily
         && !MechrevoHw.IsGcuServiceInstalled;
+
+    private static bool IsTongfang1020Machine()
+    {
+        try
+        {
+            return BackendRouter.CurrentIdentity.Tongfang1020Family;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static int _connectRetrySuppressed;
 
@@ -152,23 +145,22 @@ public static class GcuEcMode
 
     private static (bool Ok, string Detail) SetMode(bool ecMode)
     {
+        if (!Helpers.OfficialConsoleIsolation.Available)
+            return (false, "此机型不支持切换控制模式");
         try
         {
             if (ecMode)
             {
                 // 先停 GCU 服务端，避免它继续覆盖 EC；⭐ 停完必须核实，停不掉要如实说明。
-                (bool gcuStopped, string stopDetail) = StopGcuNow();
                 MarkActive();
                 MROToolkit.AppConfig.Remove("gcu_ec_experiment");
                 MROToolkit.AppConfig.Set(DirectKey, 1);
                 MROToolkit.AppConfig.Flush();
                 IteLightingLocal.RefreshFromHid();
                 // EC 模式下 GCU 服务停机并把启动类型改为禁用，开机不再自启。
-                try { System.ValueTuple<bool, string> pause = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation(); Logger.WriteLine("[gcu-svc] 切 EC 模式 ⇒ " + pause.Item2); } catch { }
+                var takeover = Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                 try { bool notify = GcuEcExperimental.TryEnableHotkeyNotify(); Logger.WriteLine("[hotkey] 切 EC 模式 ⇒ AP 位调用结果=" + notify); } catch { }
-                return (true, "已切换 EC 控制模式：" + (gcuStopped
-                    ? "GCUService/GCUBridge 已停止"
-                    : "⚠️ GCU 仍在运行（" + stopDetail + "），后台守护每 8 秒会再停一次"));
+                return (true, "已切换 EC 控制模式 · " + takeover.Detail);
             }
 
             ClearActive();
@@ -209,7 +201,7 @@ public static class GcuEcMode
     /// 停 GCU 服务/进程并**核实**：sc 停服务（服务名可能不存在，返回码记进日志）→ taskkill 补刀 → 复查进程。
     /// <para>⛔ 不再像旧实现那样"发完命令就当成功"：GCU 是手动启动的服务，会被别的程序按需拉起。</para>
     /// </summary>
-    private static (bool Ok, string Detail) StopGcuNow()
+    internal static (bool Ok, string Detail) StopGcuNow()
     {
         List<string> steps = new();
         steps.Add("sc stop GCUBridge=" + RunCapture("sc", "stop GCUBridge").Code);
@@ -262,9 +254,9 @@ public static class GcuEcMode
     {
         lock (GuardLock)
         {
-            bool tongfang = BackendRouter.CurrentIdentity.TongfangFamily;
-            bool ec = tongfang && IsEcMode;
-            if (!ec && (!tongfang || !Helpers.OfficialConsoleIsolation.IsIsolated))
+            bool ec = IsEcMode;
+            if (!Helpers.OfficialConsoleIsolation.CanIsolate || Helpers.OfficialConsoleIsolation.EcTakeoverChanging
+                || (ec ? !Helpers.OfficialConsoleIsolation.EcTakeoverRequested : !Helpers.OfficialConsoleIsolation.IsIsolated))
             {
                 StopGcuGuard();
                 return;
@@ -292,6 +284,12 @@ public static class GcuEcMode
         }
     }
 
+    internal static void StopIsolationGuard()
+    {
+        StopGcuGuard();
+        Helpers.OfficialConsoleIsolation.StopGuard();
+    }
+
     internal static int GuardDelay(bool fast, bool onBattery) => fast ? 8000 : onBattery ? 60000 : 30000;
 
     private static void ScheduleGuard()
@@ -308,8 +306,7 @@ public static class GcuEcMode
             try
             {
                 var found = Helpers.OfficialConsoleIsolation.ProbeConsoleProcesses(_guardEc);
-                if (_guardEc && found.Gcu && Environment.TickCount64 < _fastUntil) StopGcuNow();
-                if (!found.Ui && !found.Gcu) return;
+                if (!found.Ui && !found.Gcu && !(_guardEc && Helpers.OfficialConsoleIsolation.EcReadOnly)) return;
                 var result = _guardEc ? Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation()
                     : Helpers.OfficialConsoleIsolation.EnsureGcuModeUiIsolation();
                 if (result.Detail.Length > 0) Logger.WriteLine("[official-console] " + result.Detail);
@@ -324,7 +321,8 @@ public static class GcuEcMode
 
     internal static bool StartConfiguredServices()
     {
-        if (IsEcMode || !GcuServiceInstalled || !BackendRouter.CurrentIdentity.TongfangFamily) return false;
+        MachineIdentity identity = BackendRouter.CurrentIdentity;
+        if (IsEcMode || !identity.TongfangFamily || identity.Tongfang1020Family || !GcuServiceInstalled) return false;
         var restored = MROToolkit.Helpers.OfficialConsoleIsolation.ResumeGcuServicesForEcMode();
         Logger.WriteLine("[gcu-svc] 服务启动类型恢复：" + restored.Detail);
         bool autoStartReady = restored.Ok;
@@ -333,7 +331,7 @@ public static class GcuEcMode
 
         foreach (string name in new[] { "GCUService", "GCUBridge" })
         {
-            if (!GcuServiceKeyExists(name)) continue;
+            if (!Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup(name)) continue;
             if (explicitGcu)
             {
                 using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(

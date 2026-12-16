@@ -93,6 +93,7 @@ public partial class FanCurveWindow : Window
         _wideInline = wideInline;
         _profileOnly = profileOnly;
         InitializeComponent();
+        MROToolkit.Desktop.Services.EcTakeoverInteraction.Attach(this);
         OpenEditors.Add(new WeakReference<FanCurveWindow>(this));
         _modeId = modeId;
         try

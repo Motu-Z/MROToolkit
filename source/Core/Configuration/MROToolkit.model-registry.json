@@ -25,7 +25,9 @@
       "gpuModeSwitch": "none",
       "gpuHotSwap": "none",
       "igpuOnly": "none",
-      "customMode": "local"
+      "customMode": "local",
+      "chargeLimit": "none",
+      "controlMode": "none"
     },
     "tongfang.ec.core": {
       "chargeLimit": { "channel": "ec", "params": { "upper": "0x7B9", "lower": "0x7D0", "gate": "0x7C3", "romId": "0x770", "effect": "0x742" } },

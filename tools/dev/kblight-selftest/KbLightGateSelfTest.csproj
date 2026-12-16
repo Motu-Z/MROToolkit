@@ -10,18 +10,18 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\LightingState.cs" Link="LightingState.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\LightingIdleAction.cs" Link="LightingIdleAction.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\KeyboardLightingPlan.cs" Link="KeyboardLightingPlan.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingState.cs" Link="LightingState.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingIdleAction.cs" Link="LightingIdleAction.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\KeyboardLightingPlan.cs" Link="KeyboardLightingPlan.cs" />
     <!-- 2026-10-19（运行时自校准）：纯数据/纯函数 ⇒ 可离线断言（不碰硬件） -->
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\KeyboardLightingCalibration.cs" Link="KeyboardLightingCalibration.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\LightingChannelRouting.cs" Link="LightingChannelRouting.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\LightingIdleTimerPolicy.cs" Link="LightingIdleTimerPolicy.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\PowerBroadcastPolicy.cs" Link="PowerBroadcastPolicy.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\ChargeModePolicy.cs" Link="ChargeModePolicy.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\CrashLogPolicy.cs" Link="CrashLogPolicy.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\FanRingFraction.cs" Link="FanRingFraction.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\CpuCoRange.cs" Link="CpuCoRange.cs" />
-    <Compile Include="..\..\..\source\PawnIO\CpuCodeName.cs" Link="CpuCodeName.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\KeyboardLightingCalibration.cs" Link="KeyboardLightingCalibration.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingChannelRouting.cs" Link="LightingChannelRouting.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingIdleTimerPolicy.cs" Link="LightingIdleTimerPolicy.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\PowerBroadcastPolicy.cs" Link="PowerBroadcastPolicy.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\ChargeModePolicy.cs" Link="ChargeModePolicy.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\CrashLogPolicy.cs" Link="CrashLogPolicy.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\FanRingFraction.cs" Link="FanRingFraction.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\CpuCoRange.cs" Link="CpuCoRange.cs" />
+    <Compile Include="..\..\..\source\Core\PawnIO\CpuCodeName.cs" Link="CpuCodeName.cs" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using MechrevoLite.Hardware;
+using MROToolkit.Hardware;
 
 /// <summary>
 /// 轮播采样器：按固定间隔**只读** EC（0x78C / 0x767 / 0x769 / 0x76A / 0x76B），记录颜色变化的时间点，

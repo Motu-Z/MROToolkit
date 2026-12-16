@@ -137,7 +137,6 @@ public static class BranchConvergenceMap
 		yield return new BranchSite("A3", BranchArea.IdentitySources, "MechrevoDeviceCapabilities.cs:256", BranchDisposition.IdentityLayer, "T3", "BIOS_PROJECT_ID 仅作佐证，绝不参与 F3 支持判定（身份只由 EC 决定）。");
 		yield return new BranchSite("A4", BranchArea.IdentitySources, "AppConfig.cs:279-294", BranchDisposition.IdentityLayer, "T1", "WMI Win32_ComputerSystem.Model 用于兼容旧谓词；不作为矩阵判据。");
 		yield return new BranchSite("A5", BranchArea.IdentitySources, "AppConfig.cs:304-336", BranchDisposition.IdentityLayer, "T1", "WMI BIOS 版本解析；Mechrevo 三段串刻意不拆。");
-		yield return new BranchSite("A6", BranchArea.IdentitySources, "MechrevoDeviceCapabilities.cs:349-351", BranchDisposition.IdentityLayer, "T1", "品牌门 IsMechrevo 仅诊断用途，无启动门控消费点。");
 		yield return new BranchSite("A7", BranchArea.IdentitySources, "MechrevoDeviceCapabilities.cs:303-332", BranchDisposition.IdentityLayer, "T1", "Logo light 注册表布局探测（诊断/能力佐证）。");
 		yield return new BranchSite("A8", BranchArea.IdentitySources, "EcChargeLimit.cs:46-48,166-198", BranchDisposition.IdentityLayer, "T7", "EC 读取探针（唯一获批 EC 写路径的同句柄事务读回）；不是身份判据。");
 	}

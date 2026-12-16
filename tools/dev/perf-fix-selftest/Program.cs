@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using MechrevoLite.Mode;
+using MROToolkit.Mode;
 
 internal static class Program
 {
@@ -16,6 +16,7 @@ internal static class Program
 		CheckPl4NotLoweredWhenAlreadyAbove();
 		CheckNoChangeWhenValid();
 		CheckUnknownIgnored();
+		CheckCustomPl4Headroom();
 		// ⭐⭐ 2026-10-19（本机：「是持续功耗时间（STAPM time）」）：
 		//   C1 = 显示/下发**同一判据**：宝龙达 && 30 系 && SMU 可用；
 		//   C2 = 规划器只在判据为真时生成 `SmuStapmTimeSeconds`（未设置/不可用 ⇒ 不生成，旧行为）。
@@ -26,12 +27,16 @@ internal static class Program
 		//   WJ = 规划器对 Wujie 纯本机路径：不含 GCU 模式/固件档/GCU 风扇曲线步骤，只含本机 SMU(PL) 步骤。
 		CheckWujiePlannerSkipsGcuModeSteps();
 		CheckPlannerEmitsStapmTimeWindowOnlyWhenSmuUsable();
+		CheckEcDirectSystemSettingsPlan();
 		// ⭐⭐ 2026-10-19（本机 UI 顺序 + FPPT 结论）：
 		//   C3a = 步骤顺序与 UI 行顺序一致：PL1 → PL2 → SmuStapmTimeSeconds → CpuTccOffset；
 		//   C3b = **没有**独立 FPPT 字段（fast limit 就是 fPPT，PL2 已在写它）⇒ 不重复加行。
 		CheckSmuPowerRowOrderAndNoIndependentFppt();
 		CheckPlannerEmitsGpuOverclockOnFirmwareSlotForBaolongda();
 		CheckPlannerKeepsGcuStepsUnchanged();
+		CheckSharedProfileUsesBuiltInMode();
+		CheckTongfang1020LocalProfilePlan();
+		CheckLinkedGpuPower();
 		// ⭐⭐ 2026-11-13（本机：「宝龙达声明支持，强冷走自己路」）：
 		//   F = 强冷步骤只看声明出来的能力位（不再有 `|| UsesBaolongda` 兜底）：
 		//       声明支持 + 档里配了值 ⇒ 生成；声明不支持 ⇒ 不生成。
@@ -46,6 +51,141 @@ internal static class Program
 		CheckLocalApplyGateForBaolongdaCustom();
 		Console.WriteLine(_fail == 0 ? "ALL OK" : $"{_fail} FAILED");
 		return (_fail == 0) ? 0 : 1;
+	}
+
+	private static void CheckTongfang1020LocalProfilePlan()
+	{
+		var settings = new PerfModeSettings
+		{
+			Pl1 = 55,
+			Pl2 = 65,
+			Pl4 = 85,
+			CpuFanDuty = Enumerable.Repeat(60, 16).ToArray()
+		};
+		var mode = new PerfModeDefinition("custom1", PerfModeKind.Custom, null, settings);
+		var caps = new PerfModeCapabilities
+		{
+			SupportsFirmwareSlot = false,
+			SupportsWmiPowerFields = true,
+			SupportsLocalEcPowerLimits = true,
+			SupportsFivePointFanCurve = true,
+			SupportsPl1 = true,
+			SupportsPl2 = true,
+			SupportsPl4 = true,
+			SupportsFanCurve = true
+		};
+		var steps = PerfModeApplyPlanner.Build(mode, new FirmwareSlotPlan(0, true, "test"), caps);
+		Expect("10/20 local custom skips firmware slot",
+			steps.All(step => step.Kind != PerfApplyStepKind.SwitchFirmwareSlot));
+		Expect("10/20 local custom writes PL1/PL2/PL4",
+			new[] { "PL1", "PL2", "PL4" }.All(key => steps.Any(step => step.WireKey == key)));
+		Expect("10/20 local custom writes five-point fan curve once",
+			steps.Count(step => step.Kind == PerfApplyStepKind.WriteFanCurve) == 1);
+		var shared = PerfModeApplyPlanner.BuildSharedBuiltIn(
+			new PerfModeDefinition("turbo", PerfModeKind.Turbo, null, settings), caps);
+		Expect("10/20 built-in shared profile switches mode then writes local parameters",
+			shared[0].Kind == PerfApplyStepKind.SwitchBuiltIn
+			&& shared.Any(step => step.WireKey == "PL4")
+			&& shared.Any(step => step.Kind == PerfApplyStepKind.WriteFanCurve));
+		var defaultBuiltIn = new PerfModeDefinition("balanced", PerfModeKind.Balanced, null, settings);
+		var defaultSteps = PerfModeApplyPlanner.Build(defaultBuiltIn, null, caps);
+		Expect("10/20 unbound built-in skips custom power and fan steps",
+			defaultSteps.All(step => step.WireKey is not ("PL1" or "PL2" or "PL4"))
+			&& defaultSteps.All(step => step.Kind != PerfApplyStepKind.WriteFanCurve));
+	}
+
+	private static void CheckLinkedGpuPower()
+	{
+		var budget = new GpuPowerBudget(115, 140);
+		Expect("GPU and DB trade watts in both directions", budget.DbForGpu(130) == 10 && budget.GpuForDb(20) == 120);
+		Expect("GPU plus DB cannot exceed maximum", budget.Resolve(130, 25, true) == (130, 10));
+		Expect("Disabling DB preserves the selected GPU power", budget.Resolve(130, 10, false) == (130, 0));
+		Expect("Maximum GPU power leaves zero DB", budget.Resolve(140, 25, true) == (140, 0));
+		Expect("Older DB-only settings retain their allocation", budget.Resolve(null, 20, true) == (120, 20));
+		Expect("Absent legacy GPU and DB values use base power", budget.Resolve(null, null, false) == (115, 0));
+
+		var mode = new PerfModeDefinition("custom1", PerfModeKind.Custom, null, new PerfModeSettings
+		{
+			GpuTgp = 130,
+			GpuDynamicBoost = 10,
+			GpuDynamicBoostOn = true,
+			GpuOverclockOn = true
+		});
+		var slot = new FirmwareSlotPlan(0, true, "test");
+		var caps = PerfModeCapabilities.All with { UsesLinkedGpuPower = true };
+		var steps = PerfModeApplyPlanner.Build(mode, slot, caps);
+		Expect("Linked GPU power replaces individual GCU writes",
+			steps.Count(step => step.Kind == PerfApplyStepKind.ApplyLinkedGpuPower) == 1
+			&& steps.All(step => step.WireKey is not ("GpuConfigurableTGPTarget" or "GpuDynamicBoost" or "GpuDynamicBoostSwitch")));
+		Expect("Linked GPU power runs after clock offsets", steps.ToList().FindIndex(step => step.Kind == PerfApplyStepKind.ApplyLinkedGpuPower)
+			> steps.ToList().FindIndex(step => step.Kind == PerfApplyStepKind.ApplyGpuOverclock));
+		var shared = new PerfModeDefinition("turbo", PerfModeKind.Turbo, null, mode.Settings with { GpuOverclockOn = false });
+		Expect("Shared built-in profile applies linked power with overclock off",
+			PerfModeApplyPlanner.BuildSharedBuiltIn(shared, caps).Any(step => step.Kind == PerfApplyStepKind.ApplyLinkedGpuPower));
+		Expect("Switching to a cached slot still restores linked GPU power",
+			PerfModeApplyPlanner.Build(mode, slot with { NeedsParameterWrite = false }, caps)
+				.Any(step => step.Kind == PerfApplyStepKind.ApplyLinkedGpuPower));
+		Expect("Other backends keep individual GCU fields",
+			PerfModeApplyPlanner.Build(mode, slot, PerfModeCapabilities.All).Any(step => step.WireKey == "GpuDynamicBoost"));
+	}
+
+	private static void CheckEcDirectSystemSettingsPlan()
+	{
+		var settings = new PerfModeSettings
+		{
+			PowerPlanGuid = "11111111-2222-3333-4444-555555555555",
+			WindowsPowerMode = 2,
+			CpuBoost = 6,
+			ProcessorMaxFreqAc = 4200,
+			ProcessorMaxFreqDc = 2800
+		};
+		var steps = PerfModeApplyPlanner.BuildSystemSettings(settings);
+		Expect("EC custom applies selected power plan", steps[0].Kind == PerfApplyStepKind.ApplyPowerPlan
+			&& steps[0].Value == settings.PowerPlanGuid);
+		Expect("EC custom applies CPU boost after the plan", steps.Any(step =>
+			step.Kind == PerfApplyStepKind.ApplyCpuBoost && step.Number == 6
+			&& step.Curve is { Length: 1 } dc && dc[0] == 6));
+		Expect("EC custom applies AC/DC maximum frequencies", steps.Any(step =>
+			step.Kind == PerfApplyStepKind.ApplyProcessorMaxFreq && step.Number == 4200
+			&& step.Curve is { Length: 1 } dc && dc[0] == 2800));
+		Expect("Custom power plan takes precedence over Windows overlay mode",
+			steps.All(step => step.Kind != PerfApplyStepKind.ApplyPowerOverlay));
+	}
+
+	private static void CheckSharedProfileUsesBuiltInMode()
+	{
+		var settings = new PerfModeSettings
+		{
+			Pl1 = 65, Pl2 = 80, Pl4 = 100,
+			CpuFanDuty = Enumerable.Repeat(50, 16).ToArray(),
+			GpuTgp = 115,
+			GpuDynamicBoostOn = true,
+			GpuDynamicBoost = 25,
+			CpuBoost = 2
+		};
+		var caps = new PerfModeCapabilities
+		{
+			SupportsFirmwareSlot = true,
+			SupportsPl1 = true, SupportsPl2 = true, SupportsPl4 = true,
+			SupportsTgp = true, SupportsDynamicBoost = true,
+			SupportsFanCurve = true
+		};
+		foreach (var kind in new[] { PerfModeKind.Silent, PerfModeKind.Balanced, PerfModeKind.Turbo })
+		{
+			var mode = new PerfModeDefinition(PerfModeDefinition.BuiltInId(kind), kind, null, settings);
+			var steps = PerfModeApplyPlanner.BuildSharedBuiltIn(mode, caps);
+			var unboundSteps = PerfModeApplyPlanner.Build(mode, null, caps);
+			Expect($"Shared {kind} switches to its own mode", steps[0].Kind == PerfApplyStepKind.SwitchBuiltIn && steps[0].Number == (int)kind);
+			Expect($"Shared {kind} skips the custom slot", steps.All(step => step.Kind != PerfApplyStepKind.SwitchFirmwareSlot));
+			Expect($"Shared {kind} applies power, fan and system settings",
+				new[] { "PL1", "PL2", "PL4", "GpuConfigurableTGPTarget", "GpuDynamicBoost" }
+					.All(key => steps.Any(step => step.WireKey == key))
+				&& steps.Any(step => step.Kind == PerfApplyStepKind.WriteFanCurve)
+				&& steps.Any(step => step.Kind == PerfApplyStepKind.ApplyCpuBoost));
+			Expect($"Unbound {kind} skips custom power and fan steps",
+				unboundSteps.All(step => step.WireKey is not ("PL1" or "PL2" or "PL4"))
+				&& unboundSteps.All(step => step.Kind != PerfApplyStepKind.WriteFanCurve));
+		}
 	}
 
 	private static void CheckPl1LoweredWhenPl2Lowered()
@@ -132,6 +272,16 @@ internal static class Program
 		Expect("A7 no changes", changes.Count == 0);
 	}
 
+	private static void CheckCustomPl4Headroom()
+	{
+		Expect("AMD custom PL4 can equal PL2", PowerLimitOrder.CustomPl4HeadroomWatts(isAmd: true) == 0);
+		Expect("Intel custom PL4 keeps 20 W headroom", PowerLimitOrder.CustomPl4HeadroomWatts(isAmd: false) == 20);
+
+		bool ok = PowerLimitOrder.TryLink(null, 80, 80, 80, R(5, 120), R(5, 150), R(5, 200),
+			out int? p1, out int? p2, out int? p4, out IReadOnlyList<PowerLimitOrder.Change> changes, out _);
+		Expect("Equal custom PL values survive normalization", ok && p1 == 80 && p2 == 80 && p4 == 80 && changes.Count == 0);
+	}
+
 	private static void CheckWujieApuSmuPredicate()
 	{
 		// D1：无界 APU + SMU 可用 ⇒ 允许 SMU 自定义（新分支）
@@ -165,7 +315,20 @@ internal static class Program
 		Expect("WJ3 no GCU fan-curve steps", steps.All((PerfApplyStep s) => s.Kind != PerfApplyStepKind.WriteFanCurve));
 		// WJ4：即使路由被当成本内置档（routeOverride=BuiltIn，例如选档路径误传），Wujie 也**不生成** GCU 模式步 ✅
 		IReadOnlyList<PerfApplyStep> builtInSteps = PerfModeApplyPlanner.Build(mode, null, caps, includeSwitch: true, PerfModeRoute.BuiltIn);
-		Expect("WJ4 wujie never emits GCU SwitchBuiltIn", builtInSteps.All((PerfApplyStep s) => s.Kind != PerfApplyStepKind.SwitchBuiltIn && s.Kind != PerfApplyStepKind.SwitchTurboSubMode));
+		Expect("WJ4 software custom omits hardware mode switch", builtInSteps.All(s => s.Kind != PerfApplyStepKind.SwitchBuiltIn && s.Kind != PerfApplyStepKind.SwitchTurboSubMode));
+
+		var gcuCaps = caps with { KeepBuiltInModeSwitch = true };
+		foreach (var kind in new[] { PerfModeKind.Silent, PerfModeKind.Balanced, PerfModeKind.Turbo })
+		{
+			var builtIn = new PerfModeDefinition(PerfModeDefinition.BuiltInId(kind), kind, null, PerfModeSettings.Default);
+			var gcuSteps = PerfModeApplyPlanner.Build(builtIn, null, gcuCaps, includeSwitch: true);
+			Expect($"WJ GCU {kind} requests hardware mode readback",
+				gcuSteps.Any(s => s.Kind == PerfApplyStepKind.SwitchBuiltIn && s.Number == (int)kind && s.Verify == PerfApplyVerify.ModeReadback));
+		}
+
+		var customInGcu = PerfModeApplyPlanner.Build(mode, null, gcuCaps, includeSwitch: true, PerfModeRoute.BuiltIn);
+		Expect("WJ GCU software custom does not emit a hardware mode switch",
+			customInGcu.All(s => s.Kind != PerfApplyStepKind.SwitchBuiltIn && s.Kind != PerfApplyStepKind.SwitchFirmwareSlot));
 	}
 	private static void CheckSmuPowerRoutePredicate()
 	{
@@ -280,33 +443,33 @@ internal static class Program
 		//   H1 = 灯带/Logo/铰链（0x7000~0x7002）永远不是键盘候选（打分 0）；
 		//   H2 = 单键键盘（0x6000~0x600B）在任何报告长度组合下都压过灯带设备（不靠枚举顺序）；
 		//   H3 = 判据判据：只有 0xFF03 / 接口 1 这类控制接口才算候选。
-		Expect("H1 lightbar 7001 excluded", MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 65, 9) == 0,
-			MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 65, 9));
-		Expect("H1 logo 7000 excluded", MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7000, 0xFF03, 1, 65, 9) == 0,
-			MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7000, 0xFF03, 1, 65, 9));
-		Expect("H1 hinge 7002 excluded", MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7002, 0xFF03, 1, 65, 9) == 0,
-			MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7002, 0xFF03, 1, 65, 9));
+		Expect("H1 lightbar 7001 excluded", MROToolkit.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 65, 9) == 0,
+			MROToolkit.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 65, 9));
+		Expect("H1 logo 7000 excluded", MROToolkit.Hardware.HidKeyboardScoring.Score(0x7000, 0xFF03, 1, 65, 9) == 0,
+			MROToolkit.Hardware.HidKeyboardScoring.Score(0x7000, 0xFF03, 1, 65, 9));
+		Expect("H1 hinge 7002 excluded", MROToolkit.Hardware.HidKeyboardScoring.Score(0x7002, 0xFF03, 1, 65, 9) == 0,
+			MROToolkit.Hardware.HidKeyboardScoring.Score(0x7002, 0xFF03, 1, 65, 9));
 
-		int keyboardBest = MechrevoLite.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 65, 9);
-		int keyboardPlain = MechrevoLite.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 0, 0);
+		int keyboardBest = MROToolkit.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 65, 9);
+		int keyboardPlain = MROToolkit.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 0, 0);
 		Expect("H2 keyboard candidate usable", keyboardPlain > 0, keyboardPlain);
 		Expect("H2 keyboard beats bare lightbar", keyboardPlain > 0, keyboardPlain);
 		Expect("H2 keyboard scores above every lightbar length combo",
-			keyboardPlain > MechrevoLite.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 0, 0), keyboardPlain);
+			keyboardPlain > MROToolkit.Hardware.HidKeyboardScoring.Score(0x7001, 0xFF03, 1, 0, 0), keyboardPlain);
 		Expect("H2 per-key range 0x6000..0x600B", keyboardBest > 0
-			&& MechrevoLite.Hardware.HidKeyboardScoring.Score(0x6000, 0xFF03, 1, 0, 0) > 0
-			&& MechrevoLite.Hardware.HidKeyboardScoring.Score(0x600A, 0xFF03, 1, 0, 0) > 0, keyboardBest);
+			&& MROToolkit.Hardware.HidKeyboardScoring.Score(0x6000, 0xFF03, 1, 0, 0) > 0
+			&& MROToolkit.Hardware.HidKeyboardScoring.Score(0x600A, 0xFF03, 1, 0, 0) > 0, keyboardBest);
 		Expect("H2 keyboard above four-zone keyboard",
-			MechrevoLite.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 0, 0)
-			> MechrevoLite.Hardware.HidKeyboardScoring.Score(0xCE00, 0xFF03, 1, 0, 0));
-		Expect("H3 non-control interface scores 0", MechrevoLite.Hardware.HidKeyboardScoring.Score(0x600B, 0x0001, 0, 8, 0) == 0);
-		Expect("H3 per-key predicate", MechrevoLite.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x6000)
-			&& MechrevoLite.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x600B)
-			&& !MechrevoLite.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x7001));
-		Expect("H3 auxiliary predicate", MechrevoLite.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7001)
-			&& MechrevoLite.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7000)
-			&& MechrevoLite.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7002)
-			&& !MechrevoLite.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x600B));
+			MROToolkit.Hardware.HidKeyboardScoring.Score(0x600B, 0xFF03, 1, 0, 0)
+			> MROToolkit.Hardware.HidKeyboardScoring.Score(0xCE00, 0xFF03, 1, 0, 0));
+		Expect("H3 non-control interface scores 0", MROToolkit.Hardware.HidKeyboardScoring.Score(0x600B, 0x0001, 0, 8, 0) == 0);
+		Expect("H3 per-key predicate", MROToolkit.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x6000)
+			&& MROToolkit.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x600B)
+			&& !MROToolkit.Hardware.HidKeyboardScoring.IsPerKeyKeyboard(0x7001));
+		Expect("H3 auxiliary predicate", MROToolkit.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7001)
+			&& MROToolkit.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7000)
+			&& MROToolkit.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x7002)
+			&& !MROToolkit.Hardware.HidKeyboardScoring.IsLightingAuxiliary(0x600B));
 	}
 
 	private static void CheckPlannerFanBoostFollowsDeclaration()
@@ -368,6 +531,14 @@ internal static class Program
 			GpuMemoryOffset = 200
 		};
 		PerfModeDefinition mode = new PerfModeDefinition("custom1", PerfModeKind.Custom, null, settings);
+		IReadOnlyList<PerfApplyStep> modeSwitchSteps = PerfModeApplyPlanner.Build(
+			mode, new FirmwareSlotPlan(0, NeedsParameterWrite: true, "test"), caps, includeSwitch: true);
+		Expect("B0 custom route remains FirmwareSlot", mode.Route == PerfModeRoute.FirmwareSlot, mode.Route);
+		Expect("B0 baolongda custom does not switch built-in", !modeSwitchSteps.Any(s => s.Kind == PerfApplyStepKind.SwitchBuiltIn));
+		Expect("B0 unsupported custom slot is skipped", !modeSwitchSteps.Any(s => s.Kind == PerfApplyStepKind.SwitchFirmwareSlot));
+		PerfModeDefinition builtIn = new PerfModeDefinition("balanced", PerfModeKind.Balanced, null, settings);
+		IReadOnlyList<PerfApplyStep> builtInSteps = PerfModeApplyPlanner.Build(builtIn, null, caps, includeSwitch: true);
+		Expect("B0 builtin route retains built-in switch", builtInSteps.Any(s => s.Kind == PerfApplyStepKind.SwitchBuiltIn));
 		IReadOnlyList<PerfApplyStep> steps = PerfModeApplyPlanner.Build(mode, new FirmwareSlotPlan(0, NeedsParameterWrite: true, "test"), caps, includeSwitch: false);
 		PerfApplyStep? oc = steps.FirstOrDefault((PerfApplyStep s) => s.Kind == PerfApplyStepKind.ApplyGpuOverclock);
 		Expect("B1 step exists", (object?)oc != null);

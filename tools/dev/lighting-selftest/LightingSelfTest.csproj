@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <AssemblyName>MechrevoLite.Tests</AssemblyName>
+    <AssemblyName>MROToolkit.Tests</AssemblyName>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -10,6 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <ProjectReference Include="..\..\..\source\MechrevoLite.Core.csproj" />
+    <ProjectReference Include="..\..\..\source\Core\MROToolkit.Core.csproj" />
   </ItemGroup>
 </Project>

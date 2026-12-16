@@ -16,7 +16,7 @@ namespace MROToolkit;
 /// <para>只对 GCU 机型开放：非 GCU 后端（宝龙达 / 老接口）点状态条不弹导入。</para>
 /// <para>识别方式（不只看文件名）：</para>
 /// <list type="bullet">
-/// <item>标准名：1020/30/40/50/WJ.7z；</item>
+/// <item>标准名：30/40/50/WJ.7z；</item>
 /// <item>改名字的 .7z/.zip：解开看内容，按 GCUService.exe 版本/体积判变体后重打包；</item>
 /// <item>已解压的树（含 AiStoneService\MyControlCenter\GCUService.exe）：直接重打包成变体 7z。</item>
 /// </list>
@@ -24,11 +24,21 @@ namespace MROToolkit;
 internal static class GcuPackageImport
 {
 
-	private static readonly string[] VariantArchives = { "1020.7z", "30.7z", "40.7z", "50.7z", "WJ.7z" };
+	private static readonly string[] VariantArchives = { "30.7z", "40.7z", "50.7z", "WJ.7z" };
 
 	/// <summary>当前是否应该提供「导入 GCU 包」入口（GCU 后端但未连接/未安装）。</summary>
 	internal static bool ShouldOffer()
 	{
+		try
+		{
+			if (BackendRouter.CurrentIdentity.Tongfang1020Family)
+			{
+				return false;
+			}
+		}
+		catch
+		{
+		}
 		MechrevoHw hw = Program.hw;
 		if (hw == null)
 		{
@@ -530,7 +540,7 @@ internal static class GcuPackageImport
 				Logger.WriteError($"[gcu-import] 解包失败（不是有效压缩包？）：{file}");
 				return 0;
 			}
-			// 兼容“整包”：GCU.7z 里再放 payload\1020.7z / 30.7z / 50.7z / WJ.7z。
+			// 兼容“整包”：GCU.7z 里再放 payload\30.7z / 50.7z / WJ.7z。
 			// 旧逻辑只找 GCUService.exe，遇到这种多包归档会直接判失败。
 			int nested = StageNestedArchives(extract, staging);
 			if (nested > 0)
@@ -622,11 +632,10 @@ internal static class GcuPackageImport
 			return 0;
 		}
 		// Install-Gcu.ps1 按变体表认归档布局：
-		//   1020 -> 20\UniwillService   30 -> 30\UniwillService
+		//   30 -> 30\UniwillService
 		//   40   -> 40\AiStoneService   50 -> 50\AiStoneService   WJ -> WJXY\AiStoneService
 		(string innerRoot, string serviceLeaf) = variant switch
 		{
-			"1020" => ("20", "UniwillService"),
 			"30" => ("30", "UniwillService"),
 			"WJ" => ("WJXY", "AiStoneService"),
 			_ => (variant, "AiStoneService")
@@ -687,7 +696,9 @@ internal static class GcuPackageImport
 			{
 				return "30";
 			}
-			return "1020";
+			Logger.WriteError("[gcu-import] 无法识别 GCU 变体（10/16/20 旧载荷已停止支持）：" + exePath
+				+ " version=" + (version.Length == 0 ? "(无)" : version));
+			return null;
 		}
 		catch (Exception ex)
 		{

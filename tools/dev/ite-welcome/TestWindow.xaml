@@ -1,0 +1,173 @@
+<Window x:Class="WelcomeTest.TestWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="MRT · 键盘迎宾测试"
+        Width="950" Height="654" MinWidth="900" MinHeight="480" WindowStartupLocation="CenterScreen"
+        FontFamily="Microsoft YaHei UI" FontSize="13" Background="#F3F6FA" Foreground="#17233A" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#203452" />
+            <Setter Property="Background" Value="#E6EDF7" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border CornerRadius="6" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.82" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.65" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="BorderBrush" Value="#DCE4EF" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="Foreground" Value="#465A75" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="18,14,18,4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="Detect" Content="检测键盘" Click="Detect_Click" />
+                    <Button x:Name="ReadNvButton" Content="读取 NVRAM" Click="ReadNv_Click" Margin="8,0,0,0"
+                            ToolTip="以管理员身份读取迎宾配置，并将当前值填入编辑区" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="键盘迎宾测试" FontWeight="Bold" FontSize="21" />
+                    <TextBlock x:Name="Device" Text="请先退出其他灯控程序。读取 NVRAM 需要管理员权限。" Foreground="#50627D" Margin="0,3,8,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+            <StackPanel Grid.Row="1">
+                <Border Style="{StaticResource Card}">
+                    <StackPanel x:Name="Options">
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="恢复 MRT 参数" Click="Reset_Click" FontSize="12" Padding="10,4" />
+                            <TextBlock Style="{StaticResource Heading}" Text="灯效参数" />
+                        </DockPanel>
+                        <UniformGrid Columns="3" Margin="-5,0">
+                            <StackPanel Margin="5,0">
+                                <TextBlock Text="灯效" Style="{StaticResource Label}" />
+                                <ComboBox x:Name="EffectChoice" MaxDropDownHeight="440" />
+                            </StackPanel>
+                            <StackPanel x:Name="SpeedField" Margin="5,0">
+                                <TextBlock Text="速度" Style="{StaticResource Label}" />
+                                <ComboBox x:Name="Speed" />
+                            </StackPanel>
+                            <StackPanel x:Name="DirectionField" Margin="5,0">
+                                <TextBlock Text="方向" Style="{StaticResource Label}" />
+                                <ComboBox x:Name="Direction" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel x:Name="HidEditor">
+                        <DockPanel>
+                            <Grid Width="168" Height="32" DockPanel.Dock="Right">
+                                <ComboBox x:Name="ColorMode" />
+                                <TextBlock x:Name="ColorHint" Foreground="#68788E" TextAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Heading}" Text="迎宾配色与试灯" />
+                        </DockPanel>
+                        <UniformGrid x:Name="Palette" Columns="7" Margin="-3,12,-3,0" />
+                        <DockPanel Margin="0,13,0,12">
+                            <TextBlock Text="试灯亮度" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" TextAlignment="Right" Width="40" VerticalAlignment="Center" Text="{Binding ElementName=Brightness, Path=Value, StringFormat={}{0:0}%}" />
+                            <Slider x:Name="Brightness" Minimum="1" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Button x:Name="PreviewButton" Content="临时试灯" Click="Preview_Click" IsEnabled="False" />
+                        <TextBlock x:Name="Status" Text="检测键盘后可试灯。写入迎宾时一并同步配色。" Foreground="#465A75" Margin="0,9,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel x:Name="NvEditor" IsEnabled="False">
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox x:Name="NvEnabled" Content="启用键盘迎宾" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                <TextBlock Style="{StaticResource Heading}" Text="开机迎宾" />
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBlock Text="写入方式" Width="75" VerticalAlignment="Center" />
+                                <ComboBox x:Name="WriteMode" SelectedIndex="0" IsEnabled="False">
+                                    <ComboBoxItem Content="常规写入" />
+                                    <ComboBoxItem Content="初始化保存" />
+                                    <ComboBoxItem Content="冷启动对照 · 唤醒与双组配色" />
+                                </ComboBox>
+                            </DockPanel>
+                            <DockPanel>
+                                <Button x:Name="WriteNvButton" Content="写入迎宾…" DockPanel.Dock="Right" Click="WriteNv_Click" Background="#2164CE" Foreground="White" />
+                                <TextBlock Text="开机亮度" Width="75" VerticalAlignment="Center" />
+                                <ComboBox x:Name="NvLight" ToolTip="键盘亮度原始值，0 为熄灭" Margin="0,0,14,0" IsEnabled="{Binding IsChecked, ElementName=NvEnabled}" />
+                            </DockPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="NvStatus" Text="读取 NVRAM 后可编辑，提交时会核对键盘与迎宾参数。" Foreground="#244D8B" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            <Grid Grid.Row="1" Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="340" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource Card}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+                            <Button x:Name="ExportNvButton" Content="导出结果" IsEnabled="False" DockPanel.Dock="Right" Padding="10,5" Click="ExportNv_Click" />
+                            <Button x:Name="BaselineButton" Content="设为基线" IsEnabled="False" DockPanel.Dock="Right" Margin="0,0,8,0" Padding="10,5" Click="Baseline_Click" />
+                            <TextBlock Style="{StaticResource Heading}" Text="NVRAM 回读" />
+                        </DockPanel>
+                        <TextBlock x:Name="NvBaseline" DockPanel.Dock="Top" Text="尚未设置基线" Foreground="#50627D" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <TextBox x:Name="NvReport" MaxHeight="265" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 Background="#F6F8FC" Foreground="#17233A" BorderThickness="0" Padding="9"
+                                 FontFamily="Consolas, Microsoft YaHei UI" FontSize="13" TextBlock.LineHeight="19"
+                                 Text="点击「读取 NVRAM」查看键盘与灯带迎宾字段。" />
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Grid.Row="1">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="ExportLog" DockPanel.Dock="Right" Content="导出日志" Click="ExportLog_Click" Padding="10,5" />
+                            <Button DockPanel.Dock="Right" Content="打开日志" Click="Log_Click" Padding="10,5" Margin="0,0,8,0" />
+                            <TextBlock Style="{StaticResource Heading}" Text="软件日志" />
+                        </DockPanel>
+                        <TextBox x:Name="LogBox" Height="94" IsReadOnly="True" Background="#19273D" Foreground="#E1EAF7" BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Padding="8" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</Window>

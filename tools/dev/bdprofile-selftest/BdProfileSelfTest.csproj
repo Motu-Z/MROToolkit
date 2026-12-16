@@ -11,13 +11,13 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="LoggerStub.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\BaolongdaProfile.cs" Link="BaolongdaProfile.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\BoardWhitelist.cs" Link="BoardWhitelist.cs" />
-    <Compile Include="..\..\..\source\MechrevoLite.Gpu\DgpuGenerationKind.cs" Link="DgpuGenerationKind.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\BaolongdaProfile.cs" Link="BaolongdaProfile.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\BoardWhitelist.cs" Link="BoardWhitelist.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Gpu\DgpuGenerationKind.cs" Link="DgpuGenerationKind.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Management">
-      <HintPath>..\..\..\lm_pkg_files\{app}\System.Management.dll</HintPath>
+      <HintPath>..\..\..\source\Dependencies\System.Management.dll</HintPath>
     </Reference>
   </ItemGroup>
 </Project>

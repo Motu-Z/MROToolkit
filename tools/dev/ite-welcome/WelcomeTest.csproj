@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net481</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>MRT-WelcomeTest</AssemblyName>
+    <RootNamespace>WelcomeTest</RootNamespace>
+    <ApplicationIcon>..\..\..\source\Desktop\Assets\app.ico</ApplicationIcon>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\KeyboardWelcome\*.cs" Exclude="..\..\..\source\Core\MROToolkit.Hardware\KeyboardWelcome\KeyboardWelcomeService.cs" Link="KeyboardWelcome\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\HidDeviceWin.cs" Link="HidDeviceWin.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\HidKeyboardScoring.cs" Link="HidKeyboardScoring.cs" />
+  </ItemGroup>
+</Project>

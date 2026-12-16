@@ -4,28 +4,29 @@
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.0build1
+AppVerName=MROToolkit 0.1.0build2
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.0build1
+AppVersion=0.1.0build2
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
 #ifdef NOGCU
-OutputBaseFilename=MRT-0.1.0build1-setup
+OutputBaseFilename=MRT-0.1.0build2-setup
 #else
 #ifdef NOGCU_PAYLOAD
-OutputBaseFilename=MRT-0.1.0build1-nopayload-setup
+OutputBaseFilename=MRT-0.1.0build2-nopayload-setup
 #else
-OutputBaseFilename=MRT-0.1.0build1-full-setup
+OutputBaseFilename=MRT-0.1.0build2-full-setup
 #endif
 #endif
+OutputDir=..\dist\update
 UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
-VersionInfoVersion=0.1.0.1
-VersionInfoProductVersion=0.1.0.1
-VersionInfoProductTextVersion=0.1.0build1
-UninstallDisplayName=MROToolkit 0.1.0build1
+VersionInfoVersion=0.1.0.2
+VersionInfoProductVersion=0.1.0.2
+VersionInfoProductTextVersion=0.1.0build2
+UninstallDisplayName=MROToolkit 0.1.0build2
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -175,7 +176,7 @@ Source: "files\GCU\Uninstall-Gcu.ps1"; DestDir: "{app}\GCU"; Flags: ignoreversio
 ;      shared\UWACPIDriver\ 【逐字节相同】（cat/inf/sys 的 SHA256 全等，DriverVer 同为 10/28/2025,
 ;      10.48.11.331），与 payload-old\GCU\UWACPIDriver\ 也逐字节相同。所以"从 7z 抽会降级"这个理由已作废；
 ;      ⚠️ 但**结论仍然有效**：本段照旧以 shared\UWACPIDriver\ 为唯一来源 —— 因为 50.7z 只有 50 系有，
-;      而 1020/30/40/WJ 四个 7z 里的驱动并不是本驱动；从 shared\ 取才能保证「不论选中哪个变体，
+;      而 30/40/WJ 三个 7z 里的驱动并不是本驱动；从 shared\ 取才能保证「不论选中哪个变体，
 ;      {app}\UWACPIDriver\ 都拿到同一份」。
 ;   ⚠️ 星耀通用性**未证实**（如实记录，⛔ 不得写成"已确认星耀可用"）：
 ;      · inf 的 [Manufacturer] / [Models] 段里，A（星耀 / 无界）与 B（UX7）逐字节相同；
@@ -183,11 +184,9 @@ Source: "files\GCU\Uninstall-Gcu.ps1"; DestDir: "{app}\GCU"; Flags: ignoreversio
 ;      · 未证实：ACPI\INOU0000 这个设备在星耀真机上是否真的存在（需要真机只读查询）；
 ;      · 用户判据：「目前只是不确定和星耀是否通用，其他应该是通用的」。
 ; ============================================================================
-#ifndef NOGCU
-Source: "files\GCU\shared\UWACPIDriver\uwacpidriver.cat"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion; Check: ShouldInstallGcu
-Source: "files\GCU\shared\UWACPIDriver\UWACPIDriver.inf"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion; Check: ShouldInstallGcu
-Source: "files\GCU\shared\UWACPIDriver\UWACPIDriver.sys"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion; Check: ShouldInstallGcu
-#endif
+Source: "files\GCU\shared\UWACPIDriver\uwacpidriver.cat"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion
+Source: "files\GCU\shared\UWACPIDriver\UWACPIDriver.inf"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion
+Source: "files\GCU\shared\UWACPIDriver\UWACPIDriver.sys"; DestDir: "{app}\UWACPIDriver"; Flags: ignoreversion
 ; ============================================================================
 ; 2026-10-10（repack5）：用户把 base GCU 有意换成"老一点的 50 系 GCU"（50old 世代），
 ; 本段 [Files] 据此重排为"恰好引用磁盘上存在的文件"——删除 157 条磁盘已无的旧条目
@@ -243,9 +242,6 @@ Source: "files\GCU\shared\UWACPIDriver\UWACPIDriver.sys"; DestDir: "{app}\UWACPI
 ; ============================================================================
 #ifndef NOGCU
 #ifndef NOGCU_PAYLOAD
-Source: "files\GCU\payload\1020.7z"; DestDir: "{tmp}"; Flags: dontcopy; Check: ShouldInstallGcu
-#endif
-#ifndef NOGCU_PAYLOAD
 Source: "files\GCU\payload\30.7z"; DestDir: "{tmp}"; Flags: dontcopy; Check: ShouldInstallGcu
 #endif
 #ifndef NOGCU_PAYLOAD
@@ -261,6 +257,8 @@ Source: "files\GCU\payload\WJXY.7z"; DestDir: "{tmp}"; Flags: dontcopy; Check: S
 #endif
 Source: "files\7za.exe"; DestDir: "{tmp}"; Flags: dontcopy; Check: ShouldInstallGcu
 #endif
+; GCU import also needs an extractor after setup completes.
+Source: "files\7za.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; --- shared\ 按【目的地】铺开（⛔ 不再整目录落 {app}\GCU\shared\；铺完 shared\ 这个层级就没有了）----
 ;   shared\UWACPIDriver\ 3 件 -> {app}\UWACPIDriver\（见上面那 3 条 Source）
 ;   shared\README.txt / NOTICE.txt -> {app}\GCU\（见本段末尾 2 条 Source）
@@ -309,8 +307,6 @@ Source: "files\GCU\shared\NOTICE.txt"; DestDir: "{app}\GCU"; Flags: ignoreversio
 ;   "不乱"这个目标就落空了（→ 选择"清理"，不是"接受"）。
 ;   ⚠️ 只删这些精确的 {app}\ 下【文件】，⛔ 不删任何目录、⛔ 绝不碰 {app} 之外的路径；
 ;   {app}\LICENSES 与 {app}\Docs 由 [Files] 覆盖写入，本段一概不动它们。
-; 旧版曾把安装期解压器留在应用根目录；当前只在安装期间提取到 {tmp}。
-Type: files; Name: "{app}\7za.exe"
 Type: files; Name: "{app}\LICENSE"
 Type: files; Name: "{app}\LICENSE.txt"
 Type: files; Name: "{app}\THIRD_PARTY_NOTICES.txt"
@@ -443,10 +439,10 @@ Name: "pawnio"; Description: "安装 PawnIO 驱动（读取 CPU 温度所需，�
 ;   旧的 GCU 位置保留一条（升级/回退安装的残留目录，属 LM 自有，一并清）。
 ; ⭐ 2026-10-14（owner 纠偏：载荷落地改 {app}\GCU\AiStoneService，payload/7za/shared 不再落盘）：
 ;   上一版（22:05 那个包）把 5 个 7z + 7za.exe + shared\ 都装进 {app}\GCU\，解压产物还规整到
-;   {app}\GCU\payload\<变体>\<ServiceDir>（以及 1020/30 的 UniwillService 别名目录）。本版：
+;   {app}\GCU\payload\<变体>\<ServiceDir>（以及 30 的 UniwillService 别名目录）。本版：
 ;     · 7z / 7za.exe 改 dontcopy + 解到 {tmp}，装完不留 ⇒ 下面那条 {app}\GCU\payload 只对
 ;       【上一版遗留的旧目录】有意义，保留它就是为了让升级安装能把那份残留清掉（⛔ 不是新装的产物）；
-;     · 解压产物直接落 {app}\GCU\AiStoneService（固定名，1020/30 的 UniwillService 也统一成它），
+;     · 解压产物直接落 {app}\GCU\AiStoneService（固定名，30 的 UniwillService 也统一成它），
 ;       所以 {app}\GCU\UniwillService 同样只针对旧包残留；
 ;     · {app}\GCU\shared 与 {app}\GCU\7za.exe 同样只针对旧包残留，显式补两条。
 ;   ⚠️ 本段只在【真卸载】时生效 —— [UninstallDelete] 是卸载器独有的段，安装/升级路径完全不读它。
@@ -471,7 +467,7 @@ Type: filesandordirs; Name: "{app}\GCU\shared";
 Type: files; Name: "{app}\GCU\7za.exe";
 ; ⭐ 2026-10-15（手工兜底产物）：自动解压失败时，Install-Gcu.ps1 会把该变体的 7z、
 ;   `安装GCU.cmd`、`手动安装说明.txt` 放到 {app}\GCU\，引导用户手动解压后再跑那个脚本。
-;   这三样都是本次安装放下的，卸载时一并清掉（逐个列名，不依赖通配符语义）。
+;   旧版卸载项继续保留，用于清理历史版本留下的 1020 载荷；当前安装不再放置它。
 Type: files; Name: "{app}\GCU\1020.7z";
 Type: files; Name: "{app}\GCU\30.7z";
 Type: files; Name: "{app}\GCU\40.7z";
@@ -2081,7 +2077,7 @@ end;
 
 // ==== 2026-10-14（7z 载荷化 + 40B 整体移除）：GCU 变体判定判据 ====
 // ⛔ 40B 逻辑已整个删除（owner 指示「40B 逻辑【整个不要了】」）：40 系一律走 `40`。
-//    随包载荷由「base + 40/30/50 覆盖层」改成 5 个独立 7z（1020 / 30 / 40 / 50 / WJ），
+//    随包载荷由「base + 40/30/50 覆盖层」改成独立 7z（30 / 40 / 50 / WJ），
 //    其中 40.7z 就是 40 系的唯一载荷；2026-10-21 起 40 载荷暂时不随包（40 系用 50 载荷，GcuVariant 仍写 40）；
 //    不再有 40B 覆盖层、不再有「是否支持核显模式」的询问。
 // 新增机型判据（owner 2026-10-14 定）：机型串含 `XINGYAO` 或 `LNL` => 走 WJ 特别变体；
@@ -2714,11 +2710,10 @@ end;
 function GcuArchiveName(Index: Integer): String;
 begin
   case Index of
-    0: Result := '1020.7z';
-    1: Result := '30.7z';
-    2: Result := '40.7z';
-    3: Result := '50.7z';
-    4: Result := 'WJXY.7z';
+    0: Result := '30.7z';
+    1: Result := '40.7z';
+    2: Result := '50.7z';
+    3: Result := 'WJXY.7z';
   else
     Result := '';
   end;
@@ -2760,7 +2755,7 @@ begin
   // ① 同目录 GCU\ 文件夹
   if DirExists(ExtDir) then
   begin
-    for I := 0 to 4 do
+    for I := 0 to 3 do
     begin
       Dest := ExpandConstant('{tmp}\payload\' + GcuArchiveName(I));
       Src := AddBackslash(ExtDir) + GcuArchiveName(I);
@@ -2786,7 +2781,7 @@ begin
     if Exec(ExpandConstant('{tmp}\7za.exe'), 'x -y -o"' + ExtractedDir + '" "' + ExtArchive + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
-      for I := 0 to 4 do
+      for I := 0 to 3 do
       begin
         Src := FindStagedGcuFile(ExtractedDir, GcuArchiveName(I));
         Dest := ExpandConstant('{tmp}\payload\' + GcuArchiveName(I));
@@ -2806,7 +2801,7 @@ begin
   // ③ 同目录直接放 <变体>.7z（单变体包）
   if Found = 0 then
   begin
-    for I := 0 to 4 do
+    for I := 0 to 3 do
     begin
       Src := AddBackslash(BaseDir) + GcuArchiveName(I);
       Dest := ExpandConstant('{tmp}\payload\' + GcuArchiveName(I));
@@ -2847,12 +2842,11 @@ begin
     Result := '';
     Exit;
   end;
-  SetArrayLength(GcuStagingFiles, 5);
-  GcuStagingFiles[0] := '1020.7z';
-  GcuStagingFiles[1] := '30.7z';
-  GcuStagingFiles[2] := '50.7z';
-  GcuStagingFiles[3] := 'WJXY.7z';
-  GcuStagingFiles[4] := '7za.exe';
+  SetArrayLength(GcuStagingFiles, 4);
+  GcuStagingFiles[0] := '30.7z';
+  GcuStagingFiles[1] := '50.7z';
+  GcuStagingFiles[2] := 'WJXY.7z';
+  GcuStagingFiles[3] := '7za.exe';
   // 先解出 7za.exe（外置 GCU.7z 解压需要）
   try
     ExtractTemporaryFile('7za.exe');
@@ -2863,7 +2857,7 @@ begin
   StageExternalGcuPayloads();
 #ifndef NOGCU_PAYLOAD
   // 内置载荷补齐缺失变体
-  for I := 0 to 3 do
+  for I := 0 to 2 do
   begin
     Dest := ExpandConstant('{tmp}\payload\' + GcuStagingFiles[I]);
     if not FileExists(Dest) then
@@ -2884,7 +2878,7 @@ begin
     end;
   end;
 #else
-  for I := 0 to 3 do
+  for I := 0 to 2 do
   begin
     Dest := ExpandConstant('{tmp}\payload\' + GcuStagingFiles[I]);
     if not FileExists(Dest) then

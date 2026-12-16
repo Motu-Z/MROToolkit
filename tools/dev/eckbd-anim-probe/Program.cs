@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using MechrevoLite.Hardware;
+using MROToolkit.Hardware;
 
 /// <summary>
 /// 单区键盘灯效探针：验证 0x767 低 3 位是否承载固件动画模式。

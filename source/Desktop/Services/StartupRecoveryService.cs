@@ -82,6 +82,8 @@ internal static class StartupRecoveryService
             }
         });
 
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return;
+
         Try("PerfModeService.EnsureCreated", () =>
         {
             // 自定义档服务要在启动阶段就存在：物理键改绑「轮换自定义配置」依赖它。
@@ -183,16 +185,6 @@ internal static class StartupRecoveryService
         {
             // 用户记录过 PL4 判据时，开机对齐一次 EC；EC 已一致则不重复下发。
             Pl4UnitAutoApply.ApplyIfNeeded("启动");
-        });
-
-        Try("OfficialConsoleIsolation.SyncServicesForMode", () =>
-        {
-            // 后面这一步只做"模式↔服务启动类型"的对账（隔离对齐已在最前面做过一次）。
-            bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
-            if (ecMode)
-            {
-                Logger.WriteLine("[startup-recovery] EC 模式 ⇒ " + MROToolkit.Helpers.OfficialConsoleIsolation.PauseGcuServicesForEcMode().Item2);
-            }
         });
 
         Logger.WriteLine("[startup-recovery] 启动恢复调度结束");

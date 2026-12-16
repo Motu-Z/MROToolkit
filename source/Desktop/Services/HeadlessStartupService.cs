@@ -130,7 +130,8 @@ internal static class HeadlessStartupService
         try
         {
             MROToolkit.Helpers.OfficialConsoleIsolation.OperationResult result = restore
-                ? MROToolkit.Helpers.OfficialConsoleIsolation.Restore()
+                ? MROToolkit.Helpers.OfficialConsoleIsolation.Restore(restoreGcuServices:
+                    !Array.Exists(args, arg => string.Equals(arg, "--official-restore-ui-only", StringComparison.OrdinalIgnoreCase)))
                 : MROToolkit.Helpers.OfficialConsoleIsolation.Enable(includeServices);
             Logger.WriteLine("[official-console] " + (restore ? "restore" : "isolate") + " · services=" + includeServices + " ⇒ success=" + result.Success + " · " + result.Message);
             exitCode = result.Success ? 0 : 1;

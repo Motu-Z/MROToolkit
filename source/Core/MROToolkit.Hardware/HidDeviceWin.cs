@@ -330,6 +330,7 @@ public class HidDeviceWin : IDisposable
 
 	public virtual bool SetFeature(byte[] report)
 	{
+		if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return false;
 		if (_handle != null)
 		{
 			return HidD_SetFeature(_handle, report, report.Length);
@@ -348,6 +349,7 @@ public class HidDeviceWin : IDisposable
 
 	public virtual bool Write(byte[] report)
 	{
+		if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly) return false;
 		if (_handle == null)
 		{
 			return false;

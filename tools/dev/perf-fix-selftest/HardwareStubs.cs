@@ -1,10 +1,38 @@
-namespace MechrevoLite.Hardware;
-
-// 自检只验证规划器/功耗联动，不需要真实 WMI/SMU 探测。
-internal static class WujieSmuGate
+namespace MROToolkit.Hardware
 {
-	internal static bool IsXingyaoAmdApu()
-	{
-		return false;
-	}
+    internal static class WujieSmuGate
+    {
+        internal static bool IsXingyaoAmdApu() => false;
+    }
+
+    internal static class CustomModeRoute
+    {
+        internal static bool DeclaredSmu => false;
+    }
+
+    internal static class DeclarationRuntime
+    {
+        internal static bool FeatureBlocked(string feature, params string[] supportedChannels) => false;
+    }
+}
+
+namespace MROToolkit
+{
+    internal static class AppConfig
+    {
+        internal static int Get(string name, int empty = -1) => empty;
+    }
+}
+
+namespace MROToolkit.Mode
+{
+    internal static class ModeSystemSnapshot
+    {
+        internal static bool ApuGuardOwnsBoost() => false;
+    }
+}
+
+internal static class Logger
+{
+    internal static void WriteLineIfChanged(string key, string message) { }
 }

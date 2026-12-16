@@ -1005,7 +1005,8 @@ public partial class SettingsWindow : Window
 
     private async void ControlMode_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing || _controlModeSwitching || ControlModeCombo.SelectedItem is not ComboBoxItem item)
+        if (_syncing || _controlModeSwitching || !WpfBackend.ShowControlModeCard
+            || ControlModeCombo.SelectedItem is not ComboBoxItem item)
         {
             return;
         }
@@ -1525,35 +1526,44 @@ public partial class SettingsWindow : Window
 
     private void RefreshOfficialConsole()
     {
-        var status = OfficialConsoleIsolation.GetStatus(_owner.BackendConnected);
+        bool canDetect = OfficialConsoleIsolation.CanDetect;
+        OfficialConsolePanel.Visibility = canDetect ? Visibility.Visible : Visibility.Collapsed;
+        if (!canDetect) return;
+
+        var status = OfficialConsoleIsolation.GetStatus();
         _isolated = status.Isolated;
-        OfficialStatus.Text = status.OfficialUiInstalled
-            ? (status.OfficialUiRunning ? WpfStrings.OfficialRunning : WpfStrings.OfficialInstalled)
-            : WpfStrings.OfficialNotDetected;
-        IsolationButton.Content = status.Isolated ? WpfStrings.CancelIsolation : WpfStrings.IsolateOfficial;
-        if (status.Isolated)
+        IsolationButton.Visibility = OfficialConsoleIsolation.Available ? Visibility.Visible : Visibility.Collapsed;
+        IsolationButton.IsEnabled = status.GcuServicesInstalled;
+        string uiStatus = WpfStrings.Get(!status.OfficialUiDetected ? "OfficialUiNotDetected"
+            : status.OfficialUiIsolated ? "OfficialUiIsolated" : "OfficialUiNotIsolated");
+
+        if (status.IsEcMode)
         {
-            bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
-            if (status.GcuServicesDisabled)
-            {
-                OfficialStatus.Text += ecMode
-                    ? " · EC 模式：GCU 服务已停用（开机不自启）"
-                    : " · GCU 模式：GCU 服务尚未恢复（点「取消隔离」恢复）";
-            }
-            else if (!ecMode)
-            {
-                OfficialStatus.Text += " · GCU 模式：GCU 服务保留";
-            }
+            string gcuStatus = WpfStrings.Get(!status.GcuServicesInstalled ? "OfficialGcuNotDetected"
+                : status.GcuServicesDisabled switch
+                {
+                    true => "OfficialGcuDisabled",
+                    false => "OfficialGcuEnabled",
+                    null => "OfficialGcuStatusUnavailable"
+                });
+            OfficialStatus.Text = string.Format(WpfStrings.Get("OfficialEcStatusFormat"), gcuStatus, uiStatus);
+            IsolationButton.Content = _isolated ? WpfStrings.CancelIsolation
+                : WpfStrings.Get("OfficialTakeover");
+        }
+        else
+        {
+            OfficialStatus.Text = uiStatus;
+            IsolationButton.Content = _isolated ? WpfStrings.CancelIsolation : WpfStrings.IsolateOfficial;
         }
     }
 
     private async void Isolation_Click(object sender, RoutedEventArgs e)
     {
+        if (!OfficialConsoleIsolation.CanIsolate) return;
         IsolationButton.IsEnabled = false;
         try
         {
-            bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
-            var result = await OfficialConsoleIsolation.SetIsolationAsync(!_isolated, ecMode);
+            var result = await OfficialConsoleIsolation.SetIsolationAsync(!_isolated);
             Status(result.Message);
             RefreshOfficialConsole();
         }
@@ -1563,7 +1573,7 @@ public partial class SettingsWindow : Window
         }
         finally
         {
-            IsolationButton.IsEnabled = true;
+            IsolationButton.IsEnabled = OfficialConsoleIsolation.CanIsolate;
         }
     }
 

@@ -10,7 +10,7 @@ namespace MROToolkit.Hardware;
 /// </summary>
 internal static class TongfangEcEvidence
 {
-	private const int ProjectIdRegister = 0x740;
+	internal const int ProjectIdRegister = 0x740;
 
 	private const int BacklightWhiteRegister = 0x78C;
 

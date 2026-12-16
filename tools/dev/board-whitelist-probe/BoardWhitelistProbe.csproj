@@ -13,6 +13,6 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <!-- ⭐ link **生产源文件本体**（⛔ 不是副本）—— 验的就是真代码 -->
-    <Compile Include="..\..\..\source\MechrevoLite.Hardware\BoardWhitelist.cs" Link="BoardWhitelist.cs" />
+    <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\BoardWhitelist.cs" Link="BoardWhitelist.cs" />
   </ItemGroup>
 </Project>

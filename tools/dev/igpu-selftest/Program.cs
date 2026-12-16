@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
-using MechrevoLite.Gpu;
-using MechrevoLite.Hardware;
+using MROToolkit.Gpu;
+using MROToolkit.Hardware;
 
 /// <summary>
 /// 2026-10-13 离线夹具：断言「核显省电」这条路的**决策逻辑**（⭐ 会动硬件的代码，逻辑必须先离线全绿）。
 ///
 /// <para>被测代码 = 产品源码（⭐ 直接 Link 编译，⛔ 不是复制一份逻辑）：
-/// <c>source\MechrevoLite.Hardware\IgpuOnlySaveModeDecision.cs</c> ·
-/// <c>source\MechrevoLite.Gpu\GpuScenarioGuard.cs</c> ·
-/// <c>source\MechrevoLite.Gpu\DgpuApplicationSafety.cs</c>。</para>
+/// <c>source\MROToolkit.Hardware\IgpuOnlySaveModeDecision.cs</c> ·
+/// <c>source\MROToolkit.Gpu\GpuScenarioGuard.cs</c> ·
+/// <c>source\MROToolkit.Gpu\DgpuApplicationSafety.cs</c>。</para>
 ///
 /// <para>四组判据（对应任务书 ①②③）：
 /// ① 确认判据 <c>IgpuOnlySaveMode == 期望值</c>（⛔ 不再看显示路由）；

@@ -618,8 +618,7 @@ namespace MROToolkit.Hardware
             {
                 extracted ?? string.Empty,
                 Path.Combine(baseDir, "Drivers", "Blding"),
-                baseDir,
-                Path.Combine(baseDir, "GCU", "payload", "1020", "UniwillService", "MyControlCenter")
+                baseDir
             };
             string? dllPath = null;
             string? sysPath = null;
