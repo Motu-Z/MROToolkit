@@ -56,11 +56,16 @@ public static class GcuEcMode
         !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
 
     /// <summary>EC 控制模式是否生效：运行时已进入 EC、用户明确选择 EC，或没装 GCU 时默认 EC。</summary>
-    public static bool IsEcMode => (IsRuntimeActive || IsDirectConfigured || ImplicitDirect)
-        && !BackendRouter.CurrentIdentity.WujieLnlFamily;
+    internal static bool UsesDirectControlByDefault(MachineIdentity identity) => identity.Tongfang1020Family;
+
+    public static bool IsEcMode => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
+        || ((IsRuntimeActive || IsDirectConfigured || ImplicitDirect)
+            && !BackendRouter.CurrentIdentity.WujieLnlFamily);
 
     /// <summary>EC 模式来源，供日志/诊断区分“已接管”和“用户强制”。</summary>
-    public static string Reason => IsRuntimeActive
+    public static string Reason => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
+        ? "tongfang-10-20-direct"
+        : IsRuntimeActive
         ? (IsDirectConfigured ? "runtime+direct" : "runtime")
         : (IsDirectConfigured ? "direct" : (ImplicitDirect ? "implicit" : "none"));
 

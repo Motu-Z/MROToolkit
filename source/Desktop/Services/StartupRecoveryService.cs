@@ -68,7 +68,7 @@ internal static class StartupRecoveryService
         // GCU 模式下已开启隔离则只关界面，不动 GCU 服务。
         Try("OfficialConsoleIsolation.AlignBeforeReady", () =>
         {
-            if (WpfBackend.EcModeActive)
+            if (MROToolkit.Helpers.OfficialConsoleIsolation.UsesLocalControl)
             {
                 (bool ok, string detail) = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                 Logger.WriteLine("[startup-recovery] EC 模式隔离对齐 ⇒ " + (ok ? "完成" : "未完全生效")

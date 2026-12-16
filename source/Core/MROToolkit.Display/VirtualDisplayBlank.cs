@@ -13,29 +13,20 @@ namespace MROToolkit.Display;
 /// 改为 NullSignal 同款「虚拟显示器」方案（usbmmidd_v2 虚拟显示器驱动，第三方驱动版权归 Amyuni Technologies Inc.）：
 ///   ① 挂载虚拟显示器（未安装则 deviceinstaller64 install 首次注入；已装则直接 enableidd 1 激活）
 ///   ② displayswitch.exe /external 强切视频信号到虚拟屏 ⇒ 物理屏熄灭、系统保持运行（不睡眠）
-///   ③ 100ms 轮询鼠标移动（&gt;5px）→ displayswitch.exe /internal 切回内屏 → enableidd 0 清理虚拟屏
-///   ④ 全程持有 ES_SYSTEM_REQUIRED 防空闲睡眠；30 分钟看门狗兜底强制恢复
+///   ③ 监听键盘和鼠标输入，退出时恢复显示拓扑并清理 usbmmidd 输出。
+///   ④ 全程持有 ES_SYSTEM_REQUIRED 防空闲睡眠，等待输入后恢复。
 /// 为什么换方案：S0 现代待机机器上 SC_MONITORPOWER(2) 会被系统当作「进入新型待机」请求
 /// （事件 506 原因=SC_MONITORPOWER，软件层绕不开 BIOS 把息屏与睡眠绑定的限制）；虚拟显示器方案
 /// 从信号层面切走视频输出，物理屏熄灭但系统完全保持运行，不受待机绑定影响。
 /// 参考：https://github.com/IYATT-yx/NullSignal（息屏原理与流程，MIT）。
 /// ⛔ 本类不碰电源计划、不写注册表/EC/NVRAM；不持 ES_DISPLAY_REQUIRED（语义=保持显示器亮，与息屏相冲）。
 /// 黑屏序列在后台线程执行；驱动组件（usbmmidd_v2 目录）随安装包分发到程序目录。
-/// 2026-10-12（实测现象「我发现虚拟屏幕没有关掉,我开了息屏恢复以后」）：生命周期加固 —— 恢复 / 看门狗 /
+/// 2026-10-12（实测现象「我发现虚拟屏幕没有关掉,我开了息屏恢复以后」）：生命周期加固 —— 恢复 /
 /// 退出 / 启动四路都走 <see cref="TeardownVirtualDisplay" />，拆除判据改为设备侧状态，且重启时清一次残留。
 /// </summary>
 internal static class VirtualDisplayBlank
 {
-	/// <summary>看门狗上限 —— 鼠标检测异常时兜底强制恢复，避免无限黑屏。</summary>
-	internal static readonly TimeSpan MaxBlankDuration = TimeSpan.FromMinutes(30L);
-
 	internal const int PollIntervalMs = 100;
-
-	/// <summary>鼠标位移超过该值（像素）视为用户动作，恢复显示。</summary>
-	internal const int MouseMoveThresholdPx = 20;
-
-	/// <summary>切换拓扑后的输入稳定期：忽略显示器切换本身造成的鼠标坐标抖动。</summary>
-	internal const int InputGraceMs = 1500;
 
 	internal const int TopologySwitchDelayMs = 300;
 
@@ -53,10 +44,7 @@ internal static class VirtualDisplayBlank
 	private static bool _active;
 
 	private static bool _restoring;
-	// （本机：息屏永久卡「an earlier blank session…」）：恢复开始时刻 —— 用于识别残留会话
-	private static DateTime _restoreStartedUtc;
-
-	private static DateTime _blankStartedUtc;
+	private static int _session;
 
 	/// <summary>
 	/// 2026-10-12（「息屏恢复后虚拟屏没被拆掉」修复）：本次息屏是否**已经把虚拟显示屏打开**。
@@ -118,15 +106,15 @@ internal static class VirtualDisplayBlank
 	private static extern bool EnumDisplayDevices(string lpDevice, uint iDevNum, ref DISPLAY_DEVICE lpDisplayDevice, uint dwFlags);
 
 	[StructLayout(LayoutKind.Sequential)]
-	private struct POINT
+	private struct LASTINPUTINFO
 	{
-		public int X;
-
-		public int Y;
+		public uint Size;
+		public uint Time;
 	}
 
 	[DllImport("user32.dll")]
-	private static extern bool GetCursorPos(out POINT lpPoint);
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool GetLastInputInfo(ref LASTINPUTINFO input);
 
 	internal static bool IsActive
 	{
@@ -145,68 +133,35 @@ internal static class VirtualDisplayBlank
 	/// </summary>
 	internal static string Start()
 	{
-		bool staleReset = false;
+		int session;
 		lock (Gate)
 		{
 			if (_active || _restoring)
 			{
-				// active > 120s 或 restoring > 30s ⇒ 视为残留（线程异常/睡眠打断）⇒ 强制复位后继续本次息屏
-				DateTime now = DateTime.UtcNow;
-				double activeAge = _active ? (now - _blankStartedUtc).TotalSeconds : 0.0;
-				double restoreAge = _restoring ? (now - _restoreStartedUtc).TotalSeconds : 0.0;
-				double age = Math.Max(activeAge, restoreAge);
-				bool stale = (_active && activeAge > 120.0) || (_restoring && restoreAge > 30.0);
-				if (!stale)
-				{
-					return Strings.ScreenBlankBusyRestoring;
-				}
-				Logger.WriteError("[blank] 检测到残留息屏会话（active=" + _active + " restoring=" + _restoring
-					+ " age=" + age.ToString("F0") + "s）⇒ 强制复位");
-				bool needTeardown = _virtualDisplayOn || _topologySwitched || _active;
-				_active = false;
-				_restoring = false;
-				_restoreStartedUtc = default(DateTime);
-				_virtualDisplayOn = false;
-				_topologySwitched = false;
-				if (needTeardown)
-				{
-					try
-					{
-						TeardownVirtualDisplay("stale-reset", restoreTopology: true);
-					}
-					catch (Exception ex)
-					{
-						Logger.WriteError("[blank] 残留复位失败 ⇒ " + ex.Message);
-						return Strings.ScreenBlankStaleFailed;
-					}
-				}
-				Logger.WriteError("[blank] 残留复位完成 ⇒ 重试 Start()");
-				staleReset = true;
+				return Strings.ScreenBlankBusyRestoring;
 			}
+			if (!DisplayNative.TryHasActiveExternalDisplay(out bool external, out string topologyError)) return topologyError;
+			if (external) return "检测到外接显示器，息屏已取消";
 			string driverDir = GetDriverDir();
 			if (!VerifyDriverFiles(driverDir, out string missing))
 			{
 				return Strings.ScreenBlankDriverMissing + missing;
 			}
 			_active = true;
-			_blankStartedUtc = DateTime.UtcNow;
-			_restoreStartedUtc = default(DateTime);
+			session = ++_session;
 			// ⭐ 息屏前先记拓扑（必须在 displayswitch /external 之前）⇒ 恢复时按它切回 ✅
 			_topologyBeforeBlank = ReadCurrentTopology();
 		}
-		if (staleReset)
-		{
-			Logger.WriteLine("[blank] 残留复位后重新开始息屏序列（本次点击不再要求用户重试）");
-		}		Task.Run(delegate
+		Task.Run(delegate
 		{
 			try
 			{
-				RunBlackoutSequence();
+				RunBlackoutSequence(session);
 			}
 			catch (Exception ex)
 			{
 				Logger.WriteLine("VirtualDisplayBlank sequence failed: " + ex.Message);
-				RestoreCore("sequence-failure");
+				RestoreCore("sequence-failure", session);
 			}
 		});
 		return null;
@@ -230,17 +185,16 @@ internal static class VirtualDisplayBlank
 	/// （<c>_virtualDisplayOn</c> / <c>_topologySwitched</c>）。旧实现里只要 <c>_active</c> 已被置 false
 	/// （序列的 finally、异常路径）这里就直接 return，虚拟屏永远留在系统里。
 	/// </summary>
-	private static void RestoreCore(string reason)
+	private static void RestoreCore(string reason, int? session = null)
 	{
 		bool needTeardown;
 		lock (Gate)
 		{
-			if (_restoring)
+			if (_restoring || (session.HasValue && session.Value != _session))
 			{
 				return;
 			}
 			_restoring = true;
-			_restoreStartedUtc = DateTime.UtcNow;
 			// 置 _active=false：让黑屏线程的等待循环（WaitForExitCondition）立即退出，随后走它自己的恢复路径
 			//（/internal + enableidd 0，与这里幂等重复无害）。
 			needTeardown = _active || _virtualDisplayOn || _topologySwitched;
@@ -248,7 +202,7 @@ internal static class VirtualDisplayBlank
 		}
 		try
 		{
-			if (needTeardown)
+			if (needTeardown || CountVirtualDisplays() != 0)
 			{
 				TeardownVirtualDisplay("restore/" + reason, restoreTopology: true);
 			}
@@ -263,54 +217,53 @@ internal static class VirtualDisplayBlank
 			lock (Gate)
 			{
 				_restoring = false;
-				_restoreStartedUtc = default(DateTime);
 			}
 			ApplyExecutionState(ES_CONTINUOUS);
 		}
 	}
 
-	private static void RunBlackoutSequence()
+	private static void RunBlackoutSequence(int session)
 	{
 		ApplyExecutionState(BlankExecutionState);
+		using var monitorReady = new ManualResetEventSlim();
+		Task inputMonitor = Task.Factory.StartNew(() =>
+		{
+			try { WaitForExitCondition(session, monitorReady); }
+			catch (Exception ex) { Logger.WriteError("Screen blank input monitor failed: " + ex.Message); }
+			finally
+			{
+				monitorReady.Set();
+				RestoreCore("input", session);
+			}
+		}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		try
 		{
-			string driverDir = GetDriverDir();
-			EnsureDriverInstalled(driverDir);
-			if (!IsActive)
+			monitorReady.Wait();
+			lock (TeardownGate)
 			{
-				// 恢复已经先跑过（退出/睡眠/失败）：⛔ 不要再开虚拟屏，否则它的拆除会跑在 enableidd 1 前面 ⇒ 残屏。
-				return;
+				string driverDir = GetDriverDir();
+				if (!IsSessionActive(session)) return;
+				lock (Gate)
+				{
+					_virtualDisplayOn = true;
+				}
+				EnsureDriverInstalled(driverDir);
+				if (!IsSessionActive(session)) return;
+				EnableVirtualDisplay(driverDir);
+				if (!IsSessionActive(session)) return;
+				Thread.Sleep(TopologySwitchDelayMs);
+				if (!IsSessionActive(session)) return;
+				lock (Gate) _topologySwitched = true;
+				SwitchTopology(external: true);
+				Logger.WriteLine("Screen blank: active until keyboard or mouse input.");
 			}
-			lock (Gate)
-			{
-				_virtualDisplayOn = true;
-			}
-			EnableVirtualDisplay(driverDir);
-			if (!IsActive)
-			{
-				// 与 RestoreCore 赛跑：恢复的拆除早于这里的 enableidd 1 ⇒ 由本线程补拆（幂等）。
-				Logger.WriteLine("Screen blank: restored before topology switch; tearing the virtual display down.");
-				TeardownVirtualDisplay("race-after-enable", restoreTopology: false);
-				return;
-			}
-			lock (Gate)
-			{
-				_topologySwitched = true;
-			}
-			// 给刚激活的虚拟屏一点出现时间，否则 displayswitch /external 可能还没有可切的目标。
-			Thread.Sleep(TopologySwitchDelayMs);
-			SwitchTopology(external: true);
-			Logger.WriteLine("Screen blank: virtual-display blackout active (mouse move to exit).");
-			WaitForExitCondition();
-			TeardownVirtualDisplay("input-or-watchdog", restoreTopology: true);
+			inputMonitor.GetAwaiter().GetResult();
 			Logger.WriteLine("Screen blank: restored via virtual-display switch.");
 		}
 		finally
 		{
-			lock (Gate)
-			{
-				_active = false;
-			}
+			RestoreCore("sequence-finished", session);
+			inputMonitor.GetAwaiter().GetResult();
 			ApplyExecutionState(ES_CONTINUOUS);
 		}
 	}
@@ -324,29 +277,36 @@ internal static class VirtualDisplayBlank
 	/// </summary>
 	internal static void CleanupResidualOnStartup()
 	{
-		try
+		lock (TeardownGate)
 		{
-			string driverDir = GetDriverDir();
-			if (!Directory.Exists(driverDir))
+			lock (Gate)
 			{
-				return;
+				if (_active || _restoring) return;
 			}
-			int before = CountVirtualDisplays();
-			if (before == 0)
+			try
 			{
-				return;
+				string driverDir = GetDriverDir();
+				if (!Directory.Exists(driverDir))
+				{
+					return;
+				}
+				int before = CountVirtualDisplays();
+				if (before == 0)
+				{
+					return;
+				}
+				Logger.WriteLine("VirtualDisplayBlank: residual virtual display(s) found at startup (count=" + before + "); cleaning up.");
+				TeardownVirtualDisplay("startup-residue", restoreTopology: false);
 			}
-			Logger.WriteLine("VirtualDisplayBlank: residual virtual display(s) found at startup (count=" + before + "); cleaning up.");
-			TeardownVirtualDisplay("startup-residue", restoreTopology: false);
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("VirtualDisplayBlank: startup residual cleanup failed: " + ex.Message);
+			catch (Exception ex)
+			{
+				Logger.WriteLine("VirtualDisplayBlank: startup residual cleanup failed: " + ex.Message);
+			}
 		}
 	}
 
 	/// <summary>
-	/// 拆除虚拟显示屏（可选切回内屏 + 关闭全部虚拟屏）。恢复 / 看门狗 / 退出 / 启动清理共用这一个入口。
+	/// 拆除虚拟显示屏（可选切回内屏 + 关闭全部虚拟屏）。恢复 / 退出 / 启动清理共用这一个入口。
 	/// 幂等、尽力而为、⛔ 不静默失败：每步都写日志，复检仍有残留会写 ⚠️ 行并保留下次重试的机会。
 	/// ⛔ 只操作 usbmmidd 虚拟屏：不卸载驱动、不删设备节点、不碰其它显示适配器。
 	/// </summary>
@@ -356,15 +316,12 @@ internal static class VirtualDisplayBlank
 		{
 			try
 			{
-				if (restoreTopology && _topologySwitched)
+				bool topologyChanged = restoreTopology && _topologySwitched;
+				bool topologyRestored = false;
+				if (topologyChanged)
 				{
-					// 先清位再动作：即使 displayswitch 失败也不重复切，且不会再挡住后续的虚拟屏拆除。
-					lock (Gate)
-					{
-						_topologySwitched = false;
-					}
 					// ⭐ 2026-10-17：按息屏前记录的拓扑恢复（⛔ 不再无条件 /internal —— 那会关掉外接屏）
-					RestoreTopology();
+					topologyRestored = RestoreTopology();
 					Thread.Sleep(PostRestoreDelayMs);
 				}
 				string driverDir = GetDriverDir();
@@ -396,14 +353,24 @@ internal static class VirtualDisplayBlank
 					int disableExit = RunHidden(tool, "disable usbmmidd", driverDir);
 					Logger.WriteLine("VirtualDisplayBlank: 'enableidd 0' left " + after + " virtual display(s); fell back to 'disable usbmmidd' exit=" + disableExit + ".");
 					lastExit = disableExit;
-					after = CountVirtualDisplays();
+					for (int check = 0; check < 10; check++)
+					{
+						Thread.Sleep(100);
+						after = CountVirtualDisplays();
+						if (after == 0) break;
+					}
+				}
+				if (topologyChanged && !topologyRestored) topologyRestored = RestoreTopology();
+				if (topologyChanged && topologyRestored)
+				{
+					lock (Gate) _topologySwitched = false;
 				}
 				lock (Gate)
 				{
 					// after == -1（枚举失败）⇒ 保留"可能还有"的标记，下次恢复/启动继续拆。
 					_virtualDisplayOn = after != 0;
 				}
-				if (after > 0)
+				if (after != 0)
 				{
 					Logger.WriteLine("VirtualDisplayBlank: WARN teardown (" + reason + ") left " + after + " virtual display(s) (lastExit=" + lastExit + "); will retry on the next restore/startup.");
 				}
@@ -452,51 +419,41 @@ internal static class VirtualDisplayBlank
 	}
 
 	/// <summary>
-	/// 等待退出条件：鼠标移动 &gt; <see cref="MouseMoveThresholdPx"/>px（NullSignal 行为）或看门狗到点；
+	/// 等待键盘或鼠标输入；
 	/// 期间若被 RestoreCore 置 _active=false（退出/睡眠），也立即退出。
 	/// </summary>
-	private static void WaitForExitCondition()
+	private static void WaitForExitCondition(int session, ManualResetEventSlim monitorReady)
 	{
-		// displayswitch 切换拓扑时鼠标坐标会跳变；先等输入稳定，再取基准点。
-		Thread.Sleep(InputGraceMs);
-		POINT initial;
-		GetCursorPos(out initial);
-		int stableSamples = 0;
+		LASTINPUTINFO input = new LASTINPUTINFO { Size = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+		if (!GetLastInputInfo(ref input)) throw new InvalidOperationException("Cannot observe user input.");
+		uint previous = input.Time;
+		monitorReady.Set();
 		while (true)
 		{
 			Thread.Sleep(PollIntervalMs);
-			POINT current;
-			GetCursorPos(out current);
-			bool moved = Math.Abs(current.X - initial.X) > MouseMoveThresholdPx
-				|| Math.Abs(current.Y - initial.Y) > MouseMoveThresholdPx;
-			if (moved)
-			{
-				stableSamples++;
-				if (stableSamples >= 2)
-				{
-					Logger.WriteLine("Screen blank: mouse movement detected, restoring display.");
-					return;
-				}
-			}
-			else
-			{
-				stableSamples = 0;
-			}
-			initial = current;
-			if ((DateTime.UtcNow - _blankStartedUtc) > MaxBlankDuration)
-			{
-				Logger.WriteLine("Screen blank: watchdog reached (" + MaxBlankDuration.TotalMinutes + "min), forcing restore.");
-				return;
-			}
 			lock (Gate)
 			{
-				if (!_active)
+				if (!_active || _session != session)
 				{
 					return;
 				}
 			}
+			if (!GetLastInputInfo(ref input)) throw new InvalidOperationException("Cannot observe user input.");
+			if (ShouldRestoreForInput(previous, input.Time))
+			{
+				Logger.WriteLine("Screen blank: user input detected, restoring display.");
+				return;
+			}
+			previous = input.Time;
 		}
 	}
+
+	private static bool IsSessionActive(int session)
+	{
+		lock (Gate) return _active && _session == session;
+	}
+
+	internal static bool ShouldRestoreForInput(uint previous, uint current) => previous != current;
 
 	/// <summary>驱动目录 = 程序目录下的 usbmmidd_v2（随安装包分发）。</summary>
 	private static string GetDriverDir()
@@ -547,7 +504,8 @@ internal static class VirtualDisplayBlank
 			return;
 		}
 		Logger.WriteLine("VirtualDisplayBlank: injecting usbmmidd virtual-display driver (first run).");
-		RunHidden(Path.Combine(driverDir, "deviceinstaller64.exe"), "install usbmmidd.inf usbmmidd", driverDir);
+		int exitCode = RunHidden(Path.Combine(driverDir, "deviceinstaller64.exe"), "install usbmmidd.inf usbmmidd", driverDir);
+		if (exitCode != 0) throw new InvalidOperationException("Virtual display driver installation failed, exit=" + exitCode);
 	}
 
 	/// <summary>激活虚拟显示屏（enableidd 1）。</summary>
@@ -557,11 +515,9 @@ internal static class VirtualDisplayBlank
 		// 2026-10-12：拆除现在会把 IDD 设备**禁用**（`disable usbmmidd`，见 TeardownVirtualDisplay），
 		// 所以激活前必须先确保设备是启用状态；已启用时这条命令幂等（devcon 会报 1 device(s) are enabled）。
 		int enableExit = RunHidden(tool, "enable usbmmidd", driverDir);
-		if (enableExit != 0)
-		{
-			Logger.WriteLine("VirtualDisplayBlank: 'enable usbmmidd' exit=" + enableExit + " (continuing).");
-		}
-		RunHidden(tool, "enableidd 1", driverDir);
+		if (enableExit != 0) throw new InvalidOperationException("Virtual display enable failed, exit=" + enableExit);
+		int activateExit = RunHidden(tool, "enableidd 1", driverDir);
+		if (activateExit != 0) throw new InvalidOperationException("Virtual monitor activation failed, exit=" + activateExit);
 	}
 
 	/// <summary>读当前显示拓扑（QDC_ONLY_ACTIVE_PATHS）。失败/异常 ⇒ INTERNAL（最保守）。</summary>
@@ -593,7 +549,7 @@ internal static class VirtualDisplayBlank
 	/// ⭐ 2026-10-17：按**息屏前记录的拓扑**恢复（映射到 displayswitch 的 4 个参数）。
 	/// ⛔ 旧实现无条件 `/internal`（仅电脑屏幕）⇒ 有外接屏的用户恢复后外屏全黑 ❌
 	/// </summary>
-	private static void RestoreTopology()
+	private static bool RestoreTopology()
 	{
 		string arg = _topologyBeforeBlank switch
 		{
@@ -609,6 +565,7 @@ internal static class VirtualDisplayBlank
 		{
 			Logger.WriteLine("VirtualDisplayBlank: displayswitch " + arg + " exit=" + exitCode + ".");
 		}
+		return exitCode == 0;
 	}
 
 	/// <summary>切换显示拓扑：external=true ⇒ 只显示外接/虚拟屏（物理屏灭）。</summary>
@@ -689,7 +646,7 @@ internal static class VirtualDisplayBlank
 			{
 				return "";
 			}
-			string output = p.StandardOutput.ReadToEnd();
+			Task<string> output = p.StandardOutput.ReadToEndAsync();
 			if (!p.WaitForExit(15000))
 			{
 				try
@@ -699,8 +656,9 @@ internal static class VirtualDisplayBlank
 				catch
 				{
 				}
+				return "";
 			}
-			return output;
+			return output.GetAwaiter().GetResult();
 		}
 	}
 

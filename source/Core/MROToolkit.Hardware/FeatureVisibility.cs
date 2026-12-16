@@ -23,11 +23,14 @@ public static class FeatureVisibility
 	internal static bool ControlModeCard(MechrevoHw? hw)
 	{
 		MachineIdentity identity = BackendRouter.CurrentIdentity;
-		return identity.TongfangFamily && !identity.WujieLnlFamily && !identity.Tongfang1020Family && !identity.IsIntelNuc
+		return AllowsGcuModeSelection(identity)
 			&& !IsDeclaredAbsent("controlMode")
 			&& (hw?.SupportsControlModeSwitch ?? FeatureGate.ResolveSupportOrLegacy(
 				FeatureId.ControlModeSwitch, null, legacySupport: true));
 	}
+
+	internal static bool AllowsGcuModeSelection(MachineIdentity identity) =>
+		identity.TongfangFamily && !identity.WujieLnlFamily && !identity.Tongfang1020Family && !identity.IsIntelNuc;
 
 	internal static bool ChargeLimitCard => XingyaoPmc2.IsXingyaoPlatform()
 		? !DeclarationRuntime.FeatureBlocked("chargeLimit", "pmc2")

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Linq;
 using MROToolkit.Hardware;
+using MROToolkit.Display;
+using MROToolkit.Helpers;
 using MROToolkit.Mode;
 using Xunit;
 
@@ -8,6 +10,29 @@ namespace MROToolkit.Tests;
 
 public class CorePolicyTests
 {
+    [Fact]
+    public void ScreenBlankWaitsForNewInputWithoutADurationLimit()
+    {
+        Assert.False(VirtualDisplayBlank.ShouldRestoreForInput(100, 100));
+        Assert.True(VirtualDisplayBlank.ShouldRestoreForInput(100, 101));
+        Assert.True(VirtualDisplayBlank.ShouldRestoreForInput(uint.MaxValue, 0));
+    }
+
+    [Fact]
+    public void ScreenBlankDistinguishesEmbeddedVirtualAndExternalOutputs()
+    {
+        var internalOutputs = new[]
+        {
+            DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL,
+            DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS,
+            DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED,
+            DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL
+        };
+        foreach (var output in internalOutputs) Assert.False(DisplayNative.IsActiveExternalOutput(output));
+        Assert.True(DisplayNative.IsActiveExternalOutput(DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI));
+        Assert.True(DisplayNative.IsActiveExternalOutput(DisplayNative.DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL));
+    }
+
     [Fact]
     public void CpuFrequencySamplerRejectsValuesAboveKnownOrFallbackLimit()
     {
@@ -128,6 +153,9 @@ public class CorePolicyTests
         var availability = BackendRouter.RouteAvailability.None with { GcuReachable = true };
 
         Assert.False(identity.Tongfang1020EcReady);
+        Assert.True(GcuEcMode.UsesDirectControlByDefault(identity));
+        Assert.True(OfficialConsoleIsolation.SupportsDirectTakeover(identity));
+        Assert.False(FeatureVisibility.AllowsGcuModeSelection(identity));
         Assert.Equal(MechrevoBackendKind.TongfangEc, BackendRouter.Decide(identity, availability).Backend);
 
         var ready = identity with { TongfangEcProjectId = 0x06 };

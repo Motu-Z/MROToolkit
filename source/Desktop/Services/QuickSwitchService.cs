@@ -327,9 +327,9 @@ internal sealed class QuickSwitchService : IQuickSwitchService
             return ServiceResult.Fail(WpfStrings.QuickBackendOffline);
         }
         if (string.Equals(key, "monitoroff", StringComparison.OrdinalIgnoreCase) && on
-            && !MROToolkit.Desktop.Services.VirtualDisplayBlankService.IsSingleInternalDisplay(out string monitorReason))
+            && !MROToolkit.Desktop.Services.VirtualDisplayBlankService.CanBlankWithCurrentDisplayTopology(out string monitorReason))
         {
-            MROToolkit.Desktop.ToastService.Show(monitorReason, failure: true);
+            MROToolkit.Desktop.OsdService.Show("\uE7F4", WpfStrings.QuickMonitorOff, monitorReason);
             return ServiceResult.Fail(monitorReason);
         }
         if (!Supports(key))

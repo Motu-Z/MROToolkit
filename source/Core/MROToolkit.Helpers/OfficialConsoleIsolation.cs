@@ -156,9 +156,12 @@ public static class OfficialConsoleIsolation
 
 	internal static bool EcTakeoverRequested => AppConfig.IsNotFalse(EcTakeoverKey);
 	internal static bool Available => Hardware.FeatureVisibility.ControlModeCard(Program.hw)
-		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family;
+		|| SupportsDirectTakeover(Hardware.BackendRouter.CurrentIdentity);
+	internal static bool SupportsDirectTakeover(Hardware.MachineIdentity identity) =>
+		identity.Xingyao14Family || identity.Tongfang1020Family;
 	internal static bool UsesLocalControl => Hardware.GcuEcMode.IsEcMode
-		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family;
+		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family
+		|| Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
 	internal static bool CanDetect => Available || Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
 	internal static bool CanIsolate => Available && StartupGcuServices.Value.Length != 0;
 	internal static bool WasGcuServiceInstalledAtStartup(string name) => StartupGcuServices.Value.Contains(name);

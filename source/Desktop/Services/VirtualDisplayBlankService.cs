@@ -119,27 +119,20 @@ internal static class VirtualDisplayBlankService
     /// <summary>最近一次息屏拒绝/失败原因（供 UI/OSD 使用）。</summary>
     internal static string LastError { get; private set; } = "";
 
-    /// <summary>只有“单个内屏 + 没有外接屏”才允许息屏。</summary>
-    internal static bool IsSingleInternalDisplay(out string reason)
+    /// <summary>有活动外接显示路径时拦截；未激活的其他显示驱动不参与判断。</summary>
+    internal static bool CanBlankWithCurrentDisplayTopology(out string reason)
     {
         reason = "";
         try
         {
-            Screen[] screens = Screen.AllScreens;
-            if (screens.Length != 1)
+            if (!DisplayNative.TryHasActiveExternalDisplay(out bool external, out string detail))
             {
-                reason = "外接显示器时“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = detail;
                 return false;
             }
-            string? laptop = MROToolkit.Display.ScreenNative.FindLaptopScreen(false);
-            if (string.IsNullOrWhiteSpace(laptop))
+            if (external)
             {
-                reason = "未识别到内屏，已取消息屏";
-                return false;
-            }
-            if (!string.Equals(screens[0].DeviceName, laptop, StringComparison.OrdinalIgnoreCase))
-            {
-                reason = "当前不是内屏，“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = "检测到外接显示器，息屏已取消";
                 return false;
             }
             return true;
@@ -167,13 +160,13 @@ internal static class VirtualDisplayBlankService
         {
             return true;
         }
-        if (!IsSingleInternalDisplay(out string reason))
+        if (!CanBlankWithCurrentDisplayTopology(out string reason))
         {
             LastError = reason;
             Logger.WriteError("[blank] " + reason);
             try
             {
-                MROToolkit.Desktop.ToastService.Show(reason, failure: true);
+                MROToolkit.Desktop.OsdService.Show("\uE7F4", "息屏", reason);
             }
             catch
             {
