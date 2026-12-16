@@ -251,12 +251,21 @@ public partial class HidKeyboardWindow : Window
         if (firmware)
         {
             SpeedSlider.Value = _rgb.FirmwareSpeed;
-            if (HidStreamerEffects.HasFirmwareDirection(mode)
-                && HidStreamerEffects.FirmwareDirectionKind(mode) == EffectDirectionKind.Wave4)
+            if (HidStreamerEffects.HasFirmwareDirection(mode))
             {
-                ExtraCheck.Content = "反向播放";
-                ExtraCheck.IsChecked = _rgb.FirmwareReverse;
-                ExtraCheck.Visibility = Visibility.Visible;
+                switch (HidStreamerEffects.FirmwareDirectionKind(mode))
+                {
+                    case EffectDirectionKind.Wave4:
+                        ExtraCheck.Content = "反向播放";
+                        ExtraCheck.IsChecked = _rgb.FirmwareReverse;
+                        ExtraCheck.Visibility = Visibility.Visible;
+                        break;
+                    case EffectDirectionKind.Binary:
+                        ExtraCheck.Content = "随机触发";
+                        ExtraCheck.IsChecked = _rgb.FirmwareReverse;
+                        ExtraCheck.Visibility = Visibility.Visible;
+                        break;
+                }
             }
         }
     }
@@ -539,7 +548,7 @@ public partial class HidKeyboardWindow : Window
         {
             if (HidStreamerEffects.HasColor(mode)) _rgb.StaticColor = _color;
             if (HidStreamerEffects.HasSpeed(mode)) _rgb.FirmwareSpeed = speed;
-            if (HidStreamerEffects.FirmwareDirectionKind(mode) == EffectDirectionKind.Wave4)
+            if (HidStreamerEffects.FirmwareDirectionKind(mode) is EffectDirectionKind.Wave4 or EffectDirectionKind.Binary)
                 _rgb.FirmwareReverse = ExtraCheck.IsChecked == true;
             return;
         }

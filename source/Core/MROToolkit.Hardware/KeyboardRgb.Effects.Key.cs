@@ -390,8 +390,8 @@ public partial class KeyboardRgb
 				}
 				wasDown[i] = down;
 			}
-			double travelSpeed = 0.75 + TouchCurrentSpeed * 0.58;
-			double sigma = 0.20 + TouchCurrentWidth * 0.20;
+			double travelSpeed = 1.0 + TouchCurrentSpeed * 1.5;
+			double sigma = 0.20 + TouchCurrentWidth * 0.20 + travelSpeed * 0.03;
 			double lifetime = (21.0 + sigma * 3.0) / travelSpeed;
 			for (int i = 0; i < Keymap.Length; i++)
 			{

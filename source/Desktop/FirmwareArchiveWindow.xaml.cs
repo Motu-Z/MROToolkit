@@ -29,7 +29,7 @@ public partial class FirmwareArchiveWindow : Window
         SpeedChoice.SelectedIndex = 4;
         EffectChoice.SelectionChanged += (_, _) =>
         {
-            if (!_loading) _direction = 0;
+            if (!_loading) _direction = HidStreamerEffects.DefaultDirection(SelectedMode);
             UpdateControls();
         };
         DirectionChoice.SelectionChanged += (_, _) =>

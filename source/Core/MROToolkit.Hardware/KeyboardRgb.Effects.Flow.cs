@@ -439,8 +439,8 @@ public partial class KeyboardRgb
 			{
 				double x = GetKeyX(keyEntry) - cx;
 				double y = GetKeyY(keyEntry) - cy;
-				double angleDeg = Math.Atan2(y, x) * 180.0 / Math.PI;
-				HsvToRgb(WheelState * dirMul + angleDeg, out byte r, out byte g, out byte b);
+				double dist = Math.Sqrt(x * x + y * y);
+				HsvToRgb(WheelState * dirMul + dist * 22.0, out byte r, out byte g, out byte b);
 				SetKey(buf, keyEntry.Offset, r, g, b);
 			}
 		}, step =>

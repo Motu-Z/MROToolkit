@@ -88,13 +88,14 @@ internal static class HidStreamerEffects
     internal static int DefaultDirection(int mode) => FirmwareDirectionKind(mode) switch
     {
         EffectDirectionKind.Wave4 => 1,
+        EffectDirectionKind.Binary => 1,
         _ => 0
     };
 
     internal static int NormalizeDirection(int mode, int direction) => FirmwareDirectionKind(mode) switch
     {
         EffectDirectionKind.Wave4 => direction is >= 1 and <= 4 ? direction : 1,
-        EffectDirectionKind.Binary => direction is 0 or 1 ? direction : 0,
+        EffectDirectionKind.Binary => direction is 0 or 1 ? direction : 1,
         _ => 0
     };
 
@@ -103,6 +104,7 @@ internal static class HidStreamerEffects
         return FirmwareDirectionKind(mode) switch
         {
             EffectDirectionKind.Wave4 => reverse ? 2 : 1,
+            EffectDirectionKind.Binary => reverse ? 0 : 1,
             _ => 0
         };
     }

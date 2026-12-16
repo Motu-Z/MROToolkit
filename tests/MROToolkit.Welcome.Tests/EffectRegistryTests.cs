@@ -38,14 +38,15 @@ public class EffectRegistryTests
     [Fact]
     public void PaletteFirmwareEffectsMatchColorBehavior()
     {
-        TestTable.Run("Palette7", new[] { 3, 9, 14, 21 }, code =>
+        TestTable.Run("Palette7", new[] { 2, 3, 4, 5, 6, 9, 10, 14, 17, 21 }, code =>
         {
             Assert.Equal(EffectColorBehavior.Palette7, EffectRegistry.ColorOf(Mode(code)));
             Assert.True(HidStreamerEffects.IsPalette(Mode(code)));
             Assert.Equal((byte)8, HidStreamerEffects.FirmwareFrame(Mode(code), 80, 5, 1)[6]);
         });
 
-        TestTable.Run("FixedPalette", new[] { 5, 51 }, code =>
+        Assert.Equal(EffectColorBehavior.Single, EffectRegistry.ColorOf(Mode(1)));
+        TestTable.Run("FixedPalette", new[] { 51 }, code =>
         {
             Assert.Equal(EffectColorBehavior.None, EffectRegistry.ColorOf(Mode(code)));
             Assert.False(HidStreamerEffects.IsPalette(Mode(code)));
@@ -99,6 +100,10 @@ public class EffectRegistryTests
         Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(4)));
         Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(6)));
         Assert.Equal(EffectDirectionKind.Binary, EffectRegistry.DirectionOf(Mode(17)));
+        Assert.Equal(1, HidStreamerEffects.DefaultDirection(Mode(4)));
+        Assert.Equal(1, HidStreamerEffects.NormalizeDirection(Mode(4), 9));
+        Assert.Equal(1, HidStreamerEffects.DirectionFromReverse(Mode(4), false));
+        Assert.Equal(0, HidStreamerEffects.DirectionFromReverse(Mode(4), true));
         Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(1)));
         Assert.Equal(EffectDirectionKind.None, EffectRegistry.DirectionOf(Mode(14)));
     }

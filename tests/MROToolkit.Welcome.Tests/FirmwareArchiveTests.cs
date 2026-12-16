@@ -38,9 +38,10 @@ public class FirmwareArchiveTests
         Assert.Equal(new byte[] { 0, 0x14, 0, 1, 0, 255, 0, 0, 1 }, single.Writes[8].Data);
         Assert.Equal(new byte[] { 0, 8, 2, 1, 5, 25, 8, 0, 1 }, single.Writes[9].Data);
 
-        FirmwareFrameSet noColor = FirmwareFrameSet.FromArchive(Archive(5), null, persist: true);
-        Assert.Equal(3, noColor.Writes.Count);
-        Assert.Equal(new byte[] { 0, 8, 2, 5, 5, 25, 8, 0, 1 }, noColor.Writes[2].Data);
+        FirmwareFrameSet palette5 = FirmwareFrameSet.FromArchive(Archive(5), null, persist: true);
+        Assert.Equal(10, palette5.Writes.Count);
+        Assert.Equal(new byte[] { 0, 0x14, 0, 7, 255, 0, 255, 0, 1 }, palette5.Writes[2].Data);
+        Assert.Equal(new byte[] { 0, 8, 2, 5, 5, 25, 8, 0, 1 }, palette5.Writes[9].Data);
 
         var archive = new FirmwareArchive { Mode = 1003, Direction = 4, Speed = 7, Brightness = 80 };
         FirmwareFrameSet wave = FirmwareFrameSet.FromArchive(archive, 0x20, persist: false);
