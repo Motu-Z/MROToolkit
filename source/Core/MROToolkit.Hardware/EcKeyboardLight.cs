@@ -345,15 +345,16 @@ internal static class EcKeyboardLight
 				// 位域写法：bit4 提交位、档位在 bit5~7（1→0x20、2→0x40），⛔ 不写触发字节。
 				int value = (targetLevel > 0)
 					? ((before & ~PowerDisableBit & ~0xE0) | SoftwareTakeoverBit | ((targetLevel & 0x07) << BrightnessShift))
-					: (before | PowerDisableBit);
+					: ((before & 0x0D) | SoftwareTakeoverBit | PowerDisableBit);
 				bool written = Write(handle, Register, (byte)value);
 				System.Threading.Thread.Sleep(10);
 				int after = Read(handle, Register);
 				int afterLevel = (after < 0) ? (-1) : ((after >> BrightnessShift) & 0x03);
 				bool afterPowerOn = after >= 0 && (after & PowerDisableBit) == 0;
 				bool wantPowerOn = targetLevel > 0;
-				// 开灯要“档位对得上 + 电源未禁”；关灯只看“电源禁用位是否置上”，亮度位保留不算失败。
-				bool ok = written && (wantPowerOn ? (afterLevel == targetLevel && afterPowerOn) : !afterPowerOn);
+				bool ok = written && (wantPowerOn
+					? (afterLevel == targetLevel && afterPowerOn)
+					: (afterLevel == 0 && !afterPowerOn));
 				Logger.WriteError("[kbd-ec] 键盘背光：0x78C 0x" + before.ToString("X2") + " -> 0x" + value.ToString("X2")
 					+ "（" + DescribeLevel(targetLevel) + "）"
 					+ " ⇒ " + (ok ? "回读一致" : ("未确认（写=" + (written ? "成功" : "失败") + " · 回读档=" + (afterLevel < 0 ? "读不到" : afterLevel.ToString()) + "）")));

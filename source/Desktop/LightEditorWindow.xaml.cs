@@ -1136,7 +1136,7 @@ public partial class LightEditorWindow : Window
             {
                 if (applied)
                 {
-                    if (powerEdited || powerChanged)
+                    if (powerEdited || powerChanged || ((_nucSingleZone || _whiteBacklightOnly) && !fromAuto))
                     {
                         WpfBackend.SaveLightChannelPower(_topic, power, "灯光编辑器");
                         _settings = _settings with { PowerOn = power, PowerExplicit = true };
@@ -1206,8 +1206,9 @@ public partial class LightEditorWindow : Window
                             _ => _colorArgb
                         }
                         : _colorArgb;
-                    MROToolkit.Desktop.Services.WpfBackend.NucKbdApply(effect, power, _light, nucSpeed, nucColor, cycleColors);
-                    return Complete(true);
+                    bool singleZoneApplied = MROToolkit.Desktop.Services.WpfBackend.NucKbdApply(
+                        effect, power, _light, nucSpeed, nucColor, cycleColors);
+                    return Complete(singleZoneApplied);
                 }
                 if (_applyIntent != null && !_wujieWhite && !_wmiWhite && !_whiteBacklightOnly)
                 {

@@ -4631,7 +4631,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         {
             var perf = MROToolkit.Mode.PerfModeService.Instance;
             bool sharedBuiltIn = mode is 0 or 1 or 2 && perf?.SharedModeProfilesAvailable == true;
-            if (sharedBuiltIn && _gpuOverclockDrainTask == null)
+            if (_gpuOverclockDrainTask == null)
                 _gpuOverclockUiOverride = null;
             _restoringTurboGpuOverclock = mode == 1 && ShouldRestoreTurboGpuOverclock
                 && perf?.UsesSharedGpuOverclock(mode) != true;

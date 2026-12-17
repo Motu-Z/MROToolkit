@@ -174,7 +174,7 @@ internal static class LightingStartupRestore
         {
             // 白光键盘只有 1~2 档亮度，不能拿单区/RGB 那套（效果 + 0~4 档 + 颜色）去重放，
             // 否则会把颜色通道和亮度字节一起写坏，白光反而点不亮。
-            int whiteLevel = Math.Clamp(saved.Light <= 0 ? 2 : saved.Light, 1, 2);
+            int whiteLevel = saved.Light <= 0 || saved.Light >= 3 ? 2 : 1;
             bool whiteOk = MROToolkit.Hardware.EcKeyboardLight.TryApply(saved.PowerOn, whiteLevel);
             Logger.WriteError("[light-restore] 白光键盘按保存设置重放" + (whiteOk ? "成功" : "失败（不重试）")
                 + "（档位=" + whiteLevel + " 电源=" + (saved.PowerOn ? "开" : "关") + "）");

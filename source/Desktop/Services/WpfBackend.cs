@@ -1900,7 +1900,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>单区软件轮播的档位上限（1 = 最慢、N = 最快）。</summary>
     internal static int NucKbdSpeedLevels => NucKeyboardLighting.SpeedLevels;
 
-    internal static void NucKbdApply(string effect, bool on, int brightness, int speed, int colorArgb, int[] cycleColors) =>
+    internal static bool NucKbdApply(string effect, bool on, int brightness, int speed, int colorArgb, int[] cycleColors) =>
         NucKeyboardLighting.Apply(effect, on, brightness, speed, colorArgb, cycleColors);
 
     /// <summary>风扇读数新鲜度阈值。</summary>

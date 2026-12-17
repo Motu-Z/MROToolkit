@@ -254,16 +254,6 @@ internal sealed record MachineIdentity(
 
 		bool hasTongfangNvram = false;
 		try { hasTongfangNvram = UefiGpuMux.HasMuxVariable; } catch { }
-		// 独显存在性只看**在线设备**：核显模式下 dGPU 会被停用或摘出设备树，而注册表里装过驱动的旧条目
-		// 会残留成"幽灵独显"（本机实测出现过：在线只有核显，注册表却报 RTX 3060）⇒ 不能代表本机现状。
-		bool hasNvidiaDgpu = false;
-		try
-		{
-			MROToolkit.Gpu.DgpuPresence presence = MROToolkit.Gpu.GpuRouteProbe.ReadPresence();
-			hasNvidiaDgpu = presence == MROToolkit.Gpu.DgpuPresence.Present
-				|| presence == MROToolkit.Gpu.DgpuPresence.Disabled;
-		}
-		catch { }
 		bool hasEcEvidence = false;
 		int tongfangEcProjectId = -1;
 		try
@@ -302,8 +292,8 @@ internal sealed record MachineIdentity(
             : knownNonGcuBackend ? "dedicated-local-backend" : "unknown";
         bool wujieLnl = !knownNonGcuBackend && !wujieApu && processorVendor == CpuVendorKind.Intel
             && IsWujieProduct(model, board) && EcChargeLimit.IsLunarLakeCpu();
-        bool tongfangFamily = !knownNonGcuBackend && (wujieLnl || ProbeTongfangFamily(board, model, processorVendor, whitelisted,
-            hasTongfangNvram, hasNvidiaDgpu, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource));
+		bool tongfangFamily = !knownNonGcuBackend && (wujieLnl || ProbeTongfangFamily(board, model, processorVendor, whitelisted,
+			hasTongfangNvram, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource));
         if (wujieLnl) tongfangSource = "wujie-lnl";
         if (tongfangFamily && !wujieLnl && includeGcuFacts)
         {
@@ -391,7 +381,7 @@ internal sealed record MachineIdentity(
 			|| xingyaoModel.Contains("XINGYAO", StringComparison.OrdinalIgnoreCase));
 		WujieBoardKind wujieBoard = WujieBoardProbe.Classify(boardText, modelText, hasIp3AcpiDevices);
 		bool tongfangFamily = ProbeTongfangFamily(boardText, modelText, processorVendor, whitelisted,
-			hasTongfangNvram: false, hasNvidiaDgpu: false, hasUwacpiService: false, hasFunctionalMulong: false, hasEcEvidence: false,
+			hasTongfangNvram: false, hasUwacpiService: false, hasFunctionalMulong: false, hasEcEvidence: false,
 			out string tongfangSource);
 		if (!tongfangFamily && IsTongfang1020ProjectId(ecProjectId))
 		{
@@ -442,8 +432,8 @@ internal sealed record MachineIdentity(
 		return T14Mold.IsMold(board ?? string.Empty, model ?? string.Empty, out string _);
 	}
 
-	private static bool ProbeTongfangFamily(string board, string model, CpuVendorKind processorVendor,
-		bool whitelisted, bool hasTongfangNvram, bool hasNvidiaDgpu,
+	internal static bool ProbeTongfangFamily(string board, string model, CpuVendorKind processorVendor,
+		bool whitelisted, bool hasTongfangNvram,
 		bool hasUwacpiService, bool hasFunctionalMulong, bool hasEcEvidence, out string source)
 	{
 		source = "";
@@ -468,8 +458,7 @@ internal sealed record MachineIdentity(
 			source = "yaoshi";
 			return true;
 		}
-		// 判据顺序：NVRAM（厂商自己写的变量）> EC 布局证据 > 在线独显 > 服务/板号。
-		// ⛔ 独显存在性排后面：核显模式下 dGPU 会被停用或摘出设备树，注册表残留更会凭空造出一张卡。
+		// 判据顺序：NVRAM 与 EC 布局证据优先，其次是服务和机型事实。
 		if (hasTongfangNvram)
 		{
 			source = "tongfang-nvram";
@@ -478,11 +467,6 @@ internal sealed record MachineIdentity(
 		if (hasEcEvidence)
 		{
 			source = "tongfang-ec";
-			return true;
-		}
-		if (hasNvidiaDgpu)
-		{
-			source = "nvidia-dgpu";
 			return true;
 		}
 		if (hasUwacpiService)

@@ -266,8 +266,8 @@ internal static class GcuEcKeyboard
                     ? Math.Clamp((settings.Speed - 2) / 2 + 1, 1, NucKeyboardLighting.SpeedLevels)
                     : speed;
             }
-            NucKeyboardLighting.Apply(targetEffect, on, on ? light : 0, speed, color, CycleColors(settings));
-            bool ok = NucKeyboardLighting.TryReadBrightness(out int read) && (read > 0) == on;
+            bool applied = NucKeyboardLighting.Apply(targetEffect, on, on ? light : 0, speed, color, CycleColors(settings));
+            bool ok = applied && NucKeyboardLighting.TryReadState(out bool readOn, out _) && readOn == on;
             Logger.WriteError("[gcu-ec-kbd] EC 单区 effect=" + targetEffect + " on=" + on + " light=" + light
                 + " speed=" + speed + " ⇒ " + (ok ? "OK" : "回读不一致"));
             return ok;

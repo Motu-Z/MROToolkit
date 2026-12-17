@@ -147,6 +147,18 @@ public class CorePolicyTests
     }
 
     [Fact]
+    public void UnrecognizedWujie16ModelWithoutTongfangEvidenceRemainsUnclassified()
+    {
+        var identity = MachineIdentity.ForTest(
+            board: "WUJIE16 Pro",
+            model: "WUJIE16 Pro",
+            generation: "Gen30",
+            processorVendor: CpuVendorKind.Intel);
+
+        Assert.False(identity.TongfangFamily);
+    }
+
+    [Fact]
     public void X10TiSUsesLocalEcRouteWhileWaitingForItsDriver()
     {
         var identity = MachineIdentity.ForTest(board: "GM7MPHS", model: "X10Ti-S Series GM7MPHS", gcuInstalled: true);

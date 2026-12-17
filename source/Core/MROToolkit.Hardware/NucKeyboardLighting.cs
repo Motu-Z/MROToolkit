@@ -110,7 +110,7 @@ internal static class NucKeyboardLighting
         return AcpiDriverEc.TryReadByte(AddressRgbControl, out byte control) && (control & 0x07) != 0;
     }
 
-    internal static void Apply(string effect, bool on, int brightness, int speed, int colorArgb, int[] cycleColors)
+    internal static bool Apply(string effect, bool on, int brightness, int speed, int colorArgb, int[] cycleColors)
     {
         lock (Gate)
         {
@@ -118,15 +118,16 @@ internal static class NucKeyboardLighting
             if (!AcpiDriverEc.TryReadByte(AddressBacklightWhite, out byte current))
             {
                 Logger.WriteError("[gcu-ec-kbd] EC单区 apply：0x78C 读取失败 ⇒ 本次不下发（轮播已停）");
-                return;
+                return false;
             }
             int level = Math.Clamp(brightness, 0, 4);
             if (!on || level <= 0)
             {
                 StopRainbow();
                 ClearBreathing();
-                AcpiDriverEc.TryWriteByte(AddressBacklightWhite, (byte)(current | 0x02));
-                return;
+                bool powerCleared = AcpiDriverEc.TryWriteByte(AddressBacklightWhite, (byte)((current & 0x0D) | 0x12));
+                bool colorCleared = WriteRgb(0, 0, 0);
+                return powerCleared && colorCleared && TryReadState(out bool off, out _) && !off;
             }
 
             byte highNibble = level switch
@@ -138,7 +139,7 @@ internal static class NucKeyboardLighting
             };
             // 保留 bit0、bit2、bit3，只清电源禁用位并写亮度档。
             byte next = (byte)((current & 0x0D) | highNibble);
-            AcpiDriverEc.TryWriteByte(AddressBacklightWhite, next);
+            bool powerWritten = AcpiDriverEc.TryWriteByte(AddressBacklightWhite, next);
 
             // 顺序按 EC 官方实现：
             // 单色：StopRainbow → StopBreathing → 写 RGB → 0x767 bit5
@@ -192,6 +193,7 @@ internal static class NucKeyboardLighting
                 + " · 0x78C=0x" + blRead.ToString("X2")
                 + " 0x767=0x" + trRead.ToString("X2")
                 + " 0x7C5=0x" + ctrlRead.ToString("X2"));
+            return powerWritten && TryReadState(out bool active, out _) && active;
         }
     }
 
@@ -324,11 +326,11 @@ internal static class NucKeyboardLighting
 
     private static int Scale(int value) => value == 0 ? 0 : Math.Clamp(value * 50 / 255, 1, 50);
 
-    private static void WriteRgb(int r, int g, int b)
+    private static bool WriteRgb(int r, int g, int b)
     {
-        AcpiDriverEc.TryWriteByte(AddressRgbRed, r);
-        AcpiDriverEc.TryWriteByte(AddressRgbGreen, g);
-        AcpiDriverEc.TryWriteByte(AddressRgbBlue, b);
+        return AcpiDriverEc.TryWriteByte(AddressRgbRed, r)
+            & AcpiDriverEc.TryWriteByte(AddressRgbGreen, g)
+            & AcpiDriverEc.TryWriteByte(AddressRgbBlue, b);
     }
 
     private static void Latch(byte extra)

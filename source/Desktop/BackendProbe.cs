@@ -136,10 +136,11 @@ internal sealed class BackendProbe : IDisposable
         if (_hw is not { } hw) return null;
         if (!hw.IsConnected)
         {
+            bool? ecKeyboard = services?.Lighting.ResolveKeyboardSwitchState();
             // EC direct can sample Logo without a connected GCU or legacy backend.
             bool? ecLogo = allowOfflineEcLogo ? services?.Lighting.ResolveLogoSwitchState(null) : null;
-            return ecLogo.HasValue
-                ? new LightingSwitchSnapshot(null, null, false, null, ecLogo, null, null)
+            return ecKeyboard.HasValue || ecLogo.HasValue
+                ? new LightingSwitchSnapshot(ecKeyboard, ecKeyboard, false, null, ecLogo, null, null)
                 : null;
         }
         bool? ecPower = services?.Lighting.ResolveKeyboardSwitchState();
@@ -1006,7 +1007,12 @@ internal sealed class BackendProbe : IDisposable
         {
             if (_service != null)
             {
-                return await _service.ApplyGpuOverclock(on, rememberIntent).ConfigureAwait(false);
+                bool applied = await _service.ApplyGpuOverclock(on, rememberIntent).ConfigureAwait(false);
+                if (applied)
+                {
+                    MechrevoService.GpuOverclockEnabled = on;
+                }
+                return applied;
             }
             MechrevoHw? hw = _hw;
             if (hw == null)
@@ -1049,6 +1055,10 @@ internal sealed class BackendProbe : IDisposable
             if (direct && rememberIntent)
             {
                 MechrevoService.SaveGpuOcIntent(on);
+            }
+            if (direct)
+            {
+                MechrevoService.GpuOverclockEnabled = on;
             }
             return direct;
         }
