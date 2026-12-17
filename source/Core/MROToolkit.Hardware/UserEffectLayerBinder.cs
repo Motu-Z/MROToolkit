@@ -28,6 +28,7 @@ internal static class UserEffectLayerBinder
 
 	internal static void Apply(KeyboardRgb engine, UserLayer layer)
 	{
+		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return;
 		int mode = layer.SourceMode;
 		ApplySpeed(engine, mode, layer.Speed);
 		if (mode == 4) engine.WheelReverse = layer.Direction != 0;

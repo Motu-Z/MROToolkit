@@ -4554,6 +4554,7 @@ public partial class MainWindow : Window
     /// <summary>打开与迷你窗共用的 HID 键盘编辑器。</summary>
     private void OpenWideHidKeyboardEditor(string title)
     {
+        if (MROToolkit.Desktop.Services.TopLapRgbHostService.TryOpenConsoleFromLightingEntry(this)) return;
         if ((!IsWideBackendConnected && !MROToolkit.Desktop.Services.WpfBackend.EcKeyboardIsHidNow) || (_probe?.Hw ?? WpfBackend.Hw) is null)
         {
             StatusText.Text = WpfStrings.StatusHidEditorNeedsBackend;
