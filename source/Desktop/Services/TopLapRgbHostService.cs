@@ -37,6 +37,8 @@ internal static class TopLapRgbHostService
     private static KeyboardLayout? _layout;
     private static string _layoutId = DefaultLayoutId;
     private static string _statePath = "";
+    private static HotkeyConfig? _hotkeys;
+    private static readonly AcpiKeyEventSourceBridge AcpiKeys = new();
     private static string _leaseWarning = "";
     private static bool _subscribedPower;
     private static bool _subscribedSessionEnding;
@@ -48,6 +50,11 @@ internal static class TopLapRgbHostService
     internal static string StatusMessage { get; private set; } = "";
     internal static string? ConsoleUrl => _server?.Url;
 
+    internal static void PublishAcpiKey(int code)
+    {
+        try { AcpiKeys.Publish(code); } catch { }
+    }
+
     internal static void Initialize()
     {
         if (Initialized) return;
@@ -56,6 +63,7 @@ internal static class TopLapRgbHostService
         {
             _statePath = Path.Combine(SettingsBackup.RoamingDirectory, StateFileName);
             var persisted = LoadPersistedState();
+            _hotkeys = persisted?.Hotkeys?.Normalize() ?? HotkeyConfig.CreateDefault();
             string requestedLayout = string.IsNullOrWhiteSpace(persisted?.LayoutId) ? DefaultLayoutId : persisted!.LayoutId!;
             var layout = TryLoadLayout(requestedLayout) ?? TryLoadLayout(DefaultLayoutId) ?? TryLoadLayout("generic-ansi-102");
             if (layout == null)
@@ -80,6 +88,7 @@ internal static class TopLapRgbHostService
             if (TongfangDeviceLease.TryAcquire(LeaseName, TimeSpan.FromMilliseconds(150), out _lease, out string leaseMessage))
             {
                 _leaseWarning = "";
+                TongfangModeMarker.TrySelfHeal(msg => Logger.WriteLine("[toplaprgb] " + msg));
                 _probe = TongfangProbe.Probe();
                 if (_probe.Keyboard != null)
                 {
@@ -117,6 +126,8 @@ internal static class TopLapRgbHostService
                 Power = _power,
                 Idle = _idle,
                 RawInput = _rawInput,
+                AcpiKeyEvents = AcpiKeys,
+                Hotkeys = _hotkeys,
                 StateChanged = PersistState,
                 Log = message => Logger.WriteLine(message),
             });
@@ -220,6 +231,7 @@ internal static class TopLapRgbHostService
         _layout = null;
         _power = null;
         _idle = null;
+        _hotkeys = null;
         Initialized = false;
         MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
         Logger.WriteLine("[toplaprgb] 宿主已停止并交还固件");
@@ -258,6 +270,7 @@ internal static class TopLapRgbHostService
         _layout = null;
         _power = null;
         _idle = null;
+        _hotkeys = null;
         Initialized = false;
         MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
     }
@@ -295,7 +308,10 @@ internal static class TopLapRgbHostService
     {
         try
         {
-            if (_keyboard != null && _keyboard.SoftwareStreaming) _keyboard.HandBackToFirmware();
+            if (_keyboard is { } kb && (kb.SoftwareStreaming || kb.Faulted))
+            {
+                if (!kb.HandBackToFirmware()) kb.HandBackBestEffort();
+            }
         }
         catch
         {
@@ -404,7 +420,7 @@ internal static class TopLapRgbHostService
             {
                 string? dir = Path.GetDirectoryName(_statePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string json = JsonSerializer.Serialize(new PersistedState { LayoutId = _layoutId, State = state }, JsonOpts);
+                string json = HotkeyConfigJson.SerializeStateDocument(_layoutId, state, _hotkeys);
                 string temp = _statePath + ".tmp";
                 File.WriteAllText(temp, json);
                 File.Move(temp, _statePath, overwrite: true);
@@ -422,8 +438,20 @@ internal static class TopLapRgbHostService
         {
             if (!File.Exists(_statePath)) return null;
             string json = File.ReadAllText(_statePath);
-            var state = JsonSerializer.Deserialize<PersistedState>(json, JsonOpts);
-            return state?.State != null ? state : null;
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            var state = root.TryGetProperty("state", out var stateElement) && stateElement.ValueKind == JsonValueKind.Object
+                ? stateElement.Deserialize<LightingState>(JsonOpts)
+                : null;
+            if (state == null) return null;
+            string layoutId = root.TryGetProperty("layoutId", out var layoutElement)
+                && layoutElement.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(layoutElement.GetString())
+                    ? layoutElement.GetString()!
+                    : DefaultLayoutId;
+            var hotkeys = HotkeyConfigJson.ReadHotkeysFromElement(root, msg => Logger.WriteError("[toplaprgb] " + msg));
+            return new PersistedState { LayoutId = layoutId, State = state, Hotkeys = hotkeys };
         }
         catch (Exception ex)
         {
@@ -457,6 +485,8 @@ internal static class TopLapRgbHostService
     {
         public string LayoutId { get; set; } = DefaultLayoutId;
         public LightingState? State { get; set; }
+        [JsonIgnore]
+        public HotkeyConfig? Hotkeys { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
