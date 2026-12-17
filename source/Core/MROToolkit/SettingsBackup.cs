@@ -8,14 +8,14 @@ using System.Text;
 namespace MROToolkit;
 
 /// <summary>
-/// 2026-10-09（exportperm）：设置的一键导出 / 一键导入（zip）。
+/// （exportperm）：设置的一键导出 / 一键导入（zip）。
 ///
 /// 背景：用户设置只落在两处，此前除了单代 config.json.bak 没有任何导出/导入：
 ///   - %APPDATA%\MROToolkit\：config.json（+ .bak）、rgb.cfg、lightbar.cfg、keyboard.cfg、lhm_sensors.txt；
 ///   - %ProgramData%\MROToolkit\：config.json（+ .bak，机器级回退副本，AppConfig 日志里
 ///     "Config loaded from C:\ProgramData\MROToolkit\config.json" 指的就是这份）。
 ///
-/// 本类只处理**用户设置**：日志（log.txt / crash.txt）与诊断产物一律不进备份包。
+/// 本类只处理用户设置：日志（log.txt / crash.txt）与诊断产物一律不进备份包。
 /// 导入是"按文件整体覆盖 + 覆盖前先备份"，不做逐键合并；键的作用域语义
 /// （ModelScopedConfig / AppConfig 的机型作用域键）完全不在这里解释，交给下次启动的 LM 去读。
 /// </summary>
@@ -350,7 +350,7 @@ internal static class SettingsBackup
 	}
 
 	/// <summary>
-	/// 校验并读出包里**认得的**设置文件。认得的条目 =（Roaming|ProgramData）/（白名单文件名），
+	/// 校验并读出包里认得的设置文件。认得的条目 =（Roaming|ProgramData）/（白名单文件名），
 	/// 其余条目一律忽略（不还原），带路径穿越或超限的条目直接拒绝。
 	/// </summary>
 	private static Dictionary<string, byte[]> ReadAndValidate(string zipPath, out List<string> ignored)
@@ -511,7 +511,7 @@ internal static class SettingsBackup
 		return true;
 	}
 
-	/// <summary>把两处**现有**设置文件复制进 userdata-backup-&lt;时间戳&gt;\（Roaming\ 与 ProgramData\ 两个子目录）。</summary>
+	/// <summary>把两处现有设置文件复制进 userdata-backup-&lt;时间戳&gt;\（Roaming\ 与 ProgramData\ 两个子目录）。</summary>
 	private static List<string> BackupExisting(string backupDirectory)
 	{
 		List<string> backedUp = new List<string>();

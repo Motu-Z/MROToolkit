@@ -4,15 +4,15 @@ using System.Runtime.InteropServices;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-22（无界白键盘 · EC 直控）：白色背光键盘在 EC 的 H2RAM 0x78C 上。
+/// （无界白键盘 · EC 直控）：白色背光键盘在 EC 的 H2RAM 0x78C 上。
 /// <para>实测（Fn 亮度键循环 0x01 → 0x21 → 0x41 → 0x01，视觉为“关/暗/亮”）：</para>
 /// <list type="bullet">
 /// <item>bit5~7 = 亮度档：<c>0=关、1=暗、2=亮</c>（只有两档亮度）；</item>
 /// <item>bit4 = 写入时置 1 的“亮度更新”标记（写完由固件自清）；</item>
 /// <item>低 5 位保留（bit0 常为 1）。</item>
 /// </list>
-/// <para>⚠️ 只走 <c>\\.\ACPIDriver</c>（H2RAM 0x700~0x7FF），读-改-写保留其它位；不碰别的寄存器。</para>
-/// <para>⚠️ 仅当机型是「无界 + GCU 不报键盘通道（solution=UNKNOWN）」时才由上层调用。</para>
+/// <para> 只走 <c>\\.\ACPIDriver</c>（H2RAM 0x700~0x7FF），读-改-写保留其它位；不碰别的寄存器。</para>
+/// <para> 仅当机型是「无界 + GCU 不报键盘通道（solution=UNKNOWN）」时才由上层调用。</para>
 /// </summary>
 internal static class EcKeyboardLight
 {
@@ -54,7 +54,7 @@ internal static class EcKeyboardLight
 	internal static bool BrightnessHidden => DeclarationRuntime.Flag("keyboardBacklight", "hideBrightness");
 
 	/// <summary>机型可能同时出白光键盘与单区 RGB 两个版本：白光只是「可能」，运行时再看 0x766 bit2。</summary>
-	/// <para>bit2=1 是本机有单区键盘能力 ⇒ 走单区通道，不能因为声明了白光就按两档白光键盘处理。</para>
+	/// <para>bit2=1 是当前设备有单区键盘能力 ⇒ 走单区通道，不能因为声明了白光就按两档白光键盘处理。</para>
 	/// <para>不拿 0x78C 的白光位当判据：灯灭时那一位本来就是 0，会在打开界面时反复切换模式。</para>
 	private static long _singleZoneCheckedTicks;
 
@@ -74,7 +74,7 @@ internal static class EcKeyboardLight
 		return _singleZoneCached;
 	}
 
-	/// <summary>白光键盘：声明 whiteOnly 且本机没有单区键盘能力。</summary>
+	/// <summary>白光键盘：声明 whiteOnly 且当前设备没有单区键盘能力。</summary>
 	/// <summary>设置里的键盘灯类型纠偏（auto/white/single/four/perkey），auto = 不干预自动判断。</summary>
 	internal static string ForcedKindName
 	{
@@ -164,7 +164,7 @@ internal static class EcKeyboardLight
 
 	private static bool _whiteBitLogged;
 
-	/// <summary>把 0x78C 的读数记一次，供区分白光/单区机型用；⛔ 不参与任何判定。</summary>
+	/// <summary>把 0x78C 的读数记一次，供区分白光/单区机型用；不参与任何判定。</summary>
 	private static void LogWhiteBitOnce()
 	{
 		if (_whiteBitLogged)
@@ -311,7 +311,7 @@ internal static class EcKeyboardLight
 				{
 					targetLevel = MaxBrightnessLevel;
 				}
-		// 低 4 位作基底并清 bit1；开灯 = 基底 + bit4 提交位 + 档位位，关灯 = 基底只置 bit1；⛔ 不写触发字节。
+		// 低 4 位作基底并清 bit1；开灯 = 基底 + bit4 提交位 + 档位位，关灯 = 基底只置 bit1；不写触发字节。
 				// 机型声明 `keyboardBacklight.params.scheme` = "pf"：
 				// 亮度 = 档位位（从 bit5 起）+ bit4 提交位，电源只动 bit1，bit0 及其它低位保持原样。
 				// 只写档位位不置 bit4，固件不会把新档位应用到灯上（回读一致但灯不变）。
@@ -320,7 +320,7 @@ internal static class EcKeyboardLight
 				{
 					bool pfWantOn = targetLevel > 0;
 					// 位运算同原厂控制台：置提交位、清档位位、再写档位。
-					// 关灯不置 bit1：本机固件自己关灯写 0x01（只清档位位），保持一条写法。
+					// 关灯不置 bit1：当前设备固件自己关灯写 0x01（只清档位位），保持一条写法。
 					int pfValue = ((before | SoftwareTakeoverBit) & 0x1F & ~PowerDisableBit)
 						| ((targetLevel & 0x03) << BrightnessShift);
 					bool pfWritten = Write(handle, Register, (byte)pfValue);
@@ -342,7 +342,7 @@ internal static class EcKeyboardLight
 					}
 					return pfOk;
 				}
-				// 位域写法：bit4 提交位、档位在 bit5~7（1→0x20、2→0x40），⛔ 不写触发字节。
+				// 位域写法：bit4 提交位、档位在 bit5~7（1→0x20、2→0x40），不写触发字节。
 				int value = (targetLevel > 0)
 					? ((before & ~PowerDisableBit & ~0xE0) | SoftwareTakeoverBit | ((targetLevel & 0x07) << BrightnessShift))
 					: ((before & 0x0D) | SoftwareTakeoverBit | PowerDisableBit);

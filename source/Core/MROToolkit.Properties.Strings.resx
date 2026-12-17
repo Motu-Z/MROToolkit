@@ -344,11 +344,7 @@
     <value>Auto Refresh</value>
   </data>
 <data name="HzManualWhileAutoOn" xml:space="preserve">
-    <!-- 2026-10-15: picking a rate by hand no longer turns "Auto Refresh" off; when it is on, this single-line OSD
-         just warns that the setting may get overridden (deliberately kept minimal — the word "may" covers the
-         cases where nothing actually overrides it, so no conflict/panel-size/dedup logic is applied).
-         A separator is used after the picked rate, matching the style of the other notices in this project.
-         Placeholder: {0} = the rate the user just picked (Hz). ⚠️ Exactly one placeholder; the caller passes one arg. -->
+    <!-- OSD shown when a refresh rate is selected while Auto Refresh is enabled. {0} is the selected rate in Hz. -->
     <value>Switched to {0}Hz · with Auto Refresh on, this setting may get overridden</value>
   </data>
 <data name="Screen" xml:space="preserve">
@@ -5650,7 +5646,7 @@ Restart MROToolkit now to apply them (until then the running instance may overwr
       <value>Close</value>
     </data>
     <data name="AboutLicensesUseGHelperSmu" xml:space="preserve">
-      <value>The AMD SMU command layer used by CPU undervolting (Curve Optimizer), the iGPU curve, the fixed-frequency overclock mode, the power limits and the thermal limit. Our table uses the same command IDs, the same channels and the same call order as G-Helper's RyzenSmu.cs.</value>
+      <value>The AMD SMU command layer used by CPU undervolting (Curve Optimizer), the iGPU curve, the fixed-frequency overclock mode, the power limits and the thermal limit. Its command IDs, channels and call order match G-Helper's RyzenSmu.cs.</value>
     </data>
     <data name="QuickMicMute" xml:space="preserve">
       <value>Microphone mute</value>
@@ -5662,12 +5658,11 @@ Restart MROToolkit now to apply them (until then the running instance may overwr
       <value>No usable default recording device was found, so the microphone mute switch is unavailable.</value>
     </data>
     <data name="QuickTileAdd" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「自定义快捷按钮改成自定义吧 这看着太宽了」）：磁贴上的**可见文字标签**，
-           越短越好（中文 3 字）；tooltip 另用 QuickTilePickerTitle。 -->
+      <!-- Short visible label for the add-tile action. -->
       <value>Customize</value>
     </data>
     <data name="QuickTileRowTitle" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「给按钮加个标题 叫快捷开关 类似性能模式之类的」）：磁贴行上方的标题行文案。 -->
+      <!-- Title shown above the quick switch tiles. -->
       <value>Quick switches</value>
     </data>
     <data name="QuickTileScreenOff" xml:space="preserve">
@@ -5680,37 +5675,34 @@ Restart MROToolkit now to apply them (until then the running instance may overwr
       <value>Customize quick tiles</value>
     </data>
     <data name="QuickTilePickerHint" xml:space="preserve">
-      <!-- 2026-10-12: zero picks are legal (only "Customize" stays) and the tile order is the row order (▲▼);
-           2026-10-12: picked rows always stay in one block on top - ▲▼ only move inside their own group. -->
+      <!-- Picker count and ordering hint. Picked rows remain grouped above unpicked rows. -->
       <value>Pick at most {0} switches; with none picked only "Customize" remains. Use ▲ ▼ in each row to reorder the tiles (picked switches stay on top).</value>
     </data>
     <data name="QuickTilePickerMoveDown" xml:space="preserve">
-      <!-- 2026-10-12: accessible name/tooltip of the in-row ▼ button. -->
+      <!-- Accessible name and tooltip for the move-down button. -->
       <value>Move down (tile order)</value>
     </data>
     <data name="QuickTilePickerMoveUp" xml:space="preserve">
-      <!-- 2026-10-12: accessible name/tooltip of the in-row ▲ button. -->
+      <!-- Accessible name and tooltip for the move-up button. -->
       <value>Move up (tile order)</value>
     </data>
     <data name="QuickTilePickerFull" xml:space="preserve">
       <value>At most {0} tiles.</value>
     </data>
     <data name="QuickTilePickerEmpty" xml:space="preserve">
-      <!-- 2026-10-12: no longer an error - the neutral note shown when nothing is picked. -->
+      <!-- Neutral message shown when no quick switches are selected. -->
       <value>Nothing picked: the tile row keeps only "Customize".</value>
     </data>
     <data name="QuickTileSwitchMissing" xml:space="preserve">
       <value>This switch is not available on this machine</value>
     </data>
     <data name="LegacyMifsConnected" xml:space="preserve">
-      <!-- 2026-10-15 (C-1 step 2): TOP-RIGHT CONNECTION STATUS shown when the legacy MICommonInterface backend is in use. -->
-      <!-- The legacy path never goes through GCU/MQTT, so "GCU not connected" would be misleading; it is simply "ready". -->
+      <!-- Connection status shown when the legacy MICommonInterface backend is active. -->
+      <!-- This backend does not use GCU/MQTT. -->
       <value>● Ready</value>
     </data>
     <data name="LegacyMifsNotReady" xml:space="preserve">
-      <!-- 2026-10-15 (non-GCU backends): shown instead of "Ready" when a non-GCU backend (legacy MICommonInterface,
-           or the future Baolongda ACPI backend) is up but this model is NOT supported (read-only degraded).
-           GCU machines never reach this string; they keep their own "GCU not connected". -->
+      <!-- Connection status for non-GCU backends that are available but do not support the current model. -->
       <value>● Not ready</value>
     </data>
     <data name="LegacyMifsDisconnected" xml:space="preserve">

@@ -9,11 +9,11 @@ using MROToolkit;
 using MROToolkit.Hardware;
 using MROToolkit.UI;
 
-// 2026-10-11（真机 175% DPI 取证）：本机 DPI 下把**真实 SettingsForm** 建出来，直接量
+// 本机 DPI 下把**真实 SettingsForm** 建出来，直接量
 //   * 窗体的 MinimumSize / ClientSize / Width / DeviceDpi
 //   * 标题行左组与读数块的真实几何
 // 目的：宿主固定 96 DPI，无法复现"高 DPI 下 MinimumSize 语义/缩放"这一类问题 —— 这里用真机 DPI 量。
-// ⛔ 只读：UiAuditMode=true，不连 GCU、不读 SMU、不碰驱动、不写配置。
+//  只读：UiAuditMode=true，不连 GCU、不读 SMU、不碰驱动、不写配置。
 internal static class WidthProbe
 {
 	private static readonly Assembly Asm = typeof(MechrevoHw).Assembly;

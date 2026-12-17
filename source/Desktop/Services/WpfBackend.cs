@@ -10,10 +10,10 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐ WPF 侧唯一后端宿主（P0-1/P0-2）：窗口与旧程序集之间的唯一静态桥。
+///  WPF 侧唯一后端宿主（/）：窗口与旧程序集之间的唯一静态桥。
 /// <para>旧 WinForms 业务程序集内部仍读 <c>Program.hw/service</c>；本类在赋值时同步写回，
 /// 保证 WPF 与旧逻辑共享同一后端实例。</para>
-/// <para>⛔ 新 UI 不再直接读写 <c>Program.hw/service</c>；只允许经由本类。</para>
+/// <para> 新 UI 不再直接读写 <c>Program.hw/service</c>；只允许经由本类。</para>
 /// </summary>
 internal static class WpfBackend
 {
@@ -89,7 +89,7 @@ internal static class WpfBackend
         Service = service;
     }
 
-    // ── 星耀 / NUC 专用通道（界面层只经这里调用，⛔ 不直连硬件类型）──
+    //  星耀 / NUC 专用通道（界面层只经这里调用，不直连硬件类型）
 
     /// <summary>星耀平台（AMD SMU 系）判定。</summary>
     internal static bool IsXingyaoPlatform => XingyaoPmc2.IsXingyaoPlatform();
@@ -181,7 +181,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>清掉 NUC 极致狂暴的本地标记（回读不一致时用）。</summary>
     internal static void NucClearExtremeMarker() => NucPerformanceMode.ClearExtremeMarker();
 
-    // ── 同方 EC 通道（无 GCU 时由本地 EC 接管；界面层只经这里问） ──
+    //  同方 EC 通道（无 GCU 时由本地 EC 接管；界面层只经这里问）
 
     /// <summary>当前是否由本地 EC 接管（EC 模式）。</summary>
     internal static bool EcModeActive => GcuEcMode.IsEcMode;
@@ -313,7 +313,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>标记 EC 通道已启用。</summary>
     internal static void EcMarkActive() => GcuEcMode.MarkActive();
 
-    /// <summary>本机限充通道是否可用。</summary>
+    /// <summary>当前设备限充通道是否可用。</summary>
     internal static bool EcChargeAvailable => EcChargeLimit.IsAvailableOnThisMachine();
 
     /// <summary>限充是否被代际规则判为危险（10/16/20/30 系）。</summary>
@@ -322,12 +322,12 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>限充通道探测是否可用。</summary>
     internal static bool EcChargeProbeChannelAvailable => EcChargeLimit.ProbeChannelAvailable();
 
-    // ── 核显直连/静音（ACPI 本机通道） ──
+    //  核显直连/静音（ACPI 当前设备通道）
 
-    /// <summary>本机是否支持核显直连切换。</summary>
+    /// <summary>当前设备是否支持核显直连切换。</summary>
     internal static bool IgpuSwitchSupported => AcpiGpuHotSwitch.IsSupported;
 
-    /// <summary>本机是否能走本地静音通道。</summary>
+    /// <summary>当前设备是否能走本地静音通道。</summary>
     internal static bool IgpuLocalSilenceAvailable => AcpiGpuHotSwitch.CanUseLocalSilence;
 
     /// <summary>结束占用核显的设备（可关闭的进程/容器）。</summary>
@@ -351,7 +351,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool IgpuRetryPendingRescueOnStartup(out string detail)
         => AcpiGpuHotSwitch.TryRecoverPendingRescueOnStartup(out detail);
 
-    // ── 机型/能力枚举与零散硬件事实（界面层只经这里读） ──
+    //  机型/能力枚举与零散硬件事实（界面层只经这里读）
 
     internal const FeatureAvailability FeatureSupported = FeatureAvailability.Supported;
     internal const FeatureAvailability FeatureUnsupported = FeatureAvailability.Unsupported;
@@ -361,7 +361,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool IsTongfangFamily => BackendRouter.CurrentIdentity.TongfangFamily;
     internal static bool IsTongfang1020Family => BackendRouter.CurrentIdentity.Tongfang1020Family;
 
-    // ── GCU 预热窗口（首次安装本程序 / 首次装载 GCU / 从 EC 切回 GCU 后的 5 分钟） ──
+    //  GCU 预热窗口（首次安装本程序 / 首次装载 GCU / 从 EC 切回 GCU 后的 5 分钟）
     /// <summary>启动时按机型事实打开预热窗口（界面层不直接碰硬件类型）。</summary>
     internal static Task StartConfiguredGcuServicesAsync() => Task.Run(GcuEcMode.StartConfiguredServices);
 
@@ -395,7 +395,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>
     /// 显卡遥测能力位：界面「显卡」那一行显不显示，只看这条。
-    /// <para>判据是探测事实（有独显 / LHM 枚举到任意 GPU），⛔ 不看机型名。</para>
+    /// <para>判据是探测事实（有独显 / LHM 枚举到任意 GPU），不看机型名。</para>
     /// </summary>
     internal static bool GpuTelemetryCapability => Hw?.GpuTelemetryCapability == true;
 
@@ -453,8 +453,8 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool Pl1Adjustable => Hw?.Pl1Adjustable == true;
     internal static bool Pl2Adjustable => Hw?.Pl2Adjustable == true;
     internal static bool Pl4Adjustable => Hw?.Pl4Adjustable == true;
-    // ⭐ 没有回读通道时（LocalDimmingSeen == false，如苍龙 GCU 不回该字段）用本机记忆显示，
-    //    否则硬件/记忆都是"开"、开关却显示关 ⚠️。
+    //  没有回读通道时（LocalDimmingSeen == false，如苍龙 GCU 不回该字段）用当前设备记忆显示，
+    //    否则硬件/记忆都是"开"、开关却显示关。
     internal static bool LocalDimmingOn
     {
         get
@@ -588,9 +588,9 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     }
     internal static bool DgpuEverPresent => Hw?.DgpuEverPresent == true;
 
-    // ── ACPIDriver（EC 通道）可用性与自愈 ──
+    //  ACPIDriver（EC 通道）可用性与自愈
 
-    // ── 屏幕开关（分区控光 / LCD Overdrive）：EC 模式没有回读通道，只能持久化上次状态 ──
+    //  屏幕开关（分区控光 / LCD Overdrive）：EC 模式没有回读通道，只能持久化上次状态
     internal static bool LocalDimmingChannelAvailable => MROToolkit.Hardware.AcpiDisplaySwitch.QueryLocalDimmingSupport();
 
     internal static bool LcdOverdriveChannelAvailable => MROToolkit.Hardware.AcpiDisplaySwitch.QueryLcdOverdriveSupport();
@@ -603,14 +603,14 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>
     /// 分区控光下发（服务层门面）：GCU 在线走后端命令，否则走本地 EC/ACPI 通道。
-    /// <para>⭐ 界面与启动重放共用这一条，避免两处各写一套通道判据（重复代码）。</para>
+    /// <para> 界面与启动重放共用这一条，避免两处各写一套通道判据（重复代码）。</para>
     /// </summary>
     internal static async Task<bool> SwitchLocalDimmingAsync(bool on)
     {
         try
         {
             MechrevoService? service = Service;
-            // ⭐ 按【声明的通道】选路，而不是按"GCU 连没连"：
+            //  按【声明的通道】选路，而不是按"GCU 连没连"：
             //   苍龙这类机器 GCU 是连着的，但分区控光是 EC 本地 ACPI 通道（GCU 压根不上报该字段）
             //   ⇒ 原来一律发 MQTT 等于发给了不支持它的后端。
             BackendChannel channel = Hw == null
@@ -638,9 +638,9 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     }
 
     /// <summary>
-    /// 单键 RGB 开机重放：按本机保存的灯光设置重新起一次灯效。
-    /// <para>⭐ 固件重启会回到自己的默认灯效（与用户上次选择无关）⇒ 只能由本机记住并重放。</para>
-    /// <para>⛔ 用户从未设置过灯光时调用方不应调用本方法（不要覆盖官方控制台的状态）。</para>
+    /// 单键 RGB 开机重放：按当前设备保存的灯光设置重新起一次灯效。
+    /// <para> 固件重启会回到自己的默认灯效（与用户上次选择无关）⇒ 只能由当前设备记住并重放。</para>
+    /// <para> 用户从未设置过灯光时调用方不应调用本方法（不要覆盖官方控制台的状态）。</para>
     /// </summary>
     internal static bool ReapplySavedKeyboardRgb()
     {
@@ -676,7 +676,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
             }
             if (!MROToolkit.Hardware.GcuEcExperimental.LocalLogoLight)
             {
-                // 本机 Logo 走服务通道，本地直写不是同一个持有者，别在这里抢。
+                // 当前设备 Logo 走服务通道，本地直写不是同一个持有者，别在这里抢。
                 Logger.WriteError("[logo] 退出写回跳过（Logo 由服务通道持有）");
                 return;
             }
@@ -717,13 +717,13 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>HID 键盘当前亮度百分比（0..100；没有设备 = -1）。</summary>
     internal static int CurrentHidBrightness() => rgb?.Brightness ?? -1;
 
-    /// <summary>百分比 ⇒ 固件/EC 只认的 1..4 档（复用既有映射，⛔ 不另立判据）。</summary>
+    /// <summary>百分比 ⇒ 固件/EC 只认的 1..4 档（复用既有映射，不另立判据）。</summary>
     internal static int MapPercentToLevel(int percent) => KeyboardRgb.MapSoftwareBrightnessToHardwareLevel(percent);
 
     /// <summary>
     /// 单键 RGB 开机重放（显式保存态）。
-    /// <para>⭐ 2026-11-19（本机：键盘灯没有重放）：开关/亮度/效果一律以 keyboard.cfg 为准；
-    /// ⛔ 不再靠 rgb.cfg 的 KbPowerOn 猜开关 —— 本机根本没有 rgb.cfg，旧写法把「开灯」重放成了「关灯」。</para>
+    /// <para> （当前设备：键盘灯没有重放）：开关/亮度/效果一律以 keyboard.cfg 为准；
+    ///  不再靠 rgb.cfg 的 KbPowerOn 猜开关 —— 当前设备根本没有 rgb.cfg，旧写法把「开灯」重放成了「关灯」。</para>
     /// </summary>
     internal static bool ReapplySavedKeyboardRgb(bool powerOn, string? effect, int light, int brightnessPct = -1, bool independentHid = false)
     {
@@ -743,11 +743,11 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
                 kb.KbPowerSyncFromHardware(false);
                 return true;
             }
-            // ⛔ 模式号不能是 -1：帧线程会拿着无效模式建起来又立刻退出，键盘一直黑着，
-            //    要等界面重新应用一次才亮。没有存档模式号就沿用本机记着的模式。
+            //  模式号不能是 -1：帧线程会拿着无效模式建起来又立刻退出，键盘一直黑着，
+            //    要等界面重新应用一次才亮。没有存档模式号就沿用当前设备记着的模式。
             int mode = ResolveSavedKeyboardHidMode(effect, kb.ActiveMode >= 0 ? kb.ActiveMode : kb.KbHidMode);
             kb.KbHidMode = mode;
-            // ⭐ 2026-11-19（本机）：HID 键盘亮度是连续的 0..100 —— 有精确值就按原值还原，
+            //  （当前设备）：HID 键盘亮度是连续的 0..100 —— 有精确值就按原值还原，
             //   老存档没有这个字段才退回档位×25（与旧版行为一致）。
             int percent = brightnessPct >= 0 ? Math.Clamp(brightnessPct, 0, 100) : Math.Clamp(light, 0, 4) * 25;
             if (percent > 0)
@@ -783,7 +783,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
                 return mode;
             }
         }
-        // 存档里没有模式号（老存档/只有开关被保存过）时沿用本机记着的模式，别把用户正在用的效果改掉。
+        // 存档里没有模式号（老存档/只有开关被保存过）时沿用当前设备记着的模式，别把用户正在用的效果改掉。
         if (fallback >= 0)
         {
             return fallback;
@@ -801,7 +801,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>
     /// LCD Overdrive 下发（服务层门面）：与分区控光同一条规则 —— 按声明的通道选路
-    /// （Gcu ⇒ 服务层 MQTT；AcpiWmi ⇒ 本地 EC/ACPI），⛔ 不再按"GCU 连没连"猜通道。
+    /// （Gcu ⇒ 服务层 MQTT；AcpiWmi ⇒ 本地 EC/ACPI），不再按"GCU 连没连"猜通道。
     /// </summary>
     internal static async Task<bool> SwitchLcdOverdriveAsync(bool on)
     {
@@ -838,7 +838,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         return accepted;
     }
 
-    /// <summary>本机这一轮最近成功下发的 MiniLED 状态（GCU 无回读时按命令受理状态跟踪）。</summary>
+    /// <summary>当前设备这一轮最近成功下发的 MiniLED 状态（GCU 无回读时按命令受理状态跟踪）。</summary>
     internal static bool LocalDimmingAppliedOn { get; private set; }
 
     /// <summary>开机屏幕开关重放是否已有结论：用来区分"还没跑"和"跑了但没生效"（界面提示用）。</summary>
@@ -859,9 +859,9 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
                 if (!ReferenceEquals(hw, HwOrProgram)) return false;
                 if (on)
                 {
-                    // ⭐ EC/ACPI 这两个开关只在【状态变化】时真正生效：固件已经是"开"时再写"开"等于没写。
+                    //  EC/ACPI 这两个开关只在【状态变化】时真正生效：固件已经是"开"时再写"开"等于没写。
                     //   用户看到的就是"按钮开了却没效果，关了再开才行" ⇒ 开之前先关一次制造边沿。
-                    //   ⛔ 这次关不发意图（不把用户记忆改掉），关失败也无所谓，继续开。
+                    //    这次关不发意图（不把用户记忆改掉），关失败也无所谓，继续开。
                     MROToolkit.Hardware.AcpiDisplaySwitch.TrySetLocalDimming(false, rememberIntent: false);
                     await Task.Delay(120).ConfigureAwait(false);
                 }
@@ -884,7 +884,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         }
     }
 
-    /// <summary>本机这一轮是否成功下发过 OD 的"开"（同分区控光：没有回读通道，用下发结果代替）。</summary>
+    /// <summary>当前设备这一轮是否成功下发过 OD 的"开"（同分区控光：没有回读通道，用下发结果代替）。</summary>
     internal static bool LcdOverdriveAppliedOn { get; private set; }
 
     private static readonly System.Threading.SemaphoreSlim OverdriveApplyGate = new(1, 1);
@@ -900,7 +900,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
                 if (!ReferenceEquals(hw, HwOrProgram)) return false;
                 if (on)
                 {
-                    // ⭐ 与分区控光同一条规则：固件只在状态变化时真正生效 ⇒ 开之前先关一次制造边沿。
+                    //  与分区控光同一条规则：固件只在状态变化时真正生效 ⇒ 开之前先关一次制造边沿。
                     MROToolkit.Hardware.AcpiDisplaySwitch.TrySetLcdOverdrive(false, rememberIntent: false);
                     await Task.Delay(120).ConfigureAwait(false);
                 }
@@ -992,10 +992,10 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>运行时机型是否允许可写通道。</summary>
     internal static bool RuntimeModelSupported => RuntimeModelSupport.Current().IsSupported;
 
-    /// <summary>分区背光本机探测。</summary>
+    /// <summary>分区背光当前设备探测。</summary>
     internal static bool QueryLocalDimmingSupport() => AcpiDisplaySwitch.QueryLocalDimmingSupport();
 
-    /// <summary>LCD Overdrive 本机探测。</summary>
+    /// <summary>LCD Overdrive 当前设备探测。</summary>
     internal static bool QueryLcdOverdriveSupport() => AcpiDisplaySwitch.QueryLcdOverdriveSupport();
 
     internal static bool SilentTurboSupported(BackendProbe? probe) =>
@@ -1140,12 +1140,12 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         {
             return string.Format(WpfStrings.DisplayPowerEcHexFormat, raw.ToString("X2"));
         }
-        // ⛔ 不再用电池充放功率兜底适配器功率：那是「充电功率」，填进适配器位会写成
+        //  不再用电池充放功率兜底适配器功率：那是「充电功率」，填进适配器位会写成
         //    「外接电源（EC 30.4W）」这种误导文案。适配器瓦数没解出来就只显示「外接电源」。
         return null;
     }
 
-    // ── EC 本地灯光 / ITE 设备事实（小窗也要用） ──
+    //  EC 本地灯光 / ITE 设备事实（小窗也要用）
 
     /// <summary>EC 本地灯带可用。</summary>
     internal static bool LocalLightbarSupported => GcuEcExperimental.LocalLightbar;
@@ -1168,7 +1168,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>NUC/UMI 是否支持走能力位的显卡模式切换（按传入事实判定）。</summary>
     internal static bool NucGpuModeSupported(MechrevoHw? hw) => NucUmiCapabilityMap.IsSupported(hw, NucUmiOperation.GpuMode);
 
-    // ── EC 键盘事实 / 本地软件调色 / HID 亮度换算（小窗用） ──
+    //  EC 键盘事实 / 本地软件调色 / HID 亮度换算（小窗用）
 
     /// <summary>EC 键盘灯通道是否启用。</summary>
     internal static bool EcKeyboardActiveNow => EcKeyboardFacts.Active;
@@ -1221,13 +1221,13 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         EcChargeLimitOverride.TryReassertMode(mode, 3000, out detail);
 
     /// <summary>把用户选的三档同步给后端（GCU 会按自己的值再写回 EC，必须先让它认这个档）。</summary>
-    /// <summary>电池三档与后端对齐的结果：本机没有 GCU 通道时不算失败。</summary>
+    /// <summary>电池三档与后端对齐的结果：当前设备没有 GCU 通道时不算失败。</summary>
     internal enum BatteryAlignResult
     {
         /// <summary>GCU 通道存在且已确认。</summary>
         Aligned,
 
-        /// <summary>本机没有 GCU 通道（EC 本地路由），档位由 EC 写入，无需对齐。</summary>
+        /// <summary>当前设备没有 GCU 通道（EC 本地路由），档位由 EC 写入，无需对齐。</summary>
         NotApplicable,
 
         /// <summary>GCU 通道存在但发布失败。</summary>
@@ -1263,7 +1263,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>
     /// 用户选完档位后盯一段时间：EC 档位位被后端写回就再写一次。
-    /// <para>⭐ 只盯 attempts×intervalMs，不无限刷写；每次结果都写日志便于定位。</para>
+    /// <para> 只盯 attempts×intervalMs，不无限刷写；每次结果都写日志便于定位。</para>
     /// </summary>
     internal static void StartChargeModeWatch(int mode, int attempts = 10, int intervalMs = 3000)
     {
@@ -1481,7 +1481,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool ResolveFanCurveSupport(bool legacySupported) =>
         FeatureGate.ResolveSupportOrLegacy(FeatureId.FanCurve, Hw, legacySupported);
 
-    /// <summary>16 点曲线表可用（同方 EC 那套表）：门控优先，未声明回退本机风扇曲线能力。</summary>
+    /// <summary>16 点曲线表可用（同方 EC 那套表）：门控优先，未声明回退当前设备风扇曲线能力。</summary>
     internal static bool FanCurve16Supported()
     {
         MechrevoHw? hw = Hw;
@@ -1502,7 +1502,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>
     /// 把本地通道证据接进门控：后端声明 Unknown 时，本地 HID/EC 通道可用即视为支持。
-    /// <para>⚠️ 只在**确实探到**时返回 true；探不到一律 null（未知），交给旧判据，避免误否。</para>
+    /// <para> 只在确实探到时返回 true；探不到一律 null（未知），交给旧判据，避免误否。</para>
     /// <summary>
     private static bool KeyboardLightLocalEvidence() => IteLightingLocal.HasLightbar || EcKeyboardActiveNow;
     /// <summary>崩溃记录去重：签名、窗口判定、轮转判定（界面层不直接引用硬件层类型）。</summary>
@@ -2018,7 +2018,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         }
     }
 
-    // ── 充电门控（界面只读状态 + 下发释放意图）─────────────────────────────
+    //  充电门控（界面只读状态 + 下发释放意图）
     /// <summary>充电门控是否开启。</summary>
     internal static bool ChargeGateEnabled => MROToolkit.Hardware.ChargeGatePin.Enabled;
     internal static int ChargeGateSlot => ChargeGatePin.SelectedSlot;
@@ -2027,14 +2027,14 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static Task<bool> SelectChargeGateSlotAsync(int slot) => ChargeGatePin.SelectSlotAsync(slot);
     internal static Task<bool> SetChargeGateEnabledAsync(bool enabled) => Task.Run(() => ChargeGatePin.SetEnabled(enabled));
 
-    // ── 限充恢复存档（界面只交数值，落盘与判据在后端）─────────────────────
+    //  限充恢复存档（界面只交数值，落盘与判据在后端）
     /// <summary>保存限充恢复配置。</summary>
     internal static void SaveBatteryLimitRestore(bool enabled, int low, int high) =>
         MROToolkit.Hardware.BatteryLimitRestore.SaveConfig(enabled, low, high);
     /// <summary>限充「进行中」模式值。</summary>
     internal const int BatteryLimitModeActive = MROToolkit.Hardware.BatteryLimitWriter.ModeActive;
 
-    // ── 电源事件策略（唤醒恢复去重）──────────────────────────────────────
+    //  电源事件策略（唤醒恢复去重）
     /// <summary>WM_POWERBROADCAST 消息号。</summary>
     internal const long WmPowerBroadcast = MROToolkit.Hardware.PowerBroadcastPolicy.WmPowerBroadcast;
     /// <summary>是否唤醒类消息。</summary>
@@ -2044,7 +2044,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool ShouldHandleResume(long nowTick, long lastHandledTick, long dedupeMs) =>
         MROToolkit.Hardware.PowerBroadcastPolicy.ShouldHandle(nowTick, lastHandledTick, dedupeMs);
 
-    // ── 退出/启动侧只读记录 ─────────────────────────────────────────────
+    //  退出/启动侧只读记录
     /// <summary>记录一次只读机型探查结论。</summary>
     internal static void LogMachineProbeOnce() => MROToolkit.Hardware.MachineProbeReadOnly.LogOnce();
     /// <summary>标记 CPU 偏移干净退出。</summary>
@@ -2054,7 +2054,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static void MarkGpuOcCleanExit(string reason) =>
         MROToolkit.Hardware.GpuOcShutdownGuard.MarkCleanExit(reason);
 
-    // ── 平台事实 ────────────────────────────────────────────────────────
+    //  平台事实
     /// <summary>CPU 是否缺少可用核显（设置页判据）。</summary>
     internal static bool CpuLacksIgpuSilicon => MROToolkit.Hardware.CpuVendor.LacksIgpuSilicon;
     /// <summary>PawnIO 安装状态。</summary>

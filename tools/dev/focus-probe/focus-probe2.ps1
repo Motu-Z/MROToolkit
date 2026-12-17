@@ -1,7 +1,7 @@
 ﻿# 焦点探针 ②：分场景测"LM 什么时候把前台抢走"
-#   launch-away : 启动 LM → 2.2s 后主动切到记事本 → 再盯 12s（测预热"隐形 Show"会不会把焦点抢回去）
-#   idle        : LM 已在跑（主窗已开）→ 切到记事本 → 盯 30s（测周期刷新/toast 会不会抢）
-#   tray        : LM 已在跑 → 切到记事本 → 用 ShowMain 事件唤起主窗（模拟托盘双击）
+# launch-away : 启动 LM → 2.2s 后主动切到记事本 → 再盯 12s（测预热"隐形 Show"会不会把焦点抢回去）
+# idle : LM 已在跑（主窗已开）→ 切到记事本 → 盯 30s（测周期刷新/toast 会不会抢）
+# tray : LM 已在跑 → 切到记事本 → 用 ShowMain 事件唤起主窗（模拟托盘双击）
 param(
   [ValidateSet('launch-away','idle','tray')]
   [string]$Scenario = 'launch-away',

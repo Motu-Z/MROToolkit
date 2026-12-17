@@ -14,21 +14,21 @@ internal enum DisplayRouteKind
 	/// <summary>读不到显示通路（WMI 不可用 / 没有任何适配器报分辨率）。</summary>
 	Unavailable,
 
-	/// <summary>有适配器在驱动桌面，但**没有** NVIDIA 适配器 ⇒ 混合输出、核显在驱动。</summary>
+	/// <summary>有适配器在驱动桌面，但没有 NVIDIA 适配器 ⇒ 混合输出、核显在驱动。</summary>
 	IgpuOnly,
 
-	/// <summary>只有 NVIDIA 适配器在驱动桌面 ⇒ ⚠️ 黑屏风险，只读参考在这里**硬拒绝**。</summary>
+	/// <summary>只有 NVIDIA 适配器在驱动桌面 ⇒ 黑屏风险，只读参考在这里硬拒绝。</summary>
 	DgpuExclusive,
 
-	/// <summary>NVIDIA 与其他适配器**同时**在驱动桌面。</summary>
+	/// <summary>NVIDIA 与其他适配器同时在驱动桌面。</summary>
 	Hybrid
 }
 
 /// <summary>
 /// 活动显示通路快照（纯数据）。
-/// <para>⚠️ 这里的 <paramref name="HasActiveDisplay"/> 判据是**整个适配器**有没有在驱动桌面，
+/// <para> 这里的 <paramref name="HasActiveDisplay"/> 判据是整个适配器有没有在驱动桌面，
 /// 不是"这块适配器上挂了哪几个显示器"—— 因此它天然覆盖用户脚本的同一条判据，
-/// 而且⛔ 不依赖 <c>Screen.AllScreens</c>（诊断时内屏 <c>device=null</c>，
+/// 而且 不依赖 <c>Screen.AllScreens</c>（诊断时内屏 <c>device=null</c>，
 /// 走 WinForms 屏幕表会漏掉用 D3D 全屏独占的那条通路）。</para>
 /// </summary>
 internal readonly record struct DisplayAdapterSnapshot(string Name, string PnpDeviceId, int CurrentHorizontalResolution)
@@ -55,8 +55,8 @@ internal readonly record struct DisplayRouteSnapshot(IReadOnlyList<DisplayAdapte
 }
 
 /// <summary>
-/// ⭐ 阶段 2/3 的纯决策结果：**能不能做这次核显省电**、以及**要不要先清占用**。
-/// <para>⛔ 本类型不含任何硬件调用：占用快照由调用方（<c>SettingsForm</c>）用
+///  阶段 2/3 的纯决策结果：能不能做这次核显省电、以及要不要先清占用。
+/// <para> 本类型不含任何硬件调用：占用快照由调用方（<c>SettingsForm</c>）用
 /// <c>NvidiaGpuControl.TryGetActiveDgpuApplications</c> 取，显示通路由
 /// <c>WmiDisplayRouteProbe</c> 取；本类型只做判断题 ⇒ 可离线断言
 /// （<c>tools\dev\igpu-selftest</c>）。</para>
@@ -74,12 +74,12 @@ internal readonly record struct GpuScenarioVerdict(
 }
 
 /// <summary>
-/// ⭐ 纯决策：**安全门 (b) 独显唯一驱动显示 ⇒ 默认拒绝强制** + 占用判定。
+///  纯决策：安全门 (b) 独显唯一驱动显示 ⇒ 默认拒绝强制 + 占用判定。
 /// <para>只读参考的原文判据：<c>Invoke-GpuHotSwitch.ps1:305-312</c> ——
 /// 「the desktop is currently driven by the NVIDIA adapter and by nothing else =>
 /// switching it away could leave a black screen, so this is refused. Re-run with -Force only if
 /// you have a second display or another way back」；<c>-Force</c> 对应的就是本函数的
-/// <paramref name="userOverrideDgpuOwnsDisplay" />（⚠️ 只有用户**明确、已充分告知**后才允许为真）。</para>
+/// <paramref name="userOverrideDgpuOwnsDisplay" />（ 只有显式、已充分告知后才允许为真）。</para>
 /// </summary>
 internal static class GpuScenarioGuard
 {
@@ -115,7 +115,7 @@ internal static class GpuScenarioGuard
 		{
 			return new GpuScenarioVerdict(routeKind, SnapshotUnavailable: false, Occupied: false, dgpuExclusive, ForceAllowed: false, NeedsForceConfirmation: false, "");
 		}
-		// ④ 有占用 ⇒ 走强制路，但**必须**是用户主动的第二次动作（forceConfirmed）。
+		// ④ 有占用 ⇒ 走强制路，但必须是用户主动的第二次动作（forceConfirmed）。
 		return new GpuScenarioVerdict(routeKind, SnapshotUnavailable: false, Occupied: true, dgpuExclusive, ForceAllowed: forceConfirmed, NeedsForceConfirmation: !forceConfirmed, "");
 	}
 
@@ -161,13 +161,13 @@ internal static class GpuScenarioGuard
 }
 
 /// <summary>
-/// ⭐ 纯决策：**强制路要结束哪几个进程**（安全门 (a)(d)）。
+///  纯决策：强制路要结束哪几个进程（安全门 (a)(d)）。
 /// <para>两道过滤缺一不可：① <see cref="DgpuApplicationSafety.IsSafeCandidate" />（保护名单 /
 /// 会话 / PID / 自己的进程树）；② <see cref="DgpuApplicationSafety.IsUnderSystemRoot" /> ——
-/// **%SystemRoot% 下的进程一律不结束**；⚠️ 读不到映像路径时按"拒绝结束"处理（宁可漏杀不可错杀）。</para>
-/// <para>⭐ 不变量：<see cref="GpuForceKillPlan.SafeToKill" /> 与 <see cref="GpuForceKillPlan.Skipped" />
-/// 互斥且并集 = 输入集合；**没有用户确认（<paramref name="forceConfirmed" /> 为假）时
-/// <see cref="GpuForceKillPlan.SafeToKill" /> 与 <see cref="GpuForceKillPlan.Skipped" /> 都为空**
+/// %SystemRoot% 下的进程一律不结束；读不到映像路径时按"拒绝结束"处理（宁可漏杀不可错杀）。</para>
+/// <para> 不变量：<see cref="GpuForceKillPlan.SafeToKill" /> 与 <see cref="GpuForceKillPlan.Skipped" />
+/// 互斥且并集 = 输入集合；没有确认（<paramref name="forceConfirmed" /> 为假）时
+/// <see cref="GpuForceKillPlan.SafeToKill" /> 与 <see cref="GpuForceKillPlan.Skipped" /> 都为空
 /// ⇒ 上层绝不可能在"没弹过名单"的情况下拿到可结束名单（安全门 (d)：绝不静默结束进程）。</para>
 /// </summary>
 internal readonly record struct GpuForceKillPlan(
@@ -224,7 +224,7 @@ internal static class DgpuForceKillPlanBuilder
 				skipped.Add(application);
 				continue;
 			}
-			// ⚠️ 路径读得到与读不到分成两条独立路径：读不到（异常 / null）⇒ 一律不结束，
+			//  路径读得到与读不到分成两条独立路径：读不到（异常 / null）⇒ 一律不结束，
 			// 这样既没有"可能为 null 的局部变量"，也不会有"读失败被当成可结束"的口子。
 			string imagePath;
 			try
@@ -246,7 +246,7 @@ internal static class DgpuForceKillPlanBuilder
 		return new GpuForceKillPlan(safe, skipped, null, Confirmed: true);
 	}
 
-	/// <summary>把跳过原因翻译成给日志/名单用的一句话（⛔ 不含路径/用户名等隐私信息）。</summary>
+	/// <summary>把跳过原因翻译成给日志/名单用的一句话（ 不含路径/用户名等隐私信息）。</summary>
 	internal static string DescribeSkipReason(DgpuApplication application, int currentProcessId, int currentSessionId, string imagePath)
 	{
 		if (application.ProcessId == currentProcessId)

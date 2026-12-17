@@ -15,12 +15,12 @@ using MQTTnet.Implementations;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-09（GCU 订阅侧【取证】）：极光Pro 现场只留得下
+/// （GCU 订阅侧【取证】）：极光Pro 现场只留得下
 /// 「MQTT CONNECT 发起 → CONNACK Success → MechrevoHw 订阅失败: The MQTT client is disconnected.」，
-/// 关键那一格永远是空的：**SUBSCRIBE 到底有没有真的发出去、有没有收到任何回包**。
+/// 关键那一格永远是空的：SUBSCRIBE 到底有没有真的发出去、有没有收到任何回包。
 /// </summary>
 /// <remarks>
-/// 本类只是把默认适配器工厂**包一层**（行为逐字不变：参数原样透传给
+/// 本类只是把默认适配器工厂包一层（行为逐字不变：参数原样透传给
 /// <see cref="MqttClientAdapterFactory"/>），额外留一份 <see cref="IMqttChannelAdapter"/> 引用，
 /// 用来在断开/超时日志里补上「连接四元组 + 收发字节数」这两样以前完全没有的证据。
 /// 不碰任何 MQTT 语义：不改主题、不改 QoS、不改超时、不 PUBLISH。
@@ -63,16 +63,16 @@ internal sealed class MqttDiagAdapterFactory : IMqttClientAdapterFactory
 }
 
 /// <summary>
-/// 2026-10-09（GCU 订阅侧【取证】）：真报文级观察窗 —— 挂在 <c>IMqttClient.InspectPacketAsync</c> 上，
-/// 拿到的是**实际写出/读入的原始报文**（含方向），因此能一眼分开两种现场：
+/// （GCU 订阅侧【取证】）：真报文级观察窗 —— 挂在 <c>IMqttClient.InspectPacketAsync</c> 上，
+/// 拿到的是实际写出/读入的原始报文（含方向），因此能一眼分开两种现场：
 /// ①「SUBSCRIBE 根本没发出去」（窗口里发出去 0 个 SUBSCRIBE）；
 /// ②「发出去了但没收到 SUBACK」（窗口里发出去≥1 个 SUBSCRIBE、SUBACK 收到 0 个）。
 /// </summary>
 /// <remarks>
 /// 只读观察：不改报文、不改时序、不新增订阅、不发任何 PUBLISH。
 /// 入站报文默认只计数（PINGRESP / PUBLISH 很频繁，不能刷屏），只有 SUBSCRIBE / SUBACK 各写一行。
-/// 线程：MQTTnet 在收发路径上回调，所有状态都在 <see cref="_sync"/> 里改；**绝不**在持锁时写日志。
-/// ⚠️ 协议固定 V3.1.1（见 ConnectAsync 的 WithProtocolVersion），故 SUBSCRIBE/SUBACK 的变长头部
+/// 线程：MQTTnet 在收发路径上回调，所有状态都在 <see cref="_sync"/> 里改；绝不在持锁时写日志。
+///  协议固定 V3.1.1（见 ConnectAsync 的 WithProtocolVersion），故 SUBSCRIBE/SUBACK 的变长头部
 /// 只有 2 字节 packetId、没有 MQTT5 的 properties，解析判据按 V3.1.1。
 /// </remarks>
 internal sealed class MqttPacketWatch
@@ -182,8 +182,8 @@ internal sealed class MqttPacketWatch
 	}
 
 	/// <summary>
-	/// 一窗的结论：等待时长 + 窗口内收到多少报文 / 多少 SUBACK（含 0x80）+ 我方 SUBSCRIBE 到底发出去没有。
-	/// ⚠️ 文案里刻意不出现「失败/超时/异常」等 Logger 错误标记词，成功路径的日志不会被误判成 Error。
+	/// 一窗的结论：等待时长 + 窗口内收到多少报文 / 多少 SUBACK（含 0x80）+ 程序 SUBSCRIBE 到底发出去没有。
+	///  文案里刻意不出现「失败/超时/异常」等 Logger 错误标记词，成功路径的日志不会被误判成 Error。
 	/// </summary>
 	internal string DescribeWaitOutcome()
 	{
@@ -301,7 +301,7 @@ internal sealed class MqttPacketWatch
 		return text;
 	}
 
-	/// <summary>SUBSCRIBE 载荷里的主题过滤器个数与出现过的 QoS 档位（我们只发 qos=0，变了就是行为被改了）。</summary>
+	/// <summary>SUBSCRIBE 载荷里的主题过滤器个数与出现过的 QoS 档位（程序只发 qos=0，变了就是行为被改了）。</summary>
 	private static (int Count, string Qos) DescribeSubscribe(byte[] buffer)
 	{
 		int offset = BodyOffset(buffer);
@@ -346,17 +346,17 @@ internal sealed class MqttPacketWatch
 }
 
 /// <summary>
-/// 2026-10-09（GCU 订阅侧【修复】）：订阅重试的节制参数 —— 一次订阅不成绝不再立刻判「断开」并回退 clientId。
+/// （GCU 订阅侧【修复】）：订阅重试的节制参数 —— 一次订阅不成绝不再立刻判「断开」并回退 clientId。
 /// </summary>
 /// <remarks>
 /// 现场之所以放大成「约每 30 秒无限循环」：`_4→_3→_2` 每次都是
 /// 「CONNECT 成功 → SUBSCRIBE 没成 → 立刻断开 → 回退 clientId → 重连」，整段重连每轮约 30s（重连退避封顶值）。
 /// 现在的判据：
 /// ① 同一条连接上先做 <see cref="AttemptsPerConnection"/> 次 SUBSCRIBE（400ms / 1200ms 退避）；
-/// ② 还不成而连接仍在 ⇒ **保持连接**，交给订阅重试循环（首轮 2s，逐轮翻倍、30s 封顶）只重发 SUBSCRIBE，不再整段重连；
+/// ② 还不成而连接仍在 ⇒ 保持连接，交给订阅重试循环（首轮 2s，逐轮翻倍、30s 封顶）只重发 SUBSCRIBE，不再整段重连；
 /// ③ 只有「连续 <see cref="RoundsBeforeFallback"/> 轮」都没成，才回退 clientId 一档；回退总次数仍是既有上限 2（`_4→_3→_2`），
-///    耗尽后停在最后一个 id 且**不再回退**（只在保持连接上继续重试 SUBSCRIBE）；
-/// ④ 2026-10-09（本次修复：判死重建）：连接被看门狗判死（IsConnected=false）时**不再**整段拆连 + 立刻回退 clientId ——
+///    耗尽后停在最后一个 id 且不再回退（只在保持连接上继续重试 SUBSCRIBE）；
+/// ④ （本次修复：判死重建）：连接被看门狗判死（IsConnected=false）时不再整段拆连 + 立刻回退 clientId ——
 ///    由订阅重试循环复用既有 ConnectAsync 重建连接，连上后继续重试同一批 SUBSCRIBE，退避同样是 2s→4s→…→30s 封顶；
 ///    一个循环里判死重建最多 <see cref="MaxReconnectRounds"/> 次，到点退出交回既有重连机制（重连退避 30s 封顶）。
 /// 不改主题集合、不新增订阅、不发任何 PUBLISH、不改既有的 clientId 白名单与凭据、不改任何超时。
@@ -380,7 +380,7 @@ internal static class MqttSubscribeRetryPolicy
 	internal const int MaxRoundDelayMs = 30000;
 
 	/// <summary>
-	/// 2026-10-09（本次修复：判死重建）：**一个**订阅重试循环里允许「看门狗判死 ⇒ 重建连接 ⇒ 再试 SUBSCRIBE」
+	/// （本次修复：判死重建）：一个订阅重试循环里允许「看门狗判死 ⇒ 重建连接 ⇒ 再试 SUBSCRIBE」
 	/// 的最大次数。取 4 的理由：够走完一次 <see cref="RoundsBeforeFallback"/>=3 的连续失败计数（第 3 轮触发
 	/// 回退 clientId 一档），再余 1 轮用新 id 复查；到点就退出循环、交回既有重连机制，避免把「重试」变成
 	/// 新的无限拆连循环（改造前是真机上 8 次整段重连）。
@@ -398,7 +398,7 @@ internal static class MqttSubscribeRetryPolicy
 	}
 }
 
-/// <summary>2026-10-09（GCU 订阅侧取证）：订阅链路上几个纯函数式的判据/文案（不改任何状态）。</summary>
+/// <summary>（GCU 订阅侧取证）：订阅链路上几个纯函数式的判据/文案（不改任何状态）。</summary>
 internal static class MqttSubscribeForensics
 {
 	/// <summary>

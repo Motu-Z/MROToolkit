@@ -5,7 +5,7 @@ using MROToolkit.Hardware;
 /// <summary>
 /// 单区键盘灯效探针：验证 0x767 低 3 位是否承载固件动画模式。
 /// <para>只写这几个已经在正式路径里使用的地址：0x767（触发器）、0x769/0x76A/0x76B（RGB 1..50）。</para>
-/// <para>⛔ 不碰 0x78C（开关/亮度）、不碰端口 I/O、不扫描任何地址。</para>
+/// <para> 不碰 0x78C（开关/亮度）、不碰端口 I/O、不扫描任何地址。</para>
 /// <para>用法：--dry 只读；--step 逐档人工确认；--cycle [毫秒] 自动轮播；--value 0x24 单次。</para>
 /// </summary>
 internal static class Program

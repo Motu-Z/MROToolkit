@@ -1,4 +1,4 @@
-// ⭐ task-22：WPF 无界面启动参数兼容层（旧 Program.Main 的 charge / --register-autostart 分支）
+// WPF 无界面启动参数兼容层（旧 Program.Main 的 charge / --register-autostart 分支）
 // 只负责无 UI 的启动任务动作；不创建窗口、不改变正常启动流程。
 using System;
 using System.Security.Principal;

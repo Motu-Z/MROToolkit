@@ -4,22 +4,22 @@ using MROToolkit;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// task-20：旧 WinForms 版 <c>MROToolkit.UiQaShowAll</c>（`6faf99b^:source/MechrevoLite/UiQaShowAll.cs`）
+/// 旧 WinForms 版 <c>MROToolkit.UiQaShowAll</c>（`6faf99b^:source/MechrevoLite/UiQaShowAll.cs`）
 /// 的 WPF 等价物。
 ///
-/// <para>语义与旧版**逐项一致**（唯一用途＝把平时被能力位/机型条件挡住的 UI 元素显示出来给人看样式，
+/// <para>语义与旧版逐项一致（唯一用途＝把平时被能力位/机型条件挡住的 UI 元素显示出来给人看样式，
 /// 默认关闭、只影响显示、不改任何行为/取值/命令）：</para>
 /// <list type="number">
-/// <item>环境变量 <c>LMECHREVO_UI_QA</c>：进程级 → **持久化用户级**（显式读注册表值，设完变量再重启一定生效；
-/// ⚠️ 机器级/系统级故意不读）→ config 键 <c>ui_qa</c>；任一为真即打开。</item>
+/// <item>环境变量 <c>LMECHREVO_UI_QA</c>：进程级 → 持久化用户级（显式读注册表值，设完变量再重启一定生效；
+///  机器级/系统级故意不读）→ config 键 <c>ui_qa</c>；任一为真即打开。</item>
 /// <item>值判定：<c>1</c> / <c>true</c> / <c>yes</c> / <c>on</c>（忽略大小写）为真；空/0/false 关闭。</item>
 /// <item>结果缓存一次；<see cref="LogStartupState" /> 启动时打一行（默认 OFF 也打，含 process/user/config 三个来源），
 /// 供验收从日志确认开关是否生效；只写日志、不改状态。</item>
 /// </list>
 ///
-/// <para>⚠️ 接线边界：旧版是在 WinForms <c>SettingsForm</c> 里把「静音狂暴」按钮与「核显省电」行
+/// <para> 接线边界：旧版是在 WinForms <c>SettingsForm</c> 里把「静音狂暴」按钮与「核显省电」行
 /// 的可见性 <c>|| UiQaShowAll.Enabled</c>。WPF 的对应显隐在 <c>OriginalStyleWindow</c>/<c>MainWindow</c> 里，
-/// 本任务写作用域禁止改那两个文件 ⇒ 本服务先提供**完整开关与启动日志**，UI 显隐接线留到窗口任务
+/// 本任务写作用域禁止改那两个文件 ⇒ 本服务先提供完整开关与启动日志，UI 显隐接线留到窗口任务
 /// （见 docs/notes/基准诊断与兼容功能接入-20261026.md §4 的接线片段）。</para>
 /// </summary>
 internal static class UiQaShowAll
@@ -88,10 +88,10 @@ internal static class UiQaShowAll
         {
             return true;
         }
-        // ② 持久化的**用户级**环境变量：用户用 setx / [Environment]::SetEnvironmentVariable(...,'User') 设的那个。
+        // ② 持久化的用户级环境变量：用户用 setx / [Environment]::SetEnvironmentVariable(...,'User') 设的那个。
         //    Windows 不会把新设的用户级变量自动塞进已经在跑的进程（含 explorer），只认进程环境的话，
         //    「设完变量 → 重启 LM」经常看不到效果；显式读一遍用户级值就稳了。
-        //    ⚠️ 只读不写；机器级/系统级变量**故意不读**。
+        //     只读不写；机器级/系统级变量故意不读。
         if (IsOn(ReadRaw(EnvironmentVariable, EnvironmentVariableTarget.User)))
         {
             return true;

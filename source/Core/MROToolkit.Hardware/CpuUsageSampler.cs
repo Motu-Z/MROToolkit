@@ -1,21 +1,21 @@
-// ⭐⭐ 2026-10-18（本机：遥测里 CPU/GPU 后面的占用率显示不对）：
-//   ⭐ **CPU 占用率本地采样** —— ⭐ 绕开"只有 GCU/MQTT 推送才有占用率"的旧链路 ✅
+//  （当前设备：遥测里 CPU/GPU 后面的占用率显示不对）：
+//    CPU 占用率本地采样 —— 绕开"只有 GCU/MQTT 推送才有占用率"的旧链路
 //
-// ⭐ 取材（⭐ 按优先级）：
-//   ① ⭐ <b>性能计数器</b> <c>Processor Information\_Total\% Processor Utility</c>
-//      —— ⭐ Windows 8+ / 任务管理器**同一个判据**（含睿频折算）✅；
-//      ⚠️ 该计数器在个别系统/权限下不可用 ⇒ 自动退到 ②；
-//   ② ⭐ <b>性能计数器</b> <c>Processor Information\_Total\% Processor Time</c>（经典时间判据）✅；
-//   ③ ⭐ <b>GetSystemTimes 差值</b> —— ⭐ 内核级系统总时间（⭐ 免计数器 / 无需驱动 / 一定有 ✅）：
+//  取材（ 按优先级）：
+//   ① <b>性能计数器</b> <c>Processor Information\_Total\% Processor Utility</c>
+//      —— Windows 8+ / 任务管理器同一个判据（含睿频折算）；
+//       该计数器在个别系统/权限下不可用 ⇒ 自动退到 ②；
+//   ② <b>性能计数器</b> <c>Processor Information\_Total\% Processor Time</c>（经典时间判据）；
+//   ③ <b>GetSystemTimes 差值</b> —— 内核级系统总时间（ 免计数器 / 无需驱动 / 一定有 ）：
 //      <c>busy = (kernel + user) − idle</c>，<c>usage% = busy / (kernel + user) × 100</c>
-//      （⚠️ <c>kernel</c> 时间**已包含 idle** ⇒ 分母要减 idle 后再算，⛔ 不要直接把 idle 当"空闲分母"）。
+//      （ <c>kernel</c> 时间已包含 idle ⇒ 分母要减 idle 后再算，不要直接把 idle 当"空闲分母"）。
 //
-// ⚠️ 采样节流：⭐ 两次真实采样至少间隔 <see cref="MinSampleIntervalMs" />（默认 900 ms）——
-//    ⭐ 速率型性能计数器/系统时间差**都要求两次采样**才有意义；⭐ 过密调用只会得到 0/抖动值 ✅。
-// ⚠️ 取不到 ⇒ 返回 <c>null</c>（⭐ 由调用方保留旧值、⛔ 不更新时间戳 ⇒ 界面按"过期"显示「—」
-//    —— ⛔ **绝不返回 0 冒充"占用 0%」** ✅）。
+//  采样节流：两次真实采样至少间隔 <see cref="MinSampleIntervalMs" />（默认 900 ms）——
+//     速率型性能计数器/系统时间差都要求两次采样才有意义；过密调用只会得到 0/抖动值。
+//  取不到 ⇒ 返回 <c>null</c>（ 由调用方保留旧值、不更新时间戳 ⇒ 界面按"过期"显示「—」
+//    —— 绝不返回 0 冒充"占用 0%」 ）。
 //
-// 行尾：纯 LF（与 CpuFrequencySampler / HardwareControl 一致）✅。
+// 行尾：纯 LF（与 CpuFrequencySampler / HardwareControl 一致）。
 
 using System;
 using System.Diagnostics;
@@ -25,7 +25,7 @@ using System.Threading.Tasks;
 
 namespace MROToolkit.Hardware;
 
-/// <summary>⭐ CPU 占用率本地采样器（⭐ 性能计数器优先、GetSystemTimes 兜底）✅。</summary>
+/// <summary> CPU 占用率本地采样器（ 性能计数器优先、GetSystemTimes 兜底）。</summary>
 internal sealed class CpuUsageSampler : IDisposable
 {
 	private const string CategoryName = "Processor Information";
@@ -36,12 +36,12 @@ internal sealed class CpuUsageSampler : IDisposable
 
 	private const string InstanceName = "_Total";
 
-	/// <summary>⭐ 两次**真实**采样的最小间隔（毫秒）：⭐ 速率计数器/时间差都需要两次采样才有效 ✅。</summary>
+	/// <summary> 两次真实采样的最小间隔（毫秒）：速率计数器/时间差都需要两次采样才有效。</summary>
 	internal const int MinSampleIntervalMs = 900;
 
 	private readonly object _sync = new object();
 
-	/// <summary>⭐ 性能计数器（⭐ <c>null</c> = 不可用/还没初始化好 ⇒ 走 GetSystemTimes 兜底 ✅）。</summary>
+	/// <summary> 性能计数器（ <c>null</c> = 不可用/还没初始化好 ⇒ 走 GetSystemTimes 兜底 ）。</summary>
 	private PerformanceCounter _counter;
 
 	private string _counterName = "";
@@ -70,7 +70,7 @@ internal sealed class CpuUsageSampler : IDisposable
 
 	private ulong _prevUser;
 
-	/// <summary>⭐ 本采样器当前**实际生效**的来源（⭐ 供日志/诊断包如实标注 ✅）。</summary>
+	/// <summary> 本采样器当前实际生效的来源（ 供日志/诊断包如实标注 ）。</summary>
 	internal string Source
 	{
 		get
@@ -82,7 +82,7 @@ internal sealed class CpuUsageSampler : IDisposable
 		}
 	}
 
-	/// <summary>⭐ 最近两次真实采样的间隔（毫秒；0 = 还没完成两次 ✅）。</summary>
+	/// <summary> 最近两次真实采样的间隔（毫秒；0 = 还没完成两次 ）。</summary>
 	internal int LastIntervalMs
 	{
 		get
@@ -94,7 +94,7 @@ internal sealed class CpuUsageSampler : IDisposable
 		}
 	}
 
-	/// <summary>⭐ 当前是否在用 GetSystemTimes 兜底（⭐ 诊断用：性能计数器不可用时为真 ✅）。</summary>
+	/// <summary> 当前是否在用 GetSystemTimes 兜底（ 诊断用：性能计数器不可用时为真 ）。</summary>
 	internal bool UsingSystemTimesFallback
 	{
 		get
@@ -107,9 +107,9 @@ internal sealed class CpuUsageSampler : IDisposable
 	}
 
 	/// <summary>
-	/// ⭐ 采一次 CPU 占用率（0–100）✅。
-	/// <para>⚠️ 返回 <c>null</c> = **本轮没有新的有效值**（⭐ 首次采样 / 节流窗口内 / 两个来源都失败）
-	/// ⇒ ⭐ 调用方**保留旧值、⛔ 不更新时间戳** ✅。</para>
+	///  采一次 CPU 占用率（0–100）。
+	/// <para> 返回 <c>null</c> = 本轮没有新的有效值（ 首次采样 / 节流窗口内 / 两个来源都失败）
+	/// ⇒ 调用方保留旧值、不更新时间戳。</para>
 	/// </summary>
 	internal int? Sample()
 	{
@@ -120,8 +120,8 @@ internal sealed class CpuUsageSampler : IDisposable
 				return null;
 			}
 			long now = Environment.TickCount64;
-			// ⭐ 节流：⭐ 真实采样至少隔 <see cref="MinSampleIntervalMs" />；
-			//   ⚠️ 窗口内**返回缓存值**（⭐ 这是"最近一次有效值"，⛔ 不是新采样 ✅）
+			//  节流：真实采样至少隔 <see cref="MinSampleIntervalMs" />；
+			//    窗口内返回缓存值（ 这是"最近一次有效值"，不是新采样 ）
 			if (_lastUsage.HasValue && _lastRealSampleTicks != 0L && now - _lastRealSampleTicks < MinSampleIntervalMs)
 			{
 				return _lastUsage;
@@ -133,9 +133,9 @@ internal sealed class CpuUsageSampler : IDisposable
 				try
 				{
 					float pct = _counter.NextValue();
-					// ⚠️ `% Processor Utility` 在睿频/高负载下**可能 >100%**（官方文档明说"可超过 100"）⚠️
-					//   ⇒ ⭐ 只要非负且有限就接受，⭐ 再夹到 0–100（⭐ 与任务管理器一样封顶 100% ✅），
-					//   ⛔ 不要因为 >100 就判无效 —— 那会让来源在"性能计数器 / GetSystemTimes"之间来回跳 ❌
+					//  `% Processor Utility` 在睿频/高负载下可能 >100%（官方文档明说"可超过 100"）
+					//   ⇒ 只要非负且有限就接受，再夹到 0–100（ 与任务管理器一样封顶 100% ），
+					//    不要因为 >100 就判无效 —— 那会让来源在"性能计数器 / GetSystemTimes"之间来回跳
 					if (float.IsFinite(pct) && pct >= 0f)
 					{
 						value = (int)Math.Round(Math.Clamp(pct, 0f, 100f));
@@ -151,7 +151,7 @@ internal sealed class CpuUsageSampler : IDisposable
 			{
 				if (_counter == null)
 				{
-					// ⭐ 计数器不可用 ⇒ 后台重试初始化（⭐ 期间由 GetSystemTimes 提供值 ✅）
+					//  计数器不可用 ⇒ 后台重试初始化（ 期间由 GetSystemTimes 提供值 ）
 					StartInitializationLocked(now);
 				}
 				int? fallback = SampleSystemTimesLocked(now);
@@ -173,7 +173,7 @@ internal sealed class CpuUsageSampler : IDisposable
 		}
 	}
 
-	/// <summary>⭐ 后台初始化性能计数器（⭐ 不在采样线程上阻塞创建计数器 ✅）。</summary>
+	/// <summary> 后台初始化性能计数器（ 不在采样线程上阻塞创建计数器 ）。</summary>
 	private void StartInitializationLocked(long now)
 	{
 		if (_disposed || _counter != null || now < _nextInitializationTick || Interlocked.CompareExchange(ref _initializing, 1, 0) != 0)
@@ -190,7 +190,7 @@ internal sealed class CpuUsageSampler : IDisposable
 		try
 		{
 			created = new PerformanceCounter(CategoryName, UtilityCounterName, InstanceName, readOnly: true);
-			// ⭐ 速率计数器首帧返回 0（需两次采样才有效）⇒ 先预采一次 ✅
+			//  速率计数器首帧返回 0（需两次采样才有效）⇒ 先预采一次
 			created.NextValue();
 			createdName = UtilityCounterName;
 			Logger.WriteLine("CPU usage source: 性能计数器 " + CategoryName + "/" + InstanceName + "/" + UtilityCounterName + "（任务管理器同源）");
@@ -227,7 +227,7 @@ internal sealed class CpuUsageSampler : IDisposable
 			Interlocked.Exchange(ref _initializing, 0);
 			if (_counter == null)
 			{
-				// ⭐ 失败后 60 s 再试（⭐ 期间 GetSystemTimes 一直能出值 ✅）
+				//  失败后 60 s 再试（ 期间 GetSystemTimes 一直能出值 ）
 				_nextInitializationTick = Environment.TickCount64 + 60000;
 			}
 		}
@@ -235,8 +235,8 @@ internal sealed class CpuUsageSampler : IDisposable
 	}
 
 	/// <summary>
-	/// ⭐ <c>GetSystemTimes</c> 差值判据（⭐ 系统总时间；⭐ 内核时间**已包含 idle** ✅）：
-	/// <c>usage% = ((kernel + user) − idle) / (kernel + user) × 100</c> ✅
+	///  <c>GetSystemTimes</c> 差值判据（ 系统总时间；内核时间已包含 idle ）：
+	/// <c>usage% = ((kernel + user) − idle) / (kernel + user) × 100</c>
 	/// </summary>
 	private int? SampleSystemTimesLocked(long now)
 	{
@@ -303,9 +303,9 @@ internal sealed class CpuUsageSampler : IDisposable
 		counter?.Dispose();
 	}
 
-	// ══════════════════════════════════════════════════════════════════
-	//  GetSystemTimes（⭐ kernel32 官方导出）
-	// ══════════════════════════════════════════════════════════════════
+
+	//  GetSystemTimes（ kernel32 官方导出）
+
 
 	[StructLayout(LayoutKind.Sequential)]
 	private struct FileTime

@@ -1,18 +1,18 @@
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐⭐ WPF 共享业务服务层的**组合根**（宽屏 / 迷你窗共用同一实例）✅
-/// <para>⭐ 用法（迁移目标，本骨架先把接口就位）：</para>
+///  WPF 共享业务服务层的组合根（宽屏 / 迷你窗共用同一实例）
+/// <para> 用法（迁移目标，本骨架先把接口就位）：</para>
 /// <code>
 /// // 窗口构造：
-/// _services = new AppServices();
+/// _services = new AppServices;
 /// // 后端连接成功后：
-/// _services.AttachBackend(probe);      // 只挂同一个 BackendProbe，⛔ 不重建连接
+/// _services.AttachBackend(probe); // 只挂同一个 BackendProbe，不重建连接
 /// // 之后窗口只依赖接口：
-/// SensorSnapshot s = _services.Sensors.Read();
+/// SensorSnapshot s = _services.Sensors.Read;
 /// await _services.Performance.SetModeAsync(0);
 /// </code>
-/// <para>⚠️ **所有权**：<see cref="BackendProbe" /> 的生命周期仍归窗口/App（<c>ConnectAsync</c> 与
+/// <para> 所有权：<see cref="BackendProbe" /> 的生命周期仍归窗口/App（<c>ConnectAsync</c> 与
 /// <c>Dispose</c> 都在窗口侧）；本类不 Dispose 探针，避免两个窗口同时持有时的双重释放。</para>
 /// <para><see cref="BackendAccessor" /> 用 <c>Volatile</c> 发布探针。传感器服务在 UI 和后台线程间同步共享快照缓存。</para>
 /// </summary>
@@ -41,7 +41,7 @@ internal sealed class AppServices
         TrayMenu = new TrayMenuService();
     }
 
-    /// <summary>共享后端句柄（诊断用；⛔ 业务代码优先用下面各接口）。</summary>
+    /// <summary>共享后端句柄（诊断用；业务代码优先用下面各接口）。</summary>
     internal BackendAccessor Backend => _backendAccessor;
 
     internal IBackendStatusService BackendStatus { get; }
@@ -67,13 +67,13 @@ internal sealed class AppServices
 
     internal ITrayMenuService TrayMenu { get; }
 
-    /// <summary>窗口连接成功后挂载后端（同一个实例；⛔ 不 CreateAsync/ConnectAsync）。</summary>
+    /// <summary>窗口连接成功后挂载后端（同一个实例；不 CreateAsync/ConnectAsync）。</summary>
     internal void AttachBackend(BackendProbe? backend)
     {
         _backendAccessor.Attach(backend);
     }
 
-    /// <summary>窗口关闭/重连前摘掉后端（⛔ 不 Dispose 探针）。</summary>
+    /// <summary>窗口关闭/重连前摘掉后端（ 不 Dispose 探针）。</summary>
     internal void DetachBackend()
     {
         _backendAccessor.Detach();

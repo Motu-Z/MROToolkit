@@ -8,9 +8,15 @@ namespace MROToolkit.Hardware;
 /// </summary>
 internal static class EcFanFivePoint
 {
+	private static bool ReadByte(int address, out byte value) =>
+		AcpiDriverEc.TryReadByte(address, out value) || (InUse && TongfangWmiEc.TryReadByte((ushort)address, out value));
+
+	private static bool WriteByte(int address, byte value) =>
+		AcpiDriverEc.TryWriteByte(address, value) || (InUse && TongfangWmiEc.TryWriteByte((ushort)address, value));
+
 	private const int PointCount = 5;
 
-	/// <summary>本机是否声明了五点曲线写法。</summary>
+	/// <summary>当前设备是否声明了五点曲线写法。</summary>
 	internal static bool InUse => DeclarationRuntime.Flag("fanCurve", "fivePoint");
 
 	internal static int Count => PointCount;
@@ -23,7 +29,7 @@ internal static class EcFanFivePoint
 		duties = new int[PointCount];
 		for (int i = 0; i < PointCount; i++)
 		{
-			if (!AcpiDriverEc.TryReadByte(BaseAddress + i, out byte value))
+			if (!ReadByte(BaseAddress + i, out byte value))
 			{
 				return false;
 			}
@@ -109,7 +115,7 @@ internal static class EcFanFivePoint
 		}
 		for (int i = 0; i < PointCount; i++)
 		{
-			if (!AcpiDriverEc.TryWriteByte(BaseAddress + i, (byte)target[i]))
+			if (!WriteByte(BaseAddress + i, (byte)target[i]))
 			{
 				Restore(before);
 				detail = "第 " + (i + 1) + " 点写入失败，已还原原值";
@@ -138,7 +144,7 @@ internal static class EcFanFivePoint
 	{
 		for (int i = 0; i < values.Length && i < PointCount; i++)
 		{
-			AcpiDriverEc.TryWriteByte(BaseAddress + i, (byte)values[i]);
+			WriteByte(BaseAddress + i, (byte)values[i]);
 		}
 	}
 }

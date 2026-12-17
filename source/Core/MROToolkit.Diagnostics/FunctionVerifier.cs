@@ -12,7 +12,7 @@ namespace MROToolkit.Diagnostics;
 internal static class FunctionVerifier
 {
 	private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(1600L);
-	// （本机：强冷同类缺口统一修 · 防回归自检）
+	// （当前设备：强冷同类缺口统一修 · 防回归自检）
 	private static void LogQuickSwitchCoverage(MechrevoHw hw)
 	{
 		List<string> supported = new List<string>();
@@ -384,14 +384,14 @@ internal static class FunctionVerifier
 
 	private static async Task VerifyBattery(MechrevoHw hw, List<VerifyResult> results)
 	{
-		// 2026-10-10（EC 传输期间不写 GCU 档位 · 实测现象「另能不能想办法修了」）：本项会依次把 GCU 官方档
+		// 本项会依次把 GCU 官方档
 		// 0/1/2 写下去（BatteryProtection/Control ⇒ EC 0x07A6）再恢复 baseline —— 在 EC 传输生效时两边
-		// 会互相覆盖：GCU 每写一次 0x07A6 都会上报 System/BatteryProtection，而上报又会触发我们的限充
+		// 会互相覆盖：GCU 每写一次 0x07A6 都会上报 System/BatteryProtection，而上报又会触发程序的限充
 		// 重确立（BatteryControl.ReplayChargeLimitAfterExternalWriter ⇒ 再重写 0x7B9）。
-		// 判据复用既有单一真源 BatteryControl.ReestablishArmed()（= charge_limit_lock==1 ||
+		// 判据复用既有单一真源 BatteryControl.ReestablishArmed（= charge_limit_lock==1 ||
 		// charge_limit_slider==1；两种开关都会让 GCU 侧被要求让位 BatteryProtection=0，见
-		// SettingsForm.EnsureGcuStandsDownAsync 的两个调用点）⇒ ⛔ 不新造第三套判据。
-		// ⇒ 处理方式选**跳过**（比「校验后恢复」稳）：一个字节都不写 GCU ⇒ 不存在「恢复失败 / 恢复期间
+		// SettingsForm.EnsureGcuStandsDownAsync 的两个调用点）⇒ 不新造第三套判据。
+		// ⇒ 处理方式选跳过（比「校验后恢复」稳）：一个字节都不写 GCU ⇒ 不存在「恢复失败 / 恢复期间
 		// GCU 限电档与 EC 限充同时生效」的窗口；baseline 从未被改，也无需恢复。
 		if (MROToolkit.Battery.BatteryControl.ReestablishArmed())
 		{
@@ -444,7 +444,7 @@ internal static class FunctionVerifier
 
 	private static async Task VerifyDisplay(MechrevoHw hw, MechrevoService service, List<VerifyResult> results)
 	{
-		// ⭐⭐ 2026-10-15（用户拍板：刷新率这条**整个改走 Windows API**）：自检也统一到 Win32 ——
+		//  自检也统一到 Win32 ——
 		// 原来读 GCU 的 `HzList`/`CurrentHz` 并用 `service.SwitchRefreshRate`（GCU 的 GPU_HZSETTING）下发，
 		// 非 GCU 机型上这段永远判 Unsupported/Fail。现在档位与回读都用 EnumDisplaySettingsEx，
 		// 下发用 ScreenControl.SetScreen ⇒ ChangeDisplaySettingsEx（与主界面/性能档完全同一条路）。

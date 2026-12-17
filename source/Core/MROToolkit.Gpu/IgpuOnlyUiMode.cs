@@ -4,15 +4,15 @@ using MROToolkit.Helpers;
 namespace MROToolkit.Gpu;
 
 /// <summary>
-/// 2026-10-09（igpugate）：「核显模式显示」的三态设置 —— 键名沿用 <c>igpu_only_ui</c>，值域扩展为
-/// <c>auto</c> / <c>show</c> / <c>hide</c>（用户批准："显式 false 压过用户设置可用，但希望后续还是可以手动开"）：
-///   * <c>auto</c>（新默认）—— 由**硬件判据**决定（<see cref="MROToolkit.Hardware.MechrevoHw.IgpuOnlyHardwareVerdict"/>）：
+/// （igpugate）：「核显模式显示」的三态设置 —— 键名沿用 <c>igpu_only_ui</c>，值域扩展为
+/// <c>auto</c> / <c>show</c> / <c>hide</c>
+///   * <c>auto</c>（新默认）—— 由硬件判据决定（<see cref="MROToolkit.Hardware.MechrevoHw.IgpuOnlyHardwareVerdict"/>）：
 ///     能力位明确 true ⇒ 显示；明确 false ⇒ 隐藏；读不到（null）⇒ 退回旧行为，不得把能用的机器藏掉；
-///   * <c>show</c> —— ⭐ **强制显示**（用户要的"判断出错时手动开回来"的后路）；
+///   * <c>show</c> —— 强制显示（用户要的"判断出错时手动开回来"的后路）；
 ///   * <c>hide</c> —— 强制隐藏（老值，语义不变）。
 ///
-/// 向后兼容与迁移：老装机只有 show / hide 两个值，其中 <c>show</c> 曾是**放行值**
-/// （含首次引导的 fail-safe「不确定 → show」），它**不等于**"强制显示"。因此本类在首次读取时
+/// 向后兼容与迁移：老装机只有 show / hide 两个值，其中 <c>show</c> 曾是放行值
+/// （含首次引导的 fail-safe「不确定 → show」），它不等于"强制显示"。因此本类在首次读取时
 /// 做一次迁移：<c>show → auto</c>（同时把标记键 <see cref="MarkerKey"/> 置 1），<c>hide</c> 保持不变。
 /// 迁移标记缺失期间（老装机 / 审计模式）读到 <c>show</c> 也一律按 <c>auto</c> 解读 ——
 /// 这样即使迁移没落盘，也不会退回"旧 show = 无条件放行"的旧行为。
@@ -21,7 +21,7 @@ namespace MROToolkit.Gpu;
 /// </summary>
 internal static class IgpuOnlyUiMode
 {
-	/// <summary>设置键（沿用旧键名，值域扩展 —— 用户要求"键名可沿用"）。</summary>
+	/// <summary>设置键（沿用旧键名，值域扩展 —— 要求"键名可沿用"）。</summary>
 	internal const string Key = "igpu_only_ui";
 
 	/// <summary>迁移标记：1 = 这台机器上的 igpu_only_ui 已是新值域（此后 show 就是"强制显示"）。</summary>

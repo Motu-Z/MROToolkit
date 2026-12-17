@@ -5,7 +5,7 @@ namespace MROToolkit.Desktop.Services
 {
     /// <summary>
     /// PL4 双倍 EC 值：用户设置过的判据记录与自动下发。
-    /// <para>记录在全局配置里（与本机板号无关、不受自定义档位影响），
+    /// <para>记录在全局配置里（与当前设备板号无关、不受自定义档位影响），
     /// 自动下发只在「切换模式」与「LM 启动」两个时机各做一次，且 EC 已一致时不重复写。</para>
     /// </summary>
     internal static class Pl4UnitAutoApply
@@ -67,7 +67,7 @@ namespace MROToolkit.Desktop.Services
         }
 
         /// <summary>
-        /// 按记录的判据对齐 EC：只在实验开关打开、本机可写、且 EC 与记录不一致时才写一次。
+        /// 按记录的判据对齐 EC：只在实验开关打开、当前设备可写、且 EC 与记录不一致时才写一次。
         /// </summary>
         internal static bool ApplyIfNeeded(string trigger)
         {

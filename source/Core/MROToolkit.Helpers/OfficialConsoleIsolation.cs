@@ -1460,9 +1460,9 @@ public static class OfficialConsoleIsolation
 		catch
 		{
 		}
-		// 2) MSIX 包**注册状态**：与安装器 Install-Gcu.ps1 的 Get-AppxPackage 同判据。
+		// 2) MSIX 包注册状态：与安装器 Install-Gcu.ps1 的 Get-AppxPackage 同判据。
 		//    WindowsApps\CCU.WinUI_* 目录存在只说明有文件残留（旧版本没清干净），不代表包已注册，
-		//    所以不再拿"目录存在"当判据（2026-10-06 耀世 25 5080 实测反馈）。
+		//    所以不再拿"目录存在"当判据（ 耀世 25 5080 实测反馈）。
 		bool? registered = null;
 		try
 		{
@@ -1512,9 +1512,9 @@ public static class OfficialConsoleIsolation
 	}
 
 	/// <summary>
-	/// 2026-10-06：查询官方控制台（CCU.WinUI*）的 AppX **包注册状态**，等价于安装器脚本
+	/// 查询官方控制台（CCU.WinUI*）的 AppX 包注册状态，等价于安装器脚本
 	/// Install-Gcu.ps1 里的 Get-AppxPackage。只有包真的已注册才算"仍有厂商 GCU 环境"；
-	/// WindowsApps 下的目录/文件残留一律不算。返回 null 表示本机拿不到 AppX 状态（调用方回退注册表）。
+	/// WindowsApps 下的目录/文件残留一律不算。返回 null 表示当前设备拿不到 AppX 状态（调用方回退注册表）。
 	/// </summary>
 	private static bool? TryQueryRegisteredOfficialPackage()
 	{
@@ -1548,7 +1548,7 @@ public static class OfficialConsoleIsolation
 	}
 
 	/// <summary>
-	/// 只读：WindowsApps 下是否有官方控制台的**目录残留**。只用于日志解释，不参与"是否已安装"判定。
+	/// 只读：WindowsApps 下是否有官方控制台的目录残留。只用于日志解释，不参与"是否已安装"判定。
 	/// </summary>
 	private static void LogWindowsAppsResidueIfAny()
 	{
@@ -1653,7 +1653,7 @@ public static class OfficialConsoleIsolation
 
 	/// <summary>
 	/// EC 模式对齐（启动与运行期都可调用）：关掉官方界面进程，GCU 服务停止并把启动类型改为禁用（开机不再自启）。
-	/// <para>⛔ 不看"已经处理过"的标记：官方控制台会自己重启，这里每次都按实际状态核对。</para>
+	/// <para> 不看"已经处理过"的标记：官方控制台会自己重启，这里每次都按实际状态核对。</para>
 	/// </summary>
 	public static (bool Ok, string Detail) EnsureEcModeIsolation()
 	{

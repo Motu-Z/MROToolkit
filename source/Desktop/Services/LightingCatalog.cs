@@ -79,7 +79,7 @@ internal static class LightingCatalog
         ("Dawn", Strings.LightEffectDawn)
     };
 
-    // 类别 → 变体；Firmware 是该变体对应的固件码（0 = 只有本机实现）。
+    // 类别 → 变体；Firmware 是该变体对应的固件码（0 = 只有当前设备实现）。
     // 勾「固件」时下发的就是这套码，关掉程序后键盘仍会自己动。
     private static readonly (string Category, int Mode, int Firmware, string Name)[] HidEffectRows =
     {
@@ -166,7 +166,7 @@ internal static class LightingCatalog
         return null;
     }
 
-    // 固件效果清单：名称沿用固件自己的叫法，不套本机变体名（厂商行为与名字常常不符）。
+    // 固件效果清单：名称沿用固件自己的叫法，不套当前设备变体名（厂商行为与名字常常不符）。
     private static readonly (int Code, string Zh, string En)[] FirmwareEffectRows =
     {
         (1, "单色", "Solid"),
@@ -374,7 +374,7 @@ internal static class LightingCatalog
         return code.ToString();
     }
 
-    /// <summary>该本机变体对应的固件码；0 = 只有本机实现。</summary>
+    /// <summary>该当前设备变体对应的固件码；0 = 只有当前设备实现。</summary>
     internal static int FirmwareCodeFor(int localMode)
     {
         foreach ((string Category, int Mode, int Firmware, string Name) row in HidEffectRows)
@@ -387,7 +387,7 @@ internal static class LightingCatalog
         return 0;
     }
 
-    /// <summary>固件模式（1000+码）对应的本机变体；找不到返回 -1。</summary>
+    /// <summary>固件模式（1000+码）对应的当前设备变体；找不到返回 -1。</summary>
     internal static int LocalModeForFirmware(int firmwareMode)
     {
         int code = firmwareMode - HidStreamerEffects.FirmwareBase;
@@ -431,10 +431,10 @@ internal static class LightingCatalog
     }
 
     /// <summary>
-    /// 当前机型的 Logo 效果表：按**灯光形态**选，不再按 GPU 代际。
+    /// 当前机型的 Logo 效果表：按灯光形态选，不再按 GPU 代际。
     /// <para>字母形（USB lettering）⇒ 6 项（单色/彩虹/呼吸/波浪/冲击/星雨）；
     /// 图标形 ⇒ 原有的 3 项（单色/呼吸/混合）。</para>
-    /// <para>形态判不出来（没有 7001 设备）时回退到旧判据，行为与改前一致。</para>
+    /// <para>形态判不出来（没有 7001 设备）时回退到旧判据，行为与原实现一致。</para>
     /// </summary>
     internal static (string Effect, string Name)[] CurrentLogoEffects()
     {

@@ -5,7 +5,7 @@ namespace MROToolkit.Mode;
 public static class PowerModeMapping
 {
 	/// <summary>
-	/// 本机是否声明了「静音=工作模式节能 / 平衡=工作模式标准 / 狂暴=渲染模式」这套三档映射。
+	/// 当前设备是否声明了「静音=工作模式节能 / 平衡=工作模式标准 / 狂暴=渲染模式」这套三档映射。
 	/// <para>未声明 ⇒ false，全部换算回到原有行为；声明位只在机型档案里写，代码不猜。</para>
 	/// </summary>
 	public static bool UsesOfficePresetMapping => MROToolkit.Hardware.DeclarationRuntime.Flag("officePreset", "enabled");

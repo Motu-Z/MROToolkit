@@ -1,18 +1,18 @@
 namespace PawnIO;
 
 // ==============================================================================================
-// 2026-10-10 intel（⑦B）：Intel OC 邮箱的一个"域"（domain）的当前值与能力快照。
+//  intel（⑦B）：Intel OC 邮箱的一个"域"（domain）的当前值与能力快照。
 //
 //      协议来源 kitsunyan/intel-undervolt（GPL-3.0），署名见 THIRD-PARTY-NOTICES.md §1.3。
 //
 //   * Capabilities 位布局（由 IntelOcMailbox.Command(1, domain, 0) 读回）：
 //       bit10 (0x400) -> 支持电压偏移（VoltageSupported）
-//       bit8  (0x100) -> 支持倍频（RatioSupported）+ 低 8 位 = 最大倍频
+//       bit8 (0x100) -> 支持倍频（RatioSupported）+ 低 8 位 = 最大倍频
 //   * Value 位布局（由 IntelOcMailbox.Command(16, domain, 0) 读回）：
-//       低 8 位   -> 当前倍频（Ratio）
+//       低 8 位 -> 当前倍频（Ratio）
 //       位 21..31 -> 11 位补码电压偏移（OffsetMv，见 IntelOcMailbox.DecodeOffset）
 //
-// ⚠️ 本文件由**旧版**编写（L-Mechrevo 旧版），我们合并进来；与 CpuInfo.IsAMD 无关，
+//  本文件由旧版编写（L-Mechrevo 旧版），程序合并进来；与 CpuInfo.IsAMD 无关，
 //    只有 RuntimeCpuTuning 的 Intel 分支才会构造它。
 // ==============================================================================================
 internal sealed record IntelOcDomain(int Id, uint Value, uint Capabilities)

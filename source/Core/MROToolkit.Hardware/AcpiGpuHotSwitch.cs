@@ -346,7 +346,7 @@ internal static class AcpiGpuHotSwitch
             }
             if (instances.Count == 0)
             {
-                // 本机根本没有独显设备：不写待办标记，免得每次开机都白跑一遍。
+                // 当前设备根本没有独显设备：不写待办标记，免得每次开机都白跑一遍。
                 detail = "保底拉回跳过 · 未发现 NVIDIA 显示设备";
                 Logger.WriteError("[pnp-gpu] " + detail);
                 return false;

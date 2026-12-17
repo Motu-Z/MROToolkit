@@ -1,6 +1,6 @@
 ﻿# DB（Dynamic Boost）解锁实验 —— 写 EC 0x743 = 0x07，逐步写日志，异常也写日志。
 # 用法（管理员）：pwsh -File ec-tgp-db-unlock.ps1 [-SameValueTest] [-Restore] [-WhatIf]
-#   日志：%TEMP%\ec-db-log.txt（无论成败都会写）
+# 日志：%TEMP%\ec-db-log.txt（无论成败都会写）
 
 param(
     [switch]$Restore,

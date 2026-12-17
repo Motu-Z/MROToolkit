@@ -4,12 +4,11 @@ using System.Globalization;
 namespace MROToolkit.Hardware;
 
 // ==========================================================================================
-// 2026-10-05 uifix（用户要求④「增加保底机制」）：
-//   「如果检测到上次非正常关机 LM不会开机自动应用并提示」
+// 检测上次是否正常关机，以决定是否执行开机自动应用。
 //
-// 判定方式（**首选方案：自记标记**，用户给的实现建议第一条）：
+// 判定方式：
 //   * 正常退出（托盘退出 / Windows 注销 / 关机 / 重启）时写一个"干净退出"标记；
-//   * 下次启动时**读取后立即清除**；
+//   * 下次启动时读取后立即清除；
 //   * 读到"没有干净退出标记"（且不是首次运行）-> 判定上次是非正常关机
 //     （崩溃、蓝屏、强制断电、被任务管理器结束等都不会走到写标记的代码）。
 //
@@ -23,9 +22,9 @@ namespace MROToolkit.Hardware;
 //
 // 配置键（`cpu_co_` 前缀 -> ModelScopedConfig.IsMachineScopedKey 自动按机型作用域，
 // 与 cpu_co_coreN / cpu_co_auto_apply 同一把锁，不会把 A 机器的判定带到 B 机器）：
-//   * cpu_co_clean_exit    —— "干净退出"标记（1=上次是正常退出）；启动读取后立即 Remove
-//   * cpu_co_guard_armed   —— 这个功能已经"武装"过（区分首次安装/首次运行）
-//   * cpu_co_guard_boot    —— 做出本次判定的开机身份（"yyyy-MM-dd HH:mm"）
+//   * cpu_co_clean_exit —— "干净退出"标记（1=上次是正常退出）；启动读取后立即 Remove
+//   * cpu_co_guard_armed —— 这个功能已经"武装"过（区分首次安装/首次运行）
+//   * cpu_co_guard_boot —— 做出本次判定的开机身份（"yyyy-MM-dd HH:mm"）
 //   * cpu_co_guard_verdict —— 本次开机的判定结论（clean / first_run / abnormal）
 //
 // 每个进程只判定一次；同一次开机内再有人问（例如 `--cpu-co-auto-apply` 与正在运行的
@@ -40,7 +39,7 @@ internal enum CpuCoShutdownVerdict
 	Clean = 1,
 	// 检测到上次是非正常关机（崩溃、断电、被强杀……）。
 	Abnormal = 2,
-	// 首次安装/首次运行：没有任何标记，**不**算异常。
+	// 首次安装/首次运行：没有任何标记，不算异常。
 	FirstRun = 3
 }
 
@@ -63,7 +62,7 @@ internal static class CpuCoAutoApplyGuard
 	private static CpuCoShutdownVerdict _lastVerdict;
 
 	// 证据工具/自检用（与 GpuRestartVerifier.NotifyOverride 同一类显式覆盖点）：
-	// 只影响 **UI 显示** 与判定返回值，不会让任何写入路径被打开。
+	// 只影响 UI 显示 与判定返回值，不会让任何写入路径被打开。
 	internal static CpuCoShutdownVerdict? VerdictOverride { get; set; }
 
 	// 本进程的判定结果（NotEvaluated = 本进程还没判定过）。
@@ -72,7 +71,7 @@ internal static class CpuCoAutoApplyGuard
 	internal static bool WasAbnormal => LastVerdict == CpuCoShutdownVerdict.Abnormal;
 
 	// UI 只读访问：优先用本进程的判定；没判定过（UiAudit / 证据工具）时看配置里
-	// 本次开机已经写下的结论 —— **只读，不消耗任何标记**。
+	// 本次开机已经写下的结论 —— 只读，不消耗任何标记。
 	internal static CpuCoShutdownVerdict UiVerdict
 	{
 		get
@@ -100,7 +99,7 @@ internal static class CpuCoAutoApplyGuard
 		return (utcNow - TimeSpan.FromMilliseconds(tickCount64)).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 	}
 
-	// 判定"上次是否正常关机"。**每个进程只消耗一次标记**：同一次开机内重复调用直接复用结论。
+	// 判定"上次是否正常关机"。每个进程只消耗一次标记：同一次开机内重复调用直接复用结论。
 	internal static CpuCoShutdownVerdict EvaluateForThisBoot()
 	{
 		if (VerdictOverride.HasValue)
@@ -131,7 +130,7 @@ internal static class CpuCoAutoApplyGuard
 		CpuCoShutdownVerdict verdict;
 		if (!armed)
 		{
-			// 首次安装/首次运行：没有任何标记也不能算异常（用户明确要求）。
+			// 首次安装/首次运行：没有任何标记也不能算异常（要求）。
 			verdict = CpuCoShutdownVerdict.FirstRun;
 		}
 		else if (marker)
@@ -146,7 +145,7 @@ internal static class CpuCoAutoApplyGuard
 		{
 			AppConfig.Set(ArmedKey, 1);
 		}
-		// 读取后立即清除（用户给的方案原文）；无论判定结论是什么都清，避免标记越积越旧。
+		// 读取后立即清除，避免标记越积越旧。
 		if (marker)
 		{
 			AppConfig.Remove(CleanExitKey);

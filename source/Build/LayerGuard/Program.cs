@@ -1,13 +1,13 @@
 // UI 层 / 后端分层门禁（棘轮式）
 //
 // 规则：界面层（source/Desktop 下的窗口与控件代码）只发意图、只读能力位，
-//      ⛔ 不直接引用硬件驱动类型；一切硬件动作经 Services 层。
+//       不直接引用硬件驱动类型；一切硬件动作经 Services 层。
 //
 // 用法：
-//   LayerGuard.exe                       # 默认扫仓库内的 Desktop，基线取同目录 layering-baseline.txt
+//   LayerGuard.exe # 默认扫仓库内的 Desktop，基线取同目录 layering-baseline.txt
 //   LayerGuard.exe --wpf <dir> --baseline <file>
-//   LayerGuard.exe --update              # 按当前状态重写基线（只用于“搬家后收紧”或首次建立）
-//   LayerGuard.exe --list                # 打印每一个越界行（排障用）
+//   LayerGuard.exe --update # 按当前状态重写基线（只用于“搬家后收紧”或首次建立）
+//   LayerGuard.exe --list # 打印每一个越界行（排障用）
 //
 // 退出码：0 = 没有超出基线的越界；1 = 有新增越界；2 = 参数/路径错误。
 //

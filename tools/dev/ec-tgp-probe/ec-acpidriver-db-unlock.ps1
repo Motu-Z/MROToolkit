@@ -1,6 +1,6 @@
 ﻿# DB 解锁（走同方 ACPIDriver 通道，H2RAM 0x700–0x7FF；与 LM 限充同一套 IOCTL）
-#   读 IOCTL = 2621482120 (0x9C40_2008) · 写 IOCTL = 2621482124
-#   输入缓冲：int32 地址 + 字节值（写）；读取返回缓冲首字节。
+# 读 IOCTL = 2621482120 (0x9C40_2008) · 写 IOCTL = 2621482124
+# 输入缓冲：int32 地址 + 字节值（写）；读取返回缓冲首字节。
 # 只写 0x743（TGP/DB 控制字节）；每步回读；-Restore 回滚。
 # 日志：%TEMP%\ec-db-acpi-log.txt
 # 用法（管理员）：powershell -NoProfile -ExecutionPolicy Bypass -File ec-acpidriver-db-unlock.ps1 [-Restore] [-SameValueTest]

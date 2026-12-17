@@ -1,17 +1,17 @@
 ﻿# DB 启用实验（完整版）：一次写入官方 GCU「狂暴」的那组 EC 字节，并回读 + 监视 enforced。
-#   目标写入（官方 GCU 实测）：
-#     0x743 = 0x07   DB 使能
-#     0x745 = 0xFF   DB 目标
-#     0x746 = 0x19   DB 最大 TGP = 25W
-#     0x7D4 = 0xFF   第二份 DB 目标
-#     0x7D5 = 0x19   第二份 DB max = 25W
-#   通道：\\.\ACPIDriver 写 IOCTL 2621482124（与 LM 限充同一套），只读回读 2621482120。
-#   进入时记录各字节原值；-Restore 原样写回。
+# 目标写入（官方 GCU 实测）：
+# 0x743 = 0x07 DB 使能
+# 0x745 = 0xFF DB 目标
+# 0x746 = 0x19 DB 最大 TGP = 25W
+# 0x7D4 = 0xFF 第二份 DB 目标
+# 0x7D5 = 0x19 第二份 DB max = 25W
+# 通道：\\.\ACPIDriver 写 IOCTL 2621482124（与 LM 限充同一套），只读回读 2621482120。
+# 进入时记录各字节原值；-Restore 原样写回。
 # 日志：%TEMP%\ec-db-enable.txt
 # 用法（管理员）：
-#   powershell -NoProfile -ExecutionPolicy Bypass -File ec-acpidriver-db-enable.ps1
-#   ... -Restore      # 回滚
-#   ... -WhatIf       # 只读，不写
+# powershell -NoProfile -ExecutionPolicy Bypass -File ec-acpidriver-db-enable.ps1
+# ... -Restore # 回滚
+# ... -WhatIf # 只读，不写
 
 param(
     [switch]$Restore,
@@ -153,7 +153,7 @@ try {
 
         Log "=== 写入官方 GCU 狂暴档字节集合 ==="
         foreach ($a in $targets.Keys) {
-            # ⚠️ OrderedDictionary 的整数键索引会绑到“序号”重载 ⇒ 必须用 .Item([object]key)
+            # OrderedDictionary 的整数键索引会绑到“序号”重载 ⇒ 必须用 .Item([object]key)
             $w = [int]$targets.Item([object]$a)
             $ok = [AcpiEcRw]::Write($h, [int]$a, [byte]$w)
             Log ("  写 0x{0:X3}=0x{1:X2} ⇒ {2}" -f $a, $w, $ok)

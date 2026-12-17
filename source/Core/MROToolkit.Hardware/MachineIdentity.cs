@@ -11,12 +11,12 @@ namespace MROToolkit.Hardware;
 /// 机型事实集（只读、带来源、可审计）。
 /// <para>第一层「机型识别」只产出事实，不做路由；路由见 <see cref="BackendRouter" />。</para>
 /// <para>每个事实失败都退化成 Unknown/空，不抛、不猜、不影响后端探测本身。</para>
-/// <para>⭐ 2026-10-27（task-41 机型分流审计）：按设计文档
+/// <para> （ 机型分流审计）：按设计文档
 /// <c>docs/notes/后端匹配-声明式架构-设计-20261020.md</c> §1 补齐事实：
 /// <c>model</c> · <c>mifsClass</c> · <c>projectId</c> · <c>gcuVariant</c> · <c>wujieApu</c>。
-/// 全部**只读**（注册表 / WMI 类查询 / 已缓存代际），失败=Unknown，⛔ 不写注册表、不碰 EC/NVRAM。</para>
-/// <para>⚠️ 事实与后端无关：同一台机器在任何后端下 <see cref="Build" /> 的结果一致；
-/// ⛔ 不读 <c>MechrevoDeviceCapabilities</c> 快照（UI 审计会注入假能力位，会污染机型事实）。</para>
+/// 全部只读（注册表 / WMI 类查询 / 已缓存代际），失败=Unknown，不写注册表、不碰 EC/NVRAM。</para>
+/// <para> 事实与后端无关：同一台机器在任何后端下 <see cref="Build" /> 的结果一致；
+///  不读 <c>MechrevoDeviceCapabilities</c> 快照（UI 审计会注入假能力位，会污染机型事实）。</para>
 /// </summary>
 internal sealed record MachineIdentity(
 	string Board,
@@ -57,7 +57,7 @@ internal sealed record MachineIdentity(
 	internal bool BaolongdaT14Family { get; init; }
 
 	/// <summary>
-	/// 星耀 15：机型身份单独识别，但**暂时挂靠 GCU 控制**（有本机未反馈、且带 GCU 载荷）。
+	/// 星耀 15：机型身份单独识别，但暂时挂靠 GCU 控制（有当前设备未反馈、且带 GCU 载荷）。
 	/// 将来要切自己的后端时只改规则表，不动这里。
 	/// </summary>
 	internal bool Xingyao15Family { get; init; }
@@ -155,8 +155,8 @@ internal sealed record MachineIdentity(
 	private const string GcuRegistryKey = "SOFTWARE\\L-Mechrevo";
 
 	/// <summary>
-	/// ⭐ 采集本机机型事实。**只读**；每个事实独立 try/catch，失败退化为 Unknown/空。
-	/// <para>⚠️ 每次调用都重新采集（不做进程级缓存）：调用点只有「路由一次」与「诊断包」，
+	///  采集当前设备机型事实。只读；每个事实独立 try/catch，失败退化为 Unknown/空。
+	/// <para> 每次调用都重新采集（不做进程级缓存）：调用点只有「路由一次」与「诊断包」，
 	/// 这样诊断包能如实反映采集当时的事实；运行期判定与日志共用同一份实例（见
 	/// <see cref="BackendRouter.LastDecision" />）。</para>
 	/// </summary>
@@ -175,8 +175,8 @@ internal sealed record MachineIdentity(
 			board = evidence.Product ?? string.Empty;
 			boardSource = string.IsNullOrEmpty(evidence.Source) ? "unknown" : evidence.Source;
 			whitelisted = BoardWhitelist.Matches(board);
-			// ⭐ 设计里的 model：Win32_ComputerSystem.Model / SystemProductName。
-			//   BoardWhitelist 已经为板号白名单读过这两项（缓存），直接复用、⛔ 不重复 WMI 查询。
+			//  设计里的 model：Win32_ComputerSystem.Model / SystemProductName。
+			//   BoardWhitelist 已经为板号白名单读过这两项（缓存），直接复用、不重复 WMI 查询。
 			model = evidence.WmiModel ?? string.Empty;
 			modelSource = "wmi.ComputerSystem.Model";
 			if (model.Length == 0)
@@ -347,7 +347,7 @@ internal sealed record MachineIdentity(
 		|| board.StartsWith("WJ", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>
-	/// 仅供离线自测/探针构造**合成事实**（不触碰真实硬件）。
+	/// 仅供离线自测/探针构造合成事实（不触碰真实硬件）。
 	/// <para>参数默认值 = "什么都没识别到"；路由规则矩阵（<see cref="BackendRouter.RunSelfTest" />）用它。</para>
 	/// </summary>
 	internal static MachineIdentity ForTest(
@@ -526,7 +526,7 @@ internal sealed record MachineIdentity(
 	/// <summary>
 	/// 只读探测 WMI 类 <c>root\WMI:MICommonInterface</c> 是否存在，并记录其 GUID 是否等于老同方那份
 	/// （<see cref="LegacyMifsWmi.InterfaceGuid" />，<c>LegacyMifsWmi.TryCreate</c> 会硬校验它）。
-	/// <para>⚠️ 有 2 s 上限：WMI 挂死时退化为 <c>Unknown(超时)</c>，⛔ 不拖住启动路由。</para>
+	/// <para> 有 2 s 上限：WMI 挂死时退化为 <c>Unknown(超时)</c>，不拖住启动路由。</para>
 	/// </summary>
 	private static string ProbeMifsClass(out bool present, out bool legacyCompatible)
 	{
@@ -626,7 +626,7 @@ internal sealed record MachineIdentity(
 
 	/// <summary>
 	/// 只读判定「无界 APU」：型号/板号关键字（无界/WUJIE/WJ）+ AMD CPU + 无 NVIDIA 独显。
-	/// <para>⚠️ 与 <c>WujieSmuGate.Evaluate()</c> 的 <c>ApuOk</c> 同判据，但**不触发 SMU 可用性探测**
+	/// <para> 与 <c>WujieSmuGate.Evaluate</c> 的 <c>ApuOk</c> 同判据，但不触发 SMU 可用性探测
 	/// （那需要 PawnIO / SMU 往返，属后端能力，不属于机型识别）；family/SKU 字段不参与判定
 	/// —— 事实来源里如实注明这一点。</para>
 	/// </summary>
@@ -644,7 +644,7 @@ internal sealed record MachineIdentity(
 			}
 			catch
 			{
-				// 读不到适配器 ⇒ ⛔ 不能证明"没有 NVIDIA 独显" ⇒ 按有处理（与 WujieSmuGate 同方向）。
+				// 读不到适配器 ⇒ 不能证明"没有 NVIDIA 独显" ⇒ 按有处理（与 WujieSmuGate 同方向）。
 				hasNvidia = true;
 			}
 			bool apu = isWujie && isAmd && !hasNvidia && wujieBoard != WujieBoardKind.Ip3;

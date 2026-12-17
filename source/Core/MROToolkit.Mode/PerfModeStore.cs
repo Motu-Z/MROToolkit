@@ -332,7 +332,7 @@ public static class PerfModeStore
 			GpuOverclockOn = GetBool(id, "ocon"),
 			GpuCoreOffset = GetInt(id, "occore"),
 			GpuMemoryOffset = GetInt(id, "ocmem"),
-			// 强冷只有快捷开关一个入口（2026-11-27 已定）：任何档位都不再读写这一项，旧存档值一律忽略。
+			// 强冷只有快捷开关一个入口（ 已定）：任何档位都不再读写这一项，旧存档值一律忽略。
 			FanBoost = null,
 			FanSwitchSpeedOn = GetBool(id, "fsson"),
 			FanSwitchSpeedMs = GetInt(id, "fss"),

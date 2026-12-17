@@ -26,7 +26,7 @@ internal static class ColorCalibrationSwitchPolicy
 
 	/// <summary>
 	/// 二分设备：GCU 只上报 1 个校色档，档位只有「校准 / 不校准」两态
-	/// （用户判据：40 系 + sRGB 屏；40 系 GCU 二进制里也只有裸 `COLOR_CALIBRATION_ON` / `COLOR_CALIBRATION_OFF`）。
+	/// 40 系 + sRGB 屏使用 `COLOR_CALIBRATION_ON` / `COLOR_CALIBRATION_OFF` 两态。
 	/// UI 用开关表达档位（开 = 校准、关 = 不校准），不显示档位下拉。
 	/// </summary>
 	internal static bool IsBinaryDevice(int? mqttLevel, int capabilityLevel, bool? srgbDisplay)
@@ -35,10 +35,10 @@ internal static class ColorCalibrationSwitchPolicy
 	}
 
 	/// <summary>
-	/// 档位回读同步能力。用户判据：「40 系 GCU 不支持回读，50 系支持回读开关」。
+	/// 档位回读同步能力：40 系不支持回读，50 系支持回读开关。
 	/// 故只有 50 系、且 GCU 真的上报过档位字段（`CurrentColorCalibration`/`ColorCalibrationMode`
 	/// -> <see cref="MechrevoHw.ColorCalibrationModeSeen"/>）才允许回读覆盖 UI；
-	/// 40 系一律不回读同步（这同时是"用户选完被回读拉回"的根治手段）。
+	/// 40 系一律不回读同步，避免界面刚选定的档位被旧回读覆盖。
 	/// </summary>
 	internal static bool SupportsReadback(DgpuGenerationKind generation, bool calibrationModeSeen)
 	{

@@ -1,9 +1,9 @@
 # 判定档位默认值来源的实验脚本（需要管理员）
-#   用法: 右键“以管理员身份运行 PowerShell”后执行
-#         pwsh -File exp-gcu-default.ps1
-#   结果解读:
-#     A) 关掉 UI 后文件仍被重建 => GCU 自己生成默认档位
-#     B) 关掉 UI 后文件不再重建 => 默认档位由控制台 UI 下发
+# 用法: 右键“以管理员身份运行 PowerShell”后执行
+# pwsh -File exp-gcu-default.ps1
+# 结果解读:
+# A) 关掉 UI 后文件仍被重建 => GCU 自己生成默认档位
+# B) 关掉 UI 后文件不再重建 => 默认档位由控制台 UI 下发
 param([switch]$Force)
 
 $base = "C:\Program Files\OEM\机械革命电竞控制台\AiStoneService\MyControlCenter"

@@ -7,7 +7,7 @@ namespace MROToolkit.Hardware;
 internal sealed class PowerWallVerifier
 {
 	/// <summary>
-	/// 2026-10-09（NVML 原生崩溃修复）：本地功耗采样链已降级停用时，UI 明确显示「不可用」，
+	/// （NVML 原生崩溃修复）：本地功耗采样链已降级停用时，UI 明确显示「不可用」，
 	/// 既不显示旧瓦数（假数字），也不显示「需要一段持续高负载才能判定」这种会误导人的未知文案。
 	/// </summary>
 	internal const string UnavailableText = "功耗墙判定不可用（本地功耗采样已停用，稍后自动重试）";

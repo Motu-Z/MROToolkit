@@ -5,23 +5,23 @@ using MROToolkit.Hardware;
 namespace MROToolkit.Battery;
 
 /// <summary>
-/// 2026-10-10（限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
-/// 与 <see cref="ChargeLimitEvidence"/> **同层**的第二份证据 —— 旧版判据的"真效果"判据。
+/// （限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
+/// 与 <see cref="ChargeLimitEvidence"/> 同层的第二份证据 —— 旧版判据的"真效果"判据。
 ///
-/// 背景（旧版做法，实测机 = 无界 15X，非 50 系）：
-/// ① 写 0x07B9=上限、0x07C3 原值先存后置 4，保持约 2.5s 让固件 store_limit() 把上限抄进存储区 0x087F；
-/// ② 还原 0x07C3 并**回读确认**（失败重试一次）；
-/// ③ 之后再等约 7s，读 **0x0742 的 bit2 = 1** 才算"真的生效"。
-/// 我们的旧判据只看"0x07B9 读回 == 我写的值"，那只能证明**写进去了**，不能证明**生效了**。
+/// 背景（参考实现的写入与生效确认流程）：
+/// ① 写 0x07B9=上限、0x07C3 原值先存后置 4，保持约 2.5s 让固件 store_limit 把上限抄进存储区 0x087F；
+/// ② 还原 0x07C3 并回读确认（失败重试一次）；
+/// ③ 之后再等约 7s，读 0x0742 的 bit2 = 1 才算"真的生效"。
+/// 程序的旧判据只看"0x07B9 读回 == 我写的值"，那只能证明写进去了，不能证明生效了。
 ///
 /// 本类的两种判定与区分：
 /// <list type="bullet">
 	/// <item><see cref="ChargeLimitEffect.Verified"/> = ① 0x0742 可读且 bit2 = 1（控制环路激活），或
-	/// ② bit2 = 0 但 0x07B9 的 bit7（REACHED 已到上限）已置且低 7 位等于目标值 ⇒ ✅ 生效（靠存储值维持的机型走这条）；</item>
-	/// <item><see cref="ChargeLimitEffect.Ineffective"/> = 上面两条都不成立，且 0x0742 可读 ⇒ ❌ 未生效（报原始值 + bit2）；</item>
-/// <item><see cref="ChargeLimitEffect.Undetermined"/> = 0x0742 **读不到** ⇒ ⚠️ 无法判定（⛔ 既不当成功也不当失败）。</item>
+	/// ② bit2 = 0 但 0x07B9 的 bit7（REACHED 已到上限）已置且低 7 位等于目标值 ⇒ 生效（靠存储值维持的机型走这条）；</item>
+	/// <item><see cref="ChargeLimitEffect.Ineffective"/> = 上面两条都不成立，且 0x0742 可读 ⇒ 未生效（报原始值 + bit2）；</item>
+/// <item><see cref="ChargeLimitEffect.Undetermined"/> = 0x0742 读不到 ⇒ 无法判定（ 既不当成功也不当失败）。</item>
 /// </list>
-/// ⛔ 本类全程**只读**：不写任何寄存器、不改 config、不改 <see cref="EcChargeLimit.Verdict"/>、不撤销限充。
+///  本类全程只读：不写任何寄存器、不改 config、不改 <see cref="EcChargeLimit.Verdict"/>、不撤销限充。
 /// 旧判据（0x07B9 回读）作为辅助信息在同一行日志里一起打。
 /// </summary>
 internal enum ChargeLimitEffect
@@ -93,9 +93,9 @@ internal static class ChargeLimitEffectEvidence
 	}
 
 	/// <summary>
-	/// 一次寄存器写入**已回读确认**之后调用：异步等门控还原完成、再等 <see cref="EcChargeLimit.EffectCheckDelayMs"/>ms，
+	/// 一次寄存器写入已回读确认之后调用：异步等门控还原完成、再等 <see cref="EcChargeLimit.EffectCheckDelayMs"/>ms，
 	/// 然后只读探测并给出旧版判据的判定。
-	/// ⚠️ 全程异步（<see cref="Task.Run"/> + await），**不阻塞 UI 线程**，也不持任何锁等待。
+	///  全程异步（<see cref="Task.Run"/> + await），不阻塞 UI 线程，也不持任何锁等待。
 	/// </summary>
 	internal static void Begin(int limit)
 	{
@@ -106,8 +106,8 @@ internal static class ChargeLimitEffectEvidence
 		if (limit >= 100)
 		{
 			// 上限 100% ＝ 不限充：0x0742 的 bit2 只对 <100% 的限充有意义，
-			// 此时判"未生效"会在日志里造成"限充不能用"的误导（实测本机启动时就是这条）。
-			// 所以只做一次**只读**探测留档（能证明 0x0742 在不在、通道通不通），⛔ 不记录任何判定。
+			// 此时判"未生效"会在日志里造成"限充不能用"的误导（实测当前设备启动时就是这条）。
+			// 所以只做一次只读探测留档（能证明 0x0742 在不在、通道通不通），不记录任何判定。
 			_ = Task.Run(delegate
 			{
 				try
@@ -127,7 +127,7 @@ internal static class ChargeLimitEffectEvidence
 		{
 			generation = ++_generation;
 		}
-		// 先取"这次写入安排的门控还原任务"的快照：判据必须等门控**还原完成**之后再计时（旧版顺序）。
+		// 先取"这次写入安排的门控还原任务"的快照：判据必须等门控还原完成之后再计时（旧版顺序）。
 		Task gateRestore = EcChargeLimit.GateRestoreCompleted;
 		_ = Task.Run(async delegate
 		{
@@ -145,7 +145,7 @@ internal static class ChargeLimitEffectEvidence
 	}
 
 	/// <summary>
-	/// 同步执行一次真效果判定（诊断包 / 自检可直接调用）。**只读**。
+	/// 同步执行一次真效果判定（诊断包 / 自检可直接调用）。只读。
 	/// </summary>
 	internal static ChargeLimitEffectRecord Observe(int generation, int limit)
 	{

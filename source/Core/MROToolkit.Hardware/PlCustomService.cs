@@ -26,7 +26,7 @@ internal static class PlCustomService
 
 	private static int _reapplyFailures;
 
-	/// <summary>本机是否有可写的功耗设定值（声明表决定）。</summary>
+	/// <summary>当前设备是否有可写的功耗设定值（声明表决定）。</summary>
 	internal static bool IsSupported => EcPlCustom.InUse;
 
 	/// <summary>声明表是否给出了 PL4 的写入地址：有才允许界面开放 fPPT 行。</summary>

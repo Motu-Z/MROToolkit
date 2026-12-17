@@ -9,9 +9,9 @@ using MROToolkit.Helpers;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// GCU 变体的**统一来源**：优先用安装器登记（HKLM\SOFTWARE\L-Mechrevo\GcuVariant），
+/// GCU 变体的统一来源：优先用安装器登记（HKLM\SOFTWARE\L-Mechrevo\GcuVariant），
 /// 登记缺失时按已安装 GCU 包的特征识别（服务 exe 版本 / 体积 / 目录形态）。
-/// <para>特征判据（2026-10-20 定）：</para>
+/// <para>特征判据（ 定）：</para>
 /// <list type="bullet">
 /// <item>1.2.x ⇒ 50 系 GCU；</item>
 /// <item>1.0.2.70 且 exe 体积大（&gt; 5 MB）⇒ 40 家族（40 / 40B 同形态）；</item>
@@ -55,7 +55,7 @@ internal static class GcuIdentity
 				Logger.WriteError("[gcu] 40 系临时 50 载荷 ⇒ 保留 GcuVariant=" + text + "（不按载荷版本改写）");
 				return text;
 			}
-			// 2026-10-22（本机：装的是 50 GCU，注册表却写 40）：安装器登记的变体与**实际载荷特征**冲突时，
+			// （当前设备：装的是 50 GCU，注册表却写 40）：安装器登记的变体与实际载荷特征冲突时，
 			// 以实际载荷为准（否则所有「仅 50 系」判据都被注册表挡住：显卡超频/单分区键盘等）。
 			// 只在识别结果明确为 50、登记不是 50 时覆盖；其余情况仍以登记为准（零回归）。
 			if (text.Length != 0 && !string.Equals(text, "50", StringComparison.OrdinalIgnoreCase)

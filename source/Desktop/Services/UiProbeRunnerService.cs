@@ -5,8 +5,8 @@ using MROToolkit.Hardware;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// task-20：旧 WinForms <c>MROToolkit.UiProbeRunner</c>（`6faf99b^:source/MechrevoLite/UiProbeRunner.cs`）
-/// 的 WPF 等价入口 —— **无硬件副作用的 UI 预览（合成能力位，只显示、不下发任何命令）**。
+/// 旧 WinForms <c>MROToolkit.UiProbeRunner</c>（`6faf99b^:source/MechrevoLite/UiProbeRunner.cs`）
+/// 的 WPF 等价入口 —— 无硬件副作用的 UI 预览（合成能力位，只显示、不下发任何命令）。
 ///
 /// <para>旧版行为（CLI/环境变量）：</para>
 /// <code>
@@ -28,15 +28,15 @@ namespace MROToolkit.Desktop.Services;
 /// 主窗即可看到按合成能力位渲染的 UI。</item>
 /// </list>
 ///
-/// <para>⚠️ 与旧版的已知差异（文档 §5 有完整说明）：旧版能直接 <c>new SettingsForm()/CustomModeForm()/FanCurveForm()</c>
+/// <para> 与旧版的已知差异（文档 §5 有完整说明）：旧版能直接 <c>new SettingsForm/CustomModeForm/FanCurveForm</c>
 /// 单独打开某个窗体；WPF 这三个已重构为 <c>OriginalStyleWindow</c> 内的页面（首页/自定义页），
 /// 本服务无法在写作用域外选择页面 ⇒ <c>form</c> 参数只记录日志（保证 `--ui-probe list` / 能力档预览可用），
 /// 不改变正常启动流程。</para>
 ///
-/// <para>⚠️ 接线（本任务不改 App.xaml.cs）：在 App.OnStartup **最顶部、单实例互斥体之前**：
+/// <para> 接线（本任务不改 App.xaml.cs）：在 App.OnStartup 最顶部、单实例互斥体之前：
 /// <code>
 /// if (UiProbeRunnerService.TryHandleHeadless(e.Args, out int uiProbeExit))
-/// { Environment.ExitCode = uiProbeExit; Shutdown(); return; }
+/// { Environment.ExitCode = uiProbeExit; Shutdown; return; }
 /// </code>
 /// 在语言/字体设置之后、创建 OriginalStyleWindow 之前：
 /// <code>UiProbeRunnerService.TryApplyPreview(e.Args);</code>

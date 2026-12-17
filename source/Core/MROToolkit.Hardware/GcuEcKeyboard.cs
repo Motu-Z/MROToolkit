@@ -67,7 +67,7 @@ internal static class GcuEcKeyboard
             _active = true;
             Logger.WriteError("[gcu-ec-kbd] 键盘灯分流 ⇒ " + _kind + "（" + detail + "）");
         }
-        // ⭐ EC 模式下顺手把「GCU 又起来了」守护挂上：这个入口每次启动必跑，比 UI 启动分支可靠。
+        //  EC 模式下顺手把「GCU 又起来了」守护挂上：这个入口每次启动必跑，比 UI 启动分支可靠。
         try { GcuEcMode.EnsureGuardIfEcMode(); } catch { }
         // EC 路由下没有 GCU 报文可等，灯带/Logo 证据只能本地采集一次，之后门控只读缓存。
         IteLightingLocal.PrimeCaches();
@@ -187,7 +187,7 @@ internal static class GcuEcKeyboard
             detail = hid + typeText + forcedNote;
             return GcuEcKeyboardKind.HidFourZone;
         }
-        // ⭐ 同方收敛：EC 单区只认「0x766 bit2=1 **且** 能力位没表明“不是单分区键盘”」。
+        //  同方收敛：EC 单区只认「0x766 bit2=1 且 能力位没表明“不是单分区键盘”」。
         // 能力位说是单键/其它分区机型时，即使这一位可读也不走 EC 单区 ⇒ 软件轮播只在真·单分区键盘上跑。
         bool ecSingleBit = NucKeyboardLighting.IsSingleZone();
         bool capabilityNotSingle = ecSingleBit && CapabilitySaysNotSingleZone();

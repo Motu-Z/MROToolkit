@@ -502,7 +502,7 @@
     <value>水冷系统</value>
   </data>
   <data name="ChargeSliderToggle_Content" xml:space="preserve">
-    <value>启用无极限充功能(实验性)</value>
+    <value>无极限充(实验)</value>
   </data>
   <data name="ChargeLimitStatus_Text" xml:space="preserve">
     <value>读取充电阈值状态…</value>
@@ -925,7 +925,7 @@
     <value>当前：平衡</value>
   </data>
   <data name="LightingPageView_Text" xml:space="preserve">
-    <value>全局灯光</value>
+    <value>灯光自动关闭时间</value>
   </data>
   <data name="LightingPageView_Text_2" xml:space="preserve">
     <value>键盘、灯带、Logo、铰链与同步灯</value>
@@ -1285,7 +1285,7 @@
     <value>停</value>
   </data>
   <data name="MainWindow_xaml_Content_3" xml:space="preserve">
-    <value>无极限充（实验性）</value>
+    <value>无极限充(实验)</value>
   </data>
   <data name="MainWindow_xaml_Content_5" xml:space="preserve">
     <value>自动刷新率</value>

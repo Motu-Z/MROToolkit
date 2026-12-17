@@ -33,7 +33,7 @@ internal static class GcuEcExperimental
             && now1 == want1 && now2 == want2;
     }
 
-    /// <summary>风扇五点 PWM（0x743-0x747）：本机型作 L1-L5 档位值，只读采样。</summary>
+    /// <summary>风扇五点 PWM（0x743-0x747）：当前设备型作 L1-L5 档位值，只读采样。</summary>
     private const int FanRampAddress = 1927;
     private static int _probeLogged;
 
@@ -59,7 +59,7 @@ internal static class GcuEcExperimental
     /// <summary>EC 本地快捷键可用。</summary>
     internal static bool LocalQuickSwitch => Enabled;
 
-    /// <summary>用户明确选择 EC 时直接进入 EC-only，不等待 GCU 连接。</summary>
+    /// <summary>显式选择 EC 时直接进入 EC-only，不等待 GCU 连接。</summary>
     internal static bool DirectMode =>
         string.Equals(Environment.GetEnvironmentVariable("LM_GCU_EC_DIRECT"), "1", StringComparison.Ordinal)
         || AppConfig.Get("gcu_ec_direct", 0) != 0;
@@ -295,7 +295,7 @@ internal static class GcuEcExperimental
                 int officeHigh = clampMode & 0xF0;
                 if (officeHigh == 0xA0)
                 {
-                    // 强冷开着时风扇档字节会被改，⛔ 不能拿它当办公档的区分依据。
+                    // 强冷开着时风扇档字节会被改，不能拿它当办公档的区分依据。
                     visualMode = DecodeOfficeMode(boostOn: (clamp & 0x40) != 0);
                 }
                 else if (officeHigh == 0x10)
@@ -387,7 +387,7 @@ internal static class GcuEcExperimental
     }
 
     /// <summary>
-    /// plCustom 声明里的开关项：未声明或写 1 表示写该字节；写 0/false 表示本机型不写。
+    /// plCustom 声明里的开关项：未声明或写 1 表示写该字节；写 0/false 表示当前设备型不写。
     /// </summary>
     private static bool PlSwitch(string key)
     {
@@ -513,12 +513,12 @@ internal static class GcuEcExperimental
         {
             return TongfangEcLegacyPerformanceMode.TryApply(visualMode, out detail);
         }
-        // 本机固件没有自定义档位：自定义只由软件记忆表达，⛔ 不能落到 EC 档位字节上。
-        // 自定义档的档位/功耗字节本机由软件记忆表达，不落到 EC 上；
+        // 当前设备固件没有自定义档位：自定义只由软件记忆表达，不能落到 EC 档位字节上。
+        // 自定义档的档位/功耗字节当前设备由软件记忆表达，不落到 EC 上；
         // 但门控字节 0x706 必须写 —— 它同时是风扇曲线的门控（实测）。
         if (visualMode == 3 && (NoFirmwareCustomSlot() || !PerformanceModeDeclaresEc()))
         {
-            // 自定义档的档位/功耗字节本机由软件记忆表达，不写；但门控字节必须写：
+            // 自定义档的档位/功耗字节当前设备由软件记忆表达，不写；但门控字节必须写：
         // 它同时是风扇曲线的门控：不置位的话自定义曲线下发不生效。
             bool flagOk = WriteCustomStateOnly();
             detail = flagOk

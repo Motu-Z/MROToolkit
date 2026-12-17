@@ -41,7 +41,7 @@ try {
     if (-not $cim) { $cim = $cimAll | Select-Object -First 1 }
     Log ("使用实例：" + $cim.InstanceName)
 
-    # ── ① 枚举方法/参数 ─────────────────────────────
+    # ① 枚举方法/参数
     Log "=== 枚举方法 ==="
     $cls = Get-CimClass -Namespace 'root\WMI' -ClassName 'AcpiTest_MULong'
     foreach ($m in $cls.CimClassMethods) {
@@ -78,7 +78,7 @@ try {
     }
     Log ("GPU 现在：" + (Get-GpuEnforced))
 
-    # ── ② 逐个尝试写方法/编码组合 ──────────────────
+    # ② 逐个尝试写方法/编码组合
     $attempts = @(
         @{ Method = 'SetULong';    Offset = 1; Cmd = 0; Note = 'SetULong offset=1 cmd=0' },
         @{ Method = 'SetULong';    Offset = 0; Cmd = 0; Note = 'SetULong offset=0 cmd=0' },
@@ -109,7 +109,7 @@ try {
         Log ("  ⇒ 回读 0x{0:X2}，未生效" -f $low)
     }
 
-    # ── ③ 监视 10 秒 ───────────────────────────────
+    # ③ 监视 10 秒
     Log "=== 监视 10 秒（看 enforced/draw 是否变化）==="
     $prev = Get-GpuEnforced
     Log ("  起点：" + $prev)

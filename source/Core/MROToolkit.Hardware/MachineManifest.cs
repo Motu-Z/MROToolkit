@@ -10,7 +10,7 @@ public enum ChannelDecisionKind
 {
 	/// <summary>声明表没提这个功能 ⇒ 按各功能原有探测，不受影响。</summary>
 	NotDeclared,
-	/// <summary>本机型明确没有这个功能（写成 <c>none</c>）。</summary>
+	/// <summary>当前设备型明确没有这个功能（写成 <c>none</c>）。</summary>
 	Absent,
 	/// <summary>声明走别的通道，但该通道在本版本还没实现。</summary>
 	UnsupportedChannel,
@@ -32,7 +32,7 @@ public readonly record struct ChannelDecision(ChannelDecisionKind Kind, string D
 /// <summary>取通道定义时要问的机型事实（由调用方从机型识别结果填，不依赖后端）。</summary>
 public readonly record struct ManifestQuery(string? Board, string? Model, string? PlatformCode)
 {
-	/// <summary>本机确实开放本地 EC 模式（走 GCU 或本地实现还没做时为 false）。</summary>
+	/// <summary>当前设备确实开放本地 EC 模式（走 GCU 或本地实现还没做时为 false）。</summary>
 	public bool LocalEcAvailable { get; init; }
 
 	/// <summary>同方家族（含无界 X、UMI）。</summary>
@@ -129,8 +129,8 @@ public sealed class ManifestMatch
 }
 
 /// <summary>
-/// 一条机型声明：匹配条件 + 共享档案名 + 本机型自己的通道覆盖。
-/// <para>合并结果 = <c>channelProfiles[Profile]</c> ← 本机型覆盖；覆盖写 <c>none</c> 表示本机型没有该功能。</para>
+/// 一条机型声明：匹配条件 + 共享档案名 + 当前设备型自己的通道覆盖。
+/// <para>合并结果 = <c>channelProfiles[Profile]</c> ← 当前设备型覆盖；覆盖写 <c>none</c> 表示当前设备型没有该功能。</para>
 /// </summary>
 public sealed class MachineManifest
 {
@@ -148,12 +148,12 @@ public sealed class MachineManifest
 
 	public string Id { get; }
 
-	/// <summary>共享档案名；为空表示本机型完全不引用同方通用定义（例如星耀、宝龙达）。</summary>
+	/// <summary>共享档案名；为空表示当前设备型完全不引用同方通用定义（例如星耀、宝龙达）。</summary>
 	public string? Profile { get; }
 
 	public ManifestMatch Match { get; }
 
-	/// <summary>本机型自己写的差异（只在声明表里有，已合并进 <see cref="P" />）。</summary>
+	/// <summary>当前设备型自己写的差异（只在声明表里有，已合并进 <see cref="P" />）。</summary>
 	public IReadOnlyDictionary<string, ChannelBinding> Overrides { get; }
 
 	public IReadOnlyDictionary<string, ChannelBinding> Channels { get; }
@@ -176,7 +176,7 @@ public sealed class MachineManifest
 
 	/// <summary>
 	/// 机型覆盖项与档案定义合并：覆盖项只写"要改的那几个参数"，其余参数（以及通道名）沿用档案。
-	/// <para>⚠️ 没有档案（本机型自带实现）时原样返回覆盖项。</para>
+	/// <para> 没有档案（当前设备型自带实现）时原样返回覆盖项。</para>
 	/// </summary>
 	public static ChannelBinding Merge(ChannelBinding profileBinding, ChannelBinding overridden)
 	{
@@ -197,7 +197,7 @@ public sealed class MachineManifest
 	}
 
 	/// <summary>
-	/// 判定某功能在本机型能不能用：没声明 ⇒ 交回原有探测；声明 <c>none</c> ⇒ 明确不可用；
+	/// 判定某功能在当前设备型能不能用：没声明 ⇒ 交回原有探测；声明 <c>none</c> ⇒ 明确不可用；
 	/// 声明走别的通道 ⇒ 本版本没实现该通道，同样不可用；声明走 <paramref name="supportedChannel" /> ⇒ 可用。
 	/// </summary>
 	public ChannelDecision Decide(string feature, params string[] supportedChannels)

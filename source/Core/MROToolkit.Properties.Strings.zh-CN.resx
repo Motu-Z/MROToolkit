@@ -392,13 +392,7 @@
     <value>自动刷新率</value>
   </data>
 <data name="HzManualWhileAutoOn" xml:space="preserve">
-    <!-- 2026-10-15（用户拍板：「之前不是切换刷新率关自动刷新率吗 改成不关只提示」⇒ 措辞最终定为
-         「已切换 100Hz **·** 自动刷新率开启时，此设置可能会被覆盖」+「没必要搞这么复杂就一个OSD而已」
-         +「加分隔」—— 用户要求在「已切换 xxHz」后面加**分隔符** `·`，与项目里其他提示文案的风格一致）：
-         手选档位**不再关**自动刷新率，只在自动开着时出这一条 OSD。
-         ⚠️ 刻意保持极简：文案里的「**可能**」已覆盖"有时不会真被覆盖"这层意思，
-           所以**不做**"与目标档冲突才弹 / 面板最高档是否>60 / 每个档位只弹一次"那些额外判定。
-         占位符：{0} = 用户刚选的档（Hz）。⚠️ 只有这一个占位符，调用方也只传一个参数。 -->
+    <!-- 自动刷新率开启时手动选择刷新率显示的 OSD。{0} 为所选刷新率（Hz），不改变自动刷新率开关。 -->
     <value>已切换 {0}Hz · 自动刷新率开启时，此设置可能会被覆盖</value>
   </data>
 <data name="Screen" xml:space="preserve">
@@ -5636,7 +5630,7 @@
       <value>关闭</value>
     </data>
     <data name="AboutLicensesUseGHelperSmu" xml:space="preserve">
-      <value>CPU 降压（Curve Optimizer / 负压）、核显曲线、固定全核频率超频、功耗墙与温度墙所用的 AMD SMU 命令层。我们的命令 ID、通道与调用顺序与 G-Helper 的 RyzenSmu.cs 相同。</value>
+      <value>CPU 降压（Curve Optimizer / 负压）、核显曲线、固定全核频率超频、功耗墙与温度墙所用的 AMD SMU 命令层。该命令层的命令 ID、通道与调用顺序与 G-Helper 的 RyzenSmu.cs 一致。</value>
     </data>
     <data name="QuickMicMute" xml:space="preserve">
       <value>麦克风静音</value>
@@ -5648,14 +5642,11 @@
       <value>没有找到可用的默认录音设备，麦克风静音开关不可用。</value>
     </data>
     <data name="QuickTileAdd" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「+号文字介绍是自定义快捷按钮」，随后又原话「自定义快捷按钮改成自定义吧
-           这看着太宽了」）：这一格磁贴的**可见文字标签**用它 —— 3 个字，窄磁贴里放得下且不再显得臃肿。
-           tooltip 另用 QuickTilePickerTitle（「自定义快捷磁贴」）说明点下去会发生什么。 -->
+      <!-- 添加快捷磁贴入口的短标签。 -->
       <value>自定义</value>
     </data>
     <data name="QuickTileRowTitle" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「给按钮加个标题 叫快捷开关 类似性能模式之类的」）：磁贴行上方的标题行文案，
-           样式与「性能模式」「显卡模式」同一套（图标 + 粗体标题）。 -->
+      <!-- 快捷磁贴行上方的标题。 -->
       <value>快捷开关</value>
     </data>
     <data name="QuickTileScreenOff" xml:space="preserve">
@@ -5668,38 +5659,34 @@
       <value>自定义快捷磁贴</value>
     </data>
     <data name="QuickTilePickerHint" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「快捷开关最少 0 个（全部不选就只显示自定义）」「还有希望可以自行调整顺序」，
-           以及 2026-10-12「这个顺序的问题还没改吗」+ 选定「已勾选的始终连续置顶（未勾选不能插到中间）」）：
-           这一句讲清三件事 —— 0 选合法（只剩「自定义」）、磁贴顺序 = 面板里的行顺序（▲▼ 可调）、
-           ▲▼ 只在"已勾选块 / 未勾选组"各自内部生效（已勾选的始终排在前面）。 -->
+      <!-- 磁贴选择数量与排序提示。可以不选；已选项目保持置顶，并可在各自分组内调整顺序。 -->
       <value>最多选 {0} 个开关；一个都不选就只剩「自定义」。用每行的 ▲ ▼ 调整磁贴顺序（已勾选的会排在前面）。</value>
     </data>
     <data name="QuickTilePickerMoveDown" xml:space="preserve">
-      <!-- 2026-10-12（可自行调整顺序）：行内 ▼ 小按钮的无障碍名/提示。 -->
+      <!-- 下移按钮的无障碍名称和提示。 -->
       <value>下移（磁贴顺序）</value>
     </data>
     <data name="QuickTilePickerMoveUp" xml:space="preserve">
-      <!-- 2026-10-12（可自行调整顺序）：行内 ▲ 小按钮的无障碍名/提示。 -->
+      <!-- 上移按钮的无障碍名称和提示。 -->
       <value>上移（磁贴顺序）</value>
     </data>
     <data name="QuickTilePickerFull" xml:space="preserve">
       <value>最多只能选 {0} 个磁贴。</value>
     </data>
     <data name="QuickTilePickerEmpty" xml:space="preserve">
-      <!-- 2026-10-12（实测现象「快捷开关最少 0 个」）：这不再是一条错误，而是 0 选时的中性说明。 -->
+      <!-- 未选择快捷开关时的中性提示。 -->
       <value>一个都不选：磁贴行只留「自定义」。</value>
     </data>
     <data name="QuickTileSwitchMissing" xml:space="preserve">
       <value>本机型没有这个开关</value>
     </data>
     <data name="LegacyMifsConnected" xml:space="preserve">
-      <!-- 2026-10-15（C-1 第 2 步）：老接口后端在使用时，**顶部连接状态**显示这一条。 -->
-      <!-- 事实：老接口走 root\WMI:MICommonInterface，完全不经过 GCU/MQTT ⇒ 显示「GCU 未连接」是误导，显示「已就绪」才对。 -->
+      <!-- 老接口后端运行时的顶部连接状态。 -->
+      <!-- 老接口使用 root\\WMI:MICommonInterface，不经过 GCU/MQTT。 -->
       <value>● 已就绪</value>
     </data>
     <data name="LegacyMifsNotReady" xml:space="preserve">
-      <!-- 2026-10-15（非 GCU 后端）：后端已就位、但本机机型**不受支持**（只读降级）时的**顶部状态**文案。 -->
-      <!-- 与「已就绪」互斥；GCU 机型永远不会用到这条（它们走自己的「GCU 未连接」）。 -->
+      <!-- 非 GCU 后端已就位、但当前机型不受支持时的顶部连接状态。 -->
       <value>● 未就绪</value>
     </data>
     <data name="LegacyMifsDisconnected" xml:space="preserve">

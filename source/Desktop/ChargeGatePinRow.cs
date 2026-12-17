@@ -23,7 +23,7 @@ internal sealed class ChargeGatePinRow : StackPanel
         Visibility = Visibility.Collapsed;
         _pin = new CheckBox
         {
-            Content = WpfStrings.L("钉住充电门控（实验）", "Pin charge gate (experimental)"),
+            Content = WpfStrings.L("钉住门控(实验)", "Pin charge gate (experimental)"),
             Style = switchStyle,
             Margin = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center

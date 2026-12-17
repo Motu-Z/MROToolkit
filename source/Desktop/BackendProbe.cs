@@ -216,7 +216,7 @@ internal sealed class BackendProbe : IDisposable
                 return SupportsIp3Quick(key.ToLowerInvariant());
             }
 
-            // 纯本机通道的开关：不依赖后端是否就绪（后端句柄还没建好时也要保留入口）。
+            // 纯当前设备通道的开关：不依赖后端是否就绪（后端句柄还没建好时也要保留入口）。
             switch (key)
             {
                 case "apuboost":
@@ -800,7 +800,7 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-            // ⭐ task-24：息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
+            // 息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
             //   放在 _service 判空之前：息屏是纯显示层动作，不需要 GCU/MQTT 服务连接；
             //   原 taskbarautohide/transparency/darktheme/sleep* 分支保持不动。
             //   一次性语义：on=true 启动息屏（失败返回 false 供 UI 回弹并已记日志），on=false 无动作返回 false。

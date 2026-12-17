@@ -8,15 +8,15 @@ namespace MROToolkit.Helpers;
 /// <summary>
 /// 睡眠省电（Sleep Guard）6 个开关。
 ///
-/// 2026-10-09（修「快捷开关设置失败」）：**不再直接写**
+/// （修「快捷开关设置失败」）：不再直接写
 /// HKLM\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\&lt;方案&gt;\...（旧实现）——
 /// 30 系真机实测该写入被系统拒绝（UnauthorizedAccessException：Access to the registry key ... is denied；
 /// User\PowerSchemes 根只给 Administrators / BUILTIN\Users GENERIC_READ，FullControl 只有 SYSTEM，
-/// 各子方案键 DACL 还不一致），而**同一批设置的读取全部成功**（不是缺数据）。
+/// 各子方案键 DACL 还不一致），而同一批设置的读取全部成功（不是缺数据）。
 /// 现在改用官方电源 API：PowerReadAC/DCValueIndex 读、PowerWriteAC/DCValueIndex 写
 /// （等价 powercfg /setacvalueindex · /setdcvalueindex；写由 Power 服务（LocalSystem）代执行，
-/// 所以本进程一侧的键 ACL 不再是障碍），写完**回读校验**（API 回读，API 读不了才退回只读注册表）。
-/// 注册表现在只用于**只读**兜底与写前可写性探测记录，绝不写。
+/// 所以本进程一侧的键 ACL 不再是障碍），写完回读校验（API 回读，API 读不了才退回只读注册表）。
+/// 注册表现在只用于只读兜底与写前可写性探测记录，绝不写。
 /// </summary>
 internal static class PowerSleepGuard
 {
@@ -33,14 +33,14 @@ internal static class PowerSleepGuard
 	private readonly record struct Option(string Key, string Name, Guid Subgroup, Guid Setting, int OnValue, int OffValue);
 
 	// 设置 GUID ↔ API 映射（SubGroupOfPowerSettingsGuid + PowerSettingGuid；注释里给出旧注册表路径）：
-	//   sleepnetoff    待机断开网络     Networking connectivity in Standby   → NO_SUBGROUP                             / f15576e8-98b7-4186-b944-eafa664402d9
-	//                  旧路径 <方案>\f15576e8-…（无子组级）                  开=0 关=2
-	//   sleepaway      封杀离开模式     Allow Away Mode Policy               → 238c9fa8-0aad-41ed-83f4-97be242c8f20 / 25dfa149-5dd1-4736-b5ab-e8a37b5b8187  开=0 关=1
-	//   sleepsysreq    忽略系统所需策略 Allow system required policy         → 238c9fa8-…                            / a4b195f5-8225-47d8-8012-9d41369786e2  开=0 关=1
-	//   sleeprtcwake   禁用RTC唤醒定时器 Allow wake timers                   → 238c9fa8-…                            / bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  开=0 关=2
-	//   sleepdeep      启用ACPI深度睡眠 Deep Sleep Enabled/Disabled          → 2e601130-5351-4d9d-8e04-252966bad054 / d502f7ee-1dc7-4efd-a55d-f04b6f5c0545  开=1 关=0
-	//   sleephibernate 30分钟转休眠     Hibernate after（秒）                → 238c9fa8-…                            / 9d7815a6-7ee4-497e-8888-515a05f02364  开=1800 关=0
-	// 六项**全部**有官方 API 表示（无「隐藏到只能写注册表」的项，只读代入已逐项核对，见 2026-10-09 报告）。
+	//   sleepnetoff 待机断开网络 Networking connectivity in Standby → NO_SUBGROUP / f15576e8-98b7-4186-b944-eafa664402d9
+	//                  旧路径 <方案>\f15576e8-…（无子组级） 开=0 关=2
+	//   sleepaway 封杀离开模式 Allow Away Mode Policy → 238c9fa8-0aad-41ed-83f4-97be242c8f20 / 25dfa149-5dd1-4736-b5ab-e8a37b5b8187 开=0 关=1
+	//   sleepsysreq 忽略系统所需策略 Allow system required policy → 238c9fa8-… / a4b195f5-8225-47d8-8012-9d41369786e2 开=0 关=1
+	//   sleeprtcwake 禁用RTC唤醒定时器 Allow wake timers → 238c9fa8-… / bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d 开=0 关=2
+	//   sleepdeep 启用ACPI深度睡眠 Deep Sleep Enabled/Disabled → 2e601130-5351-4d9d-8e04-252966bad054 / d502f7ee-1dc7-4efd-a55d-f04b6f5c0545 开=1 关=0
+	//   sleephibernate 30分钟转休眠 Hibernate after（秒） → 238c9fa8-… / 9d7815a6-7ee4-497e-8888-515a05f02364 开=1800 关=0
+	// 六项全部有官方 API 表示（无「隐藏到只能写注册表」的项，只读代入已逐项核对，见 报告）。
 	private static readonly Option[] Options = new Option[]
 	{
 		new Option("sleepnetoff", Strings.QuickSleepNetOff, NoSubgroup, new Guid("f15576e8-98b7-4186-b944-eafa664402d9"), 0, 2),
@@ -194,8 +194,8 @@ internal static class PowerSleepGuard
 		return num2.HasValue ? new bool?(num2.Value == value.OnValue) : null;
 	}
 
-	/// <summary>写入前探测（只以可写方式打开项、不写值）：记录本进程对注册表项的写权限，**仅作日志诊断，
-	/// 不作为闸门** —— 官方 API 的写由 Power 服务（LocalSystem）代执行，本进程被 ACL 拒绝
+	/// <summary>写入前探测（只以可写方式打开项、不写值）：记录本进程对注册表项的写权限，仅作日志诊断，
+	/// 不作为闸门 —— 官方 API 的写由 Power 服务（LocalSystem）代执行，本进程被 ACL 拒绝
 	/// 并不代表 API 写会被拒绝（这正是本次要修的点）。返回 writable/denied/absent/异常类型。</summary>
 	private static string ProbeRegistryWritable(Guid scheme, Option o)
 	{
@@ -215,7 +215,7 @@ internal static class PowerSleepGuard
 	}
 
 	/// <summary>写入开关状态（指定插电/离电档）并回读校验。
-	/// 成功返回 true；失败时 message 为给用户的**专用提示**（设置名 + 插电/离电 + 原因），
+	/// 成功返回 true；失败时 message 为给用户的专用提示（设置名 + 插电/离电 + 原因），
 	/// 详细上下文（键名/设置 GUID/子组/status/回读值/ACL 探测/异常文本）写日志。</summary>
 	public static bool TrySetEnabled(string key, bool enabled, bool ac, out string message)
 	{

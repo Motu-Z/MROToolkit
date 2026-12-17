@@ -202,7 +202,7 @@ public partial class CustomModeWindow : Window
         if (amd)
         {
             // SMU 自定义功耗判据下：PL1 写 stapm，PL2 实际写 fast（fPPT），慢速另有独立一行（sPPT 慢速限制）
-            // ⇒ 名字必须分开，否则同一页会出现两行都像"慢速"（无界14Pro 实测反馈）。
+            // 标签必须区分清楚，避免同一页面出现两个表示慢速上限的字段。
             bool smu = WpfBackend.CustomPowerUsesSmu();
             Pl1Label.Text = "SPL";
             Pl2Label.Text = smu ? "fPPT" : "sPPT";
@@ -614,7 +614,7 @@ public partial class CustomModeWindow : Window
                 return true;
             }
             MROToolkit.Mode.PerfApplyOutcome? outcome = await perf.ActivateAsync(id, "wpf-editor", forceParameters: true);
-            // 固件档位没切成功但本机已把该配置标为活动 ⇒ 也算切换完成（参数已下发）。
+            // 固件档位没切成功但当前设备已把该配置标为活动 ⇒ 也算切换完成（参数已下发）。
             if (outcome?.ModeSwitched == true)
             {
                 return true;
@@ -997,8 +997,8 @@ public partial class CustomModeWindow : Window
         CpuPowerCard.IsEnabled = parameterEditable;
         TempGpuCard.IsEnabled = parameterEditable;
         FanCard.IsEnabled = parameterEditable;
-        // ⭐ 2026-11-19（本机）：系统分类（电源模式 / 电源计划 / CPU Boost / 处理器最大频率）走 Windows 侧、
-        //   不走固件 ⇒ 非自定义档也保持可编辑，⛔ 不再跟着参数区一起置灰。
+        //  （当前设备）：系统分类（电源模式 / 电源计划 / CPU Boost / 处理器最大频率）走 Windows 侧、
+        //   不走固件 ⇒ 非自定义档也保持可编辑，不再跟着参数区一起置灰。
         bool sharedDefault = EditingSharedProfile && _current?.IsCustom != true;
         SystemCard.IsEnabled = !sharedDefault;
         RenameButton.IsEnabled = !sharedDefault;
@@ -1029,7 +1029,7 @@ public partial class CustomModeWindow : Window
         bool smuPowerRows = WpfBackend.CustomPowerUsesSmu();
         bool gcuTongfangMachine = IsGcuTongfangMachine();
         bool gcuTongfangIntel = IsGcuTongfangIntel();
-        // fPPT（PL4）行同样由后端判：只看本机有没有可写的 PL4 通道，不看有没有独显。
+        // fPPT（PL4）行同样由后端判：只看当前设备有没有可写的 PL4 通道，不看有没有独显。
         Pl4Row.Visibility = WpfBackend.ShowPl4Row
             ? Visibility.Visible : Visibility.Collapsed;
         DbRow.Visibility = (apuOrNoDgpu || intelXingyaoMsr) ? Visibility.Collapsed : Visibility.Visible;
@@ -1625,7 +1625,7 @@ public partial class CustomModeWindow : Window
         }
     }
 
-    /// <summary>本机 PL4 判据说明（不带裸 EC 术语，便于用户理解）。</summary>
+    /// <summary>当前设备 PL4 判据说明（不带裸 EC 术语，便于用户理解）。</summary>
     private static string Pl4StatusText(bool doubleUnit, byte raw)
     {
         return "本机默认为" + (doubleUnit ? "双倍" : "单倍") + " PL4 上限 · 开关开解锁双倍上限 PL4 · 开关关关闭双倍 PL4 · EC地址 0x" + raw.ToString("X2");
@@ -2255,8 +2255,8 @@ public partial class CustomModeWindow : Window
             return;
         }
         // 这些机器的自定义功耗都不走 EC 功耗墙：
-        //   · 无界 APU / 星耀 APU —— 本机 SMU
-        //   · Intel 星耀       —— 本机 MSR
+        //   · 无界 APU / 星耀 APU —— 当前设备 SMU
+        //   · Intel 星耀 —— 当前设备 MSR
         //   · 宝龙达（含 30 系蛟龙）—— WMI 功能号 23
         bool vendorPowerChannel = MROToolkit.Desktop.Services.WpfBackend.HwOrProgram != null
             && (MROToolkit.Desktop.Services.WpfBackend.MachineIsWujieSmuApu
@@ -2265,7 +2265,7 @@ public partial class CustomModeWindow : Window
                 || (MROToolkit.Desktop.Services.WpfBackend.IsIntelCpu()
                     && !MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily
                     && MROToolkit.Desktop.Services.WpfBackend.IsXingyaoPlatform));
-        // ⭐ 非自定义档只改系统分类时，⛔ 不能走 EC 自定义参数下发那套（会把 PL 值重新写一遍固件）。
+        //  非自定义档只改系统分类时，不能走 EC 自定义参数下发那套（会把 PL 值重新写一遍固件）。
         if (!EditingSharedProfile && !vendorPowerChannel
             && MROToolkit.Desktop.Services.WpfBackend.LocalPowerConfig()
             && !MROToolkit.Desktop.Services.WpfBackend.MachineGcuConnected
@@ -2330,8 +2330,8 @@ public partial class CustomModeWindow : Window
             edited = PreserveUnavailableLinkedPower(edited);
             if (!_firmwareMode && _current?.IsCustom != true)
             {
-                // ⭐ 2026-11-19（本机）：非自定义档下只有「系统」分类可改（走 Windows 侧、不走固件），
-                //   其余卡片是置灰的 ⇒ 一律按原设置提交，⛔ 不把界面里的旧值当成用户改动写回档位。
+                //  （当前设备）：非自定义档下只有「系统」分类可改（走 Windows 侧、不走固件），
+                //   其余卡片是置灰的 ⇒ 一律按原设置提交，不把界面里的旧值当成用户改动写回档位。
                 edited = _settings with
                 {
                     WindowsPowerMode = edited.WindowsPowerMode,
@@ -2403,7 +2403,7 @@ public partial class CustomModeWindow : Window
                 }
                 return;
             }
-            // 星耀 Intel PTL 没有 GCU 固件槽；自定义按本机 MSR 直接下发，避免
+            // 星耀 Intel PTL 没有 GCU 固件槽；自定义按当前设备 MSR 直接下发，避免
             // PerfModeService 走 FirmwareSlot 时返回空结果（界面显示“没有返回下发结果”）。
             bool xingyaoIntelMsr = MROToolkit.Desktop.Services.WpfBackend.HwOrProgram != null
                 && MROToolkit.Desktop.Services.WpfBackend.IsIntelCpu()
@@ -2418,7 +2418,7 @@ public partial class CustomModeWindow : Window
                 MROToolkit.Mode.ModeSettings.Save(current.Id, edited);
                 bool xyOk = fields.Count == 0 || await WpfBackend.Service.SetCustomDetail(fields);
                 _settings = MROToolkit.Mode.ModeSettings.Load(current.Id);
-                // Intel 星耀：PL1/PL2/温度墙走本机 MSR 直写（与 UXTU 那条路同一套寄存器），不经 EC/GCU。
+                // Intel 星耀：PL1/PL2/温度墙走当前设备 MSR 直写（与 UXTU 那条路同一套寄存器），不经 EC/GCU。
                 StatusText.Text = xyOk
                     ? WpfStrings.L("自定义功耗墙已应用（本机 MSR）：", "Custom power limits applied (local MSR): ") + string.Join(" ", fields.Select(kv => kv.Key + "=" + kv.Value))
                     : WpfStrings.L("自定义功耗墙应用失败（本机 MSR）：", "Failed to apply custom power limits (local MSR): ") + string.Join(" ", fields.Select(kv => kv.Key + "=" + kv.Value));

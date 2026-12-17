@@ -25,7 +25,7 @@ internal static class NucKeyboardLighting
     internal const int SpeedLevels = 8;
 
     /// <summary>
-    /// 档位 → 每帧间隔（ms）。下标 = 档位 - 1，**数值越大越快**。
+    /// 档位 → 每帧间隔（ms）。下标 = 档位 - 1，数值越大越快。
     /// 两端对齐「最快 341ms / 最慢 1421ms」的实测区间，中间等间隔（约 154ms/档）。
     /// </summary>
     private static readonly int[] CycleIntervalMs = { 1421, 1267, 1112, 958, 804, 649, 495, 341 };
@@ -165,7 +165,7 @@ internal static class NucKeyboardLighting
             {
                 StopRainbow();
                 ClearBreathing();
-                // ⭐ 软件轮播只服务「同方单分区键盘」：0x766 bit2 不成立就绝不启动，退回常亮当前色，
+                //  软件轮播只服务「同方单分区键盘」：0x766 bit2 不成立就绝不启动，退回常亮当前色，
                 // 免得把单键/其它分区机型的灯写乱。
                 if (!IsSingleZone())
                 {
@@ -198,8 +198,8 @@ internal static class NucKeyboardLighting
     }
 
     /// <summary>
-    /// 轮播循环：每启动一次领一个**代次**，只有当前代次有权写 EC。
-    /// <para>⚠️ stop 只递增代次（不发共享停止标志）：旧循环哪怕正睡在 delay 里，醒来复核代次就自行退出，
+    /// 轮播循环：每启动一次领一个代次，只有当前代次有权写 EC。
+    /// <para> stop 只递增代次（不发共享停止标志）：旧循环哪怕正睡在 delay 里，醒来复核代次就自行退出，
     /// 既不残留线程，也不必 join 卡住调用方。</para>
     /// </summary>
     private static void StartCycle(int[] colors, int speed)
@@ -233,9 +233,9 @@ internal static class NucKeyboardLighting
                         {
                             return;
                         }
-                        // ⭐ 灯被关掉时（0x78C bit1=关灯 / 亮度 0）循环必须自己退出：
+                        //  灯被关掉时（0x78C bit1=关灯 / 亮度 0）循环必须自己退出：
                         // 否则它会一直往 RGB + 锁存写字，把刚关掉的灯又点亮、且白白刷 EC。
-                        // ⚠️ 连读两次都判“关”才算真关：单次读数偶发异常（驱动/EC 抢读）不能误杀轮播。
+                        //  连读两次都判“关”才算真关：单次读数偶发异常（驱动/EC 抢读）不能误杀轮播。
                         if (TryReadBrightness(out int nowLevel) && nowLevel <= 0
                             && TryReadBrightness(out int confirmLevel) && confirmLevel <= 0)
                         {
@@ -256,7 +256,7 @@ internal static class NucKeyboardLighting
                         Logger.WriteError("[gcu-ec-kbd] EC单区轮播 目标间隔=" + interval + "ms·实测平均周期="
                             + (clock.ElapsedMilliseconds / frames) + "ms·单帧写入=" + worstWriteMs + "ms·帧=" + frames);
                     }
-                    // ⭐ 每 40 帧复核一次“仍是单分区键盘”：固件切换/换机型时立刻收手，不在别的分区上继续刷。
+                    //  每 40 帧复核一次“仍是单分区键盘”：固件切换/换机型时立刻收手，不在别的分区上继续刷。
                     if (frames % 40 == 0 && !IsSingleZone())
                     {
                         Logger.WriteError("[gcu-ec-kbd] EC单区轮播：0x766 bit2 已掉（不再是单分区键盘）⇒ 循环退出");
@@ -290,13 +290,13 @@ internal static class NucKeyboardLighting
         });
     }
 
-    /// <summary>外部关灯入口（Fn 亮度到 0 / 主界面开关 / 白光通道）：只递增代次，⛔ 不 join。</summary>
+    /// <summary>外部关灯入口（Fn 亮度到 0 / 主界面开关 / 白光通道）：只递增代次，不 join。</summary>
     internal static void StopCarousel() => StopCycle();
 
     /// <summary>该代次是否仍是当前代次（旧代次一律失效）。</summary>
     private static bool IsCurrentCycle(long epoch) => epoch == Volatile.Read(ref _cycleEpoch);
 
-    /// <summary>停止轮播：递增代次让所有旧代次失效（⛔ 不 join、不阻塞调用方）。</summary>
+    /// <summary>停止轮播：递增代次让所有旧代次失效（ 不 join、不阻塞调用方）。</summary>
     private static void StopCycle()
     {
         Interlocked.Increment(ref _cycleEpoch);

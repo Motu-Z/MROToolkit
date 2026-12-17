@@ -7,7 +7,7 @@ using MROToolkit.Hardware.FanCurve;
 namespace MROToolkit.Hardware
 {
     /// <summary>
-    /// 风扇曲线下发请求。温度轴是**可空**的：
+    /// 风扇曲线下发请求。温度轴是可空的：
     /// <list type="bullet">
     /// <item>EC 整表类（NUC·UMI / 同方 EC 直连）必须给，否则用 EC 当前表的轴兜底；</item>
     /// <item>无界只写占空比，缺轴时用固定阶梯；</item>
@@ -27,10 +27,10 @@ namespace MROToolkit.Hardware
     internal readonly record struct FanCurveOutcome(bool Applied, string Writer, string Detail);
 
     /// <summary>
-    /// 风扇曲线的**单一入口**：调用方只说"按这份曲线下发"，由本类按
+    /// 风扇曲线的单一入口：调用方只说"按这份曲线下发"，由本类按
     /// <see cref="FanCurveBackendFactory" /> 的分类选通道，不再各自判断机型。
     /// <para>四个写手：无界 EC 表（只写占空比 + 锁存/隔离/心跳）、EC 整表（NucFanTable）、
-    /// 同方 GCU（Fan/Control 曲线）、宝龙达（由档位应用侧走本机 RPM 闭环，本类只如实回报）。</para>
+    /// 同方 GCU（Fan/Control 曲线）、宝龙达（由档位应用侧走当前设备 RPM 闭环，本类只如实回报）。</para>
     /// </summary>
     internal static class FanCurveChannel
     {
@@ -64,7 +64,7 @@ namespace MROToolkit.Hardware
                 switch (kind)
                 {
                     case FanCurveBackendKind.Baolongda:
-                        // 宝龙达没有固件风扇表：曲线是"占空比→RPM 存本机 + 3 秒闭环"，由档位应用侧负责。
+                        // 宝龙达没有固件风扇表：曲线是"占空比→RPM 存当前设备 + 3 秒闭环"，由档位应用侧负责。
                         return NotHandled;
 
                     case FanCurveBackendKind.Wujie:

@@ -3,23 +3,21 @@ using System.Collections.Generic;
 using MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-12 离线夹具：断言键盘灯「门控真值表」。
+/// 离线夹具：断言键盘灯「门控真值表」。
 ///
 /// <para>被测代码 = 产品源码 <c>source\MROToolkit.Hardware\LightingState.cs</c> 的
 /// <see cref="LightingState.ShouldWriteKeyboardLighting" /> / <see cref="LightingState.ResolveEffectiveKbPower" />
 /// / <see cref="LightingState.ShouldClearExplicitOffOnHardwareOn" /> /
-/// <see cref="LightingState.DecideKeyboardLighting" />（⭐ 直接 Link 编译，⛔ 不是复制一份逻辑）。</para>
+/// <see cref="LightingState.DecideKeyboardLighting" />（ 直接 Link 编译， 不是复制一份逻辑）。</para>
 ///
-/// <para>用户拍板的要求三条（本夹具必须全绿）：
+/// <para>验证以下判据：
 /// ① <c>KbPowerOn=false + hwPower=true ⇒ 应当发</c>；
 /// ② <c>false + false ⇒ 不发</c>；
 /// ③ <c>true ⇒ 发</c>；
-/// 外加反例保护：用户明确关过灯（explicitOff=true）**且硬件也报 Off** 时，⛔ 不发。</para>
+/// 当 <c>explicitOff=true</c> 且硬件报告 Off 时不发送。</para>
 ///
-/// <para>2026-10-12 第二轮（实测现象「键盘灯光也修复」）追加：<c>explicitOff</c> 这条标记
-/// **只在硬件也报 Off 时才算数** —— 陈旧标记（硬件报 On）+ 硬件 On ⇒ <b>清标记 + 发帧</b>；
-/// explicit-off + 硬件 Off ⇒ 不发（静默）；explicit-off + 硬件 On ⇒ 清标记 + 发帧；
-/// 并且**只清一次**（防抖振：硬件 Off/On 振荡时不重复刷帧）。</para>
+/// <para><c>explicitOff</c> 只在硬件报告 Off 时生效。硬件报告 On 时清除陈旧标记并发送帧，
+/// 且每次状态切换只清一次，避免硬件 Off/On 振荡时重复写入。</para>
 ///
 /// <para>用法：<c>dotnet run -c Release --project tools\dev\kblight-selftest</c>（退出码 0 = 全绿）。</para>
 /// </summary>
@@ -51,7 +49,7 @@ internal static class Program
 		Console.WriteLine("缓存=KbPowerOn / 硬件=MechrevoHw.KeyboardPower / 用户明确关过=KbPowerExplicitOff / 开关=KeyboardCtrlPublishSwitch");
 		Console.WriteLine();
 
-		// ① 用户拍板：KbPowerOn=false + 硬件报 On ⇒ 应当发（旧代码在这里静默不发）
+		// ① KbPowerOn=false 且硬件报告 On 时需要发送。
 		Check("cache=false, hw=true,  explicitOff=false, sw=false", LightingState.ShouldWriteKeyboardLighting(false, true, false, false), true);
 		// ② false + false ⇒ 不发
 		Check("cache=false, hw=false, explicitOff=false, sw=false", LightingState.ShouldWriteKeyboardLighting(false, false, false, false), false);
@@ -94,7 +92,7 @@ internal static class Program
 		Check("① 陈旧标记 cache=false, hw=ON,  explicitOff=TRUE  => Write", staleOn.Write, true);
 		Check("① 陈旧标记 cache=false, hw=ON,  explicitOff=TRUE  => ClearExplicitOff", staleOn.ClearExplicitOff, true);
 
-		// ② explicit-off + 硬件也报 Off ⇒ ⛔ 不发、⛔ 不清（静默：这正是用户要的"关"）
+		// ② explicit-off + 硬件也报 Off ⇒ 不发、 不清（静默：这正是用户要的"关"）
 		KeyboardLightingPlan explicitOffHwOff = LightingState.DecideKeyboardLighting(true, false, false, true, false);
 		Check("② explicitOff + hw=OFF => Write(静默不发)", explicitOffHwOff.Write, false);
 		Check("② explicitOff + hw=OFF => ClearExplicitOff(不清)", explicitOffHwOff.ClearExplicitOff, false);
@@ -109,12 +107,12 @@ internal static class Program
 		Check("④ 清过之后 cache=true, hw=ON, explicitOff=FALSE => Write", afterClear.Write, true);
 		Check("④ 清过之后 cache=true, hw=ON, explicitOff=FALSE => ClearExplicitOff(幂等不再清)", afterClear.ClearExplicitOff, false);
 
-		// ⑤ 未连接时**不采信**硬件读数：硬件字段缺省 true 也⛔不许放行（退回 LM 缓存 false）
+		// ⑤ 未连接时**不采信**硬件读数：硬件字段缺省 true 也不许放行（退回 LM 缓存 false）
 		KeyboardLightingPlan offline = LightingState.DecideKeyboardLighting(false, true, false, false, false);
 		Check("⑤ hw未连接 cache=false, hw=true => Write(不采信硬件)", offline.Write, false);
 		Check("⑤ hw未连接 hw=true, explicitOff=TRUE => ClearExplicitOff(不清)", offline.ClearExplicitOff, false);
 
-		// ⑥ 写入判据一致性：决定"清标记"的那一格，Write 也必须是 true（⛔ 不许出现"清了但不发"）
+		// ⑥ 写入判据一致性：决定"清标记"的那一格，Write 也必须是 true（ 不许出现"清了但不发"）
 		Check("⑥ 陈旧标记那格 Write == ClearExplicitOff", staleOn.Write == staleOn.ClearExplicitOff, true);
 		Check("⑥ ClearExplicitOff 只在(已连接 & 硬件On & 标记在)时为真",
 			LightingState.ShouldClearExplicitOffOnHardwareOn(true, true, true) &&
@@ -128,11 +126,11 @@ internal static class Program
 
 		// ① 电源 On + 亮度 0 + 有历史非 0 亮度 ⇒ 抬回**用户自己上次的值**（65 是本机说的那个数）
 		CheckInt("① 电源On, 亮度0, 历史65   => 抬到 65", LightingState.NormalizeKeyboardBrightness(true, 0, 65, false), 65);
-		// ② 电源 On + 亮度 0 + ⛔ 没有历史 ⇒ 抬到默认 50%
+		// ② 电源 On + 亮度 0 + 没有历史 ⇒ 抬到默认 50%
 		CheckInt("② 电源On, 亮度0, 历史无    => 抬到 50", LightingState.NormalizeKeyboardBrightness(true, 0, LightingState.NoKeyboardBrightnessHistory, false), LightingState.DefaultKeyboardBrightness);
-		// ③ 电源 Off（explicitOff 且硬件也报 Off）⇒ ⛔ 一个字节都不动（别与 explicitOff 修复打架）
+		// ③ 电源 Off（explicitOff 且硬件也报 Off）⇒ 一个字节都不动（别与 explicitOff 修复打架）
 		CheckInt("③ 电源Off, 亮度0, 历史65   => 保持 0", LightingState.NormalizeKeyboardBrightness(false, 0, 65, false), 0);
-		// ④ 单分区机型（KeyboardType∈{1,2}）：亮度 0 本来就 = 关 ⇒ ⛔ 不动
+		// ④ 单分区机型（KeyboardType∈{1,2}）：亮度 0 本来就 = 关 ⇒ 不动
 		CheckInt("④ 单分区, 电源On, 亮度0, 历史65 => 保持 0", LightingState.NormalizeKeyboardBrightness(true, 0, 65, true), 0);
 		// ⑤ 亮度 ≥ 1 ⇒ 原样保留（用户自己调的值绝不覆盖）
 		CheckInt("⑤ 电源On, 亮度65           => 保持 65", LightingState.NormalizeKeyboardBrightness(true, 65, 100, false), 65);
@@ -153,7 +151,7 @@ internal static class Program
 		Console.WriteLine("== 2026-10-12 第四轮（用户澄清「我加的部分是为非单键RGB键盘的分流」）：分流只许落在非单键机型 ==");
 		Console.WriteLine("判据：LightingState.ShouldUseGcuKeyboardPowerChannel（KeyboardType∈{1,2} 才是 GCU 分流族）");
 
-		// 单键 RGB（耀世 type 7 = 非 {1,2}）⇒ ⛔ 任何状态下都不产生 Keyboard/Ctrl 下发
+		// 单键 RGB（耀世 type 7 = 非 {1,2}）⇒ 任何状态下都不产生 Keyboard/Ctrl 下发
 		Check("① 单键机型(非GCU族) + GCU 可用   => 不发", LightingState.ShouldUseGcuKeyboardPowerChannel(false, true), false);
 		Check("① 单键机型(非GCU族) + GCU 不可用 => 不发", LightingState.ShouldUseGcuKeyboardPowerChannel(false, false), false);
 		// 非单键（type 1/2 = GCU 族）⇒ 分流照设计发生（还要求 GCU 通道可用）
@@ -167,9 +165,9 @@ internal static class Program
 		Console.WriteLine("== 2026-10-12 第五轮（窄化 GCU 分流 gate）：开灯恢复方向按既有语义发 ==");
 		Console.WriteLine("单键机型（HID 通道）= 固件电源报 Off 才补发 on（作者 UI 同一句语义）；非单键机型逐格走既有 ShouldRestoreKeyboardPower");
 
-		// ① 单键 + 固件报 Off + 用户要开 ⇒ 补发 on（★ 与 ArmKeyboardEffectProtect() 同一个判据，arm 与发 on 同进同出）
+		// ① 单键 + 固件报 Off + 用户要开 ⇒ 补发 on（ 与 ArmKeyboardEffectProtect() 同一个判据，arm 与发 on 同进同出）
 		Check("① 单键, 固件Off, 要开              => 发on", LightingState.ShouldIssueKeyboardPowerOn(false, true, false, false), true);
-		// ② 单键 + 固件报 On ⇒ ⛔ 不补发（只 HID）：作者 UI 那句 !hw.KeyboardPower 的反面
+		// ② 单键 + 固件报 On ⇒ 不补发（只 HID）：作者 UI 那句 !hw.KeyboardPower 的反面
 		Check("② 单键, 固件On,  要开              => 不发on", LightingState.ShouldIssueKeyboardPowerOn(false, true, false, true), false);
 		// ②' 单键 + 刚临时熄过灯：判据不看这位（关灯方向没走 GCU，电源轨根本没被切）
 		Check("②' 单键, 固件On, 临时熄过灯, 要开   => 不发on", LightingState.ShouldIssueKeyboardPowerOn(false, true, true, true), false);
@@ -187,10 +185,10 @@ internal static class Program
 			&& LightingState.ShouldIssueKeyboardPowerOn(true, true, true, false) == LightingState.ShouldRestoreKeyboardPower(true, true, false)
 			&& LightingState.ShouldIssueKeyboardPowerOn(true, true, true, true) == LightingState.ShouldRestoreKeyboardPower(true, true, true), true);
 		// ⑥ 「保护被 arm」= 上面这条判据为 true 的那几格：ArmKeyboardEffectProtect() 在 Program.cs 里
-		//    与 IssueLightPower(on:true) **同一个 if 分支**（同进同出，⛔ 没有第二种 arm 条件）⇒
+		//    与 IssueLightPower(on:true) **同一个 if 分支**（同进同出， 没有第二种 arm 条件）⇒
 		//    断言"发 on"的那几格为 true，就是断言"arm 会发生"。
-		//    ⚠️ 3 秒窗口那段（ShouldReassertProtectedKeyboardCustomMode）在 Program.cs 里，本夹具只 Link
-		//    LightingState 一族、⛔ 不复制一份逻辑 ⇒ 不在离线夹具里重复断言它的细节。
+		//     3 秒窗口那段（ShouldReassertProtectedKeyboardCustomMode）在 Program.cs 里，本夹具只 Link
+		//    LightingState 一族、 不复制一份逻辑 ⇒ 不在离线夹具里重复断言它的细节。
 		Check("⑥ arm/发 on 的那几格恰好是这几格（单键固件Off、非单键固件Off、非单键临时熄过）",
 			LightingState.ShouldIssueKeyboardPowerOn(false, true, false, false)
 			&& LightingState.ShouldIssueKeyboardPowerOn(true, true, false, false)
@@ -214,17 +212,17 @@ internal static class Program
 		Console.WriteLine("== 2026-10-12 第六轮（关灯方向）：HID 控制器不可用时才退回 GCU 关灯 ==");
 		Console.WriteLine("判据：LightingState.ShouldUseGcuKeyboardOffChannel（= 既有 GCU 分流通道 || !HID 可用）");
 
-		// ① ⭐ 本轮新增的那一格：单键机型 + HID 帧流不在 ⇒ 仍发 GCU off
+		// ① 单键机型且 HID 帧流不可用时，仍通过 GCU 关闭 keyboards。
 		//    （帧流不在时 StopCurrentEffect 的全 0 帧发不出去 ⇒ 灯熄不掉 ⇒ 必须借 GCU 切电源轨）
 		Check("① 单键 + GCU可用 + HID不可用 => 仍发 GCU off", LightingState.ShouldUseGcuKeyboardOffChannel(false, true, false), true);
-		// ② ⛔ 反例保护（不许退）：单键机型 + HID 正常 ⇒ 一条 GCU off 都不发（与第四/五轮判据一致）
+		// ② 反例保护（不许退）：单键机型 + HID 正常 ⇒ 一条 GCU off 都不发（与第四/五轮判据一致）
 		Check("② 单键 + GCU可用 + HID正常   => 不发 GCU off", LightingState.ShouldUseGcuKeyboardOffChannel(false, true, true), false);
 		// ③ 非单键（GCU 分流族）+ GCU 可用 ⇒ 照旧走 GCU（开与关同一族，HID 状态不改变它）
 		Check("③ 非单键 + GCU可用 + HID正常   => 发 GCU off", LightingState.ShouldUseGcuKeyboardOffChannel(true, true, true), true);
 		Check("③ 非单键 + GCU可用 + HID不可用 => 发 GCU off", LightingState.ShouldUseGcuKeyboardOffChannel(true, true, false), true);
 		// ④ GCU 通道不可用 + HID 也不可用 ⇒ 判据仍为 true（= "退回 GCU 试一次"），
-		//    ⚠️ 真下发的守卫在调用方 Program：`mechrevoHw == null || !IsConnected || service == null ⇒ return false`
-		//    ⇒ service 不在时**不发**、并如实返回 false（⛔ 不假成功：StopCurrentEffect 也没发出去）。
+		//     真下发的守卫在调用方 Program：`mechrevoHw == null || !IsConnected || service == null ⇒ return false`
+		//    ⇒ service 不在时**不发**、并如实返回 false（ 不假成功：StopCurrentEffect 也没发出去）。
 		Check("④ 单键 + GCU不可用 + HID不可用 => true（回退尝试，真发由调用方守卫）", LightingState.ShouldUseGcuKeyboardOffChannel(false, false, false), true);
 		Check("④ 非单键 + GCU不可用 + HID不可用 => true（同上）", LightingState.ShouldUseGcuKeyboardOffChannel(true, false, false), true);
 		// ⑤ 解耦：GCU 通道可用时，发不发只由 HID 状态决定（单键机型那两格）
@@ -232,7 +230,7 @@ internal static class Program
 			LightingState.ShouldUseGcuKeyboardOffChannel(false, true, true) == false
 			&& LightingState.ShouldUseGcuKeyboardOffChannel(false, true, false) == true, true);
 		// ⑥ 非单键机型：**只在 GCU 通道可用时**逐格等于既有判据；GCU 不可用 + HID 不可用时本判据更宽
-		//    （= 本轮的取舍：关灯方向宁可多试一次 GCU，也不静默"假关"）
+		//    关灯方向允许回退到 GCU 尝试，避免静默失败。
 		Check("⑥ 非单键 + GCU可用 逐格 == 既有 ShouldUseGcuKeyboardPowerChannel（2 格）",
 			LightingState.ShouldUseGcuKeyboardOffChannel(true, true, true) == LightingState.ShouldUseGcuKeyboardPowerChannel(true, true)
 			&& LightingState.ShouldUseGcuKeyboardOffChannel(true, true, false) == LightingState.ShouldUseGcuKeyboardPowerChannel(true, true), true);

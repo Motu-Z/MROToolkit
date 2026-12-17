@@ -4,25 +4,25 @@ using System.Threading;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-09（灯带 bisect 开关）：把 0.291.1 里新加的两条灯带修复（① 给灯带/Logo 的 ColorBuffer 补 ID、
-/// ② 灯带与 Logo 的 Status 指纹同值 ⇒ 只下发一次）各做成一个「可一键关闭」的开关，用途是让本机在真机上
-/// **逐条关掉**，定位「beta18 正常 / beta22 不正常」到底是哪一条引入的。
+/// （灯带 bisect 开关）：把 0.291.1 里新加的两条灯带修复（① 给灯带/Logo 的 ColorBuffer 补 ID、
+/// ② 灯带与 Logo 的 Status 指纹同值 ⇒ 只下发一次）各做成一个「可一键关闭」的开关，用途是让当前设备在真机上
+/// 逐条关掉，定位「beta18 正常 / beta22 不正常」到底是哪一条引入的。
 /// </summary>
 /// <remarks>
 /// 判据（只读、不改任何状态）：
-/// ① 两个默认值（见下面的具名常量）**都是 true** ⇒ 本机（Gen40）与正常用户行为与改前逐字一致；
-/// ② 只有显式设了对应环境变量才可能被关掉；关掉后**逐字回到 18.6 的行为**（见各调用点注释）；
+/// ① 两个默认值（见下面的具名常量）都是 true ⇒ 当前设备（Gen40）与正常用户行为与原实现逐字一致；
+/// ② 只有显式设了对应环境变量才可能被关掉；关掉后逐字回到 18.6 的行为（见各调用点注释）；
 /// ③ 两条开关互不影响，可单独关、可同时关；
-/// ④ 只读环境变量，**绝不写**环境变量；不动 config、不点/不改任何灯效设置。
+/// ④ 只读环境变量，绝不写环境变量；不动 config、不点/不改任何灯效设置。
 ///
 /// 取值表（判定大小写不敏感，首尾空白忽略）：
-///   未设 / 空串            ⇒ 默认 on（＝保持修复开启）
-///   1 / true / on / yes    ⇒ on
-///   0 / false / off / no   ⇒ off（＝关闭该条修复，回到 18.6）
-///   其它任意值             ⇒ 保持默认 on，并把原值打进启动日志（写错不会意外改变行为，但日志里看得见）
+///   未设 / 空串 ⇒ 默认 on（＝保持修复开启）
+///   1 / true / on / yes ⇒ on
+///   0 / false / off / no ⇒ off（＝关闭该条修复，回到 18.6）
+///   其它任意值 ⇒ 保持默认 on，并把原值打进启动日志（写错不会意外改变行为，但日志里看得见）
 ///
 /// 读取顺序：进程环境变量 → 用户级环境变量。理由：Windows 不会把新设的用户级变量塞进已在跑的进程，
-/// 只认进程环境的话「setx 后重启 LM」经常看不到效果，显式再读一遍用户级最稳。⚠️ 刻意不读机器级
+/// 只认进程环境的话「setx 后重启 LM」经常看不到效果，显式再读一遍用户级最稳。刻意不读机器级
 /// （与 UiQaShowAll 同判据：不改、也不依赖机器级环境变量）。
 /// </remarks>
 internal static class LightCompatibilitySwitches
@@ -34,22 +34,22 @@ internal static class LightCompatibilitySwitches
 	internal const bool EnableLightbarDedup = true;
 
 	/// <summary>
-	/// 2026-10-09（① 通用 per-key 分支补 ID）：通用 per-key 分支（非 40 系、非单分区的键盘）
-	/// 的 ColorBuffer 之前不带 ID ⇒ 按我们自己的诊断判据「无 ID ⇒ 整条 SetEffectALL 不生效」，
+	/// （① 通用 per-key 分支补 ID）：通用 per-key 分支（非 40 系、非单分区的键盘）
+	/// 的 ColorBuffer 之前不带 ID ⇒ 按程序自己的诊断判据「无 ID ⇒ 整条 SetEffectALL 不生效」，
 	/// 单键键盘 HID 掉线回落到 MQTT 时灯效/颜色会静默失效。本开关默认 on ⇒ 该分支复用
 	/// BuildColorBufferWithIds（旧版 的判据：每个主题每一项都带 ID=i，顺序 ID,R,G,B）。
 	/// </summary>
 	internal const bool EnablePerKeyColorBufferIdFix = true;
 
 	/// <summary>
-	/// 2026-10-09（② 键盘类型判据 对齐）：ordinal→名称→kind。
+	/// （② 键盘类型判据 对齐）：ordinal→名称→kind。
 	/// on（默认）= ordinal=1 才是单分区，FourZone(2) 走它自己的 6 项灯效表与通用分支；
 	/// off = 回到 0.291.2 旧判据（KeyboardType∈{1,2} 都当单分区）。
 	/// </summary>
 	internal const bool EnableKeyboardKindModel = true;
 
 	/// <summary>
-	/// 2026-10-29（A5 · Mix 关灯真 bug）：灯带 / Logo / 铰链 / 同步四个通道的 color.isCircular
+	/// （A5 · Mix 关灯真 bug）：灯带 / Logo / 铰链 / 同步四个通道的 color.isCircular
 	/// 改按「逐通道 × 逐效果」表取值（LightbarColorPolicy），并把"没颜色就发 7 段七彩"的兜底
 	/// 限制到 Rainbow 专用。默认 on。
 	/// 关掉（环境变量 LMECHREVO_LIGHTBAR_MIXFIX=0）⇒ 回到旧判据（isCircular = Breathing || Mix，Mix 发 7 段七彩）。
@@ -102,8 +102,8 @@ internal static class LightCompatibilitySwitches
 	internal static bool LightbarMixFixEnabled => ResolveCached(ref _lightbarMixFix, LightbarMixFixEnvironmentVariable, EnableLightbarMixFix).Value;
 
 	/// <summary>
-	/// 启动时打**一条**独立日志（Logger.WriteLine，不走去重），把两个开关的最终生效值与来源写清楚，
-	/// 便于本机导包/替换后一眼确认。只写日志，不改任何状态；本进程只打一次。
+	/// 启动时打一条独立日志（Logger.WriteLine，不走去重），把两个开关的最终生效值与来源写清楚，
+	/// 便于当前设备导包/替换后一眼确认。只写日志，不改任何状态；本进程只打一次。
 	/// </summary>
 	internal static void LogStartupState()
 	{

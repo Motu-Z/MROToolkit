@@ -2,43 +2,40 @@
 # ASCII-only by design (Windows PowerShell 5.1 reads .ps1 as ANSI without a BOM).
 # Uninstall counterpart for Install-Gcu.ps1.
 #
-# 2026-10-09 (owner, verbatim: "uninstall the LM part only - do not touch the official one"): two
 # modes, and our installer only ever used the first one.
-# 2026-10-14 SUPERSEDES that for the uninstall path (owner, verbatim: "if it is an uninstall, then
 # delete everything; if it is an upgrade, keep the custom performance settings and curves"). The
 # installer now has THREE call sites and picks the mode by PATH, never by guessing:
-#   * install / upgrade  -> never calls this script at all for the vendor parts (see the iss
-#       [UninstallRun] gating note); the upgrade path only stops the service to release file locks.
-#   * real uninstall     -> -PurgeVendor: LM-owned steps PLUS the vendor/shared service + console key.
-#   * -LmOwnedOnly       -> retained (LM-owned only) and still the fail-safe that wins if both
-#       switches are passed. Nothing calls it on the uninstall path any more.
-#   * -LmOwnedOnly : remove ONLY what L-Mechrevo itself created:
-#         - autostart tasks matching LMechrevo* (our boot-time elevation entry point)
-#         - HKLM\SOFTWARE\L-Mechrevo (our install marker key)
-#         - our firewall rule "L-Mechrevo - Block remote GCU MQTT"
-#   * -PurgeVendor : real uninstall. Everything -LmOwnedOnly does, PLUS:
-#         - stop + `sc delete` the GCUBridge service (and kill GCUService/GCUBridge processes)
-#         - delete the vendor console key tree HKLM\SOFTWARE\OEM\GamingCenter2 (whole key; holds the
-#           user's custom fan curves MyFan3\ and lighting RGBKeyboard\SingleZone\ - the owner
-#           explicitly accepted losing those on a real uninstall)
-#       It still does NOT touch the UWACPIDriver entry in the driver store (system-wide, shared,
-#       needs a reboot) - only our own staged {app}\UWACPIDriver copy, which the uninstaller's
-#       [UninstallDelete] removes.
-#   * (no switch)  : legacy full uninstall, kept for manual / forensic use ONLY. Same vendor steps
-#       as -PurgeVendor, but additionally removes the UWACPIDriver driver-store entry.
-#       Those three are VENDOR/SHARED objects, not ours:
-#         - the vendor payload's own install.bat does `sc.exe create GCUBridge` and installs into
-#           %ProgramFiles%\OEM\<model>\AiStoneService (see payload\GCU\install.bat), and the
-#           vendor's own cleanup script in payload\GCU (the "clean official console" .bat) states
-#           the intent verbatim: "Keep: AiStoneService / UWACPIDriver / GCUBridge service /
-#           UWACPI driver";
-#         - the official console (GCU) talks to the same service name on port 13688;
-#         - UWACPIDriver is the vendor ACPI driver pushed into the driver store by
-#           `pnputil /add-driver` (Install-Gcu.ps1 -> Install-UwacpiDriver), system-wide and
-#           possibly still needed by the official console / ACPI features.
-#       Removing them can therefore break software we do not own, so our uninstaller must never
-#       call those steps again. They stay in this file, gated behind -LmOwnedOnly = false.
-# History (before 2026-10-09): the script was invoked with no switches and did both halves, and a
+# * install / upgrade -> never calls this script at all for the vendor parts (see the iss
+# [UninstallRun] gating note); the upgrade path only stops the service to release file locks.
+# * real uninstall -> -PurgeVendor: LM-owned steps PLUS the vendor/shared service + console key.
+# * -LmOwnedOnly -> retained (LM-owned only) and still the fail-safe that wins if both
+# switches are passed. Nothing calls it on the uninstall path any more.
+# * -LmOwnedOnly : remove ONLY what L-Mechrevo itself created:
+# - autostart tasks matching LMechrevo* (our boot-time elevation entry point)
+# - HKLM\SOFTWARE\L-Mechrevo (our install marker key)
+# - our firewall rule "L-Mechrevo - Block remote GCU MQTT"
+# * -PurgeVendor : real uninstall. Everything -LmOwnedOnly does, PLUS:
+# - stop + `sc delete` the GCUBridge service (and kill GCUService/GCUBridge processes)
+# - delete the vendor console key tree HKLM\SOFTWARE\OEM\GamingCenter2 (whole key; holds the
+# explicitly accepted losing those on a real uninstall)
+# It still does NOT touch the UWACPIDriver entry in the driver store (system-wide, shared,
+# needs a reboot) - only our own staged {app}\UWACPIDriver copy, which the uninstaller's
+# [UninstallDelete] removes.
+# * (no switch) : legacy full uninstall, kept for manual / forensic use ONLY. Same vendor steps
+# as -PurgeVendor, but additionally removes the UWACPIDriver driver-store entry.
+# Those three are VENDOR/SHARED objects, not ours:
+# - the vendor payload's own install.bat does `sc.exe create GCUBridge` and installs into
+# %ProgramFiles%\OEM\<model>\AiStoneService (see payload\GCU\install.bat), and the
+# vendor's own cleanup script in payload\GCU (the "clean official console" .bat) states
+# the intent verbatim: "Keep: AiStoneService / UWACPIDriver / GCUBridge service /
+# UWACPI driver";
+# - the official console (GCU) talks to the same service name on port 13688;
+# - UWACPIDriver is the vendor ACPI driver pushed into the driver store by
+# `pnputil /add-driver` (Install-Gcu.ps1 -> Install-UwacpiDriver), system-wide and
+# possibly still needed by the official console / ACPI features.
+# Removing them can therefore break software we do not own, so our uninstaller must never
+# call those steps again. They stay in this file, gated behind -LmOwnedOnly = false.
+# History (before ): the script was invoked with no switches and did both halves, and a
 # short-lived follow-up gated the whole script behind an uninstall-time prompt. Both are gone:
 # uninstall no longer asks anything about the vendor console.
 # Safe to run when nothing is installed.
@@ -60,7 +57,6 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File Uninstall-Gcu.ps1 `
         -TargetDir "C:\Program Files\L-Mechrevo\GCU" -LmOwnedOnly -DryRun
 #>
-# 2026-10-14 (owner correction): -TargetDir is still {app}\GCU. What changed is where the payload
 # lives inside it: the unpacked GCU now lands DIRECTLY in {app}\GCU\AiStoneService for EVERY
 # variant (30 unpacks to 'UniwillService' inside its archive and is laid down as
 # AiStoneService - see Install-Gcu.ps1 Get-GcuServiceLeafName). So this script's directory handling
@@ -75,15 +71,14 @@ param(
     [string]$LogDir,
     [switch]$KeepDriver,
     [switch]$LmOwnedOnly,
-    # 2026-10-14 (owner, verbatim: "if it is an uninstall, then delete everything; if it is an
     # upgrade, keep the custom performance settings and curves"): TRUE full-removal mode, passed by
     # our uninstaller ONLY (never during install/upgrade). It additionally removes the two
     # VENDOR/SHARED artefacts that -LmOwnedOnly deliberately leaves alone:
-    #   - the GCUBridge service (sc delete)
-    #   - the vendor console key tree HKLM\SOFTWARE\OEM\GamingCenter2
+    # - the GCUBridge service (sc delete)
+    # - the vendor console key tree HKLM\SOFTWARE\OEM\GamingCenter2
     # -LmOwnedOnly wins if both switches are passed (fail-safe: we never purge by accident).
     [switch]$PurgeVendor,
-    # 2026-10-15: passed by the Inno uninstaller only. Means "never create -LogDir", so this script
+    # : passed by the Inno uninstaller only. Means "never create -LogDir", so this script
     # cannot resurrect <ProgramData>\L-Mechrevo (which the uninstaller deletes as its last step).
     # Logging degrades to "no -LogDir log file" when the directory is absent; all steps still run.
     [switch]$NoLogDir,
@@ -173,7 +168,7 @@ function Remove-FirewallRule {
 # Install-UwacpiDriver pushes into the Windows driver store with `pnputil /add-driver`; that store
 # entry is system-wide and the official console / ACPI features may still need it.
 # Our own staged copy under {app}\UWACPIDriver (a plain file copy; {app}\GCU\UWACPIDriver before
-# 2026-10-13) is our file and is deleted by
+# ) is our file and is deleted by
 # the [UninstallDelete] entry - that is unrelated to the driver-store entry handled here.
 function Remove-UwacpiDriver {
     $text = ((& pnputil.exe /enum-drivers 2>&1) | Out-String)
@@ -198,24 +193,21 @@ function Remove-UwacpiDriver {
 }
 
 function Remove-VendorConsoleKey {
-    # 2026-10-14 (owner: "if it is an uninstall, then delete everything"): delete the vendor
     # console's key tree HKLM\SOFTWARE\OEM\GamingCenter2 in full.
     #
     # Why a plain key delete and NOT "key + a loop over subkeys":
-    #   The vendor's own AiStoneService\uninstallReg.bat does
-    #       reg delete "HKLM\SOFTWARE\OEM\GamingCenter2" /f
-    #   followed by a `reg query ... /s /f "*" /k` loop that deletes each subkey. That second loop is
-    #   redundant: `reg delete <key> /f` on a key that still has subkeys returns exit code 1 and
-    #   removes nothing, so the vendor added the loop to work around exactly that. Remove-Item
-    #   -Recurse does not have that limitation - it deletes the key and its whole subtree in one
-    #   call - so the loop would only add failure modes (a half-deleted tree if one subkey is denied)
-    #   without removing anything the single recursive delete misses. One call is also atomic with
-    #   respect to the ordering we log, which keeps the audit trail honest.
+    # The vendor's own AiStoneService\uninstallReg.bat does
+    # reg delete "HKLM\SOFTWARE\OEM\GamingCenter2" /f
+    # followed by a `reg query ... /s /f "*" /k` loop that deletes each subkey. That second loop is
+    # redundant: `reg delete <key> /f` on a key that still has subkeys returns exit code 1 and
+    # removes nothing, so the vendor added the loop to work around exactly that. Remove-Item
+    # -Recurse does not have that limitation - it deletes the key and its whole subtree in one
+    # call - so the loop would only add failure modes (a half-deleted tree if one subkey is denied)
+    # without removing anything the single recursive delete misses. One call is also atomic with
+    # respect to the ordering we log, which keeps the audit trail honest.
     #
-    # What this tree holds (measured on the owner machine, read-only): the vendor service writes
     # ItemSupport / Support / TpDetect / SMAPCTable / MyFanTable\EcVersion (program capability data)
     # AND the user's own settings live there too - MyFan3\ (custom fan curves), RGBKeyboard\SingleZone\
-    # (lighting), MySetting\, BatteryProtection2\. The owner explicitly accepted losing the custom
     # performance settings and curves on a real uninstall, so removing the whole key is intended.
     # NOTE: this function is reached ONLY via -PurgeVendor, i.e. only from the uninstaller. The
     # install/upgrade path never passes -PurgeVendor, so an upgrade keeps MyFan3\ etc. intact
@@ -242,8 +234,8 @@ function Remove-AutostartTask {
     # boot-time elevation entry point is left behind. Match the app's naming (LMechrevo_<SID>) and
     # also sweep the legacy names the app used to register.
     $sid = ([System.Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
-    # 2026-10-09 fix (found while verifying the LM-owned-only mode): the literal used to be
-    #   @('LMechrevo_' + $sid, 'LMechrevo', 'LMechrevoCharge', 'LMechrevo_' + $sid + 'Charge')
+    # fix (found while verifying the LM-owned-only mode): the literal used to be
+    # @('LMechrevo_' + $sid, 'LMechrevo', 'LMechrevoCharge', 'LMechrevo_' + $sid + 'Charge')
     # In PowerShell the comma binds tighter than '+', so that expression collapsed into ONE string:
     # "LMechrevo_<sid> LMechrevo LMechrevoCharge LMechrevo_<sid>Charge". The loop then looked up that
     # single nonsense name and never removed the task our installer really registers
@@ -267,7 +259,7 @@ function Remove-AutostartTask {
 }
 
 function Remove-InstallMarker {
-    # 2026-10-09: remove the whole product key, not just the four values. The key
+    # : remove the whole product key, not just the four values. The key
     # HKLM\SOFTWARE\L-Mechrevo is created by this product only (Install-Gcu.ps1) and holds
     # GcuVariant, GcuPayloadSha256, GcuInstalledUtc, GcuServiceDir, GcuServiceExe,
     # GcuInstallerVersion. The old code left GcuPayloadSha256 / GcuInstallerVersion and the
@@ -301,13 +293,13 @@ function Remove-InstallMarker {
     }
 }
 
-# 2026-10-09: the one place that decides LM-owned vs vendor/shared, so the -LmOwnedOnly gate is
+# : the one place that decides LM-owned vs vendor/shared, so the -LmOwnedOnly gate is
 # readable and testable. Order kept from the pre-change script:
 # autostart task -> [service: gated] -> firewall -> [driver: gated] -> install marker.
 function Invoke-GcuUninstallCleanup {
     param([switch]$LmOwnedOnly, [switch]$KeepDriver, [switch]$PurgeVendor)
 
-    # 2026-10-14: -LmOwnedOnly is the fail-safe and wins if both are passed, so a caller that
+    # : -LmOwnedOnly is the fail-safe and wins if both are passed, so a caller that
     # accidentally sets both can never trigger the vendor purge. Only the uninstaller passes
     # -PurgeVendor; the install/upgrade path never does.
     if ($LmOwnedOnly -and $PurgeVendor) {
@@ -341,7 +333,6 @@ function Invoke-GcuUninstallCleanup {
         Write-Log '  -KeepDriver set; leaving UWACPIDriver installed'
     }
     else {
-        # 2026-10-14 (owner: "delete everything" on a real uninstall): the driver-STORE entry is
         # still deliberately NOT removed, even in -PurgeVendor. Reason: uwacpidriver.inf is pushed
         # into the system-wide driver store by pnputil and is shared - the official ACPI path (and
         # the vendor console we are purging alongside) may still bind to it; pnputil /delete-driver
@@ -359,7 +350,7 @@ function Invoke-GcuUninstallCleanup {
     }
 }
 
-# 2026-10-15: -NoLogDir stops this script from CREATING the shared log dir just to write a log into it.
+# : -NoLogDir stops this script from CREATING the shared log dir just to write a log into it.
 # Reason: the Inno uninstaller now removes <ProgramData>\L-Mechrevo as its very last step
 # (install_script.iss, PurgeLmCommonAppData in usPostUninstall), so re-creating it here for an
 # uninstall log would resurrect the directory the user just asked us to leave no trace of.

@@ -33,7 +33,7 @@ internal sealed class PerfModeService
 	private IReadOnlyList<PerfModeDefinition>? _modes;
 
 	private int _requestSeq;
-	/// <summary>2026-10-21：最近一次用户/面板下发时刻（TickCount64；0=还没发过）。启动重放据此避让。</summary>
+	/// <summary>：最近一次用户/面板下发时刻（TickCount64；0=还没发过）。启动重放据此避让。</summary>
 	private static long _lastApplyTick;
 
 	private int _guardSeq;
@@ -46,11 +46,11 @@ internal sealed class PerfModeService
 	// 本次开机重放是否已经拿到结论（切了/已一致/无意图）；false 表示要保留档位保护。
 	private bool _bootReplayConcluded;
 
-	// (b)（2026-10-09，实测现象「OK 按你说的」）：懒验证 —— 把"已下发·待确认(Sent)"的步骤连同期望值留着，
+	// (b)懒验证 —— 把"已下发·待确认(Sent)"的步骤连同期望值留着，
 	// 在 300ms/2s/4s 多拍重读 + 每次 GCU 状态刷新上再读，读到一致原地升级为已确认（重抛 Applied 刷新界面）。
 	private readonly PerfLazyVerifier _lazyVerifier;
 
-	// (c)（2026-10-09）：reconcile 重应用循环收敛用的状态 ——
+	// (c)：reconcile 重应用循环收敛用的状态 ——
 	// ① 记下"本进程刚下发的字段/值"，比对时排除掉（抑制"自己改的配置被自己判为外部变化"）；
 	// ② _applyInFlight：有下发在飞行中时不得并发重应用；③ _lastReconcileTicks：同档位重应用冷却。
 	private readonly object _selfIssueLock = new object();
@@ -182,10 +182,10 @@ internal sealed class PerfModeService
 		// 升级后重抛 Applied（界面刷新）；GPU 超频确认后回调 MechrevoHw 丢掉滞后的提升助手快照。
 		_lazyVerifier = new PerfLazyVerifier(ProbeStepAsync, RaiseApplied, OnGpuOverclockReadbackConfirmed);
 		// (b)："下一次 GCU 状态刷新（或下一次读回）"的入口：GCU 每次刷页面状态（含 HWOC 的 Support/Enable/偏移）都会触发。
-		// ⚠️ 这里只把待办标成"到期立刻读"，读硬件在懒验证的后台循环里做（事件处理器里不做慢活）。
+		//  这里只把待办标成"到期立刻读"，读硬件在懒验证的后台循环里做（事件处理器里不做慢活）。
 		hw.CustomModeChanged += OnHwCustomModeChanged;
 		hw.ModeChanged += OnSharedFirmwareModeChanged;
-		// 强冷只留快捷开关（2026-11-27）：一次性清掉旧版本留下的强冷配置键。
+		// 强冷只留快捷开关：一次性清掉旧版本留下的强冷配置键。
 		PerfModeStore.CleanupLegacyFanBoostKeys();
 	}
 
@@ -227,11 +227,11 @@ internal sealed class PerfModeService
 	}
 
 	/// <summary>
-	/// (b)(c)（2026-10-09，实测现象「OK 按你说的」）：**所有下发都从这里走** —— 除了照旧调 PerfModeRunner，额外做两件事：
+	/// (b)(c)所有下发都从这里走 —— 除了照旧调 PerfModeRunner，额外做两件事：
 	/// ① 记下"本进程刚下发的字段/值"（= 抑制 reconcile/guard 把自己的写入误判成"外部改变"，见 WasSelfIssuedRecently）；
 	/// ② 把结果里"已下发·待确认(Sent)"的步骤登记给懒验证（多拍重读 + 每次 GCU 状态刷新，读到一致自动升级为已确认）。
-	/// ⚠️ _applyInFlight 计数：有下发在飞行中时，reconcile/guard 一律不得并发重应用。
-	/// ⚠️ 下发链本身（PerfModeApplyPlanner → PerfModeRunner → MechrevoService.SetCustomDetail）一字未改。
+	///  _applyInFlight 计数：有下发在飞行中时，reconcile/guard 一律不得并发重应用。
+	///  下发链本身（PerfModeApplyPlanner → PerfModeRunner → MechrevoService.SetCustomDetail）一字未改。
 	/// </summary>
 	/// <summary>EC 直连点内置档：先按基线把上一个档改过的系统项恢复，再让界面写 EC 档位（不碰档位本身）。</summary>
 	public static async Task RestoreSystemsForEcLocalSwitchAsync(int visualMode)
@@ -287,7 +287,7 @@ internal sealed class PerfModeService
 		PerfApplyOutcome perfApplyOutcome;
 		try
 		{
-			// 切档时：**离开**带系统项自定义的模式才清理（恢复用户基线），再下发本次配置；
+			// 切档时：离开带系统项自定义的模式才清理（恢复用户基线），再下发本次配置；
 			// 上一个模式没改过系统项 ⇒ 什么都不做。同模式内重应用不带 switch 步 ⇒ 原样返回。
 			steps = ModeSystemSnapshot.PrepareForSwitch(modeId, steps, out HashSet<ModeSystemSnapshot.Field>? sysOwnAfter, replaceCurrentSettings: replaceSettings);
 			perfApplyOutcome = await PerfModeRunner.RunAsync(modeId, steps, _backend, ct).ConfigureAwait(continueOnCapturedContext: false);
@@ -331,7 +331,7 @@ internal sealed class PerfModeService
 		return perfApplyOutcome;
 	}
 
-	/// <summary>(c)：把这次下发**真正写进去**（没被判失败）的字段/值记下来。</summary>
+	/// <summary>(c)：把这次下发真正写进去（没被判失败）的字段/值记下来。</summary>
 	private void RecordSelfIssued(PerfApplyOutcome outcome)
 	{
 		if (outcome == null)
@@ -352,7 +352,7 @@ internal sealed class PerfModeService
 		}
 	}
 
-	/// <summary>(c)：reconcile 自己补写的单个字段同样算"我方下发"。</summary>
+	/// <summary>(c)：reconcile 自己补写的单个字段同样算"程序下发"。</summary>
 	private void RecordSelfIssued(string key, string value)
 	{
 		long now = Environment.TickCount64;
@@ -443,16 +443,16 @@ internal sealed class PerfModeService
 		Instance = perfModeService;
 		// 上次异常退出可能把 NVAPI P0 偏移留在驱动里；启动时清一次，失败保留标志供下次重试。
 		(perfModeService._backend as PerfModeBackend)?.TryClearNvapiResidue("启动对账");
-		// 2026-10-09（修 B1「旧键 split-brain」）：托盘切自定义档（SettingsForm）与电源变化重应用
+		// （修 B1「旧键 split-brain」）：托盘切自定义档（SettingsForm）与电源变化重应用
 		// （ModeControl.ReapplyCustomProfileAsync）都走 WinPowerPlan.ApplyProfile(固件档位号)，而旧实现
 		// 读的是已废弃的旧键 customN_plan / customN_boost（从不清除，还会被「当前活动方案」自动播种），
-		// 会用过期方案覆盖新引擎刚设好的电源计划。这里把那条路径接到新引擎：按**固件槽位归属**反查
-		// 自定义档（与 NotifyTrayCustomProfile 同一判据），只下发该档**已保存**的方案 / 睿频，只读不写。
+		// 会用过期方案覆盖新引擎刚设好的电源计划。这里把那条路径接到新引擎：按固件槽位归属反查
+		// 自定义档（与 NotifyTrayCustomProfile 同一判据），只下发该档已保存的方案 / 睿频，只读不写。
 		WinPowerPlan.ApplyProfileOverride = ApplySlotPowerProfile;
 		return perfModeService;
 	}
 
-	/// <summary>2026-10-09（修 B1）：按固件槽位归属把「该自定义档已保存的 Windows 电源设置」同步到系统。
+	/// <summary>（修 B1）：按固件槽位归属把「该自定义档已保存的 Windows 电源设置」同步到系统。
 	/// 只读配置，不写任何键、不做任何自动播种；槽位没有归属档位时什么都不做并视为成功。</summary>
 	private static bool ApplySlotPowerProfile(int slotIndex)
 	{
@@ -564,16 +564,15 @@ internal sealed class PerfModeService
 
 	public async Task<PerfApplyOutcome?> ActivateAsync(string modeId, string reason, bool forceParameters = false)
 	{
-		// 2026-10-21：只有“用户/面板发起的下发”才记时刻；启动重放本身不记（否则会把自己挡掉）。
+		// 只有“用户/面板发起的下发”才记时刻；启动重放本身不记（否则会把自己挡掉）。
 		if (string.IsNullOrEmpty(reason) || reason.IndexOf("replay", StringComparison.OrdinalIgnoreCase) < 0)
 		{
 			Interlocked.Exchange(ref _lastApplyTick, Environment.TickCount64);
 		}
-		// ⭐⭐ 2026-10-17（「高性能电源」**彻底解耦 GCU**）：⭐ 切档时由 **LM 自己**同步 Windows「电源模式」
-		//   （设置 → 系统 → 电源 → 电源模式：最佳性能 / 平衡 / 最佳能效）✅
-		//   ⚠️ 纯 Windows API（powrprof `PowerSetActiveOverlayScheme`）⇒ ⛔ 不依赖 GCU、不按能力位、不写 EC ✅
-		//   ⭐ 用户判据：「GCU 也解耦（不按能力位来了），走 Windows 替换我的客户端」
-		//      ⇒ ⭐ **所有机型**都由这里设（GCU 机型不再等厂商链路）✅
+		//  （「高性能电源」彻底解耦 GCU）：切档时由 LM 自己同步 Windows「电源模式」
+		//   （设置 → 系统 → 电源 → 电源模式：最佳性能 / 平衡 / 最佳能效）
+		//    纯 Windows API（powrprof `PowerSetActiveOverlayScheme`）⇒ 不依赖 GCU、不按能力位、不写 EC
+		//     所有机型都由这里设置 Windows 电源模式，GCU 机型不再等待厂商链路。
 		if (!SharedModeProfilesAvailable)
 		{
 			ApplyWindowsPowerOverlay(modeId);
@@ -909,7 +908,7 @@ internal sealed class PerfModeService
 			Logger.WriteLine($"[power] 高性能电源联动 ⇒ {(value ? "开" : "关")}");
 			if (value)
 			{
-				// ⭐ 后台执行（回读+重试会 sleep，不能卡 UI 线程）
+				//  后台执行（回读+重试会 sleep，不能卡 UI 线程）
 				_ = Task.Run(() => ApplyWindowsPowerOverlay(Active?.Id ?? string.Empty));
 			}
 			else
@@ -947,13 +946,13 @@ internal sealed class PerfModeService
 		{
 			return;
 		}
-		// ⭐ 后台执行：里面有"回读 + 重试（最多 ~1.4 s）"，⛔ 不能卡 UI 线程 ✅
+		//  后台执行：里面有"回读 + 重试（最多 ~1.4 s）"，不能卡 UI 线程
 		// 同时也领一个代际号：晚到的旧请求一律丢弃，避免把新档/恢复后的值写回去。
 		int generation = Interlocked.Increment(ref _overlayGeneration);
 		_ = Task.Run(() => ApplyWindowsPowerOverlayValue(overlay, generation));
 	}
 
-	/// <summary>⭐ 把 Windows 电源模式设成给定 overlay（0=平衡 / 1=最佳性能 / 2=最佳能效），失败只记日志。</summary>
+	/// <summary> 把 Windows 电源模式设成给定 overlay（0=平衡 / 1=最佳性能 / 2=最佳能效），失败只记日志。</summary>
 	private void ApplyWindowsPowerOverlayValue(int overlay, int generation)
 	{
 		if (generation != Volatile.Read(ref _overlayGeneration))
@@ -1160,23 +1159,23 @@ internal sealed class PerfModeService
 		{
 			Logger.WriteError(sysSnapEntry);
 		}
-		// Intel 星耀 PTL 的自定义 PL1/PL2 已通过本机 MSR 验证，允许继续走自定义应用。
+		// Intel 星耀 PTL 的自定义 PL1/PL2 已通过当前设备 MSR 验证，允许继续走自定义应用。
 		PerfModeSettings expectedSettings = mode.Settings;
 		MechrevoHw hw = _hw;
 		// EC 直连（GCU 不可用、走本地 ACPI/EC）：档位与本地参数仍可应用，不按"GCU 未连接"拒绝。
 		// SMU 机型（无界/星耀 APU）不算 EC 直连应用：它们的自定义只走 SMU，不碰 EC 档位/门控。
 		bool ecLocalOnly = MROToolkit.Hardware.GcuEcMode.IsEcMode && (hw == null || !hw.IsGcuConnected)
 			&& hw != null && !hw.CustomModeIsLocalOnly;
-		// （无界 APU）：无 GCU 也可走本机 SMU 应用/启动恢复 ⇒ 连接判据放宽（其它机型不变）
+		// （无界 APU）：无 GCU 也可走当前设备 SMU 应用/启动恢复 ⇒ 连接判据放宽（其它机型不变）
 		bool ip3SmuUnavailable = hw?.IsIp3Mold == true && mode.IsCustom && !hw.Ip3AmdSmuApu;
 		if (ip3SmuUnavailable || hw == null || (!hw.IsConnected && !hw.SmuCustomApu && !ecLocalOnly))
 		{
 			Logger.WriteLine("PerfModes: activate(" + modeId + ") refused, GCU not connected");
-			// ⭐⭐ 2026-10-16（宝龙达 · 诚实性）：⭐ 失败原因【按后端如实写】✅ ——
-			//   ⭐ 原来恒写「GCU 未连接」⚠️，⭐ 但宝龙达机型**本来就没有 GCU**（⭐ 而 `IsConnected` 的判据是
-			//      `UsesBuiltInModes || IsGcuConnected` ⇒ ⭐ 语义是"后端在不在"、⭐ 不是"有没有跟 GCU 说过话" ✅）
-			//      ⇒ ⭐ 在宝龙达上这句是【误导】❌。
-			//   ⚠️ 非宝龙达（⭐ 含 `hw == null` 这种判不出来的情形 ✅）⇒ ⭐ 字符串逐字不变 ✅。
+			//  （宝龙达 · 诚实性）：失败原因【按后端如实写】 ——
+			//    原来恒写「GCU 未连接」，但宝龙达机型本来就没有 GCU（ 而 `IsConnected` 的判据是
+			//      `UsesBuiltInModes || IsGcuConnected` ⇒ 语义是"后端在不在"、不是"有没有跟 GCU 说过话" ）
+			//      ⇒ 在宝龙达上这句是【误导】。
+			//    非宝龙达（ 含 `hw == null` 这种判不出来的情形 ）⇒ 字符串逐字不变。
 			string refusalDetail = ip3SmuUnavailable ? "IP3 的 SMU 自定义通道未就绪"
 				: ((hw != null && hw.UsesBaolongda) ? "本机为非 GCU 后端（宝龙达），该步骤不适用" : "GCU 未连接");
 			PerfApplyOutcome perfApplyOutcome = new PerfApplyOutcome(modeId, new PerfApplyStepOutcome[1]
@@ -1186,7 +1185,7 @@ internal sealed class PerfModeService
 			RaiseApplied(perfApplyOutcome);
 			return perfApplyOutcome;
 		}
-		// （本机定稿）：无界 + 当前自定义档 ⇒ 明确记录"跳过性能档位下发"（来源=应用/对账）
+		// （当前设备定稿）：无界 + 当前自定义档 ⇒ 明确记录"跳过性能档位下发"（来源=应用/对账）
 		if (hw.SmuCustomApu && mode.IsCustom)
 		{
 			string suppressLog = "[perfmode] 无界 APU：当前为自定义档 ⇒ 跳过性能档位下发（来源=应用/对账）";
@@ -1228,7 +1227,7 @@ internal sealed class PerfModeService
 				};
 			}
 		}
-		// 纯本机 SMU 路径：规划器不生成任何 GCU 模式/固件档步骤；这里落一行去重日志（默认可见）
+		// 纯当前设备 SMU 路径：规划器不生成任何 GCU 模式/固件档步骤；这里落一行去重日志（默认可见）
 		if (caps.WujieSmuLocalOnly && mode.IsCustom)
 		{
 			string wujieLog = "[perfmode] 无界 APU：应用自定义 ⇒ 跳过 GCU 性能模式下发（仅本机 SMU：PL1="
@@ -1275,12 +1274,12 @@ internal sealed class PerfModeService
 			readOnlyList = kept;
 			Logger.WriteLine("[perfmode] EC 直连应用：" + mode.Id + " ⇒ 档位走本地 EC，跳过固件字段 " + ecSkippedSteps.Count + " 项");
 		}
-		// （本机：「显卡超频设置了但频率没变化」· 可观测性①）
+		// （当前设备：「显卡超频设置了但频率没变化」· 可观测性①）
 		LogGpuOverclockPlan(mode, plan, caps, readOnlyList);
 		LogFanPlan(mode, plan, caps, readOnlyList);
 		bool fanCurveStepGenerated = readOnlyList.Any((PerfApplyStep s) => s.Kind == PerfApplyStepKind.WriteFanCurve);
 		Logger.WriteLine($"PerfModes: activate {mode.Id} ({reason}) route={mode.Route} slot={plan?.SlotIndex.ToString() ?? "-"} write={plan?.NeedsParameterWrite.ToString() ?? "-"} steps={readOnlyList.Count}");
-		// 2026-10-21（本机）：无界目标功耗 ≥ 60W 时，先切狂暴模式再下发 SMU（已在狂暴不重复发）。
+		// （当前设备）：无界目标功耗 ≥ 60W 时，先切狂暴模式再下发 SMU（已在狂暴不重复发）。
 		if (caps.WujieSmuLocalOnly && mode.IsCustom)
 		{
 			int wujieTargetMax = Math.Max(mode.Settings.Pl1.GetValueOrDefault(), mode.Settings.Pl2.GetValueOrDefault());
@@ -1316,7 +1315,7 @@ internal sealed class PerfModeService
 			}
 			if (ecLocalOnly && mode.IsCustom)
 			{
-				// EC 直连：显卡超频与功耗由本机通道下发。
+				// EC 直连：显卡超频与功耗由当前设备通道下发。
 				if (!caps.UsesLinkedGpuPower || outcome.ModeSwitched)
 				{
 					var gpuResult = await ApplyEcLocalGpuAsync(mode, ct).ConfigureAwait(false);
@@ -1332,7 +1331,7 @@ internal sealed class PerfModeService
 			}
 			if (ecLocalOnly && outcome != null)
 			{
-				// EC 直连：显卡超频/显卡功耗这两步依赖 GCU 侧通道，本机写不进去时不报"失败"，
+				// EC 直连：显卡超频/显卡功耗这两步依赖 GCU 侧通道，当前设备写不进去时不报"失败"，
 				// 改记"未生效"（Stale），避免把一次成功的档位切换整单判失败。
 				List<PerfApplyStepOutcome> adjusted = new List<PerfApplyStepOutcome>(outcome.Steps.Count);
 				bool downgraded = false;
@@ -1371,15 +1370,15 @@ internal sealed class PerfModeService
 		Logger.WriteLine($"PerfModes: {mode.Id} apply elapsed={elapsed.ElapsedMilliseconds}ms");
 		if (!outcome.ModeSwitched)
 		{
-			// 2026-10-09（「切自定义档被弹回静音/平衡」取证）：这次激活**没能切档**（档位步被判失败 / 回读对不上 /
-			// 或本来就在该档）⇒ ActiveModeId 与固件槽位都不更新。档位**意图**已由
+			// （「切自定义档被弹回静音/平衡」取证）：这次激活没能切档（档位步被判失败 / 回读对不上 /
+			// 或本来就在该档）⇒ ActiveModeId 与固件槽位都不更新。档位意图已由
 			// MechrevoService.SwitchCustomProfile 在请求时写进 performance_<电源来源>，所以此后的自动重应用
-			// 会**重试自定义档**，不会再拿老键里的内置档（静音/平衡）把它顶掉。
+			// 会重试自定义档，不会再拿老键里的内置档（静音/平衡）把它顶掉。
 			Logger.WriteLine($"PerfModes: {mode.Id} 未切换成功（reason={reason} route={mode.Route}）→ 档位记忆仍按用户选择记为 {mode.Id}，等下一次重试。失败/未确认项：{outcome.Describe()}");
 			// 激活失败时回滚“稍后接管”写入的曲线存档，避免留下 enabled=true 但没人接管的状态。
 			RollbackBaolongdaCurveAfterFailedActivation(mode, hw, curveBefore, curveFileExisted, fanCurveStepGenerated, "激活失败");
 		}
-		// （本机：Wujie 规划器误生成固件字段步/ActiveModeId 回退）：本机 SMU 应用成功的判据日志
+		// （当前设备：Wujie 规划器误生成固件字段步/ActiveModeId 回退）：当前设备 SMU 应用成功的判据日志
 		if (caps.WujieSmuLocalOnly && mode.IsCustom)
 		{
 			string wujieApplyLog = "[perfmode] 无界 APU 本机应用：步骤=SMU(stapm/slow/fast/tctl) · 无固件字段步 · ModeSwitched=" + outcome.ModeSwitched;
@@ -1456,15 +1455,15 @@ internal sealed class PerfModeService
 	}
 
 	/// <summary>
-	/// (c)（2026-10-09，实测现象「OK 按你说的」）reconcile 重应用循环收敛。触发源：切到自定义档**成功之后** 1 秒
+	/// (c)reconcile 重应用循环收敛。触发源：切到自定义档成功之后 1 秒
 	/// （<see cref="ActivateLockedAsync"/> 末尾）比一次 GCU 实时快照 vs 该档已保存值，有差异就补写。
 	/// 收敛后的判据（四条措施）：
-	/// ① <b>diff-based</b>：只补写**真正有差异**的字段（原来就是逐字段 diff，保持）；
+	/// ① <b>diff-based</b>：只补写真正有差异的字段（原来就是逐字段 diff，保持）；
 	/// ② <b>抑制自触发</b>：刚由本进程下发、且目标值一模一样的字段在宽限期（<see cref="SelfIssueGraceMs"/>）内
 	///    不判"外部改变"，本次不下发 —— 这就是"自己改的配置被自己判为外部变化"的根治；
 	/// ③ <b>冷却/去抖 + 不并发</b>：同一档位 <see cref="ReconcileCooldownMs"/> 内最多重应用一次；有下发在飞行中（ApplyInFlight）时不重应用；
-	/// ④ <b>保留真实重应用</b>：被跳过的差异会在宽限期后**复核一次**（ScheduleReconcileRecheck），
-	///    那时若回读仍对不上（真被固件钳制/丢弃）照样补写；真正的外部改变（值与我们下发的不一样、或早于宽限期）不受影响。
+	/// ④ <b>保留真实重应用</b>：被跳过的差异会在宽限期后复核一次（ScheduleReconcileRecheck），
+	///    那时若回读仍对不上（真被固件钳制/丢弃）照样补写；真正的外部改变（值与程序下发的不一样、或早于宽限期）不受影响。
 	/// 日志判据：每次都能看出"这次没有重应用"或"只重应用了 X 个字段"。
 	/// </summary>
 	private async Task ReconcileCustomAsync(PerfModeDefinition mode, PerfModeSettings expected, bool recheck = false)
@@ -1564,7 +1563,7 @@ internal sealed class PerfModeService
 				{
 					if (await _backend.WriteDetailFieldAsync(kv.Key, kv.Value, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false))
 					{
-						// (c)②：这次补写同样登记为"我方下发"，免得下一次 reconcile/guard 又把它自己判成外部改变。
+						// (c)②：这次补写同样登记为"程序下发"，免得下一次 reconcile/guard 又把它自己判成外部改变。
 						RecordSelfIssued(kv.Key, kv.Value);
 					}
 					await Task.Delay(PerfModeApplyPlanner.FieldDelayMs).ConfigureAwait(continueOnCapturedContext: false);
@@ -1585,8 +1584,8 @@ internal sealed class PerfModeService
 	}
 
 	/// <summary>
-	/// (c)④ 保留真实重应用：当一次 reconcile 的差异**全部**是本进程刚下发的字段（自触发）时，不在宽限期内写硬件，
-	/// 而是在宽限期后再**复核一次** —— 若那时回读仍未跟上（真的被固件钳制/丢弃），照样补写。
+	/// (c)④ 保留真实重应用：当一次 reconcile 的差异全部是本进程刚下发的字段（自触发）时，不在宽限期内写硬件，
+	/// 而是在宽限期后再复核一次 —— 若那时回读仍未跟上（真的被固件钳制/丢弃），照样补写。
 	/// 只安排一次，避免形成新的循环。
 	/// </summary>
 	private void ScheduleReconcileRecheck(PerfModeDefinition mode, PerfModeSettings expected)
@@ -1652,7 +1651,7 @@ internal sealed class PerfModeService
 			return false;
 		}
 	}
-	// **规划结果一行日志**（默认级别可见、去重）：[gpu-oc] 规划：supports=… · enabled=… · core=… mem=… ⇒ 生成步骤=是/否（原因=…）
+	// 规划结果一行日志（默认级别可见、去重）：[gpu-oc] 规划：supports=… · enabled=… · core=… mem=… ⇒ 生成步骤=是/否（原因=…）
 	private static void LogGpuOverclockPlan(PerfModeDefinition mode, FirmwareSlotPlan plan, PerfModeCapabilities caps, IReadOnlyList<PerfApplyStep> steps)
 	{
 		PerfModeSettings settings = mode.Settings;
@@ -1874,7 +1873,7 @@ internal sealed class PerfModeService
 		}
 	}
 
-	// （本机：无界 APU 点自定义后模式仍显示「平衡」）
+	// （当前设备：无界 APU 点自定义后模式仍显示「平衡」）
 	internal void ActivateLocalProfile(string modeId)
 	{
 		if (_hw?.IsIp3Mold == true && !_hw.Ip3SoftwareCustomActive)
@@ -2127,7 +2126,7 @@ internal sealed class PerfModeService
 		return ReplayLocalProfileOnStartupAsync();
 	}
 
-	/// <summary>⭐ 幂等判据（宝龙达）：配置里设过的项与当前 WMI 本机值一致（±2W / ±1℃）⇒ 无需重写 ✅</summary>
+	/// <summary> 幂等判据（宝龙达）：配置里设过的项与当前 WMI 当前设备值一致（±2W / ±1℃）⇒ 无需重写 </summary>
 	private static bool BaolongdaLocalValuesMatch(PerfModeSettings settings, MechrevoHw hw)
 	{
 		int curPl1 = hw.Pl1;
@@ -2147,7 +2146,7 @@ internal sealed class PerfModeService
 		}
 		return true;
 	}
-	/// <summary>⭐ 只读：SMU 当前 PL1(slow)/PL2(fast)/tctl（读不到返回 false；⛔ 不写任何东西）✅</summary>
+	/// <summary> 只读：SMU 当前 PL1(slow)/PL2(fast)/tctl（读不到返回 false；不写任何东西）</summary>
 	private static bool TryReadWujieSmuCurrent(out int pl1, out int pl2, out int tctl)
 	{
 		pl1 = (pl2 = (tctl = -1));
@@ -2174,7 +2173,7 @@ internal sealed class PerfModeService
 		}
 	}
 
-	/// <summary>⭐ 幂等判据：配置里设过的项与当前 SMU 值一致（±2W / ±1℃）⇒ 无需重写 ✅</summary>
+	/// <summary> 幂等判据：配置里设过的项与当前 SMU 值一致（±2W / ±1℃）⇒ 无需重写 </summary>
 	private static bool WujieSmuValuesMatch(PerfModeSettings settings, int curPl1, int curPl2, int curTctl)
 	{
 		if (settings.Pl1.HasValue && Math.Abs(settings.Pl1.Value - curPl1) > 2)
@@ -2300,7 +2299,7 @@ internal sealed class PerfModeService
 					{
 						Settings = settings2
 					}, plan, caps, includeSwitch: false, perfModeDefinition.Route);
-					// （本机：「显卡超频设置了但频率没变化」· 可观测性①）：编辑路径同样落规划结果
+					// （当前设备：「显卡超频设置了但频率没变化」· 可观测性①）：编辑路径同样落规划结果
 					LogGpuOverclockPlan(perfModeDefinition with
 					{
 						Settings = settings2
@@ -2369,15 +2368,15 @@ internal sealed class PerfModeService
 	}
 
 	/// <summary>
-	/// 2026-10-10（用户反馈 ②「自定义模式风扇表不能保存」）：
-	/// 原实现把风扇曲线记进 <see cref="Active" />（**当时恰好活动的那个档位**），且在
-	/// 「找不到档位 / 该档不是固件槽档」时**无声 return**（一个字都不写、也不留日志）。
+	/// （反馈 ②「自定义模式风扇表不能保存」）：
+	/// 原实现把风扇曲线记进 <see cref="Active" />（当时恰好活动的那个档位），且在
+	/// 「找不到档位 / 该档不是固件槽档」时无声 return（一个字都不写、也不留日志）。
 	/// 风扇曲线窗口（<c>FanCurveForm.FlushPendingAsync</c>）那边是「写 EC + 700ms 回读比对一致」
 	/// 就报「已保存」的，配置侧却可能什么都没有 ⇒ 之后任何一次切档/应用（forceParameters=true）
-	/// 都会用旧曲线**全量重写** EC，用户看到的就是"风扇表保存不了"。
+	/// 都会用旧曲线全量重写 EC，用户看到的就是"风扇表保存不了"。
 	/// 现在：① 支持显式目标档位（从自定义模式打开时传编辑中的那个档，不再赌"活动档=编辑档"）；
-	/// ② 找不到档位或不是固件槽档时，**留一行日志说明**，不再静默。
-	/// ⚠️ 落盘键名/写入点一个字没改：仍是 <c>perf_&lt;档位id&gt;_fancpu</c> / <c>_fangpu</c>（PerfModeStore.SaveSettings）。
+	/// ② 找不到档位或不是固件槽档时，留一行日志说明，不再静默。
+	///  落盘键名/写入点一个字没改：仍是 <c>perf_&lt;档位id&gt;_fancpu</c> / <c>_fangpu</c>（PerfModeStore.SaveSettings）。
 	/// </summary>
 	/// <summary>风扇曲线下发开关（perf_&lt;档&gt;_fanon）：关闭后只保存曲线、不随档位下发。</summary>
 	public void RecordFanCurveEnabled(string targetModeId, bool enabled)
@@ -2413,9 +2412,9 @@ internal sealed class PerfModeService
 		}
 		if (mode.Route != PerfModeRoute.FirmwareSlot)
 		{
-			// 本机接管的自定义档（无界/星耀 AMD/宝龙达）在固件里没有槽位，但曲线本来就是本机下发的 ——
+			// 当前设备接管的自定义档（无界/星耀 AMD/宝龙达）在固件里没有槽位，但曲线本来就是当前设备下发的 ——
 			// 必须照样写进配置，否则重启后开机自动曲线只会读到"没有保存过 CPU 曲线点位"直接跳过。
-			// 只放开 SMU 本机自定义档（无界 / 星耀 AMD）：它们的曲线本来就只能本机下发，
+			// 只放开 SMU 当前设备自定义档（无界 / 星耀 AMD）：它们的曲线本来就只能当前设备下发，
 			// 固件永远没有槽位；宝龙达/同方 GCU 的自定义档另有各自的曲线保存通道，保持原判据。
 			bool localCustom = mode.IsCustom && _hw != null && _hw.SmuCustomApu;
 			if (!localCustom)
@@ -2436,7 +2435,7 @@ internal sealed class PerfModeService
 		{
 			try
 			{
-				// 2026-10-09（75:00）：曲线窗口保存成功（写 EC + 700ms 回读比对通过）后会调到这里。
+				// （75:00）：曲线窗口保存成功（写 EC + 700ms 回读比对通过）后会调到这里。
 				// 只记「这一侧真正被记下的值」，null 一侧写 (保留原值) —— 免得把「没发的那一侧」误读成刚写的。
 				string text = flag ? string.Join(",", cpuDuty) : "(保留原值)";
 				string text2 = flag2 ? string.Join(",", gpuDuty) : "(保留原值)";
@@ -2489,7 +2488,7 @@ internal sealed class PerfModeService
 			MechrevoHw hw = _hw;
 			if (hw != null && hw.IsConnected)
 			{
-				// ① 界面把「恢复出厂」显示成**失败**；② 硬件侧**一个字节都没动**（PL/温度墙/GPU 超频/NVML 功耗上限）
+				// ① 界面把「恢复出厂」显示成失败；② 硬件侧一个字节都没动（PL/温度墙/GPU 超频/NVML 功耗上限）
 				if (mode.IsCustom && hw.UsesBaolongda)
 				{
 					return ResetBaolongdaCustomLocally(hw);
@@ -2522,7 +2521,7 @@ internal sealed class PerfModeService
 		}
 		return true;
 	}
-	// （本机：「恢复出厂设置」不生效 · 30/40 系宝龙达）
+	// （当前设备：「恢复出厂设置」不生效 · 30/40 系宝龙达）
 	private bool ResetBaolongdaCustomLocally(MechrevoHw hw)
 	{
 		bool is30 = hw.IsBaolongda30Series || MROToolkit.Hardware.CustomModeRoute.DeclaredSmu;
@@ -2533,10 +2532,10 @@ internal sealed class PerfModeService
 			// 40 系：功能号 23 单字节 0 = 关闭自定义 ⇒ 固件恢复默认功耗墙（协议未改）
 			powerLimitReleased = hw.TryApplyCpuPowerLimitViaBackend(enable: false, 0, 0, 0, out powerLimitConfirmed);
 		}
-		// ⭐ 40 系：**回读确认**关闭成功才算功耗墙恢复（写不进去/固件不认 ⇒ 如实 false）；
-		//   30 系：本机配置清空即算恢复（SMU 侧无恢复命令，日志如实说明）✅
+		//  40 系：回读确认关闭成功才算功耗墙恢复（写不进去/固件不认 ⇒ 如实 false）；
+		//   30 系：当前设备配置清空即算恢复（SMU 侧无恢复命令，日志如实说明）
 		bool powerLimitResetOk = is30 || (powerLimitReleased && powerLimitConfirmed);
-		// ⭐ 只有权限恢复成功才清本地记忆；失败则**保留**（界面继续显示硬件真实值，⛔ 不假装"未设置"）✅
+		//  只有权限恢复成功才清本地记忆；失败则保留（界面继续显示硬件真实值，不假装"未设置"）
 		if (powerLimitResetOk)
 		{
 			hw.ClearBaolongdaPowerLimitMemory();
@@ -2545,7 +2544,7 @@ internal sealed class PerfModeService
 		bool gpuOcExpected = hw.SupportsGpuOverclock;
 		bool gpuOcReset = NvapiPStates.TrySetP0Offsets(0, 0, out int appliedCore, out int appliedMem);
 		// 直写记录（direct_gpu_oc_*）也要清：否则下次切到该自定义档时
-		// `RestoreDirectGpuOverclockProfile` 会把刚才的偏移又推回去（⛔ 重置等于白做）
+		// `RestoreDirectGpuOverclockProfile` 会把刚才的偏移又推回去（ 重置等于白做）
 		hw.SelectGcuGpuOverclockBackend();
 		AppConfig.Set("gpu_oc", 0);
 		AppConfig.Flush();
@@ -2561,7 +2560,7 @@ internal sealed class PerfModeService
 		{
 			powerDefaultText = appliedW + "W";
 		}
-		// ⭐ 后端恢复明细（⭐ 要求的那一行 `[reset] 自定义档已恢复默认 ⇒ …` 由 CustomModeForm 统一落盘）
+		//  后端恢复明细（ 要求的那一行 `[reset] 自定义档已恢复默认 ⇒ …` 由 CustomModeForm 统一落盘）
 		Logger.WriteError($"[reset] 后端恢复明细：功耗墙={(powerLimitResetOk
 				? (is30 ? "本机配置已清（SMU 运行时值需重启才回固件默认）" : "WMI 23 已关闭自定义（回读确认）")
 				: "⚠️ 未确认（保留硬件当前值，界面不冒充已重置）")}"
@@ -2585,7 +2584,7 @@ internal sealed class PerfModeService
 		return true;
 	}
 
-	// （本机：「恢复出厂设置」风扇转速/曲线表没恢复 · 强冷也要复位）
+	// （当前设备：「恢复出厂设置」风扇转速/曲线表没恢复 · 强冷也要复位）
 	/// <returns>交回固件是否逐项确认（强冷已关 / 闭环已停 / EC 交回 / 目标归零 / 接管位已清 / 曲线已重置）。</returns>
 	internal bool ResetBaolongdaFanToFirmwareDefault()
 	{
@@ -2594,7 +2593,7 @@ internal sealed class PerfModeService
 		{
 			return false;
 		}
-		// ── ① 强冷复位：开着 ⇒ 先走关闭流程（恢复快照 / FanBoostActive=false / 清临时状态）──
+		//  ① 强冷复位：开着 ⇒ 先走关闭流程（恢复快照 / FanBoostActive=false / 清临时状态）
 		bool boostWasActive = MechrevoHw.FanBoostActive;
 		bool boostConfirmed = false;
 		bool boostOk = true;
@@ -2604,9 +2603,9 @@ internal sealed class PerfModeService
 		}
 		// 不能只看 FanBoostActive：关闭流程即使交回失败也会把它置 false；必须用调用返回值/确认结果。
 		bool boostClosed = !boostWasActive || (boostOk && boostConfirmed);
-		// ── ② 曲线表回默认（按本机代际满转；默认 Enabled=false ⇒ 闭环停用）──
-		//   ⭐ 满转基准：⭐ 40 系 **6000** / 30 系 **4900**（⭐ `BaolongdaFanCurveSettings.FullRpm40Series/FullRpm30Series`
-		//      —— 与曲线默认值同一套现有常量；⛔ 不临时改基准、⛔ 不拿 `FanRpmMaxForPercent`（30 系那只是÷35 的显示分母）✅
+		//  ② 曲线表回默认（按当前设备代际满转；默认 Enabled=false ⇒ 闭环停用）
+		//    满转基准：40 系 6000 / 30 系 4900（ `BaolongdaFanCurveSettings.FullRpm40Series/FullRpm30Series`
+		//      —— 与曲线默认值同一套现有常量；不临时改基准、不拿 `FanRpmMaxForPercent`（30 系那只是÷35 的显示分母）
 		int fullRpm = (hw.DgpuGeneration == DgpuGenerationKind.Gen30)
 			? BaolongdaFanCurveSettings.FullRpm30Series
 			: BaolongdaFanCurveSettings.FullRpm40Series;
@@ -2614,10 +2613,10 @@ internal sealed class PerfModeService
 		bool curveSaved = hw.SaveBaolongdaFanCurve(defaults);
 		BaolongdaFanCurveSettings curveNow = hw.LoadBaolongdaFanCurve();
 		bool curveDisabled = curveNow != null && !curveNow.Enabled;
-		// ── ③ EC 交回固件（目标 0 + 清 0x02|0x08，写后回读）──
-		//   ⚠️ 闸门未放开也照做：本机明确要求「清掉可能残留的接管位」✅
+		//  ③ EC 交回固件（目标 0 + 清 0x02|0x08，写后回读）
+		//    闸门未放开也照做：当前设备明确要求「清掉可能残留的接管位」
 		bool released = FanWriter.TryReleaseToFirmware(out string releaseDetail);
-		// ── ④ 再读一次 EC（0xC83C/0xC83D/0xB20）：证明真的回默认 ──
+		//  ④ 再读一次 EC（0xC83C/0xC83D/0xB20）：证明真的回默认
 		int fan1 = -1;
 		int fan2 = -1;
 		int mask = -1;
@@ -2631,7 +2630,7 @@ internal sealed class PerfModeService
 		}
 		else
 		{
-			// ⭐ ACPI 有任一读不到 ⇒ 用 LPC 通道补读（同一批地址；两通道都只读）✅
+			//  ACPI 有任一读不到 ⇒ 用 LPC 通道补读（同一批地址；两通道都只读）
 			if (!acpi1 && EcLpcIo.TryReadByteStable(EcLpcIo.Fan1TargetAddress, out int l1, out _))
 			{
 				fan1 = l1;
@@ -2648,7 +2647,7 @@ internal sealed class PerfModeService
 		}
 		bool targetsZero = fan1 == 0 && fan2 == 0;
 		bool maskClean = mask >= 0 && (mask & 0x0A) == 0;
-		// ── ⑤ 日志（默认级别可见）──
+		//  ⑤ 日志（默认级别可见）
 		Logger.WriteError($"[reset] 风扇：已交回固件（目标=0 · 掩码清位 ok={released && maskClean} · 通道={FanWriter.ChannelName(FanWriter.PreferredChannel)}）"
 			+ $" · 曲线表已重置为默认（满转={defaults.MaxRpm} RPM · 16 点 · 保存 ok={curveSaved}）· 闭环已停用（enabled={(curveNow != null ? curveNow.Enabled : false)}，应 false）");
 		Logger.WriteError($"[reset] 强冷：已关闭并交回固件（FanBoostActive={(MechrevoHw.FanBoostActive ? "true" : "false")} · 掩码={(mask < 0 ? "读不到" : "0x" + mask.ToString("X2"))} 回读 ok={maskClean}）"
@@ -2812,7 +2811,7 @@ internal sealed class PerfModeService
 			{
 				return;
 			}
-			// 无界 APU 的本机自定义档**优先于固件回读**（无固件档语义）——
+			// 无界 APU 的当前设备自定义档优先于固件回读（无固件档语义）——
 			if ((hw.IsIp3Mold ? hw.Ip3SoftwareCustomActive : hw.SmuCustomApu) || hw.UsesBaolongda)
 			{
 				PerfModeDefinition persisted = Find(ActiveModeId);
@@ -3081,7 +3080,7 @@ internal sealed class PerfModeService
 						PerfModeSettings settings = perfModeDefinition2.IsCustom ? perfModeDefinition2.Settings
 							: SharedProfileFor(PerfModeMapping.ToServiceMode(perfModeDefinition2.Kind))?.Settings ?? perfModeDefinition2.Settings;
 						PerfModeSettings perfModeSettings = ProbeDrift(settings, out List<string> driftedKeys);
-						// (c)②（2026-10-09，实测现象「OK 按你说的」）：抑制自触发 —— 刚由本进程下发、且目标值一模一样的
+						// (c)②抑制自触发 —— 刚由本进程下发、且目标值一模一样的
 						// app-side 设置，在宽限期（SelfIssueGraceMs）内不判"外部改变"：否则切档/应用后 1.5s 的那一拍
 						// 几乎必然把"自己刚写下去的值"当成外部改变再写一遍（这正是日志里那句 re-applying 的来源之一）。
 						List<string> selfIssued = new List<string>();
@@ -3131,8 +3130,8 @@ internal sealed class PerfModeService
 	}
 
 	/// <summary>
-	/// (c)（2026-10-09）：app-side 设置的漂移检查（逐项独立判定，未漂移的项一律 null ⇒ 规划器不会为它生成步骤，
-	/// 所以"只重应用有差异的字段"这条本来就在这里成立）。<paramref name="drifted" /> 把漂移的**项名**带出去，
+	/// (c)：app-side 设置的漂移检查（逐项独立判定，未漂移的项一律 null ⇒ 规划器不会为它生成步骤，
+	/// 所以"只重应用有差异的字段"这条本来就在这里成立）。<paramref name="drifted" /> 把漂移的项名带出去，
 	/// 供调用方做"自触发"排除与明确日志。
 	/// </summary>
 	private PerfModeSettings ProbeDrift(PerfModeSettings s, out List<string> drifted)
@@ -3220,7 +3219,7 @@ internal sealed class PerfModeService
 		};
 	}
 
-	/// <summary>(c)：把漂移项的"目标值"取出来（与该档已保存值同源，用来判断这次漂移是不是我们自己刚写下去的那个值）。</summary>
+	/// <summary>(c)：把漂移项的"目标值"取出来（与该档已保存值同源，用来判断这次漂移是不是程序自己刚写下去的那个值）。</summary>
 	private static string DriftValue(string key, PerfModeSettings drifted)
 	{
 		return key switch

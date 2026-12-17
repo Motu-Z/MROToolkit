@@ -1,14 +1,12 @@
 #Requires -Version 5.1
-# 变体判定 + 7z 载荷映射（2026-10-14 重写；同日按 owner 纠偏更新落地判据）：随包载荷已从
 # 「base + 覆盖层树」改成「5 个独立完整 7z」，安装期由 Install-Gcu.ps1 按选中变体解压并【直接】
 # 落到
-#   {app}\GCU\AiStoneService\...
-# ⭐ 2026-10-14（owner 原话：「修改安装逻辑解压出来的 GCU 应该放在 安装目录的这个文件夹
-#    C:\Program Files\L-Mechrevo\GCU\AiStoneService\ 而不是 shard，而 payload 应该作为临时文件
-#    而不是安装到安装目录里面」）：⛔ 不再有 {app}\GCU\payload\<变体名>\ 这一层；4 个 7z 与
-#    7za.exe 是安装期临时文件（[Files] Flags: dontcopy -> {tmp} -> 解压完即删），装完不留。
-# ⭐ 所有变体统一落成 AiStoneService（30 在包内叫 UniwillService，落地时改名，
-#    见 Install-Gcu.ps1 的 Get-GcuServiceLeafName 及其理由注释）。
+# {app}\GCU\AiStoneService\...
+# C:\Program Files\L-Mechrevo\GCU\AiStoneService\ 而不是 shard，而 payload 应该作为临时文件
+# 而不是安装到安装目录里面」）： 不再有 {app}\GCU\payload\<变体名>\ 这一层；4 个 7z 与
+# 7za.exe 是安装期临时文件（[Files] Flags: dontcopy -> {tmp} -> 解压完即删），装完不留。
+# 所有变体统一落成 AiStoneService（30 在包内叫 UniwillService，落地时改名，
+# 见 Install-Gcu.ps1 的 Get-GcuServiceLeafName 及其理由注释）。
 # ASCII-only by design (no BOM): Windows PowerShell 5.1 reads a .ps1 as ANSI unless it has a
 # BOM, and this file runs both from the installer and by hand on GBK systems.
 #
@@ -16,10 +14,10 @@
 # Naming conventions produced by Get-GcuPayloadArchive / Resolve-GcuVariant
 # ===========================================================================
 # Variant keys (authoritative value written to the registry):
-#   '30'    - 30-series
-#   '40'    - 40-series (40B removed: 40-series is ONLY '40' now)
-#   '50'    - 50-series
-#   'WJXY'  - the special variant for XINGYAO / LNL machines
+# '30' - 30-series
+# '40' - 40-series (40B removed: 40-series is ONLY '40' now)
+# '50' - 50-series
+# 'WJXY' - the special variant for XINGYAO / LNL machines
 # Guest-facing strings: never emit raw keys; use the GcuVariantDisplay table.
 
 param(
@@ -31,9 +29,8 @@ param(
     [string]$OutputFile,
     [switch]$AsJson,
     [switch]$SelfTest,
-    # 2026-10-16 (r30): -SelfTest -Offline skips the local registry/CIM collection inside
-    # Resolve-GcuVariant so the "no signal -> safety floor" cases stay deterministic on a
-    # machine that HAS a real GPU (the collector is fixed now and would self-collect it).
+    # -SelfTest -Offline 跳过 Resolve-GcuVariant 的本地注册表和 CIM 采集，
+    # 使“无信号”用例不受当前机器真实 GPU 影响。
     [switch]$Offline,
     [ValidateSet("SilentlyContinue","Continue")][string]$ErrorActionPreference = "Continue"
 )
@@ -44,7 +41,7 @@ Set-StrictMode -Version 2.0
 
 # ===========================================================================
 # Machine-model judge: XINGYAO / LNL => the special WJ variant.
-# Owner rule (2026-10-14): if the machine string contains XINGYAO or LNL, go WJ;
+# Owner rule (): if the machine string contains XINGYAO or LNL, go WJ;
 # otherwise fall through to the normal 30/40/50 judge. Never silently pick a variant:
 # an unparseable model is logged and judged by the legacy rules.
 # ===========================================================================
@@ -195,22 +192,21 @@ function Resolve-GcuVariant {
 }
 
 # ===========================================================================
-# Payload archives staged as install-time TEMPORARY files (2026-10-14, owner):
-#   the setup extracts payload\*.7z + 7za.exe out of the package into {tmp}
-#   ([Files] Flags: dontcopy + ExtractTemporaryFile) and Install-Gcu.ps1
-#   deletes them again once the unpack succeeded. They are NOT installed into
-#   {app}\GCU - after the install, {app}\GCU holds only AiStoneService\,
-#   logo\Language\, README.txt / NOTICE.txt and the three .ps1 files.
+# the setup extracts payload\*.7z + 7za.exe out of the package into {tmp}
+# ([Files] Flags: dontcopy + ExtractTemporaryFile) and Install-Gcu.ps1
+# deletes them again once the unpack succeeded. They are NOT installed into
+# {app}\GCU - after the install, {app}\GCU holds only AiStoneService\,
+# logo\Language\, README.txt / NOTICE.txt and the three .ps1 files.
 # Install-Gcu.ps1 unpacks the chosen archive and lands its service directory
 # directly as
-#   {app}\GCU\AiStoneService\...        (EVERY variant, incl. 30)
+# {app}\GCU\AiStoneService\... (EVERY variant, incl. 30)
 # ===========================================================================
 $script:VariantKeys = @("30", "40", "50", "WJ", "WJXY")
 $script:Archives = [ordered]@{
     # inner root -> variant name mapping (the 7z internal top folder differs from the
     # variant key for two entries and must be normalised during the unpack):
-    #   30.7z   -> 30\UniwillService   (ditto)
-    #   40.7z / 50.7z / WJXY.7z -> <name>\AiStoneService
+    # 30.7z -> 30\UniwillService (ditto)
+    # 40.7z / 50.7z / WJXY.7z -> <name>\AiStoneService
     # ServiceDir is the name INSIDE the archive (used to locate the tree to copy);
     # it is NOT the name on disk - see Install-Gcu.ps1 Get-GcuServiceLeafName.
     "30"   = [pscustomobject]@{ Variant = "30";   PayloadVariant = "30";   FileName = "30.7z";   RelPath = "payload\30.7z";   InnerRoot = "30";    ServiceDir = "UniwillService"; DisplayName = "30 series" }
@@ -242,8 +238,7 @@ function Get-GpuGeneration {
     # GPU-generation classifier: display-class registry feeds both routes, then the
     # PCI device id judge decides FIRST, the GPU display name is only a fallback.
     # NO model-name guessing, NO SMBIOS parsing. Order matters for a stable judge.
-    # -Offline (r30, SelfTest only): skip the local registry walk so the "no signal"
-    # cases stay deterministic on a machine that HAS a real GPU.
+    # -Offline 仅用于自检，跳过本地注册表枚举，使“无信号”用例保持确定性。
     param(
         [AllowEmptyString()][string[]]$GpuName = @(),
         [AllowEmptyString()][string[]]$GpuDeviceId = @(),
@@ -254,18 +249,8 @@ function Get-GpuGeneration {
     foreach ($g in $GpuName) { if (-not [string]::IsNullOrWhiteSpace($g)) { $names += $g.Trim() } }
     foreach ($d in $GpuDeviceId) { if (-not [string]::IsNullOrWhiteSpace($d)) { $ids += $d.Trim() } }
 
-    # 2026-10-16 (r30): the old collector walked "$class\*" with Get-ItemProperty
-    # -ErrorAction Stop. The class key set contains a protected subkey (Properties)
-    # that throws SecurityException on enumeration on real machines, so the whole
-    # walk aborted and catch{} left BOTH routes empty -> UNKNOWN -> safety floor 50
-    # (the exact r29 field failure on a 40-series machine). The collector below only
-    # enumerates the numeric subkeys and reads each one with -ErrorAction
-    # SilentlyContinue, so one unreadable key can no longer blank the signal set.
-    # 2026-10-16 (r30, second fix): Get-ChildItem on the class key itself ALSO throws
-    # SecurityException on real machines - the protected Properties subkey is touched
-    # during enumeration. The collector therefore uses the .NET registry API directly:
-    # OpenSubKey(...).GetSubKeyNames() lists every subkey name WITHOUT opening the
-    # protected one, and only the numeric subkeys are then opened for values.
+    # 显示适配器类键包含受保护的 Properties 子键，直接枚举可能触发 SecurityException。
+    # 使用 .NET Registry API 读取子键名称，并只打开纯数字子键读取设备标识。
     $class = "SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
     try {
         if ($Offline) { throw "offline: local registry walk skipped" }
@@ -290,17 +275,16 @@ function Get-GpuGeneration {
         }
     } catch { }
 
-    # 2026-10-16 (r30, owner: "hardware id takes priority over the displayed name
     # because the displayed name can be modified"): the PCI device id judge runs
     # FIRST and is final; the display name is only a fallback used when the device
     # id route resolved nothing. If both routes give an answer, the device id wins
     # and the evidence line says so (name/device-id conflict resolved by device id).
     # Device id -> generation bands (NVIDIA):
-    #   DEV_26xx-2Axx  Ada / 40-series          -> GEN40
-    #   DEV_2Bxx+      Blackwell / 50-series    -> GEN50
-    #   DEV_24xx-25xx  Ampere / 30-series       -> GEN30
-    #   DEV_1Fxx-23xx  Turing/Ampere legacy     -> GEN30
-    #   below 1F                                -> unsupported legacy generation
+    # DEV_26xx-2Axx Ada / 40-series -> GEN40
+    # DEV_2Bxx+ Blackwell / 50-series -> GEN50
+    # DEV_24xx-25xx Ampere / 30-series -> GEN30
+    # DEV_1Fxx-23xx Turing/Ampere legacy -> GEN30
+    # below 1F -> unsupported legacy generation
     $devGen = $null
     $devEvidence = ''
     foreach ($id in $ids) {
@@ -407,12 +391,12 @@ $logLine = ("GcuVariantSelection | variant={0} | payload={1} | archive={2} | not
 if ($LogFile) {
     try { Add-Content -LiteralPath $LogFile -Value $logLine -Encoding ASCII -ErrorAction Stop } catch { }
 }
-# ⚠️ 2026-10-14（修 -AsJson 被污染）：这一行【只在不是 -AsJson 时】往 stdout 写。
-#   原因：Install-Gcu.ps1 用 `& $selectorExe ... -AsJson` 捕获本脚本的 stdout 再 ConvertFrom-Json，
-#   而 Write-Host 的输出在「被调用方捕获管道」的场景下会并进同一条 stdout 流 —— 于是前面多了
-#   这一行人看的日志，ConvertFrom-Json 直接抛 "Invalid JSON primitive: GcuVariantSelection"，
-#   整个 GCU 步骤 FATAL。日志不会丢：上面 $LogFile 那条照写，Install-Gcu.ps1 自己也会把
-#   selection.Variant / Archive / Note 重新打成同格式的一行（见其 GcuVariantSelection Write-Log）。
+# （修 -AsJson 被污染）：这一行【只在不是 -AsJson 时】往 stdout 写。
+# 原因：Install-Gcu.ps1 用 `& $selectorExe ... -AsJson` 捕获本脚本的 stdout 再 ConvertFrom-Json，
+# 而 Write-Host 的输出在「被调用方捕获管道」的场景下会并进同一条 stdout 流 —— 于是前面多了
+# 这一行人看的日志，ConvertFrom-Json 直接抛 "Invalid JSON primitive: GcuVariantSelection"，
+# 整个 GCU 步骤 FATAL。日志不会丢：上面 $LogFile 那条照写，Install-Gcu.ps1 自己也会把
+# selection.Variant / Archive / Note 重新打成同格式的一行（见其 GcuVariantSelection Write-Log）。
 if (-not $AsJson) { Write-Host $logLine }
 if (-not [string]::IsNullOrWhiteSpace($OutputFile)) {
     # 升级回灌比较用的是实际载荷版本，不是机器代际选择键；40 系载荷实际为 50。

@@ -78,7 +78,7 @@ internal class Strings
 
 	internal static string Brightness => ResourceManager.GetString("Brightness", resourceCulture);
 
-	/// <summary>⭐ 本机不支持软件调亮度（读不到系统亮度时滑块置灰后的标注）。</summary>
+	/// <summary> 当前设备不支持软件调亮度（读不到系统亮度时滑块置灰后的标注）。</summary>
 	internal static string BrightnessUnsupported => ResourceManager.GetString("BrightnessUnsupported", resourceCulture);
 
 	internal static string BrightnessDown => ResourceManager.GetString("BrightnessDown", resourceCulture);
@@ -262,7 +262,7 @@ internal class Strings
 	internal static string PerfSwitchFailed => ResourceManager.GetString("PerfSwitchFailed", resourceCulture);
 
 	/// <summary>
-	/// 2026-10-09（30 系「模式 × 配置」失败可见化）：模式本身切成功、但设备未确认该模式绑定的
+	/// （30 系「模式 × 配置」失败可见化）：模式本身切成功、但设备未确认该模式绑定的
 	/// 配置号（ProfileIndex）时给用户的可见提示。判据见 MechrevoService.VerifyProfileIndexAsync。
 	/// </summary>
 	internal static string PerfProfileIndexUnconfirmed => ResourceManager.GetString("PerfProfileIndexUnconfirmed", resourceCulture);
@@ -275,7 +275,7 @@ internal class Strings
 
 	internal static string AutoRefresh => ResourceManager.GetString("AutoRefresh", resourceCulture);
 
-	/// <summary>2026-10-15：手选档位**不再关**自动刷新率；若此刻自动开着，只出这一条**极简 OSD**
+	/// <summary>：手选档位不再关自动刷新率；若此刻自动开着，只出这一条极简 OSD
 	/// （「已切换 XXHz 自动刷新率开启时，此设置可能会被覆盖」）。占位符：仅 {0} = 刚选的档（Hz）。</summary>
 	internal static string HzManualWhileAutoOn => ResourceManager.GetString("HzManualWhileAutoOn", resourceCulture);
 
@@ -326,8 +326,8 @@ internal class Strings
 
 	internal static string ChargeLimitGcuDisconnected => ResourceManager.GetString("ChargeLimitGcuDisconnected", resourceCulture);
 
-	/// <summary>2026-10-12（实测现象「可以补」）：GCU 官方限充路径**没确认这个档位**时的用户可见反馈
-	/// （与 EC 侧 ChargeLimitUnconfirmed「限充模式切换未确认，请重试」区分：这条只说 GCU 没确认，⛔ 未写 EC）。</summary>
+	/// <summary>GCU 限充路径未确认目标档位时的用户可见反馈
+	/// （与 EC 侧 ChargeLimitUnconfirmed「限充模式切换未确认，请重试」区分：这条只说 GCU 没确认，未写 EC）。</summary>
 	internal static string ChargeLimitGcuUnconfirmed => ResourceManager.GetString("ChargeLimitGcuUnconfirmed", resourceCulture);
 
 	internal static string ChargeLimitOff => ResourceManager.GetString("ChargeLimitOff", resourceCulture);
@@ -336,14 +336,14 @@ internal class Strings
 
 	internal static string ChargeLimitSwitch => ResourceManager.GetString("ChargeLimitSwitch", resourceCulture);
 
-	/// <summary>2026-10-15（限充真效果判据上屏）：0x0742 bit2 的三种判定文案（生效/未生效/无法判定）。</summary>
+	/// <summary>（限充真效果判据上屏）：0x0742 bit2 的三种判定文案（生效/未生效/无法判定）。</summary>
 	internal static string ChargeLimitEffectOk => ResourceManager.GetString("ChargeLimitEffectOk", resourceCulture);
 
 	internal static string ChargeLimitEffectBad => ResourceManager.GetString("ChargeLimitEffectBad", resourceCulture);
 
 	internal static string ChargeLimitEffectUnknown => ResourceManager.GetString("ChargeLimitEffectUnknown", resourceCulture);
 
-	/// <summary>2026-10-15（写入前门控预读）：按证据判定本机 EC 固件不支持充电上限时的用户可见文案。</summary>
+	/// <summary>（写入前门控预读）：按证据判定当前设备 EC 固件不支持充电上限时的用户可见文案。</summary>
 	internal static string ChargeLimitFirmwareUnsupported => ResourceManager.GetString("ChargeLimitFirmwareUnsupported", resourceCulture);
 
 	internal static string ChargeLimitBadge => ResourceManager.GetString("ChargeLimitBadge", resourceCulture);
@@ -352,12 +352,12 @@ internal class Strings
 
 	internal static string ChargeLimitSwitchTip => ResourceManager.GetString("ChargeLimitSwitchTip", resourceCulture);
 
-	/// <summary>2026-10-09（无极限充滑块 · 实验性功能）：电池卡片里控制滑块显隐的两态开关文案。</summary>
+	/// <summary>（无极限充滑块 · 实验性功能）：电池卡片里控制滑块显隐的两态开关文案。</summary>
 	internal static string ChargeLimitSliderSwitch => ResourceManager.GetString("ChargeLimitSliderSwitch", resourceCulture);
 
 	internal static string ChargeLimitSliderSwitchTip => ResourceManager.GetString("ChargeLimitSliderSwitchTip", resourceCulture);
 
-	/// <summary>2026-10-10（限充门控持久化 · 安全警告）：打开无极限充实验开关时的弹窗文案。</summary>
+	/// <summary>（限充门控持久化 · 安全警告）：打开无极限充实验开关时的弹窗文案。</summary>
 	internal static string ChargeLimitSliderWarning => ResourceManager.GetString("ChargeLimitSliderWarning", resourceCulture);
 
 	internal static string ChargeLimitStateLine => ResourceManager.GetString("ChargeLimitStateLine", resourceCulture);
@@ -400,7 +400,7 @@ internal class Strings
 
 	internal static string ModeConfigShort => ResourceManager.GetString("ModeConfigShort", resourceCulture);
 
-	/// <summary>2026-10-05: 窄下拉框专用短标签（en "Cfg" / zh "配置"），见 PerfConfigComboText。</summary>
+	/// <summary>: 窄下拉框专用短标签（en "Cfg" / zh "配置"），见 PerfConfigComboText。</summary>
 	internal static string ModeConfigTiny => ResourceManager.GetString("ModeConfigTiny", resourceCulture);
 
 	internal static string CheckUpdates => ResourceManager.GetString("CheckUpdates", resourceCulture);
@@ -429,15 +429,15 @@ internal class Strings
 
 	internal static string CpuPl1 => ResourceManager.GetString("CpuPl1", resourceCulture);
 
-	/// <summary>2026-10-19（30 系 · SMU 功耗墙）：PL1 行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
+	/// <summary>（30 系 · SMU 功耗墙）：PL1 行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
 	internal static string CpuPl1Hint => ResourceManager.GetString("CpuPl1Hint", resourceCulture);
 
 	internal static string CpuPl2 => ResourceManager.GetString("CpuPl2", resourceCulture);
 
-	/// <summary>2026-10-19（30 系 · SMU 功耗墙）：PL2 行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
+	/// <summary>（30 系 · SMU 功耗墙）：PL2 行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
 	internal static string CpuPl2Hint => ResourceManager.GetString("CpuPl2Hint", resourceCulture);
 
-	/// <summary>2026-10-19（30 系 · SMU 功耗时间窗）：行标题「功耗时间窗（STAPM，秒）」。</summary>
+	/// <summary>（30 系 · SMU 功耗时间窗）：行标题「功耗时间窗（STAPM，秒）」。</summary>
 	internal static string CpuStapmTimeWindow => ResourceManager.GetString("CpuStapmTimeWindow", resourceCulture);
 	internal static string SmuSlowLimitLabel => ResourceManager.GetString("SmuSlowLimitLabel", resourceCulture);
 	internal static string SmuStapmLimitLabel => ResourceManager.GetString("SmuStapmLimitLabel", resourceCulture);
@@ -445,10 +445,10 @@ internal class Strings
 	internal static string SmuSlowTimeLabel => ResourceManager.GetString("SmuSlowTimeLabel", resourceCulture);
 	internal static string SmuFastTimeLabel => ResourceManager.GetString("SmuFastTimeLabel", resourceCulture);
 
-	/// <summary>2026-10-19（30 系 · SMU 功耗时间窗）：该行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
+	/// <summary>（30 系 · SMU 功耗时间窗）：该行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
 	internal static string CpuStapmTimeWindowHint => ResourceManager.GetString("CpuStapmTimeWindowHint", resourceCulture);
 
-	/// <summary>2026-10-19（30 系 · SMU 温度墙）：温度墙行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
+	/// <summary>（30 系 · SMU 温度墙）：温度墙行的悬浮提示 —— 正面说明"它是什么 + 单位"。</summary>
 	internal static string CpuTempWallHint => ResourceManager.GetString("CpuTempWallHint", resourceCulture);
 
 	internal static string CpuPl4 => ResourceManager.GetString("CpuPl4", resourceCulture);
@@ -1276,7 +1276,7 @@ internal class Strings
 
 	internal static string IdleOff45Min => ResourceManager.GetString("IdleOff45Min", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19（宝龙达「灯光自动关闭时间」· 软件实现）：5 分钟选项 ✅。</summary>
+	/// <summary> （宝龙达「灯光自动关闭时间」· 软件实现）：5 分钟选项。</summary>
 	internal static string IdleOff5Min => ResourceManager.GetString("IdleOff5Min", resourceCulture);
 	internal static string IdleOff15Sec => ResourceManager.GetString("IdleOff15Sec", resourceCulture);
 
@@ -1322,25 +1322,25 @@ internal class Strings
 
 	internal static string QuickCamera => ResourceManager.GetString("QuickCamera", resourceCulture);
 
-	/// <summary>⭐ 2026-10-17（宝龙达 · 摄像头隐私开关）：⭐ 与控制台"摄像头"区分 ——
-	/// 宝龙达下它写的是 **Windows 摄像头隐私授权**（ConsentStore），⛔ 不是 EC 级断电。</summary>
+	/// <summary> （宝龙达 · 摄像头隐私开关）：与控制台"摄像头"区分 ——
+	/// 宝龙达下它写的是 Windows 摄像头隐私授权（ConsentStore），不是 EC 级断电。</summary>
 	internal static string QuickCameraPrivacy => ResourceManager.GetString("QuickCameraPrivacy", resourceCulture);
 
-	/// <summary>⭐ 2026-10-17（宝龙达 · 风扇曲线）：⭐ 「启用软件闭环」复选框文案
+	/// <summary> （宝龙达 · 风扇曲线）：「启用软件闭环」复选框文案
 	/// （宝龙达没有固件曲线表 ⇒ 这条曲线只能由本程序按温度下发）。</summary>
 	internal static string FanCurveBaolongdaEnable => ResourceManager.GetString("FanCurveBaolongdaEnable", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19（本机：状态行必须跟随 store 的 Enabled）：⭐ 已保存并启用。</summary>
+	/// <summary> （当前设备：状态行必须跟随 store 的 Enabled）：已保存并启用。</summary>
 	internal static string FanCurveSavedAndEnabled => ResourceManager.GetString("FanCurveSavedAndEnabled", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19：⭐ 已保存但未启用（勾选左边开关才会生效）。</summary>
+	/// <summary>：已保存但未启用（勾选左边开关才会生效）。</summary>
 	internal static string FanCurveSavedNotEnabled => ResourceManager.GetString("FanCurveSavedNotEnabled", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19（本机：双风扇 0.85 联动开关 · 放在「风扇曲线」窗口）：
+	/// <summary> （当前设备：双风扇 0.85 联动开关 · 放在「风扇曲线」窗口）：
 	/// 复选框文案「双风扇联动（共用热管）」。</summary>
 	internal static string FanSyncSharedHeatPipe => ResourceManager.GetString("FanSyncSharedHeatPipe", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19：⭐ 双风扇联动的正面解释（tooltip）。</summary>
+	/// <summary>：双风扇联动的正面解释（tooltip）。</summary>
 	internal static string FanSyncSharedHeatPipeTip => ResourceManager.GetString("FanSyncSharedHeatPipeTip", resourceCulture);
 
 	internal static string QuickCopilot => ResourceManager.GetString("QuickCopilot", resourceCulture);
@@ -1618,10 +1618,10 @@ internal class Strings
 
 	internal static string GpuTgp => ResourceManager.GetString("GpuTgp", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19：⭐ 显卡功耗上限（本机 NVML 字段，与厂商 TGP 区分）。</summary>
+	/// <summary>：显卡功耗上限（当前设备 NVML 字段，与厂商 TGP 区分）。</summary>
 	internal static string GpuPowerLimit => ResourceManager.GetString("GpuPowerLimit", resourceCulture);
 
-	/// <summary>⭐ 2026-10-19：⭐ 「APU 防缩缸」开关文案（把处理器性能提升模式设成"高效、积极且有保障"）。</summary>
+	/// <summary>：「APU 防缩缸」开关文案（把处理器性能提升模式设成"高效、积极且有保障"）。</summary>
 	internal static string ApuAntiDegrade => ResourceManager.GetString("ApuAntiDegrade", resourceCulture);
 
 	internal static string MemoryOffset => ResourceManager.GetString("MemoryOffset", resourceCulture);
@@ -1676,7 +1676,7 @@ internal class Strings
 
 	internal static string PerfModeHintEmulated => ResourceManager.GetString("PerfModeHintEmulated", resourceCulture);
 
-	/// <summary>⭐ 宝龙达（无 GCU）：设置保存到本机并立即应用（SMU / WMI 23），不写固件自定义档。</summary>
+	/// <summary> 宝龙达（无 GCU）：设置保存到当前设备并立即应用（SMU / WMI 23），不写固件自定义档。</summary>
 	internal static string PerfModeHintLocalApply => ResourceManager.GetString("PerfModeHintLocalApply", resourceCulture);
 
 	internal static string PerfModeHintVendor => ResourceManager.GetString("PerfModeHintVendor", resourceCulture);
@@ -1697,14 +1697,14 @@ internal class Strings
 
 	internal static string PerfModeNoSlotSeed => ResourceManager.GetString("PerfModeNoSlotSeed", resourceCulture);
 
-	/// <summary>⭐ 宝龙达：模式下拉切到某个自定义配置时，提示"这是本机配置"（无固件档可切）。</summary>
+	/// <summary> 宝龙达：模式下拉切到某个自定义配置时，提示"这是当前设备配置"（无固件档可切）。</summary>
 	internal static string PerfModeLocalProfileSwitched => ResourceManager.GetString("PerfModeLocalProfileSwitched", resourceCulture);
 
 	internal static string PerfModeOcArmed => ResourceManager.GetString("PerfModeOcArmed", resourceCulture);
 
 	internal static string PerfModeOutcomeFailedItems => ResourceManager.GetString("PerfModeOutcomeFailedItems", resourceCulture);
 
-	// (b)（2026-10-09）：期限到仍没读到一致时的"可能没生效"文案 + 状态行末尾的重试判据。
+	// (b)：期限到仍没读到一致时的"可能没生效"文案 + 状态行末尾的重试判据。
 	internal static string PerfModeOutcomeStale => ResourceManager.GetString("PerfModeOutcomeStale", resourceCulture);
 
 	internal static string PerfModeStaleDetail => ResourceManager.GetString("PerfModeStaleDetail", resourceCulture);
@@ -1719,7 +1719,7 @@ internal class Strings
 
 	internal static string PerfModeRestorePrompt => ResourceManager.GetString("PerfModeRestorePrompt", resourceCulture);
 
-	/// <summary>⭐ 30 系：SMU 功耗墙是运行时写入，重启才回固件默认（恢复出厂后的补充说明）。</summary>
+	/// <summary> 30 系：SMU 功耗墙是运行时写入，重启才回固件默认（恢复出厂后的补充说明）。</summary>
 	internal static string PerfModeRestoreSmuVolatileNote => ResourceManager.GetString("PerfModeRestoreSmuVolatileNote", resourceCulture);
 
 	internal static string PerfModeSavedInactive => ResourceManager.GetString("PerfModeSavedInactive", resourceCulture);
@@ -1728,10 +1728,10 @@ internal class Strings
 
 	internal static string PerfModeSwitched => ResourceManager.GetString("PerfModeSwitched", resourceCulture);
 
-	/// <summary>2026-10-09（面板统一「显式应用」）：还有没点【应用】的改动时的提示（切档/关窗时给出，不弹窗）。</summary>
+	/// <summary>（面板统一「显式应用」）：还有没点【应用】的改动时的提示（切档/关窗时给出，不弹窗）。</summary>
 	internal static string PerfModeUnappliedChanges => ResourceManager.GetString("PerfModeUnappliedChanges", resourceCulture);
 
-	/// <summary>2026-10-09（灰框方案 C）：数值框右侧 −/+ 步进按钮的 ToolTip。</summary>
+	/// <summary>（灰框方案 C）：数值框右侧 −/+ 步进按钮的 ToolTip。</summary>
 	internal static string SpinStepHint => ResourceManager.GetString("SpinStepHint", resourceCulture);
 
 	internal static string ProfileNameLabel => ResourceManager.GetString("ProfileNameLabel", resourceCulture);
@@ -1789,21 +1789,21 @@ internal class Strings
 	internal static string CpuTuneGuardSkippedTip => ResourceManager.GetString("CpuTuneGuardSkippedTip", resourceCulture);
 	internal static string CpuTuneGuardSkipToast => ResourceManager.GetString("CpuTuneGuardSkipToast", resourceCulture);
 
-	/// <summary>2026-10-10（用户反馈 ③）：显卡超频被「上次非正常关机 ⇒ 自动关闭」关掉时的提示（见 GpuOcShutdownGuard.ApplyIfUncleanShutdownAsync）。</summary>
+	/// <summary>（反馈 ③）：显卡超频被「上次非正常关机 ⇒ 自动关闭」关掉时的提示（见 GpuOcShutdownGuard.ApplyIfUncleanShutdownAsync）。</summary>
 	internal static string GpuOcGuardOffToast => ResourceManager.GetString("GpuOcGuardOffToast", resourceCulture);
 
-	/// <summary>2026-10-09：自定义性能模式 GPU 核心偏移风险提示（无占位符，2026-10-09 改为「核心偏移过高，有损坏硬件的风险」，调用处不再 string.Format）。</summary>
+	/// <summary>：自定义性能模式 GPU 核心偏移风险提示（无占位符，改为「核心偏移过高，有损坏硬件的风险」，调用处不再 string.Format）。</summary>
 	internal static string GpuCoreOffsetRisk => ResourceManager.GetString("GpuCoreOffsetRisk", resourceCulture);
 
 	internal static string GpuOcNvapiExperimentHint => ResourceManager.GetString("GpuOcNvapiExperimentHint", resourceCulture);
 
-	/// <summary>2026-10-09：自定义性能模式显存偏移风险提示（无占位符，2026-10-09 改为「显存偏移过高，有损坏硬件的风险」，调用处不再 string.Format）。</summary>
+	/// <summary>：自定义性能模式显存偏移风险提示（无占位符，改为「显存偏移过高，有损坏硬件的风险」，调用处不再 string.Format）。</summary>
 	internal static string VramOffsetRisk => ResourceManager.GetString("VramOffsetRisk", resourceCulture);
 
-	/// <summary>2026-10-09（exportperm）：注册 SYSTEM 充电上限开机任务需要管理员权限时的如实提示。</summary>
+	/// <summary>（exportperm）：注册 SYSTEM 充电上限开机任务需要管理员权限时的如实提示。</summary>
 	internal static string ChargeTaskElevationNotice => ResourceManager.GetString("ChargeTaskElevationNotice", resourceCulture);
 
-	/// <summary>2026-10-09（exportperm）：设置里「设置备份」区标题及一键导出/导入那两颗按钮与提示文案。</summary>
+	/// <summary>（exportperm）：设置里「设置备份」区标题及一键导出/导入那两颗按钮与提示文案。</summary>
 	internal static string SettingsZoneBackup => ResourceManager.GetString("SettingsZoneBackup", resourceCulture);
 
 	internal static string SettingsBackupExportButton => ResourceManager.GetString("SettingsBackupExportButton", resourceCulture);
@@ -1837,134 +1837,134 @@ internal class Strings
 	/// <summary>{0}=失败原因。</summary>
 	internal static string SettingsBackupImportFailed => ResourceManager.GetString("SettingsBackupImportFailed", resourceCulture);
 
-	/// <summary>2026-10-09（修「快捷开关设置失败」）：睡眠省电开关写失败 —— 该电源方案受系统保护或权限不足。
+	/// <summary>（修「快捷开关设置失败」）：睡眠省电开关写失败 —— 该电源方案受系统保护或权限不足。
 	/// {0}=设置名（QuickSleepNetOff/Away/SysReq/RtcWake/Deep/Hibernate），{1}=插电/离电（SleepAc/SleepDc）。</summary>
 	internal static string QuickSleepProtected => ResourceManager.GetString("QuickSleepProtected", resourceCulture);
 
-	/// <summary>2026-10-09（修「快捷开关设置失败」）：官方电源 API 写入后回读校验不一致（未生效）。
+	/// <summary>（修「快捷开关设置失败」）：官方电源 API 写入后回读校验不一致（未生效）。
 	/// {0}=设置名，{1}=插电/离电。</summary>
 	internal static string QuickSleepVerifyFailed => ResourceManager.GetString("QuickSleepVerifyFailed", resourceCulture);
 
-	/// <summary>2026-10-09（warmupreload 兜底）：软重载之后仍判"不支持"时的一次性提示正文
+	/// <summary>（warmupreload 兜底）：软重载之后仍判"不支持"时的一次性提示正文
 	/// （MessageBox 是/否 —— 选"是"立即重启 L-Mechrevo，与语言切换那条「重启应用」提示同一形态）。</summary>
 	internal static string GcuWarmupRestartHint => ResourceManager.GetString("GcuWarmupRestartHint", resourceCulture);
 
-	/// <summary>2026-10-09（warmupreload 兜底）：上面那条提示的标题。</summary>
+	/// <summary>（warmupreload 兜底）：上面那条提示的标题。</summary>
 	internal static string GcuWarmupRestartHintTitle => ResourceManager.GetString("GcuWarmupRestartHintTitle", resourceCulture);
 
-	/// <summary>2026-10-09（dupfeedback）：第二个实例被单实例门挡下时，托盘气泡的标题。</summary>
+	/// <summary>（dupfeedback）：第二个实例被单实例门挡下时，托盘气泡的标题。</summary>
 	internal static string DuplicateInstanceTitle => ResourceManager.GetString("DuplicateInstanceTitle", resourceCulture);
 
-	/// <summary>2026-10-09（dupfeedback）：第二个实例被单实例门挡下时，托盘气泡的正文。</summary>
+	/// <summary>（dupfeedback）：第二个实例被单实例门挡下时，托盘气泡的正文。</summary>
 	internal static string DuplicateInstanceNotice => ResourceManager.GetString("DuplicateInstanceNotice", resourceCulture);
 
-	/// <summary>2026-10-09（net10runtime）：标准位置没检测到 .NET 10 桌面运行时时，一次性提示的标题。</summary>
+	/// <summary>（net10runtime）：标准位置没检测到 .NET 10 桌面运行时时，一次性提示的标题。</summary>
 	internal static string NetDesktopRuntimeNoticeTitle => ResourceManager.GetString("NetDesktopRuntimeNoticeTitle", resourceCulture);
 
-	/// <summary>2026-10-09（net10runtime）：标准位置没检测到 .NET 10 桌面运行时时，一次性提示的正文
-	/// （⚠️ 措辞按"本次仍能运行 ⇒ 用的是非标准位置的运行时"这个真实含义写，不说"你不能运行"）。</summary>
+	/// <summary>（net10runtime）：标准位置没检测到 .NET 10 桌面运行时时，一次性提示的正文
+	/// （ 措辞按"本次仍能运行 ⇒ 用的是非标准位置的运行时"这个真实含义写，不说"你不能运行"）。</summary>
 	internal static string NetDesktopRuntimeNotice => ResourceManager.GetString("NetDesktopRuntimeNotice", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 「关于 / 开源许可」窗口标题。</summary>
+	/// <summary> licence: 「关于 / 开源许可」窗口标题。</summary>
 	internal static string AboutLicensesTitle => ResourceManager.GetString("AboutLicensesTitle", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 「关于 / 开源许可」窗口开头说明。</summary>
+	/// <summary> licence: 「关于 / 开源许可」窗口开头说明。</summary>
 	internal static string AboutLicensesIntro => ResourceManager.GetString("AboutLicensesIntro", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 著作权人行 —— 需用户确认后定稿。</summary>
+	/// <summary> licence: 著作权人行 —— 需确认后定稿。</summary>
 	internal static string AboutLicensesCopyright => ResourceManager.GetString("AboutLicensesCopyright", resourceCulture);
 
-	/// <summary>2026-10-10 licence: GPLv3 §0/§5d 要求的无担保声明。</summary>
+	/// <summary> licence: GPLv3 §0/§5d 要求的无担保声明。</summary>
 	internal static string AboutLicensesNoWarranty => ResourceManager.GetString("AboutLicensesNoWarranty", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 分组标题「我们参考/派生自的代码」。</summary>
+	/// <summary> licence: 分组标题「程序参考/派生自的代码」。</summary>
 	internal static string AboutLicensesDerivedHeading => ResourceManager.GetString("AboutLicensesDerivedHeading", resourceCulture);
 
-	/// <summary>2026-10-12 署名：原项目 L-Mechrevo 由 LiangyuLu-lly 发布 + 本版维护者，含原项目地址。</summary>
-	/// <summary>2026-10-18 鸣谢：分组标题「鸣谢（真机测试协助）」。</summary>
-	/// <summary>2026-10-18 协议参考：JiaolongControl（MIT）。</summary>
+	/// <summary> 署名：原项目 L-Mechrevo 由 LiangyuLu-lly 发布 + 本版维护者，含原项目地址。</summary>
+	/// <summary> 鸣谢：分组标题「鸣谢（真机测试协助）」。</summary>
+	/// <summary> 协议参考：JiaolongControl（MIT）。</summary>
 	internal static string AboutLicensesUseJiaolongControl => ResourceManager.GetString("AboutLicensesUseJiaolongControl", resourceCulture);
 
-	/// <summary>2026-10-18 协议参考：DOUZHANZHE-Control。</summary>
+	/// <summary> 协议参考：DOUZHANZHE-Control。</summary>
 	internal static string AboutLicensesUseDouzhanzhe => ResourceManager.GetString("AboutLicensesUseDouzhanzhe", resourceCulture);
 
-	/// <summary>2026-10-18 协议参考：充电阈值开源项目。</summary>
+	/// <summary> 协议参考：充电阈值开源项目。</summary>
 	internal static string AboutLicensesUseBatteryThreshold => ResourceManager.GetString("AboutLicensesUseBatteryThreshold", resourceCulture);
 
 	internal static string AboutThanksHeading => ResourceManager.GetString("AboutThanksHeading", resourceCulture);
 
-	/// <summary>2026-10-18 鸣谢：真机测试协助者名单正文。</summary>
+	/// <summary> 鸣谢：真机测试协助者名单正文。</summary>
 	internal static string AboutThanksBody => ResourceManager.GetString("AboutThanksBody", resourceCulture);
 
 	internal static string AboutLicensesOrigin => ResourceManager.GetString("AboutLicensesOrigin", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 分组标题「协议参考（未复制代码）」。</summary>
+	/// <summary> licence: 分组标题「协议参考（未复制代码）」。</summary>
 	internal static string AboutLicensesReferenceHeading => ResourceManager.GetString("AboutLicensesReferenceHeading", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 分组标题「以二进制形式随本程序分发」。</summary>
+	/// <summary> licence: 分组标题「以二进制形式随本程序分发」。</summary>
 	internal static string AboutLicensesShippedHeading => ResourceManager.GetString("AboutLicensesShippedHeading", resourceCulture);
 
-	/// <summary>2026-10-10 licence: G-Helper 的用途说明。</summary>
+	/// <summary> licence: G-Helper 的用途说明。</summary>
 	internal static string AboutLicensesUseGHelper => ResourceManager.GetString("AboutLicensesUseGHelper", resourceCulture);
 
-	/// <summary>2026-10-10 co-attribution: G-Helper 的 AMD SMU 命令层（app/Pawn/RyzenSmu.cs）用途说明。</summary>
+	/// <summary> co-attribution: G-Helper 的 AMD SMU 命令层（app/Pawn/RyzenSmu.cs）用途说明。</summary>
 	internal static string AboutLicensesUseGHelperSmu => ResourceManager.GetString("AboutLicensesUseGHelperSmu", resourceCulture);
 
-	/// <summary>2026-10-10 licence: ZenStates-Core 的用途说明。</summary>
+	/// <summary> licence: ZenStates-Core 的用途说明。</summary>
 	internal static string AboutLicensesUseZenStatesCore => ResourceManager.GetString("AboutLicensesUseZenStatesCore", resourceCulture);
 
-	/// <summary>2026-10-10 licence: SMUDebugTool 的用途说明。</summary>
+	/// <summary> licence: SMUDebugTool 的用途说明。</summary>
 	internal static string AboutLicensesUseSmudbg => ResourceManager.GetString("AboutLicensesUseSmudbg", resourceCulture);
 
-	/// <summary>2026-10-10 licence: mechrevo-charge-limit（限充门控持久化）的用途说明。</summary>
+	/// <summary> licence: mechrevo-charge-limit（限充门控持久化）的用途说明。</summary>
 	internal static string AboutLicensesUseMechrevoChargeLimit => ResourceManager.GetString("AboutLicensesUseMechrevoChargeLimit", resourceCulture);
 
-	/// <summary>2026-10-11 licence: NullSignal（息屏参考实现）的用途说明。</summary>
+	/// <summary> licence: NullSignal（息屏参考实现）的用途说明。</summary>
 	internal static string AboutLicensesUseNullSignal => ResourceManager.GetString("AboutLicensesUseNullSignal", resourceCulture);
 
-	/// <summary>2026-10-11 licence: usbmmidd_v2（随包分发的虚拟显示器驱动）的用途说明。</summary>
+	/// <summary> licence: usbmmidd_v2（随包分发的虚拟显示器驱动）的用途说明。</summary>
 	internal static string AboutLicensesUseUsbmmidd => ResourceManager.GetString("AboutLicensesUseUsbmmidd", resourceCulture);
 
-	/// <summary>2026-10-10 licence: PawnIO.Modules RyzenSMU 模块的用途说明。</summary>
+	/// <summary> licence: PawnIO.Modules RyzenSMU 模块的用途说明。</summary>
 	internal static string AboutLicensesUsePawnIOModules => ResourceManager.GetString("AboutLicensesUsePawnIOModules", resourceCulture);
 
-	/// <summary>2026-10-10 intel（⑦B）licence: PawnIO.Modules IntelMSR 模块（MROToolkit.IntelMSR.bin）的用途说明。</summary>
+	/// <summary> intel（⑦B）licence: PawnIO.Modules IntelMSR 模块（MROToolkit.IntelMSR.bin）的用途说明。</summary>
 	internal static string AboutLicensesUsePawnIOIntelMsr => ResourceManager.GetString("AboutLicensesUsePawnIOIntelMsr", resourceCulture);
 
-	/// <summary>2026-10-10 licence: ryzen_smu 的用途说明。</summary>
+	/// <summary> licence: ryzen_smu 的用途说明。</summary>
 	internal static string AboutLicensesUseRyzenSmu => ResourceManager.GetString("AboutLicensesUseRyzenSmu", resourceCulture);
 
-	/// <summary>2026-10-10 licence: RyzenAdj 的用途说明。</summary>
+	/// <summary> licence: RyzenAdj 的用途说明。</summary>
 	internal static string AboutLicensesUseRyzenAdj => ResourceManager.GetString("AboutLicensesUseRyzenAdj", resourceCulture);
 
-	/// <summary>2026-10-10 licence: UXTU 的用途说明。</summary>
+	/// <summary> licence: UXTU 的用途说明。</summary>
 	internal static string AboutLicensesUseUxtu => ResourceManager.GetString("AboutLicensesUseUxtu", resourceCulture);
 
-	/// <summary>2026-10-10 licence: intel-undervolt 的用途说明。</summary>
+	/// <summary> licence: intel-undervolt 的用途说明。</summary>
 	internal static string AboutLicensesUseIntelUndervolt => ResourceManager.GetString("AboutLicensesUseIntelUndervolt", resourceCulture);
 
-	/// <summary>2026-10-10 licence: watercooler-manager 的用途说明。</summary>
+	/// <summary> licence: watercooler-manager 的用途说明。</summary>
 	internal static string AboutLicensesUseWatercooler => ResourceManager.GetString("AboutLicensesUseWatercooler", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 「打开 LICENSES 文件夹」按钮。</summary>
+	/// <summary> licence: 「打开 LICENSES 文件夹」按钮。</summary>
 	internal static string AboutLicensesOpenFolder => ResourceManager.GetString("AboutLicensesOpenFolder", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 找不到 LICENSES 文件夹时的提示，{0} = 备用说明。</summary>
+	/// <summary> licence: 找不到 LICENSES 文件夹时的提示，{0} = 备用说明。</summary>
 	internal static string AboutLicensesFolderMissing => ResourceManager.GetString("AboutLicensesFolderMissing", resourceCulture);
 
-	/// <summary>2026-10-10 licence: 关闭按钮。</summary>
+	/// <summary> licence: 关闭按钮。</summary>
 	internal static string AboutLicensesClose => ResourceManager.GetString("AboutLicensesClose", resourceCulture);
 
-	/// <summary>2026-10-15（C-1 老机型 MICommonInterface）：已连接老机型接口（仅内置性能档）。</summary>
+	/// <summary>（C-1 老机型 MICommonInterface）：已连接老机型接口（仅内置性能档）。</summary>
 	internal static string LegacyMifsConnected => ResourceManager.GetString("LegacyMifsConnected", resourceCulture);
 
-	/// <summary>2026-10-15（非 GCU 后端）：后端已就位但本机机型不受支持（只读降级）时的**顶部状态**文案。
-	/// ⚠️ 与 LegacyMifsConnected 互斥使用，见 SettingsForm.UpdateGcuStatus 的非 GCU 分支。</summary>
+	/// <summary>（非 GCU 后端）：后端已就位但当前设备机型不受支持（只读降级）时的顶部状态文案。
+	///  与 LegacyMifsConnected 互斥使用，见 SettingsForm.UpdateGcuStatus 的非 GCU 分支。</summary>
 	internal static string LegacyMifsNotReady => ResourceManager.GetString("LegacyMifsNotReady", resourceCulture);
 
-	/// <summary>2026-10-15（C-1 老机型 MICommonInterface）：未检测到老机型接口。</summary>
+	/// <summary>（C-1 老机型 MICommonInterface）：未检测到老机型接口。</summary>
 	internal static string LegacyMifsDisconnected => ResourceManager.GetString("LegacyMifsDisconnected", resourceCulture);
 
-	/// <summary>2026-10-15（C-1 老机型 MICommonInterface）：本机使用老机型接口，仅支持三个内置性能档。</summary>
+	/// <summary>（C-1 老机型 MICommonInterface）：当前设备使用老机型接口，仅支持三个内置性能档。</summary>
 	internal static string LegacyMifsTip => ResourceManager.GetString("LegacyMifsTip", resourceCulture);
 }

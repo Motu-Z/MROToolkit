@@ -1,34 +1,31 @@
-// 2026-10-16（0.291.9 beta22.9 · 宝龙达适配 · ⭐ 临时诊断段）：
-// ⭐⭐ `DiagnosticBaolongdaInfo` —— ⭐ **把宝龙达的扫描放进诊断包** ✅
+// `DiagnosticBaolongdaInfo`：把宝龙达机型识别、功能号读取和 ACPIDriver 探测结果写入诊断包。
+// 全部操作只读，不发送 Set 命令。
 //
-// ⭐ 用户 2026-10-16 原话：「⭐ 把宝龙达的扫临时写入诊断里面」✅
+//  诊断内容：
+//     ① 机型白名单取证：打印 `BaseBoardProduct` 和白名单判定结果
+//     ② 功能号 8~23 逐个试读 ⇒ 每个都打印「 可读（值 N）/ 读不到」
+//        使用带回显校验的读操作，回显不符时如实标出
+//     ③ 结论清单：哪些功能号通（ 复用 `BaolongdaStateSnapshot.DescribeSupportList` ）
+//     ④ `\\.\ACPIDriver` 只读探测（ 判断限充那条 EC 通道在不在 ）
+//     ⑤ HID 事件如实说明（ 程序没实现 —— 不假装 ）
 //
-// ⭐⭐ 它做什么（⭐ 全部**只读** ✅ · ⛔ 一个 Set 都不发 ✅）：
-//    ⭐ ① ⭐ **机型白名单取证**：⭐ 打印 `BaseBoardProduct` ＋ ⭐ 白名单判定结果 ✅
-//       ⇒ ⭐ 本机跑一次诊断就能确认"⭐ 我这台到底认没认成宝龙达、⭐ 为什么" ✅
-//    ⭐ ② ⭐ **功能号 8~23 逐个试读** ⇒ ⭐ 每个都打印「⭐ 可读（值 N）/ ⚠️ 读不到」✅
-//       ⭐ 且 ⭐ 走**带回显校验**的读 ⇒ ⭐ 回显不符也如实标出 ✅
-//    ⭐ ③ ⭐ **结论清单**：⭐ 哪些功能号通（⭐ 复用 `BaolongdaStateSnapshot.DescribeSupportList()` ✅）
-//    ⭐ ④ ⭐ **`\\.\ACPIDriver` 只读探测**（⭐ 判断限充那条 EC 通道在不在 ✅）
-//    ⭐ ⑤ ⭐ **HID 事件如实说明**（⭐ 我们**没实现** ✅ —— ⭐ ⛔ 不假装 ✅）
+//  追加
+//     ②b EC 版本只读试读（ XRAM `0x8410~0x8413` ）—— 限充调研确认「蛟龙上能做限充」，
+//       但只核对过 EC `00.28.00.00` 这一个版本，而 XRAM 地址会随固件重构变化 ⇒ 做限充前先核对版本
+//        `0x8410` 属 XRAM，与既有 H2RAM `0x700–0x7FF` 是两套地址空间 ⇒ 本节实测它读不读得到
+//        且用一条对照读（H2RAM 已知可读的门控 `0x07C3`）把「通道不通」与「地址不可达」分开
+//     ②c `AcpiTest_MULong` 探索结论（ 架构表里「Legacy Tongfang Mulong」那条免驱 WMI ）——
+//        当前设备实测（ 实跑）：类存在、实例数 = 10 ——
+//           而 `Get-CimInstance` 判据查不到任何实例 ⇒ 那个判据是假否定、不能用 （本段改用 `ManagementObjectSearcher` ）
+//       ⇒ 但仍不可用：它的方法签名（GetULong/SetULong/FireULong/GetSetULong/GetButton）
+//          没有「地址＋值」结构 ⇒ 那是 ACPI 通用测试钩子、不是 EC 读写接口
+//        其中 `FireULong(Hack)` 是有副作用的钩子 ⇒ 绝不能调用
+//     以上两项全程只读：不写任何寄存器、不改限充行为（ 限充当前【暂缓】）
 //
-// ⭐ 2026-10-16 追加（⭐ 用户批准：「⭐ 先把诊断功能加入EC版本的读取 ⭐ 限制充电暂缓」✅）：
-//    ⭐ ②b ⭐ **EC 版本只读试读**（⭐ XRAM `0x8410~0x8413` ✅）—— ⭐ 限充调研确认「蛟龙上能做限充」，
-//       但**只核对过 EC `00.28.00.00` 这一个版本** ⚠️，而 XRAM 地址会随固件重构变化 ⇒ 做限充前先核对版本 ✅
-//       ⚠️ `0x8410` 属 **XRAM**，与既有 H2RAM `0x700–0x7FF` 是**两套地址空间** ⇒ 本节**实测它读不读得到** ✅
-//       ⭐ 且**用一条对照读**（H2RAM 已知可读的门控 `0x07C3`）把「通道不通」与「地址不可达」分开 ⚠️
-//    ⭐ ②c ⭐ **`AcpiTest_MULong` 探索结论**（⭐ 架构表里「Legacy Tongfang Mulong」那条免驱 WMI ✅）——
-//       ⚠️ 本机实测（2026-10-16 实跑）：**类存在、实例数 = 10** ⚠️ ——
-//          ⛔ 而 `Get-CimInstance` 判据查不到任何实例 ⇒ ⭐ **那个判据是假否定、不能用** ⚠️（本段改用 `ManagementObjectSearcher` ✅）
-//       ⇒ ⭐ 但**仍不可用**：⭐ 它的方法签名（GetULong/SetULong/FireULong/GetSetULong/GetButton）
-//          **没有「地址＋值」结构** ⇒ ⭐ 那是 ACPI **通用测试钩子**、⛔ 不是 EC 读写接口 ✅
-//       ⚠️ 其中 `FireULong(Hack)` 是**有副作用**的钩子 ⇒ ⛔ 绝不能调用 ✅
-//    ⚠️ 以上两项**全程只读**：⛔ 不写任何寄存器、⛔ 不改限充行为（⭐ 限充当前【暂缓】✅）
+//  隐私：本段 不含序列号 / 用户名 / 机器名 / MAC
+//     只含 主板型号（ 它已在诊断包里用于机型判定 ）
 //
-// ⚠️⚠️ **隐私**：⭐ 本段 ⛔ **不含**序列号 / ⭐ 用户名 / ⭐ 机器名 / ⭐ MAC ✅
-//    ⭐ 只含 ⭐ 主板型号（⭐ 它已在诊断包里用于机型判定 ✅）
-//
-// ⚠️ 标记「⭐ 临时」：⭐ 实测"临时写入"✅ ⇒ ⭐ 定位清楚后可按需撤掉 ✅
+//  标记「 临时」：实测"临时写入" ⇒ 定位清楚后可按需撤掉
 //
 // 许可/署名：与本树同一实现，见 THIRD-PARTY-NOTICES.md 与 LICENSES\。
 
@@ -40,10 +37,10 @@ using MROToolkit.Hardware;
 
 namespace MROToolkit.Diagnostics;
 
-/// <summary>⭐ 宝龙达临时诊断段（⭐ 见文件头注释 ✅）。</summary>
+/// <summary> 宝龙达临时诊断段（ 见文件头注释 ）。</summary>
 internal static class DiagnosticBaolongdaInfo
 {
-	/// <summary>⭐ 生成诊断文本（⭐ 只读 ✅ · ⭐ 全程 try/catch ⇒ ⭐ 出错不影响诊断包其余部分 ✅）。</summary>
+	/// <summary> 生成诊断文本（ 只读 · 全程 try/catch ⇒ 出错不影响诊断包其余部分 ）。</summary>
 	internal static string Build()
 	{
 		StringBuilder sb = new StringBuilder();
@@ -71,12 +68,12 @@ internal static class DiagnosticBaolongdaInfo
 		return sb.ToString();
 	}
 
-	// ── ① 机型白名单取证（⭐ 让本机一次看清"认没认成宝龙达、为什么" ✅）──
+	//  ① 机型白名单取证（ 让当前设备一次看清"认没认成宝龙达、为什么" ）
 	private static void AppendWhitelist(StringBuilder sb)
 	{
 		sb.AppendLine();
 		sb.AppendLine("── ① 机型白名单（⭐ 判宝龙达**只看板号** ⛔ 不看是不是蛟龙、⛔ 不看 30/40 系）──");
-		// （本机：宝龙达被判成同方）： 四来源板号取证 + 命中来源，诊断包直接可判
+		// （当前设备：宝龙达被判成同方）：四来源板号取证 + 命中来源，诊断包直接可判
 		BoardWhitelist.BoardProductEvidence evidence = BoardWhitelist.GetBoardProductEvidence();
 		string board = evidence.Product;
 		bool hit = BoardWhitelist.Matches(board);
@@ -120,11 +117,8 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ①b `root\WMI:MICommonInterface` 类/实例存在性（⭐ 识别链的**第一步** ⚠️）──
-	//    ⚠️ 2026-10-16 群里反馈：「⭐ 一卸载官方控制台这个软件就识别不了了」⚠️
-	//    ⇒ ⭐ 这条反馈原来**无法证伪**：⭐「类不存在」那条分支是【完全静默】的 ❌ ·
-	//      ⭐ 而诊断段也**从不打印**这个类 ⇒ ⭐ 我们手上没有任何证据 ⚠️
-	//    ⇒ ⭐ 本段 ＋ ⭐ 运行时那条 `Logger.WriteError` 一起补上这个盲点 ✅
+	// 检查 root\WMI:MICommonInterface 类和实例是否存在。
+	// 类缺失时原路径保持静默，诊断包无法区分“类不存在”和“读取失败”；本段补充探测结果。
 	private static void AppendWmiClassProbe(StringBuilder sb)
 	{
 		sb.AppendLine();
@@ -143,7 +137,7 @@ internal static class DiagnosticBaolongdaInfo
 			{
 				sb.AppendLine("类存在性 = ⛔ **不存在** ❌ ⇒ ⭐ ⭐ **这就是认不出宝龙达的原因** ✅");
 				sb.AppendLine("   ⇒ ⭐ 运行时也会有一条【默认级别可见】的日志（⭐ 仅板号为 `MRID6-*` 候选时打 ✅）");
-				// ⚠️ ⭐ **这一支最需要旁证** ⚠️ ⇒ ⭐ 打完旁证再返回 ✅（⛔ 不能直接 return ❌）
+				//  这一支最需要旁证 ⇒ 打完旁证再返回 （ 不能直接 return ）
 				AppendSideEvidence(sb);
 				return;
 			}
@@ -179,21 +173,21 @@ internal static class DiagnosticBaolongdaInfo
 		{
 			sb.AppendLine("类探测异常 = " + ex.Message);
 		}
-		// ⭐ 旁证段（⭐ **两种情形都要打** ⚠️ —— ⭐ 尤其"类不存在"⭐ 那一支最需要它 ✅）
+		//  旁证段（ 两种情形都要打 —— 尤其"类不存在" 那一支最需要它 ）
 		AppendSideEvidence(sb);
 	}
 
 	/// <summary>
-	/// ⭐ 旁证：⭐ 官方控制台（⭐ JiaoLong Control ✅）/ ⭐ 它的驱动 / ⭐ `PNP0C14` 设备 / ⭐ `WmiAcpi.sys`
-	/// 的存在性 ✅ —— ⭐ 全部只读 ⚠️。
-	/// <para>⚠️⚠️ **必须在"类不存在"时也打印** ✅ —— ⭐ 那正是最需要旁证的场景 ⚠️
-	/// （⭐ 群里"卸载官方控制台后识别不了"⭐ 的反馈就落在那一支 ✅）。</para>
-	/// <para>⭐ 真机实测（⭐ 同方/GCU 机型 ✅）：⭐ **有 `PNP0C14` 设备但【没有】`MICommonInterface` 类** ✅
-	/// ⇒ ⭐ 所以「设备在 ≠ 类在」⚠️ ⇒ ⭐ 两者必须**分别打印**才能分辨断在哪一步 ✅。</para>
+	///  旁证：官方控制台（ JiaoLong Control ）/ 它的驱动 / `PNP0C14` 设备 / `WmiAcpi.sys`
+	/// 的存在性 —— 全部只读。
+	/// <para> 必须在"类不存在"时也打印 —— 那正是最需要旁证的场景
+	/// （ 反馈"卸载官方控制台后识别不了" 的反馈就落在那一支 ）。</para>
+	/// <para> 真机实测（ 同方/GCU 机型 ）：有 `PNP0C14` 设备但【没有】`MICommonInterface` 类
+	/// ⇒ 所以「设备在 ≠ 类在」 ⇒ 两者必须分别打印才能分辨断在哪一步。</para>
 	/// </summary>
 	private static void AppendSideEvidence(StringBuilder sb)
 	{
-		// ⭐ 旁证：⭐ 官方控制台/它的驱动在不在（⭐ 用于和"卸载后失效"的反馈对照 ✅ · ⭐ 只查存在性 ⚠️）
+		//  旁证：官方控制台/它的驱动在不在（ 用于和"卸载后失效"的反馈对照 · 只查存在性 ）
 		try
 		{
 			string[] paths = new string[3]
@@ -215,7 +209,7 @@ internal static class DiagnosticBaolongdaInfo
 		{
 			sb.AppendLine("旁证探测异常 = " + ex.Message);
 		}
-		// ⭐ 旁证·`PNP0C14` 设备（⭐ **关键判据** ⚠️ · ⭐ 真机实测：⭐ 同方机型【有】`PNP0C14` 但【没有】该类 ✅）
+		//  旁证·`PNP0C14` 设备（ 关键判据 · 真机实测：同方机型【有】`PNP0C14` 但【没有】该类 ）
 		try
 		{
 			int deviceCount = 0;
@@ -239,14 +233,14 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ② `\\.\ACPIDriver` 只读探测（⭐ 限充那条 EC 通道 ✅）──
+	//  ② `\\.\ACPIDriver` 只读探测（ 限充那条 EC 通道 ）
 	private static void AppendDriverProbe(StringBuilder sb)
 	{
 		sb.AppendLine();
 		sb.AppendLine("── ② `\\.\\ACPIDriver`（⭐ UWACPIDriver）只读探测 ──");
 		sb.AppendLine("⭐ 用途：⭐ 限充（EC 通道）与机型码读取都靠它 ✅");
-		// ⚠️ 这里只查**驱动文件在不在** ✅（⭐ 真正的通道探测由 `EcChargeLimit` 负责 ✅ ——
-		//    ⭐ 本段刻意**不**去打开设备，⛔ 免得在诊断路径里引入副作用 ⚠️）
+		//  这里只查驱动文件在不在 （ 真正的通道探测由 `EcChargeLimit` 负责 ——
+		//     本段刻意不去打开设备，免得在诊断路径里引入副作用 ）
 		string[] candidates =
 		{
 			"\\\\?\\GLOBALROOT\\Device\\ACPIDriver",
@@ -271,17 +265,17 @@ internal static class DiagnosticBaolongdaInfo
 			+ "⭐ 以设置页「限充」那一项**能不能点**、⭐ 以及运行日志里 `EcChargeLimit` 的探测行为为准 ✅");
 	}
 
-	// ── ②b EC 版本（XRAM 0x8410~0x8413）只读试读 ＋ ②c `AcpiTest_MULong` 探索结论 ──
-	// 2026-10-16（用户批准：「先把诊断功能加入EC版本的读取 限制充电暂缓」）：
-	//   限充可行性调研已确认「蛟龙上能做限充」，但**只核对过 EC 00.28.00.00 这一个版本** ⚠️，
+	//  ②b EC 版本（XRAM 0x8410~0x8413）只读试读 ＋ ②c `AcpiTest_MULong` 探索结论
+	//
+	//   限充可行性调研已确认「蛟龙上能做限充」，但只核对过 EC 00.28.00.00 这一个版本，
 	//   而那个项目的原理文档指出 XRAM 地址会随固件重构变化
-	//   ⇒ ⭐ 做任何限充相关工作前，必须先知道本机的 EC 版本对不对得上 ✅。
-	// ⚠️⚠️ 地址空间：0x8410 属 **XRAM**，而我们既有的 `\\.\ACPIDriver` 通道按文档只覆盖
-	//   **H2RAM 0x700–0x7FF**（见 `EcChargeLimit.ProbeRegisters` 的 channelNote）
-	//   ⇒ ⭐ 本节就是**实测这个地址到底读不读得到**（⛔ 全程只读 · ⛔ 不写任何寄存器）✅。
-	// ⚠️ 而且**必须能把两种失败分开**（⭐ 否则以后查不出卡在哪 ⚠️）：
+	//   ⇒ 做任何限充相关工作前，必须先知道当前设备的 EC 版本对不对得上。
+	//  地址空间：0x8410 属 XRAM，而程序既有的 `\\.\ACPIDriver` 通道按文档只覆盖
+	//   H2RAM 0x700–0x7FF（见 `EcChargeLimit.ProbeRegisters` 的 channelNote）
+	//   ⇒ 本节就是实测这个地址到底读不读得到（ 全程只读 · 不写任何寄存器）。
+	//  而且必须能把两种失败分开（ 否则以后查不出卡在哪 ）：
 	//   · 对照读（H2RAM 已知可读的 0x07C3）也失败 ⇒ 设备/IOCTL 这条链本身不通（与地址无关）
-	//   · 对照读成功、而 0x8410 全失败 ⇒ 地址不在当前通道可达范围（⭐ 这正是本节最想知道的 ✅）
+	//   · 对照读成功、而 0x8410 全失败 ⇒ 地址不在当前通道可达范围（ 这正是本节最想知道的 ）
 	private static void AppendEcVersionProbe(StringBuilder sb)
 	{
 		sb.AppendLine();
@@ -293,7 +287,7 @@ internal static class DiagnosticBaolongdaInfo
 		sb.AppendLine();
 		try
 		{
-			// ① 对照读：H2RAM 里一个已知可读的寄存器（门控 0x07C3）—— 用来把两种失败区分开 ✅
+			// ① 对照读：H2RAM 里一个已知可读的寄存器（门控 0x07C3）—— 用来把两种失败区分开
 			bool controlOk = EcChargeLimit.TryReadByteAt(EcChargeLimit.GateRegister, out int controlValue);
 			sb.AppendLine("对照读（H2RAM 已知可读 · 0x" + EcChargeLimit.GateRegister.ToString("X3") + "）= "
 				+ (controlOk ? ("✅ 可读，值 = " + ChargeLimitEcProbe.FormatRaw(controlValue)) : "⛔ 读不到"));
@@ -316,14 +310,9 @@ internal static class DiagnosticBaolongdaInfo
 			}
 			sb.AppendLine();
 
-			// ③ 结论（⭐ 五态分明 ✅ —— ⚠️ 多出的那一态正是**实跑实测**发现的「全 0xFF 填充值」✅）
-			// ⚠️⚠️【本节实测得到的关键判据】全 0xFF **不等于**读到了真实版本 ⚠️：
-			//   本机（同方翼龙15Pro · 2026-10-16 实跑）实测：对照读 0x07C3 得到真实值 0x07 ✅，
-			//   而 0x8410~0x8413 **四个字节全部返回 0xFF** —— 与既有的 0x0770 / 0x087F 的 0xFF 是**同一个签名**
-			//   （`EcChargeLimit` 里那段注释早就写过：0xFF 更可能是「该地址未映射时的填充值」）。
-			//   ⇒ ⭐ **IOCTL 返回成功 ≠ 地址可达** —— 本通道对窗口外的地址**不报错**、而是回填充值 ⚠️
-			//   ⇒ ⭐ 所以**只有「不是全 0xFF」才算真正读到了版本** ✅
-			//      （⛔ 否则会把 `FF.FF.FF.FF` 当成版本号报出去 —— 那是**编造读数** ⚠️）
+			// 结论：全 0xFF 可能是地址未映射时的填充值，不能作为有效版本号。
+			// 例如对照读取 0x07C3 可得到有效值，而 0x8410~0x8413 可能全部返回 0xFF。
+			// IOCTL 返回成功不代表地址可达；只有非全 0xFF 才视为读到版本，避免伪造读数。
 			int ffCount = 0;
 			for (int i = 0; i < bytes.Length; i++)
 			{
@@ -387,14 +376,13 @@ internal static class DiagnosticBaolongdaInfo
 			sb.AppendLine("EC 版本试读异常 = " + ex.Message);
 		}
 
-		// ④ `AcpiTest_MULong`（⭐ 用户架构表里「Legacy Tongfang Mulong」那条免驱 WMI）—— ⭐ 如实给探索结论 ⛔ 不假装能用 ✅
-		//    ⚠️ 本机（同方翼龙15Pro）2026-10-16 **实跑**：**类存在、实例数 = 10** ⚠️
-		//       ⛔ 而 `Get-CimInstance` 判据查不到任何实例 ⇒ ⭐ **那是假否定、不能用那个判据** ⚠️
-		//       （本段因此改用 `ManagementObjectSearcher` ✅ —— ⭐ 与 PNP0C14 那节同款 ✅）
-		//    ⇒ ⭐ 但**仍不可用**：⭐ 它的方法签名（GetULong / SetULong / FireULong / GetSetULong / GetButton）
-		//      **没有「地址 ＋ 值」的结构** ⇒ ⭐ 那是 ACPI **通用测试钩子**、⛔ 不是 EC 读写接口 ✅
-		//      `FireULong(Hack)` 更是一个**有副作用**的钩子 ⇒ ⛔ 绝不能调用 ⚠️。
-		//    ⚠️ 本探测**只枚举实例数**（元数据）· ⛔ 不调用任何方法 ✅
+		// ④ 检查 `AcpiTest_MULong`（Legacy Tongfang Mulong）接口是否可用。
+		//    `Get-CimInstance` 对该类可能返回假阴性，本段使用 `ManagementObjectSearcher`，
+		//       （本段因此改用 `ManagementObjectSearcher` —— 与 PNP0C14 那节同款 ）
+		//    ⇒ 但仍不可用：它的方法签名（GetULong / SetULong / FireULong / GetSetULong / GetButton）
+		//      没有「地址 ＋ 值」的结构 ⇒ 那是 ACPI 通用测试钩子、不是 EC 读写接口
+		//      `FireULong(Hack)` 更是一个有副作用的钩子 ⇒ 绝不能调用。
+		//     本探测只枚举实例数（元数据）· 不调用任何方法
 		sb.AppendLine();
 		sb.AppendLine("── ②c `AcpiTest_MULong`（⭐ 架构表里「Legacy Tongfang Mulong」那条免驱 WMI）──");
 		sb.AppendLine("⭐ 待答问题：⭐ 它能不能用来读写 EC 寄存器（⭐ 若能 ⇒ ⭐ 是一条比端口 I/O 干净的第三条路 ✅）");
@@ -468,35 +456,35 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ②d EC 端口 I/O（PawnIO LpcACPIEC 模块）只读试读 ──
-	// 2026-10-16（用户批准：「先把诊断功能加入EC版本的读取」）：
-	//   ⭐ ②b 已**实测证明**既有 `\\.\ACPIDriver`（H2RAM 0x700–0x7FF）**到不了 XRAM** ⚠️
+	//  ②d EC 端口 I/O（PawnIO LpcACPIEC 模块）只读试读
+	//
+	//    ②b 已实测证明既有 `\\.\ACPIDriver`（H2RAM 0x700–0x7FF）到不了 XRAM
 	//     （对照读 0x07C3 得真实值 0x07，而 0x8410~0x8413 四字节全回 0xFF = 「未映射填充值」签名）
-	//   ⇒ 本节走**第二条通路**：PawnIO `LpcACPIEC` 模块提供的 **ACPI EC 端口 I/O**
+	//   ⇒ 本节走第二条通路：PawnIO `LpcACPIEC` 模块提供的 ACPI EC 端口 I/O
 	//     （端口 0x62 数据 / 0x66 状态·命令；命令 0x92 读 / 0x93 写）——
-	//     ⭐ 这正是开源限充项目与厂商控制台碰 XRAM 用的那类通道 ✅。
-	//   ⚠️ 合规：PawnIO **模块**是 LGPL-2.1-or-later（**可分发**：已内嵌 + NOTICE + LICENSES\LGPL-2.1.txt）；
-	//     ⛔ 既不引入 WinRing0（签名 2007–2014 已过期 ＋ 在微软易受攻击驱动列表里）
-	//     ⛔ 也不引入 inpoutx64（许可只自由用于个人/非商业）✅。
-	//   ⛔ **全程只读**：只发 0x92 读命令 · ⛔ 绝不发 0x93 写 · ⛔ 不改任何寄存器 ✅（限充仍【暂缓】）。
-	//   ⭐ 与 ②b 的**关键差别**：端口通道**会超时**（等 IBF/OBF 超过 250ms 即失败），
-	//     ⇒ ⭐ 它能**明确区分**「地址不可达」与「通道根本不通」；
-	//       而 ②b 那条 H2RAM 通道对窗口外地址**静默回填充值**、两种失败长得一模一样 ⚠️。
+	//      这正是开源限充项目与厂商控制台碰 XRAM 用的那类通道。
+	//    合规：PawnIO 模块是 LGPL-2.1-or-later（可分发：已内嵌 + NOTICE + LICENSES\LGPL-2.1.txt）；
+	//      既不引入 WinRing0（签名 2007–2014 已过期 ＋ 在微软易受攻击驱动列表里）
+	//      也不引入 inpoutx64（许可只自由用于个人/非商业）。
+	//    全程只读：只发 0x92 读命令 · 绝不发 0x93 写 · 不改任何寄存器 （限充仍【暂缓】）。
+	//    与 ②b 的关键差别：端口通道会超时（等 IBF/OBF 超过 250ms 即失败），
+	//     ⇒ 它能明确区分「地址不可达」与「通道根本不通」；
+	//       而 ②b 那条 H2RAM 通道对窗口外地址静默回填充值、两种失败长得一模一样。
 	//
-	// ⭐⭐ 2026-10-16 修正（⭐ **真机实测暴露的两个设计缺陷** · 诊断包 …-233138）：
-	//   实测原文：0x8410 ✅ 0xAE · 0x8411 ✅ 0x13 · 0x8412 ✅ 0x00 · 0x8413 ⛔（等 OBF 超时）
-	//             ⇒ ⭐ 通道**立刻全局中毒** ⇒ ⭐ SOC / 模式两条交叉校验**全部丢失** ⚠️
-	//   ⚠️ 注意：前三个字节**值各不相同、且非全 0xFF** ⇒ ⭐ 端口通道机制**确实在工作** ✅
-	//      （对照 ②b：那条 H2RAM 通读回来四个全 0xFF = 未映射填充值 ⚠️）
+	//  修正（ 真机实测暴露的两个设计缺陷 · 诊断包 …-233138）：
+	//   实测原文：0x8410 0xAE · 0x8411 0x13 · 0x8412 0x00 · 0x8413 （等 OBF 超时）
+	//             ⇒ 通道立刻全局中毒 ⇒ SOC / 模式两条交叉校验全部丢失
+	//    注意：前三个字节值各不相同、且非全 0xFF ⇒ 端口通道机制确实在工作
+	//      （对照 ②b：那条 H2RAM 通读回来四个全 0xFF = 未映射填充值 ）
 	//
-	//   缺陷①（**读取顺序**）：交叉校验（SOC / 模式）才是**最有价值**的判据 ——
-	//     ⭐ 版本号可能是任意数据，而 **SOC 必须 0~100、模式必须 0/2/0x48**；
-	//     这两个对不上就说明**地址映射根本没对**，版本号再「合理」也不能当真 ⚠️
-	//     ⇒ ⭐ **改为先读交叉校验、再读版本号** ✅（这样即使后面某个字节超时，最关键证据也已到手 ✅）
-	//   缺陷②（**中毒条件**）：⭐ **读是安全操作**，不该因一个地址超时就让整节失效 ⚠️
-	//     ⇒ ⭐ 读软失败**只标记该地址失败、继续读后面的**；连续读失败达
-	//       <see cref="EcPortIo.MaxConsecutiveReadFailures"/> 次才升级为全局中毒 ✅
-	//     ⇒ ⚠️ 写路径 / 白名单违规 / 异常 ⇒ **仍立即中毒**（保守，护栏不动）✅
+	//   缺陷①（读取顺序）：交叉校验（SOC / 模式）才是最有价值的判据 ——
+	//      版本号可能是任意数据，而 SOC 必须 0~100、模式必须 0/2/0x48；
+	//     这两个对不上就说明地址映射根本没对，版本号再「合理」也不能当真
+	//     ⇒ 改为先读交叉校验、再读版本号 （这样即使后面某个字节超时，最关键证据也已到手 ）
+	//   缺陷②（中毒条件）：读是安全操作，不该因一个地址超时就让整节失效
+	//     ⇒ 读软失败只标记该地址失败、继续读后面的；连续读失败达
+	//       <see cref="EcPortIo.MaxConsecutiveReadFailures"/> 次才升级为全局中毒
+	//     ⇒ 写路径 / 白名单违规 / 异常 ⇒ 仍立即中毒（保守，护栏不动）
 	private static void AppendEcPortIoProbe(StringBuilder sb)
 	{
 		sb.AppendLine();
@@ -533,7 +521,7 @@ internal static class DiagnosticBaolongdaInfo
 		sb.AppendLine();
 		try
 		{
-			// ⭐ 局部函数：把「读到 / 读不到」写成一行，供下面两处复用 ✅
+			//  局部函数：把「读到 / 读不到」写成一行，供下面两处复用
 			static string DescribeRead(bool ok, int value)
 			{
 				return ok ? ("✅ 读得 " + ChargeLimitEcProbe.FormatRaw(value)) : "⛔ 读不到";
@@ -542,7 +530,7 @@ internal static class DiagnosticBaolongdaInfo
 			sb.AppendLine("PawnIO 驱动 = " + EcPortIo.DescribePawnInstalled());
 			sb.AppendLine();
 
-			// ── ① 交叉校验读（**最先**，见上面的顺序说明）──
+			//  ① 交叉校验读（最先，见上面的顺序说明）
 			sb.AppendLine("① **交叉校验**（⭐ 先读：它才是「地址映射对不对」的判据 ✅）");
 			bool socOk = EcPortIo.TryReadByte(0x847C, out int soc);
 			sb.AppendLine("   0x847C（SOC，合理区间 0~100）= " + DescribeRead(socOk, soc)
@@ -561,7 +549,7 @@ internal static class DiagnosticBaolongdaInfo
 				: "⚠️ **未确认** ⇒ ⭐ 下面即使读到「看似合理」的版本号，也**不能当真** ⚠️"));
 			sb.AppendLine();
 
-			// ── ② 再读 EC 版本 4 字节（XRAM 0x8410~0x8413）──
+			//  ② 再读 EC 版本 4 字节（XRAM 0x8410~0x8413）
 			sb.AppendLine("② **EC 版本**（XRAM 0x8410~0x8413）");
 			int[] version = new int[4];
 			int okCount = 0;
@@ -594,8 +582,8 @@ internal static class DiagnosticBaolongdaInfo
 			}
 			sb.AppendLine();
 
-			// ── ③ 结论 —— ⭐ **先看地址映射是否确认、再看版本号** ⚠️
-			//    判据是「**值本身合理**」，⛔ 不是「调用没报错」（⭐ 这正是 ②b 得到的教训 ✅）
+			//  ③ 结论 —— 先看地址映射是否确认、再看版本号
+			//    判据是「值本身合理」，不是「调用没报错」（ 这正是 ②b 得到的教训 ）
 			bool allFf = okCount == 4 && ffCount == 4;
 			if (!mappingConfirmed)
 			{
@@ -659,18 +647,16 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ②e EC ACPI 标准空间（0x00~0xFF · 命令 0x80 · 单字节地址）只读试读 ──
-	// 2026-10-16（键盘背光通道调研 · 用户要求「本轮只读」）：
-	//   ⭐ 出发点：用户报「键盘灯开了无法关闭 亮度不能调节」，并指出「关灯就是和亮度 0 一样」⚠️
-	//   ⭐ 调研结论：⭐ EC 的地址空间【不止一套】，而此前只实现了厂商 XRAM mailbox ⚠️
+	// ②e EC ACPI 标准空间（0x00~0xFF、命令 0x80、单字节地址）只读试读。
+	// EC 地址空间包含两套访问方式：
 	//     · 0x92/0x93 → XRAM mailbox，用【双字节】地址（0x8150 限充 / 0x8410 EC版本 / 0x847C SOC）← ②d 那节
 	//     · 0x80/0x81 → ACPI 标准空间，用【单字节】地址（0x9A 键盘背光 / 0xE4 散热模式）← 本节
-	//   ⭐ 依据：标准 ACPI EC 读协议 ✅
-	//     `0x66←0x80`（RD_EC）→ `0x62←(byte)reg` → 读 `0x62`（⭐ 单字节地址 ✅）
-	//     EC 物理窗口 256 字节 ⇒ 映射的正是这 256 字节标准空间 ✅
-	//   ⇒ ⭐ 这就解释了**此前用 0x92 读键盘背光为何怎么都不对**：⭐ **两者地址空间不同** ✅
-	//   ⛔ **全程只读**：只发 0x80 · ⛔ 绝不发 0x81（写）· ⛔ 不改任何寄存器 ✅
-	/// <summary>本次现读 H2RAM 四个判据字节，读不到就写读不到（⛔ 不写死任何"已实测"数值）。</summary>
+	//    依据：标准 ACPI EC 读协议
+	//     `0x66←0x80`（RD_EC）→ `0x62←(byte)reg` → 读 `0x62`（ 单字节地址 ）
+	//     EC 物理窗口 256 字节 ⇒ 映射的正是这 256 字节标准空间
+	//   ⇒ 这就解释了此前用 0x92 读键盘背光为何怎么都不对：两者地址空间不同
+	//    全程只读：只发 0x80 · 绝不发 0x81（写）· 不改任何寄存器
+	/// <summary>本次现读 H2RAM 四个判据字节，读不到就写读不到（ 不写死任何"已实测"数值）。</summary>
 	private static string DescribeH2RamSample()
 	{
 		(int Address, string Name)[] items =
@@ -719,7 +705,7 @@ internal static class DiagnosticBaolongdaInfo
 			sb.AppendLine("PawnIO 驱动 = " + EcPortIo.DescribePawnInstalled());
 			sb.AppendLine();
 
-			// ⭐ 探测表：前 4 个是标准空间偏移语义；后 4 个是上面那组对照 ✅
+			//  探测表：前 4 个是标准空间偏移语义；后 4 个是上面那组对照
 			(int Reg, string Label)[] probes =
 			{
 				(0x9A, "键盘背光等级（合理值 0~3 · ⭐ 0 = 关灯）"),
@@ -770,22 +756,22 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ③ 功能号 8~23 逐个试读 ──
-	// ── ②f EC **LPC/SuperIO 寄存器窗口**（PawnIO LpcIO · slot 1 = 0x4E/0x4F）只读试读 ──
+	//  ③ 功能号 8~23 逐个试读
+	//  ②f EC LPC/SuperIO 寄存器窗口（PawnIO LpcIO · slot 1 = 0x4E/0x4F）只读试读
 	//
-	//   ⭐ 为什么再加一条：EC 的访问方式已确认【不止一套】，四条各自的**地址空间不同** ⚠️
+	//    为什么再加一条：EC 的访问方式已确认【不止一套】，四条各自的地址空间不同
 	//     · ① 0x62/0x66 ＋ 命令 0x92/0x93 → 厂商 XRAM mailbox（0x8150 限充 / 0x8410 EC版本 / 0x847C SOC）← ②d
-	//     · ② 0x62/0x66 ＋ 命令 0x80      → ACPI 标准空间（0x9A 键盘背光 / 0x20 Fn锁 / 0xE4 散热模式）← ②e
+	//     · ② 0x62/0x66 ＋ 命令 0x80 → ACPI 标准空间（0x9A 键盘背光 / 0x20 Fn锁 / 0xE4 散热模式）← ②e
 	//     · ③ 0x4E/0x4F SuperIO 索引/数据窗口 → 蛟龙控制台判据（0xC411 EC版本 / 0xC834~0xC83D 风扇）← 本节
 	//     · ④ 0x2E/0x2F ＋ Write_EC_Init 解锁前置 → 厂商控制台 7.3
-	//   ⭐ 关键疑点：两个旧版**都自称在读「EC 版本」**，但一个说 0xC411、一个说 0x8410~0x8413 ⚠️
-	//     这不可能是笔误 ⇒ ⭐ 若本节能读到合理的值，就印证「两套地址空间」的判断 ✅
-	//   ⚠️ 诚实边界：本节的「只读」**包含对 SuperIO 窗口寄存器的写** ——
-	//     读一个字节必须先向子寄存器 0x11/0x10 写「地址高/低字节」（那是**寻址**），再读子寄存器 0x12；
-	//     ⛔ 本通道**没有任何写 EC 数据的路径**（不写 0x12、不发 0x93/0x81）✅
-	//   ⚠️ 本机（同方翼龙15Pro）EC **不是 IT5570** ⇒ 读到的值**不能当蛟龙的真值**；
-	//     本节能验证的是「**这条通道 ＋ 这套时序是否工作**」✅
-	//   ⛔ 全程只读：不写 EC 数据 · 不改任何寄存器 ✅
+	//    关键疑点：两个旧版都自称在读「EC 版本」，但一个说 0xC411、一个说 0x8410~0x8413
+	//     这不可能是笔误 ⇒ 若本节能读到合理的值，就印证「两套地址空间」的判断
+	//    诚实边界：本节的「只读」包含对 SuperIO 窗口寄存器的写 ——
+	//     读一个字节必须先向子寄存器 0x11/0x10 写「地址高/低字节」（那是寻址），再读子寄存器 0x12；
+	//      本通道没有任何写 EC 数据的路径（不写 0x12、不发 0x93/0x81）
+	//    其他 EC 型号不能将 0x8410 的读数当作 IT5570 真值；本段只验证通道与时序是否工作。
+	//     本节能验证的是「这条通道 ＋ 这套时序是否工作」
+	//    全程只读：不写 EC 数据 · 不改任何寄存器
 	private static void AppendEcLpcIoProbe(StringBuilder sb)
 	{
 		sb.AppendLine();
@@ -893,10 +879,10 @@ internal static class DiagnosticBaolongdaInfo
 	/// <summary>
 	/// ②f 辅助：同一地址在 slot 0 / slot 1 各读一次，输出一行对照。
 	///
-	/// <para>⚠️ <see cref="EcLpcIo.LastReadFailure"/> 是**全局**的 ⇒ 若要取原因文本必须**读完立刻取**，
+	/// <para> <see cref="EcLpcIo.LastReadFailure"/> 是全局的 ⇒ 若要取原因文本必须读完立刻取，
 	/// 否则会被下一次读覆盖。本方法只报成功/失败与字节值，故不需要它。</para>
 	///
-	/// <para>⛔ 只读：不写任何 EC 数据（只向窗口寄存器写地址高/低字节，那是**寻址**）。</para>
+	/// <para> 只读：不写任何 EC 数据（只向窗口寄存器写地址高/低字节，那是寻址）。</para>
 	/// </summary>
 	private static void AppendSlotCompareRow(StringBuilder sb, int address, string what)
 	{
@@ -906,7 +892,7 @@ internal static class DiagnosticBaolongdaInfo
 			+ PadTo(cell0, 19) + "  " + cell1);
 	}
 
-	/// <summary>②f 辅助：在指定槽位读一个字节 ⇒ 可直接打印的单元格文本（⛔ 只读）。</summary>
+	/// <summary>②f 辅助：在指定槽位读一个字节 ⇒ 可直接打印的单元格文本（ 只读）。</summary>
 	private static string ReadOneSlotForCompare(ulong slot, int address)
 	{
 		try
@@ -924,8 +910,8 @@ internal static class DiagnosticBaolongdaInfo
 	}
 
 	/// <summary>
-	/// ②f 辅助：按**显示宽度**补齐（全角与符号占 2 列，否则对照表会歪）。
-	/// ⚠️ 只影响诊断文本的对齐，**不影响任何判据**。
+	/// ②f 辅助：按显示宽度补齐（全角与符号占 2 列，否则对照表会歪）。
+	///  只影响诊断文本的对齐，不影响任何判据。
 	/// </summary>
 	private static string PadTo(string text, int width)
 	{
@@ -956,10 +942,10 @@ internal static class DiagnosticBaolongdaInfo
 		}
 		sb.AppendLine("接口实例 = " + wmi.InstancePath);
 		sb.AppendLine("风扇数 = " + wmi.FanCount + " · 模式档数 = " + wmi.ModeCount);
-		// ⭐⭐ 2026-10-17（30 系宝龙达致命 bug 之后补）：⭐ 把**探测依据**与**CPU 温度能力**如实打出来 ✅
-		//   ⚠️ 为什么重要：⭐ 本机那台 30 系的症状是"整机退回 legacy"，
-		//   ⭐ 而根因是「功能号 22 读不到」被当成了**整机是否接管**的判据 ⚠️
-		//   ⇒ ⭐ 以后拿到诊断包，⭐ 一眼就能看出「白名单命中 ⇒ 接管」还是「活体证据不成立 ⇒ 不接管」✅
+		//  （30 系宝龙达致命 bug 之后补）：把探测依据与CPU 温度能力如实打出来
+		//    为什么重要：当前设备那台 30 系的症状是"整机退回 legacy"，
+		//    而根因是「功能号 22 读不到」被当成了整机是否接管的判据
+		//   ⇒ 以后拿到诊断包，一眼就能看出「白名单命中 ⇒ 接管」还是「活体证据不成立 ⇒ 不接管」
 		sb.AppendLine("探测活体证据 = " + (string.IsNullOrEmpty(wmi.LivenessEvidence)
 			? "⚠️ 无（⭐ 板号白名单命中时仍会接管 ✅；⭐ 板号未命中则不接管 ⛔）"
 			: wmi.LivenessEvidence));
@@ -979,11 +965,11 @@ internal static class DiagnosticBaolongdaInfo
 		AppendOne(sb, wmi, BaolongdaWmi.Function.RgbKeyboardBrightness, "18", "键盘灯亮度");
 		AppendOne(sb, wmi, BaolongdaWmi.Function.SystemAcType, "19", "交流类型");
 		AppendFanManualSwitch(sb, wmi);
-		// ⭐⭐ 2026-10-17（接手）：⭐ 功能号 21 的**读语义已由原厂包确认** ——
-		//   ⛔ **不是"最大转速"**，⭐ 而是**手动转速设定值**：原厂读回它只用于回显/定位手动转速滑块，
-		//   值就是上次写下去的 `x100 RPM` ✅（⭐ 只取事实，⛔ 不贴其代码 —— 法律风险）。
-		//   ⇒ ⭐ 我们**不再**拿它当百分比分母（真机读到 50 ⇒ 曾被当成 5000 RPM，导致 40% vs 官方 33% ❌）。
-		//   下面仍把原始字节打出来，⭐ 供核对"手动设定值到底是多少" ✅。
+		//  （接手）：功能号 21 的读语义已由原厂包确认 ——
+		//    不是"最大转速"，而是手动转速设定值：原厂读回它只用于回显/定位手动转速滑块，
+		//   值就是上次写下去的 `x100 RPM` （ 只取事实，不贴其代码 —— 法律风险）。
+		//   ⇒ 程序不再拿它当百分比分母（真机读到 50 ⇒ 曾被当成 5000 RPM，导致 40% vs 官方 33% ）。
+		//   下面仍把原始字节打出来，供核对"手动设定值到底是多少"。
 		AppendFanManualSpeedSetpoint(sb, wmi);
 		try
 		{
@@ -1007,7 +993,7 @@ internal static class DiagnosticBaolongdaInfo
 		}
 		AppendOne(sb, wmi, BaolongdaWmi.Function.CpuThermometer, "22", "CPU 温度");
 		AppendOne(sb, wmi, BaolongdaWmi.Function.CpuPower, "23", "功耗墙自定义开关");
-		// ⭐ 结论清单（⭐ 复用快照的那份 —— ⛔ 不另写一套判据 ✅）
+		//  结论清单（ 复用快照的那份 —— 不另写一套判据 ）
 		sb.AppendLine();
 		sb.AppendLine("── ③b 结论清单（⭐ 哪些功能号通 ✅）──");
 		try
@@ -1027,8 +1013,8 @@ internal static class DiagnosticBaolongdaInfo
 	}
 
 	/// <summary>
-	/// ⭐ 取一个可用的 `BaolongdaWmi`：⭐ 优先用**后端已经打开的那个** ✅（⛔ 不新建连接）。
-	/// <para>⚠️ 拿不到就返回 <c>null</c> ⇒ ⭐ 本节如实写"没有接口" ✅（⛔ 不假装 ✅）。</para>
+	///  取一个可用的 `BaolongdaWmi`：优先用后端已经打开的那个 （ 不新建连接）。
+	/// <para> 拿不到就返回 <c>null</c> ⇒ 本节如实写"没有接口" （ 不假装 ）。</para>
 	/// </summary>
 	private static BaolongdaWmi ResolveWmi()
 	{
@@ -1128,8 +1114,8 @@ internal static class DiagnosticBaolongdaInfo
 	}
 
 	/// <summary>
-	/// ⭐ 功能号 20（⭐ 2026-10-18 校正：**按通道**的手动接管开关）。
-	/// <para>⭐ 协议：写两字节 <c>[fanType, 0/1]</c> · 读 <c>[fanType]</c> ⇒ <c>OutData[5] = 0/1</c> ✅</para>
+	///  功能号 20（ 校正：按通道的手动接管开关）。
+	/// <para> 协议：写两字节 <c>[fanType, 0/1]</c> · 读 <c>[fanType]</c> ⇒ <c>OutData[5] = 0/1</c> </para>
 	/// </summary>
 	private static void AppendFanManualSwitch(StringBuilder sb, BaolongdaWmi wmi)
 	{
@@ -1156,7 +1142,7 @@ internal static class DiagnosticBaolongdaInfo
 		sb.AppendLine("  功能号 " + "20".PadLeft(2) + " · " + "风扇手动开关(按通道)".PadRight(18) + " · " + verdict);
 	}
 
-	/// <summary>⭐ 功能号 21（⭐ 按通道的手动目标转速：读 <c>[fanType]</c> ⇒ <c>OutData[5] = x100 RPM</c>）。</summary>
+	/// <summary> 功能号 21（ 按通道的手动目标转速：读 <c>[fanType]</c> ⇒ <c>OutData[5] = x100 RPM</c>）。</summary>
 	private static void AppendFanManualSpeedSetpoint(StringBuilder sb, BaolongdaWmi wmi)
 	{
 		string verdict;
@@ -1182,7 +1168,7 @@ internal static class DiagnosticBaolongdaInfo
 		sb.AppendLine("  功能号 " + "21".PadLeft(2) + " · " + "风扇手动转速设定值".PadRight(18) + " · " + verdict);
 	}
 
-	// ── ⑤ 风扇 / EC 实况（⭐ 本机：30 系风扇状态进诊断包 · 全程只读 ✅）──
+	//  ⑤ 风扇 / EC 实况（ 当前设备：30 系风扇状态进诊断包 · 全程只读 ）
 	private static void AppendFanEcState(StringBuilder sb)
 	{
 		sb.AppendLine();
@@ -1274,7 +1260,7 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	/// <summary>⭐ 诊断用只读 EC：先 ACPI-EC、再 LPC；⭐ 失败如实给原因（⛔ 不写任何字节）✅</summary>
+	/// <summary> 诊断用只读 EC：先 ACPI-EC、再 LPC；失败如实给原因（ 不写任何字节）</summary>
 	private static void AppendEcValue(StringBuilder sb, int address, string label, Func<int, string> interpret)
 	{
 		bool ok = TryReadEcForDiag(address, out int value, out string source);
@@ -1311,7 +1297,7 @@ internal static class DiagnosticBaolongdaInfo
 		}
 	}
 
-	// ── ⑤ HID 事件如实说明（⭐ 我们没有实现 ✅ ⛔ 不假装 ✅）──
+	//  ⑤ HID 事件如实说明（ 程序没有实现 不假装 ）
 	private static void AppendHidNote(StringBuilder sb)
 	{
 		sb.AppendLine();

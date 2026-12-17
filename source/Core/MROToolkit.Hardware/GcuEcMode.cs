@@ -22,7 +22,7 @@ public static class GcuEcMode
     private static bool GcuServiceInstalled => Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUBridge")
         || Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUService");
 
-    /// <summary>本机是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
+    /// <summary>当前设备是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
     private static bool MachineNeedsNoGcu()
     {
         try
@@ -55,7 +55,7 @@ public static class GcuEcMode
     private static bool ImplicitDirect =>
         !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
 
-    /// <summary>EC 控制模式是否生效：运行时已进入 EC、用户明确选择 EC，或没装 GCU 时默认 EC。</summary>
+    /// <summary>EC 控制模式是否生效：运行时已进入 EC、显式选择 EC，或没装 GCU 时默认 EC。</summary>
     internal static bool UsesDirectControlByDefault(MachineIdentity identity) => identity.Tongfang1020Family;
 
     public static bool IsEcMode => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
@@ -161,7 +161,7 @@ public static class GcuEcMode
         {
             if (ecMode)
             {
-                // 先停 GCU 服务端，避免它继续覆盖 EC；⭐ 停完必须核实，停不掉要如实说明。
+                // 先停 GCU 服务端，避免它继续覆盖 EC；停完必须核实，停不掉要如实说明。
                 MarkActive();
                 MROToolkit.AppConfig.Remove("gcu_ec_experiment");
                 MROToolkit.AppConfig.Set(DirectKey, 1);
@@ -208,8 +208,8 @@ public static class GcuEcMode
     }
 
     /// <summary>
-    /// 停 GCU 服务/进程并**核实**：sc 停服务（服务名可能不存在，返回码记进日志）→ taskkill 补刀 → 复查进程。
-    /// <para>⛔ 不再像旧实现那样"发完命令就当成功"：GCU 是手动启动的服务，会被别的程序按需拉起。</para>
+    /// 停 GCU 服务/进程并核实：sc 停服务（服务名可能不存在，返回码记进日志）→ taskkill 补刀 → 复查进程。
+    /// <para> 不再像旧实现那样"发完命令就当成功"：GCU 是手动启动的服务，会被别的程序按需拉起。</para>
     /// </summary>
     internal static (bool Ok, string Detail) StopGcuNow()
     {

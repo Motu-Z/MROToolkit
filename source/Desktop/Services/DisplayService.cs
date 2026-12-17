@@ -10,11 +10,11 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐ 显示/屏幕域（刷新率、亮度、校色、色彩增强；两窗共享）✅
-/// <para>⭐ 解决的原问题：<c>WideDisplay()</c>/<c>WideSetRefresh()</c>/<c>WideSetBrightness()</c>
-/// /<c>WideCalibration()</c>/<c>WideDisplayEffect()</c> 把“后端下发 + AppConfig 落盘 + 控件状态”
+///  显示/屏幕域（刷新率、亮度、校色、色彩增强；两窗共享）
+/// <para> 解决的原问题：<c>WideDisplay</c>/<c>WideSetRefresh</c>/<c>WideSetBrightness</c>
+/// /<c>WideCalibration</c>/<c>WideDisplayEffect</c> 把“后端下发 + AppConfig 落盘 + 控件状态”
 /// 混在一起，迷你窗只能间接调用。</para>
-/// <para>⚠️ 迁移点（本骨架刻意不做）：MiniLED/FHD/HDR 的**切换**仍留在窗口 —— FHD 会弹
+/// <para> 迁移点（本骨架刻意不做）：MiniLED/FHD/HDR 的切换仍留在窗口 —— FHD 会弹
 /// “需要重启”的确认框、MiniLED 切换后要刷新整页；先只暴露只读状态，避免把 UI 决策搬进服务。</para>
 /// </summary>
 internal interface IDisplayService
@@ -56,16 +56,16 @@ internal interface IDisplayService
     Task<ServiceResult> ApplyDisplayEffectAsync(bool on, string? mode);
 
     /// <summary>
-    /// 切换色彩增强档位：档位**总是先落盘**（下发失败也不丢用户选择），
+    /// 切换色彩增强档位：档位总是先落盘（下发失败也不丢用户选择），
     /// <paramref name="applyNow" /> 为 true 时再下发硬件。
-    /// <para>⚠️ 空档位一律视为无效（不再下发空 profile），与旧窗口“空串仍下发”的行为不同。</para>
+    /// <para> 空档位一律视为无效（不再下发空 profile），与旧窗口“空串仍下发”的行为不同。</para>
     /// </summary>
     Task<ServiceResult> SetDisplayEffectModeAsync(string mode, bool applyNow);
 
-    /// <summary>只记住用户选择的档位（⛔ 不下发硬件；开关关闭时由窗口直接调用或经上面方法内部调用）。</summary>
+    /// <summary>只记住用户选择的档位（ 不下发硬件；开关关闭时由窗口直接调用或经上面方法内部调用）。</summary>
     ServiceResult RememberDisplayEffectMode(string mode);
 
-    // ── 显示能力位（门控求值 + 影子日志都在服务层；界面只问结果）──
+    //  显示能力位（门控求值 + 影子日志都在服务层；界面只问结果）
 
     /// <summary>色彩增强是否可用（本地 Win32 gamma/矩阵通道，与后端无关）。</summary>
     bool ResolveColorEnhancementSupport(bool legacySupport);

@@ -12,11 +12,11 @@ public static class ScreenControl
 {
 	public const int MAX_REFRESH = 1000;
 
-	/// <summary>⭐ 2026-10-15：**我们最近一次真正下发刷新率**的时间戳（<see cref="Environment.TickCount64"/>）。
-	/// 用途：区分"档位变化是我们做的"还是"外部改的"。实证场景 —— 手选 100Hz 后 `System Suspend → Resume`，
-	/// 我们的门控关着（日志 `AutoSetting … changed=False`），但档位被 GCU 固件的 `GPU_DC_HZ` 顶回 180Hz；
-	/// <see cref="MROToolkit.SettingsForm"/> 的周期回读据此判断"外部改动"并弹提示（用户要求「加个提示」）。
-	/// 只有**真的下发**（<c>SetRefreshRate</c> 被调用）才写，读/未变更不写。</summary>
+	/// <summary>：程序最近一次真正下发刷新率的时间戳（<see cref="Environment.TickCount64"/>）。
+	/// 用途：区分"档位变化是程序做的"还是"外部改的"。实证场景 —— 手选 100Hz 后 `System Suspend → Resume`，
+	/// 程序的门控关着（日志 `AutoSetting … changed=False`），但档位被 GCU 固件的 `GPU_DC_HZ` 顶回 180Hz；
+	/// <see cref="MROToolkit.SettingsForm"/> 的周期回读据此判断"外部改动"并弹提示（要求「加个提示」）。
+	/// 只有真的下发（<c>SetRefreshRate</c> 被调用）才写，读/未变更不写。</summary>
 	public static long LastApplyTick;
 
 	public static int MIN_RATE = AppConfig.Get("min_rate", 60);
@@ -32,11 +32,12 @@ public static class ScreenControl
 		return ScreenNative.GetMaxRefreshRate(laptopScreen);
 	}
 
-	/// <summary>⭐ 2026-10-15（用户判据修正）：「**离电都是 60**，最大帧率可能不一样」——
-	/// 所以离电目标**恒为 <see cref="MIN_RATE"/>（默认 60，可由 config 的 <c>min_rate</c> 覆盖）**，
-	/// 会因屏幕不同而变化的是**最高档**（那是 <see cref="GetMaxRate"/>，取自 <c>max_rate</c> 配置或
-	/// <see cref="ScreenNative.GetMaxRefreshRate"/> 的**面板实测值**，本来就没有写死）。
-	/// <para>⚠️ 曾短暂改成"按面板可用档推导离电档"，已按用户判据回退 —— 不要再改回去。</para></summary>
+	/// <summary>
+	/// 离电目标恒为 <see cref="MIN_RATE"/>（默认 60，可由 config 的 <c>min_rate</c> 覆盖），
+	/// 会因屏幕不同而变化的是最高档（那是 <see cref="GetMaxRate"/>，取自 <c>max_rate</c> 配置或
+	/// <see cref="ScreenNative.GetMaxRefreshRate"/> 的面板实测值，本来就没有写死）。
+	/// 不根据面板可用档反推离电目标。
+	/// </summary>
 	public static bool AutoScreen(bool force = false)
 	{
 		if (force || AppConfig.Is("screen_auto"))
@@ -93,7 +94,7 @@ public static class ScreenControl
 		{
 			int rc = ScreenNative.SetRefreshRate(laptopScreen, frequency);
 			ok = ScreenNative.IsDisplayChangeSuccess(rc);
-			// ⭐ 2026-10-15：记下"我们下发的时刻" —— SettingsForm 的周期回读用它区分"外部改档"（见字段注释）。
+			// 记下"程序下发的时刻" —— SettingsForm 的周期回读用它区分"外部改档"（见字段注释）。
 			LastApplyTick = Environment.TickCount64;
 		}
 		InitScreen();
@@ -101,14 +102,12 @@ public static class ScreenControl
 	}
 
 	/// <summary>
-	/// 2026-10-09（"双屏同开一次后刷新率永久不正确"根因修复 · 纠正侧）。
-	/// 本机原话：「好像是只要两个屏幕同时开过一次，后面刷新率就识别不到正确的了」
-	/// ⇒ 脏值一旦落盘就被**永久沿用**（单屏 ↔ 单屏切换不会再触发写，所以不会自愈）。
-	/// 本方法在**启动**与**显示配置变化**两个时本机动核对 config 里已落盘的三个值：
+	/// 双屏切换可能把外接屏刷新率写入配置；单屏切换后不会重新触发写入，
+	/// 旧值会被持续沿用。本方法在启动和显示配置变化时核对配置中的三个刷新率值：
 	///   · `screen_max` / `max_frequency` 比"当前 eDP 内屏实测 max"还大 ⇒ 物理不可能，纠正回实测值；
 	///   · `frequency` 比实测 max 还大 ⇒ 来自别的屏，纠正回当前内屏的真实刷新率。
-	/// ⚠️ **只有在能确定 eDP 内屏**（<see cref="F:ScreenNative.InternalScreenConfidence.Embedded" />）时才纠正；
-	/// 不确定则**一动不动**，只写一条可诊断日志（不写空、不写 0、不放宽任何策略）。
+	///  只有在能确定 eDP 内屏（<see cref="F:ScreenNative.InternalScreenConfidence.Embedded" />）时才纠正；
+	/// 不确定则一动不动，只写一条可诊断日志（不写空、不写 0、不放宽任何策略）。
 	/// </summary>
 	internal static bool ReconcileScreenMetrics(string reason)
 	{
@@ -163,7 +162,7 @@ public static class ScreenControl
 
 	public static void InitScreen()
 	{
-		// 2026-10-09（写入侧硬判据）：取屏结果同时带回可信度 —— 只有 eDP 内屏（Embedded）才允许把实测值落盘。
+		// （写入侧硬判据）：取屏结果同时带回可信度 —— 只有 eDP 内屏（Embedded）才允许把实测值落盘。
 		string laptopScreen = ScreenNative.FindLaptopScreen(out ScreenNative.InternalScreenConfidence screenConfidence, out _, log: false);
 		bool flag = screenConfidence == ScreenNative.InternalScreenConfidence.Embedded;
 		// 先核对已落盘的旧值（纠正"双屏同开一次"留下的脏值），再做下面的写入。
@@ -186,7 +185,7 @@ public static class ScreenControl
 			}
 		}
 		bool screenEnabled = frequency >= 0;
-		// 2026-10-09（写入侧硬判据）：frequency 同样只在屏幕确认为 eDP 内屏时落盘；否则保持原值不写。
+		// （写入侧硬判据）：frequency 同样只在屏幕确认为 eDP 内屏时落盘；否则保持原值不写。
 		if (flag && frequency >= 0)
 		{
 			AppConfig.Set("frequency", frequency);

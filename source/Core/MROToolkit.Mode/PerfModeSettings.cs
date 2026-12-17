@@ -12,7 +12,7 @@ public sealed record PerfModeSettings
 	public int? Pl4 { get; init; }
 
 	public int? GpuTgp { get; init; }
-	// （显卡功耗上限 · 本机字段）： 宝龙达没有 GCU 的 GpuConfigurableTGPTarget
+	// （显卡功耗上限 · 当前设备字段）：宝龙达没有 GCU 的 GpuConfigurableTGPTarget
 	public int? GpuPowerLimitW { get; init; }
 
 	public bool? GpuDynamicBoostOn { get; init; }
@@ -32,7 +32,7 @@ public sealed record PerfModeSettings
 	public bool? TccOn { get; init; }
 
 	public int? TccTarget { get; init; }
-	// <para> 显示/下发条件 = **本自定义档真的走 SMU**（PerfModeCapabilities.UsesSmuForCustomPower
+	// <para> 显示/下发条件 = 本自定义档真的走 SMU（PerfModeCapabilities.UsesSmuForCustomPower
 	public int? StapmTimeSeconds { get; init; }
 
 	// SMU 路径：慢速/快速各自独立（与 STAPM 拆开）

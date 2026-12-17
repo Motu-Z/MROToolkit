@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <!-- ⭐ 链接主工程**当前源码**里的 NvapiPStates（不是副本）：这样 interop 模式测的就是
+    <!--  链接主工程**当前源码**里的 NvapiPStates（不是副本）：这样 interop 模式测的就是
          LM 实际会执行的那份 Initialize/Unload + 手写结构体，换机型复测同样有效。 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Gpu\NvapiPStates.cs" Link="NvapiPStates.cs" />
   </ItemGroup>

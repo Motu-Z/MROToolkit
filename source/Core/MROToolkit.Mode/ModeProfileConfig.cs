@@ -5,21 +5,21 @@ namespace MROToolkit.Mode;
 /// <summary>
 /// 30 系「模式 × 配置」绑定：三个模式（办公 / 游戏 / 狂飙）各记一个固件配置号（ProfileIndex）。
 ///
-/// 协议证据（2026-10-04 GCU MQTT 抓包 + 官方控制台真机文件）：
+/// 协议证据（ GCU MQTT 协议记录 + 官方控制台真机文件）：
 ///   Fan/Control {"Action":"OPERATING_OFFICE_MODE","ProfileIndex":"3"}
 ///   Fan/Control {"Action":"OPERATING_GAMING_MODE","ProfileIndex":"2"}
 ///   Fan/Control {"Action":"OPERATING_TURBO_MODE","ProfileIndex":"2"}
 ///   官方 UserPofiles\MainOption.json 里对应
-///   OfficeProfileIndex / GamingProfileIndex / TurboProfileIndex（本机 3 / 2 / 2，与抓包逐条吻合）
+///   OfficeProfileIndex / GamingProfileIndex / TurboProfileIndex（当前设备 3 / 2 / 2，与协议记录逐条吻合）
 ///
 /// LM 原先只在「自定义模式」下发 ProfileIndex，办公/游戏/狂飙恒发 0；
 /// 本类补上"每个模式各自记住并下发自己的配置号"。
 /// 仅 30 系启用（GcuVariant=="30" 或显卡代际 Gen30），见 <see cref="MROToolkit.Hardware.MechrevoHw.SupportsModeProfileConfig"/>。
 ///
-/// 编号约定 —— 本类一律用 **LM 视觉模式号**（与 UI / SwitchPerformanceModeAsync 同号）：
+/// 编号约定 —— 本类一律用 LM 视觉模式号（与 UI / SwitchPerformanceModeAsync 同号）：
 ///   0 = 平衡/游戏(Gaming) / 1 = 狂暴/狂飙(Turbo) / 2 = 静音/办公(Office) / 3 = 自定义
 ///
-/// ⚠️ 不要与控制台 OperatingMode / MQTT 动作编号混用，那是另一套：
+///  不要与控制台 OperatingMode / MQTT 动作编号混用，那是另一套：
 ///   0 = 办公(Office) / 1 = 游戏(Gaming) / 2 = 狂飙(Turbo) / 3 = 自定义
 ///   二者换算：PowerModeMapping.FromVisualMode（0->1, 1->2, 2->0）
 /// 也不要与 ProfileName 的 Mode{N} 混用（1=游戏 / 2=办公 / 3=狂飙）。
@@ -43,7 +43,7 @@ internal static class ModeProfileConfig
 		}
 	}
 
-	/// <summary>该**视觉模式**是否适用「模式 × 配置」绑定（排除自定义模式 3）。</summary>
+	/// <summary>该视觉模式是否适用「模式 × 配置」绑定（排除自定义模式 3）。</summary>
 	internal static bool IsBindable(int visualMode)
 	{
 		return visualMode == 0 || visualMode == 1 || visualMode == 2;
@@ -161,7 +161,7 @@ internal static class ModeProfileConfig
 	}
 
 	/// <summary>
-	/// 2026-10-05: per-config custom name, stored locally by LM.
+	/// per-config custom name, stored locally by LM.
 	/// The GCU has no name for *preset* profiles (SET_CUSTOM_PROFILE_OSD_STRING does not
 	/// persist one -- verified by capture: the official console's own names never reach
 	/// MQTT, the profile JSON, the registry or the package data), so LM keeps its own.

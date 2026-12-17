@@ -11,7 +11,7 @@ internal static class HidStreamerEffects
 {
     /// <summary>
     /// 界面选项编号转本地模式。
-    /// <para>⛔ 不再提供 100+ 那套附加选项：它们全部映射到基础列表已有的 0..9，
+    /// <para> 不再提供 100+ 那套附加选项：它们全部映射到基础列表已有的 0..9，
     /// 属于同一效果的别名，列表里放着只会让人觉得"换了没反应"。编号翻译保留，兼容旧存档。</para>
     /// </summary>
     internal static int ToLocalModeFromSelection(int effect)
@@ -109,7 +109,7 @@ internal static class HidStreamerEffects
         };
     }
 
-    /// <summary>速度档 1..10 → 固件 4 档（1..4）；抓包实测 sp = 9 - 2×档位。</summary>
+    /// <summary>速度档 1..10 → 固件 4 档（1..4）；运行实测 sp = 9 - 2×档位。</summary>
     internal static int SpeedLevel(int speed) => Math.Clamp((Math.Clamp(speed, 1, 10) + 2) / 3, 1, 4);
 
     internal static byte SpeedByte(int speed) => (byte)(9 - 2 * SpeedLevel(speed));
@@ -120,7 +120,7 @@ internal static class HidStreamerEffects
         return level == 4 ? 10 : level * 3 - 1;
     }
 
-    /// <summary>亮度 0..100 → 固件 0..50（抓包最大 50）。</summary>
+    /// <summary>亮度 0..100 → 固件 0..50（协议记录最大 50）。</summary>
     internal static byte BrightnessByte(int brightness) => (byte)((Math.Clamp(brightness, 0, 100) + 1) / 2);
 
     internal static int BrightnessFromByte(int brightnessByte) => Math.Clamp(Math.Clamp(brightnessByte, 0, 50) * 2, 0, 100);

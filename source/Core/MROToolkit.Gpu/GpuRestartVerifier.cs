@@ -15,7 +15,7 @@ internal static class GpuRestartVerifier
 	internal const string TargetKey = "gpu_restart_target";
 
 	/// <summary>
-	/// 2026-10-05：当 NVRAM 的待生效显示路由**等于**当前实际路由时，说明没有真正待生效的变更
+	/// 当 NVRAM 的待生效显示路由等于当前实际路由时，说明没有真正待生效的变更
 	/// （典型场景：切过去又切回来、或已生效但配置里的 pending 标记尚未清），
 	/// 此时不应再显示「重启以应用」与棕色高亮。
 	/// 与 PendingTarget 里「不同则以 NVRAM 为准」互为补充。
@@ -42,12 +42,12 @@ internal static class GpuRestartVerifier
 			{
 				return -1;
 			}
-			// 2026-10-05：NVRAM 待生效路由 == 实际路由 -> 没有真正待生效的变更
+			// NVRAM 待生效路由 == 实际路由 -> 没有真正待生效的变更
 			if (PendingAlreadySatisfied())
 			{
 				return -1;
 			}
-			// 2026-10-05：外部命令（不经 LM）也会写 NVRAM 的待生效显示路由。
+			// 外部命令（不经 LM）也会写 NVRAM 的待生效显示路由。
 			// 若 NVRAM 的待生效路由与当前实际路由不同，则以 NVRAM 为准 ——
 			// 否则界面会把「重启以应用」的目标显示错（实测 target 残留 2=独显，
 			// 而 NVRAM 实际待生效是 2(IgpuOnly)=核显模式）。
@@ -97,7 +97,7 @@ internal static class GpuRestartVerifier
 		{
 			return false;
 		}
-		// 2026-10-05：NVRAM 待生效路由 == 实际路由 -> 视为没有待生效（修掉"切过去又切回来"的残留）
+		// NVRAM 待生效路由 == 实际路由 -> 视为没有待生效（修掉"切过去又切回来"的残留）
 		if (PendingAlreadySatisfied())
 		{
 			return false;
@@ -209,8 +209,8 @@ internal static class GpuRestartVerifier
 			{
 				Logger.WriteInfo(logMessage);
 			}
-			// 2026-10-06 D-1「试过就记住」：如果这次待重启是用户点「核显模式」发起的，
-			// 就把**这次实际路由回读**的结论记进 config（成功=以后一直显示 / 失败=不再猜、隐藏）。
+			//  D-1「试过就记住」：如果这次待重启是用户点「核显模式」发起的，
+			// 就把这次实际路由回读的结论记进 config（成功=以后一直显示 / 失败=不再猜、隐藏）。
 			// 只在有 igpu_attempt_pending 标记时生效（见 Gpu\IgpuOnlyAttempt.cs），本行不改变任何既有判定。
 			IgpuOnlyAttempt.RecordBootVerdict(target, gpuRestartVerdict);
 			string text = gpuRestartVerdict switch

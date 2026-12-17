@@ -5,10 +5,10 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐ 托盘菜单配置（目录 / 读取 / 保存；两窗共享）✅
-/// <para>⭐ 解决的原问题：<see cref="TrayMenuConfig" /> 与 <c>SettingsWindow.BuildTrayMenuOptions()</c>
+///  托盘菜单配置（目录 / 读取 / 保存；两窗共享）
+/// <para> 解决的原问题：<see cref="TrayMenuConfig" /> 与 <c>SettingsWindow.BuildTrayMenuOptions</c>
 /// （221-245 行）各直接读写 config；磁贴/迷你窗若也要改托盘菜单会再复制一份。</para>
-/// <para>⚠️ 迁移点：托盘菜单的**运行时状态**（<c>TrayMenuState</c>、重建菜单）仍在
+/// <para> 迁移点：托盘菜单的运行时状态（<c>TrayMenuState</c>、重建菜单）仍在
 /// <c>TrayIconService</c>；本服务只服务“配置项”，不碰 WinForms <c>ContextMenuStrip</c>。</para>
 /// </summary>
 internal interface ITrayMenuService

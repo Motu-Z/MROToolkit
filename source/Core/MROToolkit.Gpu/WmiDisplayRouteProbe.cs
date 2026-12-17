@@ -6,16 +6,16 @@ using System.Management;
 namespace MROToolkit.Gpu;
 
 /// <summary>
-/// ⭐ 阶段 2 第 4 条：把「活动显示通路是否落在独显输出」读成纯数据
+///  阶段 2 第 4 条：把「活动显示通路是否落在独显输出」读成纯数据
 /// （<see cref="DisplayRouteSnapshot" />），判断交给可离线断言的
 /// <see cref="GpuScenarioGuard" />。
 ///
-/// <para>⚠️ 判据**逐字**照搬用户自己那套已验证脚本
+/// <para> 判据逐字照搬用户自己那套已验证脚本
 /// <c>tools\dgpu-silence\Invoke-GpuHotSwitch.ps1:143-157</c> 的 <c>Get-DesktopDrivers</c>：
 /// <c>Win32_VideoController</c> 中 <c>CurrentHorizontalResolution &gt; 0</c> 的才算"在驱动桌面"，
 /// 是不是 NVIDIA 看 <c>Name</c> / <c>PNPDeviceID</c>(<c>VEN_10DE</c>)。</para>
-/// <para>⛔ 只读查询：不发任何 EC/GCU 命令、⛔ 不写注册表、⛔ 不改显示拓扑。
-/// ⚠️ WMI 是慢路径（可能几百毫秒）⇒ <see cref="ProbeAsync" /> 把查询放到线程池并带超时。</para>
+/// <para> 只读查询：不发任何 EC/GCU 命令、不写注册表、不改显示拓扑。
+///  WMI 是慢路径（可能几百毫秒）⇒ <see cref="ProbeAsync" /> 把查询放到线程池并带超时。</para>
 /// </summary>
 internal static class WmiDisplayRouteProbe
 {
@@ -78,7 +78,7 @@ internal static class WmiDisplayRouteProbe
 		return new DisplayRouteSnapshot(adapters);
 	}
 
-	/// <summary>给日志用的一句话（⛔ 不含适配器名/设备实例 ID 等可识别信息）。</summary>
+	/// <summary>给日志用的一句话（ 不含适配器名/设备实例 ID 等可识别信息）。</summary>
 	internal static string Describe(DisplayRouteSnapshot snapshot)
 	{
 		DisplayRouteKind kind = GpuScenarioGuard.ClassifyRoute(snapshot);

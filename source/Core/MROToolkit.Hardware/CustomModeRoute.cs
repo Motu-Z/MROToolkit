@@ -4,10 +4,10 @@ namespace MROToolkit.Hardware;
 
 /// <summary>
 /// 自定义档走哪条路：只看声明表 <c>customMode</c> 通道。
-/// <para>声明值：<c>none</c> = 本机没有自定义档；<c>ec</c> / <c>tongfang</c> / <c>firmware-slot</c> / <c>gcu</c> / <c>mqtt</c>
+/// <para>声明值：<c>none</c> = 当前设备没有自定义档；<c>ec</c> / <c>tongfang</c> / <c>firmware-slot</c> / <c>gcu</c> / <c>mqtt</c>
 /// = 自定义档由固件档位承担，交给原有 EC / GCU 路径；其余通道（<c>wmi-mailbox</c> / <c>wmi</c> / <c>smu</c> / <c>local</c> 等）
-/// = 自定义档由本机参数承担，没有固件档位。</para>
-/// <para>未声明 ⇒ 由调用方沿用同方通用判据。⚠️ 只读声明表，不写 EC、不写配置。</para>
+/// = 自定义档由当前设备参数承担，没有固件档位。</para>
+/// <para>未声明 ⇒ 由调用方沿用同方通用判据。只读声明表，不写 EC、不写配置。</para>
 /// </summary>
 internal static class CustomModeRoute
 {
@@ -45,7 +45,7 @@ internal static class CustomModeRoute
         }
     }
 
-    /// <summary>已声明且不是固件档位 ⇒ 自定义档由本机参数承担（没有固件档位）。</summary>
+    /// <summary>已声明且不是固件档位 ⇒ 自定义档由当前设备参数承担（没有固件档位）。</summary>
     internal static bool DeclaredLocalOnly
     {
         get

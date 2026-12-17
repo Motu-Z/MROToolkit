@@ -1,15 +1,15 @@
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-10（限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
-/// 一次**只读**探测的结果载体 —— 把限充相关的 EC 寄存器原始值打成一个包，日志/证据结构/诊断包共用同一份判据。
+/// （限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
+/// 一次只读探测的结果载体 —— 把限充相关的 EC 寄存器原始值打成一个包，日志/证据结构/诊断包共用同一份判据。
 ///
-/// ⚠️ 本类型只承载"读到了什么"，**不含任何写入语义**：构造它不会写 EC，字段为 <see cref="Unreadable"/> 表示
-/// 该地址读不到（通道打不开 / 机型差异 / 寄存器不存在）。⛔ 任何调用方都不得据此改变写入行为。
+///  本类型只承载"读到了什么"，不含任何写入语义：构造它不会写 EC，字段为 <see cref="Unreadable"/> 表示
+/// 该地址读不到（通道打不开 / 机型差异 / 寄存器不存在）。任何调用方都不得据此改变写入行为。
 /// </summary>
 internal readonly struct ChargeLimitEcProbe
 {
-	/// <summary>读不到该地址（-1）。⛔ 不等于 0，也不等于"未生效"。</summary>
+	/// <summary>读不到该地址（-1）。不等于 0，也不等于"未生效"。</summary>
 	internal const int Unreadable = -1;
 
 	internal ChargeLimitEcProbe(int upper, int lower, int gate, int effect, int storedLimit, int romId, bool channelOpened, string channelNote)
@@ -28,15 +28,15 @@ internal readonly struct ChargeLimitEcProbe
 	internal static readonly ChargeLimitEcProbe Empty = new(-1, -1, -1, -1, -1, -1, false, "未探测");
 
 	/// <summary>
-	/// 0x07B9 实时充电上限的**原始字节**（0 = 不限）。⚠️ bit7 是固件自己置的"限充已启用"标志
-	/// （⭐ 用户实测：上限 80 ⇒ 0xD0、上限 60 ⇒ 0xBC、不限充 ⇒ 0x00），**低 7 位才是百分数**。
-	/// ⛔ 本字段照实保留原始值（诊断/日志要能看到标志位），要百分数请用 <see cref="EcChargeLimit.PercentFor"/>。
+	/// 0x07B9 实时充电上限的原始字节（0 = 不限）。bit7 是固件自己置的"限充已启用"标志
+	/// 读值示例：上限 80% 对应 0xD0，上限 60% 对应 0xBC，不限充对应 0x00；低 7 位为百分数。
+	///  本字段照实保留原始值（诊断/日志要能看到标志位），要百分数请用 <see cref="EcChargeLimit.PercentFor"/>。
 	/// </summary>
 	internal int Upper { get; }
 
 	/// <summary>
-	/// 0x07D0 复充下限（**原始值**）。⚠️ 旧版 Leo-stro/mechrevo-charge-limit **不写**这个寄存器
-	/// （只写 0x07B9），下限由固件 store_limit() 自己推导；LM 自 2026-10-10 起也**只读不改**，
+	/// 0x07D0 复充下限（原始值）。旧版 Leo-stro/mechrevo-charge-limit 不写这个寄存器
+	/// （只写 0x07B9），下限由固件 store_limit 自己推导；LM 自 起也只读不改，
 	/// 读它是为了验证"固件推出来的下限是否仍 == 上限 − 5"。
 	/// </summary>
 	internal int Lower { get; }
@@ -80,8 +80,8 @@ internal readonly struct ChargeLimitEcProbe
 	}
 
 	/// <summary>
-	/// 一行式摘要（诊断包/日志用）。⭐ 0x07B9 照实打【原始字节】不掩码，并把 bit7（固件"限充已启用"
-	/// 标志）与低 7 位（真正的百分数）分别标出 —— ⛔ 不要把标志位藏掉。
+	/// 一行式摘要（诊断包/日志用）。0x07B9 照实打【原始字节】不掩码，并把 bit7（固件"限充已启用"
+	/// 标志）与低 7 位（真正的百分数）分别标出 —— 不要把标志位藏掉。
 	/// </summary>
 	internal string DescribeAll()
 	{

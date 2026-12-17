@@ -67,8 +67,8 @@ internal static class AcpiDisplaySwitch
     }
 
     /// <summary>
-    /// 分区控光下发（本地 EC/ACPI 通道）。成功即把选择记在本机 —— 这类开关没有回读通道，
-    /// 固件开机回默认值，只能靠本机记忆 + 开机重放（<c>DisplayToggleRestore</c>）。
+    /// 分区控光下发（本地 EC/ACPI 通道）。成功即把选择记在当前设备 —— 这类开关没有回读通道，
+    /// 固件开机回默认值，只能靠当前设备记忆 + 开机重放（<c>DisplayToggleRestore</c>）。
     /// </summary>
     internal static bool TrySetLocalDimming(bool on, bool rememberIntent = true)
     {
@@ -80,7 +80,7 @@ internal static class AcpiDisplaySwitch
         return ok;
     }
 
-    /// <summary>LCD Overdrive 下发（同分区控光：成功即记本机意图，供开机重放）。</summary>
+    /// <summary>LCD Overdrive 下发（同分区控光：成功即记当前设备意图，供开机重放）。</summary>
     internal static bool TrySetLcdOverdrive(bool on, bool rememberIntent = true)
     {
         bool ok = TryInvoke(on ? LcdOverdriveOn : LcdOverdriveOff, "LcdOverdrive=" + on);

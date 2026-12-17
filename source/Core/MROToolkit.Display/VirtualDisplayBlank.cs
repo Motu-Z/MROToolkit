@@ -9,7 +9,7 @@ using MROToolkit.Properties;
 namespace MROToolkit.Display;
 
 /// <summary>
-/// 「息屏（不睡眠）」执行体 —— 2026-10-11 重构：删除旧的 SC_MONITORPOWER / WMI 背光 0% 方案，
+/// 「息屏（不睡眠）」执行体 —— 重构：删除旧的 SC_MONITORPOWER / WMI 背光 0% 方案，
 /// 改为 NullSignal 同款「虚拟显示器」方案（usbmmidd_v2 虚拟显示器驱动，第三方驱动版权归 Amyuni Technologies Inc.）：
 ///   ① 挂载虚拟显示器（未安装则 deviceinstaller64 install 首次注入；已装则直接 enableidd 1 激活）
 ///   ② displayswitch.exe /external 强切视频信号到虚拟屏 ⇒ 物理屏熄灭、系统保持运行（不睡眠）
@@ -19,9 +19,9 @@ namespace MROToolkit.Display;
 /// （事件 506 原因=SC_MONITORPOWER，软件层绕不开 BIOS 把息屏与睡眠绑定的限制）；虚拟显示器方案
 /// 从信号层面切走视频输出，物理屏熄灭但系统完全保持运行，不受待机绑定影响。
 /// 参考：https://github.com/IYATT-yx/NullSignal（息屏原理与流程，MIT）。
-/// ⛔ 本类不碰电源计划、不写注册表/EC/NVRAM；不持 ES_DISPLAY_REQUIRED（语义=保持显示器亮，与息屏相冲）。
+///  本类不碰电源计划、不写注册表/EC/NVRAM；不持 ES_DISPLAY_REQUIRED（语义=保持显示器亮，与息屏相冲）。
 /// 黑屏序列在后台线程执行；驱动组件（usbmmidd_v2 目录）随安装包分发到程序目录。
-/// 2026-10-12（实测现象「我发现虚拟屏幕没有关掉,我开了息屏恢复以后」）：生命周期加固 —— 恢复 /
+/// 生命周期加固 —— 恢复 /
 /// 退出 / 启动四路都走 <see cref="TeardownVirtualDisplay" />，拆除判据改为设备侧状态，且重启时清一次残留。
 /// </summary>
 internal static class VirtualDisplayBlank
@@ -47,24 +47,24 @@ internal static class VirtualDisplayBlank
 	private static int _session;
 
 	/// <summary>
-	/// 2026-10-12（「息屏恢复后虚拟屏没被拆掉」修复）：本次息屏是否**已经把虚拟显示屏打开**。
-	/// ⚠️ 必须在调用 enableidd 1 **之前**置 true —— 置位晚于动作的话，恢复/强杀恰好落在中间时，
+	/// （「息屏恢复后虚拟屏没被拆掉」修复）：本次息屏是否已经把虚拟显示屏打开。
+	///  必须在调用 enableidd 1 之前置 true —— 置位晚于动作的话，恢复/强杀恰好落在中间时，
 	/// 拆除逻辑就不知道"屏可能已经开过"，虚拟屏会永久留在系统里。
 	/// 只有复检到 0 个虚拟屏之后才清回 false。
 	/// </summary>
 	private static bool _virtualDisplayOn;
 
 	/// <summary>
-	/// 2026-10-12（同上）：本次息屏是否**已经把显示拓扑切到外接/虚拟屏**。只有切过才切回，
-	/// ⛔ 避免在用户本来就接了真实外接屏时被启动清理/退出路径改掉多屏布局。
+	/// （同上）：本次息屏是否已经把显示拓扑切到外接/虚拟屏。只有切过才切回，
+	///  避免在用户本来就接了真实外接屏时被启动清理/退出路径改掉多屏布局。
 	/// </summary>
 	private static bool _topologySwitched;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-17（真机反馈「外接显示器情况下关闭息屏后内屏亮、外屏不亮」）：
-	///   ⭐ 息屏**前**记录当时的显示拓扑，恢复时**按它**切回 ⚠️
-	///   ⛔ 不再无条件 `displayswitch /internal` —— 那是「仅电脑屏幕」，
-	///      会**把所有外接屏关掉** ⇒ 有外接屏的用户恢复后外屏就黑了 ❌
+	///
+	///    息屏前记录当时的显示拓扑，恢复时按它切回
+	///    不再无条件 `displayswitch /internal` —— 那是「仅电脑屏幕」，
+	///      会把所有外接屏关掉 ⇒ 有外接屏的用户恢复后外屏就黑了
 	/// </summary>
 	private static DisplayNative.DISPLAYCONFIG_TOPOLOGY_ID _topologyBeforeBlank;
 
@@ -99,7 +99,7 @@ internal static class VirtualDisplayBlank
 
 	/// <summary>
 	/// 只读枚举显示适配器：lpDevice=null 表示枚举所有适配器；dwFlags=0 时返回适配器本身。
-	/// ⚠️ 参数刻意**不写可空注解**（本文件没有 #nullable 上下文，写 `string?` 只会多一条 CS8632），
+	///  参数刻意不写可空注解（本文件没有 #nullable 上下文，写 `string?` 只会多一条 CS8632），
 	/// 语义等价（只传 null）。
 	/// </summary>
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -149,7 +149,7 @@ internal static class VirtualDisplayBlank
 			}
 			_active = true;
 			session = ++_session;
-			// ⭐ 息屏前先记拓扑（必须在 displayswitch /external 之前）⇒ 恢复时按它切回 ✅
+			//  息屏前先记拓扑（必须在 displayswitch /external 之前）⇒ 恢复时按它切回
 			_topologyBeforeBlank = ReadCurrentTopology();
 		}
 		Task.Run(delegate
@@ -181,7 +181,7 @@ internal static class VirtualDisplayBlank
 
 	/// <summary>
 	/// 立即恢复（退出 / 会话结束 / 序列失败 / 崩溃兜底）。
-	/// 2026-10-12（残屏修复）：拆除判据从"<c>_active</c> 仍为 true"改成**设备侧状态**
+	/// （残屏修复）：拆除判据从"<c>_active</c> 仍为 true"改成设备侧状态
 	/// （<c>_virtualDisplayOn</c> / <c>_topologySwitched</c>）。旧实现里只要 <c>_active</c> 已被置 false
 	/// （序列的 finally、异常路径）这里就直接 return，虚拟屏永远留在系统里。
 	/// </summary>
@@ -270,10 +270,10 @@ internal static class VirtualDisplayBlank
 
 	/// <summary>
 	/// 启动时清一次残留（幂等、尽力而为、全程写日志）。
-	/// 2026-10-12（残屏修复）：崩溃或被强杀（部署脚本 <c>Process.Kill()</c>、任务管理器结束任务）时
+	/// （残屏修复）：崩溃或被强杀（部署脚本 <c>Process.Kill</c>、任务管理器结束任务）时
 	/// RestoreImmediate 根本不会执行，虚拟显示屏会一直留在系统里 —— 用户看到的就是"显示器 2 关不掉"。
-	/// 本方法只关本程序自己的 usbmmidd 虚拟屏：⛔ 不切显示拓扑（不动用户真实多屏布局）、
-	/// ⛔ 不卸载驱动、⛔ 不删设备节点、⛔ 不碰其它虚拟显示适配器。
+	/// 本方法只关本程序自己的 usbmmidd 虚拟屏：不切显示拓扑（不动用户真实多屏布局）、
+	///  不卸载驱动、不删设备节点、不碰其它虚拟显示适配器。
 	/// </summary>
 	internal static void CleanupResidualOnStartup()
 	{
@@ -307,8 +307,8 @@ internal static class VirtualDisplayBlank
 
 	/// <summary>
 	/// 拆除虚拟显示屏（可选切回内屏 + 关闭全部虚拟屏）。恢复 / 退出 / 启动清理共用这一个入口。
-	/// 幂等、尽力而为、⛔ 不静默失败：每步都写日志，复检仍有残留会写 ⚠️ 行并保留下次重试的机会。
-	/// ⛔ 只操作 usbmmidd 虚拟屏：不卸载驱动、不删设备节点、不碰其它显示适配器。
+	/// 幂等、尽力而为、不静默失败：每步都写日志，复检仍有残留会写 行并保留下次重试的机会。
+	///  只操作 usbmmidd 虚拟屏：不卸载驱动、不删设备节点、不碰其它显示适配器。
 	/// </summary>
 	private static void TeardownVirtualDisplay(string reason, bool restoreTopology)
 	{
@@ -320,7 +320,7 @@ internal static class VirtualDisplayBlank
 				bool topologyRestored = false;
 				if (topologyChanged)
 				{
-					// ⭐ 2026-10-17：按息屏前记录的拓扑恢复（⛔ 不再无条件 /internal —— 那会关掉外接屏）
+					// 按息屏前记录的拓扑恢复（ 不再无条件 /internal —— 那会关掉外接屏）
 					topologyRestored = RestoreTopology();
 					Thread.Sleep(PostRestoreDelayMs);
 				}
@@ -342,14 +342,14 @@ internal static class VirtualDisplayBlank
 				int after = CountVirtualDisplays();
 				if (after != 0)
 				{
-					// 2026-10-12（本机实测硬事实，也是用户「虚拟屏没关掉」的根因）：
-					// usbmmidd 自带的 `enableidd 0` **退出码 0 但什么都不做** —— 连call 4 次后设备仍是
+					//
+					// usbmmidd 自带的 `enableidd 0` 退出码 0 但什么都不做 —— 连call 4 次后设备仍是
 					// Started、4 个虚拟屏适配器一个没少（这就是为什么旧代码"恢复成功"的日志照写、屏照留）。
 					// deviceinstaller64.exe 本体就是 devcon（`help` 列的是 devcon 的命令表：
 					// disable/enable/status/find/remove/...），所以这里退回 `disable usbmmidd`：
-					// 只**禁用**设备 —— 虚拟屏适配器立刻全部消失（实测 4 → 0，显示器设备 OK → PHANTOM），
-					// 而**驱动保留**（设备节点还在，只是 Disabled）⇒ 下次息屏只多一条 `enable usbmmidd`，仍然快。
-					// ⛔ 不是卸载驱动（remove / dp_delete）、⛔ 不删设备节点、⛔ 不碰其它虚拟显示适配器。
+					// 只禁用设备 —— 虚拟屏适配器立刻全部消失（实测 4 → 0，显示器设备 OK → PHANTOM），
+					// 而驱动保留（设备节点还在，只是 Disabled）⇒ 下次息屏只多一条 `enable usbmmidd`，仍然快。
+					//  不是卸载驱动（remove / dp_delete）、不删设备节点、不碰其它虚拟显示适配器。
 					int disableExit = RunHidden(tool, "disable usbmmidd", driverDir);
 					Logger.WriteLine("VirtualDisplayBlank: 'enableidd 0' left " + after + " virtual display(s); fell back to 'disable usbmmidd' exit=" + disableExit + ".");
 					lastExit = disableExit;
@@ -387,8 +387,8 @@ internal static class VirtualDisplayBlank
 	}
 
 	/// <summary>
-	/// 只读枚举当前系统里的 usbmmidd 虚拟显示屏数量（EnumDisplayDevices，⛔ 不依赖 pnputil 的本地化输出，
-	/// ⛔ 不创建/不删除任何显示设备）。返回 -1 = 枚举失败（不确定；调用方按"可能有残留"处理）。
+	/// 只读枚举当前系统里的 usbmmidd 虚拟显示屏数量（EnumDisplayDevices，不依赖 pnputil 的本地化输出，
+	///  不创建/不删除任何显示设备）。返回 -1 = 枚举失败（不确定；调用方按"可能有残留"处理）。
 	/// 匹配判据同时看 DeviceID（实测 usbmmidd 适配器 = <c>usbmmidd</c>）与 DeviceString 兜底；
 	/// 其它虚拟显示适配器（如第三方 GameViewerIddDriver）不会命中。
 	/// </summary>
@@ -512,7 +512,7 @@ internal static class VirtualDisplayBlank
 	private static void EnableVirtualDisplay(string driverDir)
 	{
 		string tool = Path.Combine(driverDir, "deviceinstaller64.exe");
-		// 2026-10-12：拆除现在会把 IDD 设备**禁用**（`disable usbmmidd`，见 TeardownVirtualDisplay），
+		// 拆除现在会把 IDD 设备禁用（`disable usbmmidd`，见 TeardownVirtualDisplay），
 		// 所以激活前必须先确保设备是启用状态；已启用时这条命令幂等（devcon 会报 1 device(s) are enabled）。
 		int enableExit = RunHidden(tool, "enable usbmmidd", driverDir);
 		if (enableExit != 0) throw new InvalidOperationException("Virtual display enable failed, exit=" + enableExit);
@@ -546,8 +546,8 @@ internal static class VirtualDisplayBlank
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-17：按**息屏前记录的拓扑**恢复（映射到 displayswitch 的 4 个参数）。
-	/// ⛔ 旧实现无条件 `/internal`（仅电脑屏幕）⇒ 有外接屏的用户恢复后外屏全黑 ❌
+	/// 按息屏前记录的拓扑恢复（映射到 displayswitch 的 4 个参数）。
+	///  旧实现无条件 `/internal`（仅电脑屏幕）⇒ 有外接屏的用户恢复后外屏全黑
 	/// </summary>
 	private static bool RestoreTopology()
 	{
@@ -575,14 +575,14 @@ internal static class VirtualDisplayBlank
 		int exitCode = RunHidden(displayswitch, external ? "/external" : "/internal", null);
 		if (exitCode != 0)
 		{
-			// ⛔ 不静默失败：拓扑没切成功也要留证据（旧实现把退出码整个丢掉）。
+			//  不静默失败：拓扑没切成功也要留证据（旧实现把退出码整个丢掉）。
 			Logger.WriteLine("VirtualDisplayBlank: displayswitch " + (external ? "/external" : "/internal") + " exit=" + exitCode + ".");
 		}
 	}
 
 	/// <summary>
-	/// 隐藏执行外部工具并等它退出（⛔ 不弹窗、不留窗口）。返回退出码，-1 = 启动失败 / 超时（已 Kill）。
-	/// 2026-10-12（残屏修复）：旧实现是 <c>void</c> 且把退出码整个丢掉 —— enableidd 0 失败也当成功，
+	/// 隐藏执行外部工具并等它退出（ 不弹窗、不留窗口）。返回退出码，-1 = 启动失败 / 超时（已 Kill）。
+	/// （残屏修复）：旧实现是 <c>void</c> 且把退出码整个丢掉 —— enableidd 0 失败也当成功，
 	/// 于是"恢复成功"的日志照写、虚拟屏照留。现在失败一律写日志。
 	/// </summary>
 	private static int RunHidden(string fileName, string args, string workingDir)

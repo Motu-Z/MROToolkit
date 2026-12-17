@@ -6,7 +6,7 @@ namespace MROToolkit.Hardware;
 /// 同方 EC 布局的只读证据：<c>\\.\ACPIDriver</c> 能读到本家族寄存器的合理值。
 /// <para>与当前哪块显卡在跑无关 —— 核显模式、dGPU 被停用或摘出设备树时同样成立，
 /// 因此可以作为机型分流的正面判据，不依赖显卡枚举。</para>
-/// <para>⛔ 全程只读：不写 EC / 注册表 / NVRAM，不改任何状态。</para>
+/// <para> 全程只读：不写 EC / 注册表 / NVRAM，不改任何状态。</para>
 /// </summary>
 internal static class TongfangEcEvidence
 {
@@ -28,7 +28,7 @@ internal static class TongfangEcEvidence
 
 	private static readonly object Gate = new object();
 
-	/// <summary>本机 EC 布局是否呈同方特征。</summary>
+	/// <summary>当前设备 EC 布局是否呈同方特征。</summary>
 	internal static bool IsPresent
 	{
 		get
@@ -133,6 +133,13 @@ internal static class TongfangEcEvidence
 				hits++;
 			}
 			bool okProject = AcpiDriverEc.TryReadByte(ProjectIdRegister, out byte project);
+			if ((!okProject || project == 0x00 || project == 0xFF)
+				&& TongfangWmiEc.TryReadByte(ProjectIdRegister, out byte wmiProject))
+			{
+				project = wmiProject;
+				okProject = true;
+				Logger.WriteLineIfChanged("tongfang-ec-project-wmi", "同方 EC 项目号改用 WMI mailbox 回读：0x" + project.ToString("X2"));
+			}
 			bool projectPlausible = okProject && project != 0xFF && project != 0x00;
 			_projectId = okProject ? project : -1;
 			if (projectPlausible)

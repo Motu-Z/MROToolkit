@@ -13,8 +13,8 @@ param(
 if ($OutFile -and $OutFile.Length -gt 0) { Start-Transcript -Path $OutFile -Force | Out-Null }
 
 # cTGP probe. Read-only by default.
-# -Apply  : writes ONLY 0x744 = Offset, then restores the original value.
-#           add -Ctrl to also set bit2 (0x04) on 0x743 in a second step.
+# -Apply : writes ONLY 0x744 = Offset, then restores the original value.
+# add -Ctrl to also set bit2 (0x04) on 0x743 in a second step.
 # -Revert : restores the DB path (0x745=0xFF 0x743=0x07 0x744=0x00 0x746=0x19).
 
 $src2 = @"

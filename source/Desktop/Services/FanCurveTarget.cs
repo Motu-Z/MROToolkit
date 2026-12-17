@@ -60,7 +60,7 @@ internal static class FanCurveTarget
 	internal static bool RespectiveOn => Hw?.FanRespective == true;
 	internal static Task<bool> SetRespectiveAsync(bool on) => WpfBackend.Service?.SwitchFanRespective(on) ?? Task.FromResult(false);
 
-	/// <summary>该机是否有任何可用的曲线后端（固件/EC/本机闭环）。</summary>
+	/// <summary>该机是否有任何可用的曲线后端（固件/EC/当前设备闭环）。</summary>
 	internal static bool LegacyFanCurve => Hw is { } hw && (hw.IsIp3Mold
 		? hw.Ip3FanControlAvailable
 		: UsesSoftwareCurve || hw.IsGcuConnected || hw.UsesBaolongda || hw.WujieSmuApu || hw.IsNucUmiFamily

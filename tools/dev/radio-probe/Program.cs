@@ -1,8 +1,8 @@
-// 2026-10-17（WiFi/蓝牙本地开关 · 只读探针）：
-// ⭐ 目的：确认在我们的目标框架（net10.0-windows10.0.19041.0 · 未打包桌面程序 · 管理员）
-//    下，`Windows.Devices.Radios` 真的可用（⭐ 依据：40 系 GCU 参考实现里就是这套 ——
+//
+//  目的：确认在我们的目标框架（net10.0-windows10.0.19041.0 · 未打包桌面程序 · 管理员）
+//    下，`Windows.Devices.Radios` 真的可用（ 依据：40 系 GCU 参考实现里就是这套 ——
 //    `DeviceSwitchItem.cs` / `BLE.cs` 都 `using Windows.Devices.Radios;`）。
-// ⛔ 本探针**只读**：枚举 Radio、打印 Kind/State、请求访问权限，**绝不切换任何状态**。
+//  本探针**只读**：枚举 Radio、打印 Kind/State、请求访问权限，**绝不切换任何状态**。
 //
 // 跑法：dotnet run --project tools\dev\radio-probe
 

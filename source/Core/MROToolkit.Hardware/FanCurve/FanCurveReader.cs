@@ -154,7 +154,7 @@ namespace MROToolkit.Hardware
 						savedGpu.Select(v => (byte)Math.Clamp(v, 0, 100)).ToArray(),
 						null, null, false, null, null);
 				}
-				// 无界的曲线由本程序保存并下发，EC 里不放我们的曲线，所以没有存档时用默认曲线。
+				// 无界的曲线由本程序保存并下发，EC 里不放程序的曲线，所以没有存档时用默认曲线。
 				return new FanCurveLoadResult(wujieAxis, FanCurveDefaults.WujieCpuDutyBytes,
 					wujieGpuAxis, FanCurveDefaults.WujieGpuDutyBytes, null, null, false, null, null);
 			}

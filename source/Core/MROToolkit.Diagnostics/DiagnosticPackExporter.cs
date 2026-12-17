@@ -27,7 +27,7 @@ internal static class DiagnosticPackExporter
 
 	private static readonly UTF8Encoding Utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
 
-	/// <summary>2026-10-12 logfix2：日志文件的原始编码是 UTF-8 无 BOM，加进去的打码副本也保持一致。</summary>
+	/// <summary>：日志文件的原始编码是 UTF-8 无 BOM，加进去的打码副本也保持一致。</summary>
 	private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 	// <para> 机型取自 <c>HKLM\HARDWARE\DESCRIPTION\System\BIOS : SystemProductName</c>（纯只读）；
 	internal static string BuildFileName(string version, DateTime timestamp)
@@ -36,7 +36,7 @@ internal static class DiagnosticPackExporter
 		string suffix = (model.Length == 0) ? string.Empty : "-" + model;
 		return $"MROToolkit-诊断包-{version}-{timestamp:yyyyMMdd-HHmmss}{suffix}.zip";
 	}
-	// <summary> 把机型名变成安全的文件名片段（只读注册表， 不写任何东西）。</summary>
+	// <summary> 把机型名变成安全的文件名片段（只读注册表，不写任何东西）。</summary>
 	private static string ReadModelSlug()
 	{
 		string raw = string.Empty;
@@ -109,7 +109,7 @@ internal static class DiagnosticPackExporter
 			if (inputs.IncludeGcu)
 				list.InsertRange(0, BuildGcuInventoryManifest());
 			string text = inputs.SystemInfoText.TrimEnd() + Environment.NewLine + Environment.NewLine + "【打包清单】" + Environment.NewLine + string.Join(Environment.NewLine, list);
-			// 2026-10-09（诊断补采·第二批）：隐私打码**零命中自检** —— 判据与 tools\GCU抓包.ps1 的「打码自检」一致；
+			// （诊断补采·第二批）：隐私打码零命中自检 —— 判据与 tools\GCU协议记录.ps1 的「打码自检」一致；
 			// 只在本地生成时对 系统信息.txt 全文跑一遍，结果附在文末（不联网、不上传、不改变已采集内容）。
 			text = text + Environment.NewLine + Environment.NewLine + DiagnosticPrivacySelfCheck.Run(text);
 			WriteText(zip, entries, "系统信息.txt", text);
@@ -130,8 +130,8 @@ internal static class DiagnosticPackExporter
 	}
 
 	/// <summary>
-	/// 2026-10-09（诊断补采·第二批）：打包清单开头的「这次多了哪几样」—— 本机一眼能看到新增了什么；
-	/// ⚠️ 并写明「若某项不存在会明确标注」，免得本机以为漏采。只改文本，不改任何采集行为。
+	/// （诊断补采·第二批）：打包清单开头的「这次多了哪几样」—— 当前设备一眼能看到新增了什么；
+	///  并写明「若某项不存在会明确标注」，免得当前设备以为漏采。只改文本，不改任何采集行为。
 	/// </summary>
 	private static List<string> BuildGcuInventoryManifest()
 	{
@@ -151,9 +151,9 @@ internal static class DiagnosticPackExporter
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix2（实测现象「改log」）：让诊断包**自描述** —— 说明.txt 开头就写清
-	/// ① 打包时间 ② 本次**生效**的日志级别与来源 ③ 文件日志的容量/代数 ④ 日志文件进包前已打码。
-	/// 本机把包发出来时不用再回答「你日志级别开的什么」这类问题。
+	///  让诊断包自描述 —— 说明.txt 开头就写清
+	/// ① 打包时间 ② 本次生效的日志级别与来源 ③ 文件日志的容量/代数 ④ 日志文件进包前已打码。
+	/// 当前设备把包发出来时不用再回答「你日志级别开的什么」这类问题。
 	/// </summary>
 	internal static string BuildGuideHeader(string logLevel, string logLevelSource, DateTime? capturedAt)
 	{
@@ -176,7 +176,7 @@ internal static class DiagnosticPackExporter
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix2（实测现象「改log」）：这个快照文件现在必须**自描述** —— 写明生效级别与来源、
+	///  这个快照文件现在必须自描述 —— 写明生效级别与来源、
 	/// 环形缓冲的真实容量（不再是写死的 64 KB），并说明内容已在打包时打码。
 	/// </summary>
 	internal static string BuildRingBufferText(DiagnosticPackInputs inputs)
@@ -193,7 +193,7 @@ internal static class DiagnosticPackExporter
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix2（「改log」）：按行跑 <see cref="DiagnosticGcuEvidenceInfo.Mask" /> ——
+	///  （「改log」）：按行跑 <see cref="DiagnosticGcuEvidenceInfo.Mask" /> ——
 	/// 打码规则全是行内匹配，逐行等价于全文；且内存里始终只有一行，不会把 4 MiB 缓冲翻倍成几个大字符串。
 	/// </summary>
 	private static string MaskLogLines(string text, bool includeGcu)
@@ -353,11 +353,11 @@ private static void WriteText(ZipArchive zip, List<string> entries, string entry
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix2（实测现象「改log」）：日志文件进包前过一遍**与其它小节同一套**打码
+	///  日志文件进包前过一遍与其它小节同一套打码
 	/// （<see cref="DiagnosticGcuEvidenceInfo.Mask" />）。默认级别提到 all 之后包里会有大量运行日志，
 	/// 实测日志里确实带着用户目录路径与用户名（例如 "Config loaded from C:\Users\&lt;名&gt;\…"），
-	/// 而诊断包是要贴到公开 Issue 的。⚠️ 本机本机上的 log.txt 原文**不受影响**（只在打包这一份副本上打码）。
-	/// ⚠️ 逐行读、逐行写：内存里永远只有一行，不会把 8 MiB 文件整体读进内存。
+	/// 而诊断包是要贴到公开 Issue 的。当前设备当前设备上的 log.txt 原文不受影响（只在打包这一份副本上打码）。
+	///  逐行读、逐行写：内存里永远只有一行，不会把 8 MiB 文件整体读进内存。
 	/// </summary>
 	private static void CopyLogFile(ZipArchive zip, List<string> entries, DiagnosticPackFile file, long? copyBytes, bool includeGcu)
 	{

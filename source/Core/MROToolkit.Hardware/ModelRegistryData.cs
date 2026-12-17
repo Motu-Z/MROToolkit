@@ -450,7 +450,7 @@ public sealed class ModelRegistryData
 			{
 				foreach (KeyValuePair<string, ChannelBinding> item3 in readOnlyDictionary)
 				{
-					// 覆盖项要么是档案里已有的功能（改走别的通道），要么是显式写 none（本机型没有这个功能）。
+					// 覆盖项要么是档案里已有的功能（改走别的通道），要么是显式写 none（当前设备型没有这个功能）。
 					// 其余情况多半是功能名拼错，直接报错而不是悄悄多出一个没人读的键。
 					if (value4 != null && !value4.ContainsKey(item3.Key) && !item3.Value.IsNone && item3.Value.DeclaredAsString)
 					{
@@ -594,7 +594,7 @@ public sealed class ModelRegistryData
 	}
 
 	/// <summary>
-	/// 取本机该用哪份通道定义。
+	/// 取当前设备该用哪份通道定义。
 	/// <para>顺序：先排除宝龙达白名单与非同方产品线 → 按声明顺序找专门声明
 	/// → 同方家族且确实开放本地 EC 才回落到 <c>tongfang.ec.core</c> 通用默认 → 否则 null。</para>
 	/// </summary>

@@ -13,7 +13,7 @@
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingState.cs" Link="LightingState.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingIdleAction.cs" Link="LightingIdleAction.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\KeyboardLightingPlan.cs" Link="KeyboardLightingPlan.cs" />
-    <!-- 2026-10-19（运行时自校准）：纯数据/纯函数 ⇒ 可离线断言（不碰硬件） -->
+    <!-- 运行时自校准：纯数据与纯函数，可离线断言，不访问硬件。 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\KeyboardLightingCalibration.cs" Link="KeyboardLightingCalibration.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingChannelRouting.cs" Link="LightingChannelRouting.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\LightingIdleTimerPolicy.cs" Link="LightingIdleTimerPolicy.cs" />

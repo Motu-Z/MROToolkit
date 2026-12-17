@@ -123,7 +123,7 @@ internal static class ChargeGatePin
         ChargeGateKeepAlive.Start(percent);
     }
 
-    /// <summary>开关是否打开（默认 0 = 关闭，行为与改前一致）。</summary>
+    /// <summary>开关是否打开（默认 0 = 关闭，行为与原实现一致）。</summary>
     internal static bool Enabled
     {
         get

@@ -5,7 +5,7 @@ using MROToolkit.Desktop.Resources;
 
 namespace MROToolkit.Desktop.Services;
 
-/// <summary>电源/电池元数据快照（WPF 与迷你窗共用；⛔ 不含 UI 文案）。</summary>
+/// <summary>电源/电池元数据快照（WPF 与迷你窗共用；不含 UI 文案）。</summary>
 internal sealed record PowerStatusSnapshot(
     PowerInputSample? Input,
     decimal? BatteryRateWatts,
@@ -16,7 +16,7 @@ internal sealed record PowerStatusSnapshot(
     bool SourceKnown = true);
 
 /// <summary>
-/// ⭐ 电源/电池静态采样的唯一 WPF 服务入口（P0-3 的补充）。
+///  电源/电池静态采样的唯一 WPF 服务入口（ 的补充）。
 /// <para>旧 <c>HardwareControl</c> 的采样 API 仍属业务程序集；窗口不再直接散读静态字段。</para>
 /// </summary>
 internal static class PowerStatusService

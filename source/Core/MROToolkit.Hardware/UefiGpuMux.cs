@@ -150,7 +150,7 @@ internal static class UefiGpuMux
 
     /// <summary>
     /// 已确认为老双模模具：NVRAM 变量读到了，但 payload 小于 80 字节。
-    /// 读不到变量（权限/机型不支持）时返回 false —— ⛔ 不凭“读不到”去拦截任何写入。
+    /// 读不到变量（权限/机型不支持）时返回 false —— 不凭“读不到”去拦截任何写入。
     /// </summary>
     internal static bool IsLegacyDualModeConfirmed
     {

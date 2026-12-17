@@ -1,15 +1,15 @@
 ﻿# 宝龙达 WMI 键盘灯探针 v2（System.Management，与主程序 C# 同一套调用）
 #
 # 为什么改：v1 用 CIM 的 Invoke-CimMethod，本机 23:12 日志报
-#   「MiInterface ... 无效的对象」——方法名这次是对的（从"找不到方法"变成"无效的对象"），
-#   是 PowerShell 5.1 的 CIM 对 byte[] 参数封送不兼容。
-#   ✅ 主程序用的是 System.Management（ManagementObject.InvokeMethod）⇒ 探针改成同一套。
+# 「MiInterface ... 无效的对象」——方法名这次是对的（从"找不到方法"变成"无效的对象"），
+# 是 PowerShell 5.1 的 CIM 对 byte[] 参数封送不兼容。
+# 主程序用的是 System.Management（ManagementObject.InvokeMethod）⇒ 探针改成同一套。
 #
 # 用法（双击 bd-kbd-probe.cmd，或管理员 PowerShell 里跑；需管理员）：
-#   .\bd-kbd-probe.cmd                  # 快照 → 倒计时 10 s → 采样 30 s
-#   .\bd-kbd-probe.cmd -Countdown 5 -Watch 60
-#   .\bd-kbd-probe.cmd -TestWrite       # 写测试（先退出 LM）
-#   .\bd-kbd-probe.cmd -TestWrite -TurnOnFirst
+# .\bd-kbd-probe.cmd # 快照 → 倒计时 10 s → 采样 30 s
+# .\bd-kbd-probe.cmd -Countdown 5 -Watch 60
+# .\bd-kbd-probe.cmd -TestWrite # 写测试（先退出 LM）
+# .\bd-kbd-probe.cmd -TestWrite -TurnOnFirst
 #
 # 全程日志写到脚本同目录：bd-kbd-probe-yyyyMMdd-HHmmss.log
 
@@ -41,9 +41,9 @@ try {
 }
 
 
-# ⭐⭐ 2026-10-19（最后一招）：PS 5.1 对 WMI 返回值的封送（PSObject）反复出问题
-#   ⇒ ⭐ 直接用 Add-Type 内联一段 C#，**与主程序逐字同构**（同一 API、同一帧格式）✅
-#   ⭐ Win10 自带 .NET Framework 4.x + System.Management ⇒ 不需要装任何东西 ✅
+# （最后一招）：PS 5.1 对 WMI 返回值的封送（PSObject）反复出问题
+# ⇒ 直接用 Add-Type 内联一段 C#，与主程序逐字同构（同一 API、同一帧格式）
+# Win10 自带 .NET Framework 4.x + System.Management ⇒ 不需要装任何东西
 if (-not ("BdProbe" -as [type])) {
     Add-Type -ReferencedAssemblies System.Management -TypeDefinition @"
 using System;
@@ -86,13 +86,13 @@ function Get-Instances {
 
 function Get-RelPath($instanceName) {
     # WMI 相对路径：MICommonInterface.InstanceName="ACPI\PNP0C14\MIFS_0"
-    # ⚠️ 反斜杠在路径字符串里必须成对，否则 ManagementObject 解析失败（就报"对象的当前状态使该操作无效"）
+    # 反斜杠在路径字符串里必须成对，否则 ManagementObject 解析失败（就报"对象的当前状态使该操作无效"）
     $escaped = $instanceName.Replace("\", "\\")
     return ('{0}.InstanceName="{1}"' -f $Class, $escaped)
 }
 
 function Invoke-Frame($instanceName, [byte]$mode, [byte]$func, [byte[]]$payload) {
-    # ⭐ 全部交给内联 C#（BdProbe.Invoke），PowerShell 只负责传参/打印 ⇒ 不再碰 PSObject 封送 ✅
+    # 全部交给内联 C#（BdProbe.Invoke），PowerShell 只负责传参/打印 ⇒ 不再碰 PSObject 封送
     return [BdProbe]::Invoke($instanceName, $mode, $func, $payload, $BufferLength)
 }
 

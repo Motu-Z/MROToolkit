@@ -7,13 +7,13 @@ using System.Windows.Forms;
 namespace MROToolkit.Desktop;
 
 /// <summary>
-/// 托盘菜单渲染器（2026-10-26 · P0-5 迁移）。
+/// 托盘菜单渲染器（ · 迁移）。
 /// <para>由旧 WinForms UI 的 <c>CustomMenuRenderer</c> 等价迁入 WPF 项目内，
-/// ⛔ 不再依赖旧 UI 命名空间（旧 UI 最终删除时托盘菜单不受影响）。</para>
+///  不再依赖旧 UI 命名空间（旧 UI 最终删除时托盘菜单不受影响）。</para>
 /// <para>视觉逐项对齐迁移前的观感：主题底色/前景色（由 <see cref="TrayIconService.SetTheme" /> 写在
 /// ContextMenuStrip 的 BackColor/ForeColor 上，本渲染器只读取）、内嵌 HarmonyOS 字体、
 /// hover/选中行、打勾、禁用项、分隔线、背景与图像边距。</para>
-/// <para>⚠️ 旧渲染器本身是**平角**（每行用整块矩形填充，没有圆角）—— 迁移保持平角，不引入 WPF 主题圆角，
+/// <para> 旧渲染器本身是平角（每行用整块矩形填充，没有圆角）—— 迁移保持平角，不引入 WPF 主题圆角，
 /// 以免视觉变化；若后续需要圆角菜单，应作为独立视觉调整任务。</para>
 /// </summary>
 internal sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
@@ -77,7 +77,7 @@ internal sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
         }
         catch
         {
-            // 内嵌字体加载失败（文件缺失/损坏）⇒ 走下面的回退，⛔ 不影响菜单可用性
+            // 内嵌字体加载失败（文件缺失/损坏）⇒ 走下面的回退，不影响菜单可用性
         }
         try
         {
@@ -119,7 +119,7 @@ internal sealed class TrayMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
-        // 与旧实现一致：勾选标记手绘 "✓"（不用默认位图），颜色跟随选中/前景色。
+        // 与旧实现一致：勾选标记手绘 ""（不用默认位图），颜色跟随选中/前景色。
         if (e.Item is ToolStripMenuItem { Checked: not false })
         {
             Color foreColor = e.Item.Selected ? SystemColors.HighlightText : (e.Item.Owner?.ForeColor ?? SystemColors.MenuText);

@@ -1,7 +1,6 @@
-// ⭐⭐ 2026-10-17 · 宝龙达板号白名单**断言探针**
+//  · 宝龙达板号白名单**断言探针**
 //
-// 为什么要它：白名单漏判（裸 `MRID6`）是 2026-10-17 那台蛟龙16「点了没反应」的**根因**，
-// 而开发机是同方 `GM5HG0A` ⇒ 永远走不到"命中"那一支 ⇒ **只能靠断言证明判据本身对**。
+// 验证宝龙达板号白名单对 `MRID6` 等板号的匹配结果，避免无目标硬件时无法覆盖命中分支。
 //
 // 跑法：dotnet run --project tools\dev\board-whitelist-probe -c Release
 // 退出码：0 = 全过；1 = 有失败。
@@ -29,7 +28,7 @@ internal static class Program
 		Console.WriteLine("=== 宝龙达板号白名单断言 ===");
 		Console.WriteLine();
 		Console.WriteLine("--- ① 必须命中（宝龙达）---");
-		// ⭐ 本次事故的板号 —— 少了这条就等于没修
+		//  本次事故的板号 —— 少了这条就等于没修
 		Case("MRID6", true, "⭐ 2026-10-17 真机：蛟龙16 · 6800H＋3070Ti（本次漏判的那个）");
 		Case("MRID6-23", true, "40 系 · 蛟龙16Pro · 7945HX＋4070（三台真机）");
 		Case("MRID6-40", true, "假想后续变体 —— 连字符前缀应放行");
@@ -40,7 +39,7 @@ internal static class Program
 
 		Console.WriteLine();
 		Console.WriteLine("--- ② 必须不命中（同方 / 其它 / 异常输入）---");
-		Case("GM5HG0A", false, "⭐ 同方翼龙15Pro（开发机）—— 绝不能误伤");
+		Case("GM5HG0A", false, "同方机型不得被误判为宝龙达");
 		Case("GM6IX8B", false, "同方机型");
 		Case("KUANGSHI-JIGUANG Series-X6AR55xW", false, "同方 5070 机型");
 		Case("YAOSHI Series-X6AR55xY", false, "同方 5070 机型");

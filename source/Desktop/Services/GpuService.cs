@@ -5,10 +5,10 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐ 显卡模式（两窗共享；恢复重启、核显省电只暴露**只读能力位**）✅
-/// <para>⭐ 解决的原问题：迷你窗调 <c>WideSetGpuMode</c> ⇒ 实际触发宽屏窗口的
+///  显卡模式（两窗共享；恢复重启、核显省电只暴露只读能力位）
+/// <para> 解决的原问题：迷你窗调 <c>WideSetGpuMode</c> ⇒ 实际触发宽屏窗口的
 /// <c>GpuMode_Click</c>（里面含“重启提示对话框/宝龙达不支持核显”等 UI 决策）。</para>
-/// <para>⚠️ 本服务**刻意不含对话框**：重启确认对话框、DGPU 占用确认仍留在窗口
+/// <para> 本服务刻意不含对话框：重启确认对话框、DGPU 占用确认仍留在窗口
 /// （迁移点见 <c>docs/notes/WPF共享业务服务层设计-20261026.md</c> §4）。</para>
 /// </summary>
 internal interface IGpuService
@@ -16,10 +16,10 @@ internal interface IGpuService
     /// <summary>当前显卡模式（0=核显 / 1=混合 / 2=独显直连；-1=未连接）。</summary>
     int CurrentMode { get; }
 
-    /// <summary>本机能否切到该模式（能力位判据，无 UI）。</summary>
+    /// <summary>当前设备能否切到该模式（能力位判据，无 UI）。</summary>
     bool CanSwitch(int mode);
 
-    /// <summary>宝龙达本机通道切显卡模式（同步 + 回读确认；调用方负责写“重启后生效”提示与 pending 标记）。</summary>
+    /// <summary>宝龙达当前设备通道切显卡模式（同步 + 回读确认；调用方负责写“重启后生效”提示与 pending 标记）。</summary>
     ServiceResult SwitchOnBaolongda(int mode, out bool confirmed);
 
     /// <summary>GCU 路径切显卡模式（原 <c>SwitchGpuMode</c> MQTT）。</summary>

@@ -21,14 +21,14 @@ internal static class ExecutableTrust
 	}
 
 	/// <summary>
-	/// 2026-10-09（exportperm）：除标准 TrustedSids 外，还接受"当前进程自己那个账户"。
+	/// （exportperm）：除标准 TrustedSids 外，还接受"当前进程自己那个账户"。
 	///
 	/// 背景（实测）：安装脚本 <c>installer-src\files\GCU\Install-Gcu.ps1</c> 的 Grant-AppDirectoryAcl
 	/// 会对 <c>{app}</c>（= 安装目录，默认 C:\Program Files\L-Mechrevo）写下一条
 	/// "安装者账户: Modify" 的 ACE（它的日志原文："ACL granted (Modify): &lt;用户&gt; -&gt; C:\Program Files\L-Mechrevo"），
-	/// 目的是让非提权实例能就地写配置/日志。旧判定把这**任何**非 TrustedSids 的账户都算成"非管理员"，
+	/// 目的是让非提权实例能就地写配置/日志。旧判定把这任何非 TrustedSids 的账户都算成"非管理员"，
 	/// 于是默认安装位置也被判成"允许非管理员创建或删除文件"，SYSTEM 充电上限开机任务被拒注册，
-	/// 界面上弹出「充电上限 · 安装位置」提示（用户报的"默认安装位置也提示充电权限"）。
+	/// 界面上弹出「充电上限 · 安装位置」提示。
 	///
 	/// 该账户本来就是管理员：本程序 manifest 是 requireAdministrator，只有管理员身份才能把这条
 	/// ACE 写进 Program Files；而管理员对 Program Files 下的任何文件本来就有改写权（继承自
