@@ -11983,6 +11983,7 @@ return;
     private void KeyboardLightEdit_Click(object sender, RoutedEventArgs e)
     {
         if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
+        if (MROToolkit.Desktop.Services.TopLapRgbHostService.TryOpenConsoleFromLightingEntry(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (_backendProbe == null)
         {
             StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_65;

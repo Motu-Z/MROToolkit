@@ -1058,6 +1058,11 @@ public partial class KeyboardRgb : IDisposable
 
 	private ConnectOutcome ConnectCoreLocked()
 	{
+		if (LegacyLightingGate.DisableLegacyKeyboardRendering)
+		{
+			LastError = "键盘灯已由 TopLapRGB 宿主接管";
+			return ConnectOutcome.NoDevice;
+		}
 		_stream?.Dispose();
 		_stream = null;
 		HidDeviceWin hidDeviceWin = ResolveDevice();
@@ -1256,6 +1261,7 @@ public partial class KeyboardRgb : IDisposable
 
 	private bool SendFrame(byte[] buf, int? effectGeneration, int? brightness = null)
 	{
+		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
 		if (effectGeneration is int captureGen && FrameCapture != null)
 		{
 			if (_stop || captureGen != _generation) return false;
