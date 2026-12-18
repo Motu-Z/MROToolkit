@@ -23,7 +23,7 @@ internal static class TopLapRgbHostService
     private const string LeaseName = "TopLapRgb.Tongfang.Keyboard";
     private const int LegacyLightingQuiesceMs = 150;
 
-    private static readonly object SaveLock = new();
+    private static readonly SemaphoreSlim SaveGate = new(1, 1);
 
     private static TopLapRgbServer? _server;
     private static TongfangDeviceLease? _lease;
@@ -134,7 +134,7 @@ internal static class TopLapRgbHostService
                 RawInput = _rawInput,
                 AcpiKeyEvents = AcpiKeys,
                 Hotkeys = _hotkeys,
-                StateChanged = PersistState,
+                StatePersistAsync = PersistStateAsync,
                 Log = message => Logger.WriteLine(message),
             });
             _server.Runtime.SoftwareOutputChanged += OnSoftwareOutputChanged;
@@ -422,18 +422,23 @@ internal static class TopLapRgbHostService
         }
     }
 
-    private static void PersistState(LightingState state)
+    private static async Task PersistStateAsync(LightingState state, CancellationToken token)
     {
         try
         {
-            lock (SaveLock)
+            await SaveGate.WaitAsync(token).ConfigureAwait(false);
+            try
             {
                 string? dir = Path.GetDirectoryName(_statePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 string json = HotkeyConfigJson.SerializeStateDocument(_layoutId, state, _hotkeys);
                 string temp = _statePath + ".tmp";
-                File.WriteAllText(temp, json);
+                await File.WriteAllTextAsync(temp, json, token).ConfigureAwait(false);
                 File.Move(temp, _statePath, overwrite: true);
+            }
+            finally
+            {
+                SaveGate.Release();
             }
         }
         catch (Exception ex)
