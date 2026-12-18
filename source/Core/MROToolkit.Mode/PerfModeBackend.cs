@@ -60,6 +60,12 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 	public static PerfModeCapabilities CapabilitiesFrom(MechrevoHw hw)
 	{
 		ArgumentNullException.ThrowIfNull(hw, "hw");
+		if (hw.IsEmdoorEwmiMachine || hw.UsesEmdoorEwmi)
+		{
+			// 无界 LNL 亿道 EWMI：只开放两档固件性能模式与纯 Windows 系统参数的软件自定义，
+			// 不生成任何 PL/TCC/GPU/风扇硬件步骤，也不触发 SMU 探测。
+			return PerfModeCapabilities.EmdoorEwmiOnly;
+		}
 		// 这里改成 只读缓存值 IsReadyCached（ 不触发探测）——
 		bool wujieApu = hw.WujieSmuApu;
 		bool xingyaoApu = hw.XingyaoAmdSmuApu;
@@ -84,11 +90,14 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 		bool fanCurveGcu = hw.IsTongfangFamily && hw.IsGcuConnected
 			&& FeatureGate.ResolveSupportOrLegacy(FeatureId.FanCurve, hw, hw.FanCurveSeen);
 		bool fanCurveSupported = fanCurveDeclared
-			&& (hw.IsTongfangFamily && hw.IsGcuConnected
+			&& (hw.IsNucUmiFamily
+				? FeatureGate.ResolveSupportOrLegacy(FeatureId.FanCurve, hw, legacySupport: true)
+				: hw.IsTongfangFamily && hw.IsGcuConnected
 				? fanCurveGcu
 				: hw.FanCurveSeen || hw.WujieSmuApu || MROToolkit.Hardware.EcFanFivePoint.InUse || fanCurveEcLocal);
 		string fanGateText = "[fan] 曲线入口判定：声明未禁用=" + fanCurveDeclared + " · GCU 风扇表=" + hw.FanCurveSeen
 			+ " · GCU 曲线能力=" + fanCurveGcu + " · 无界SMU=" + hw.WujieSmuApu + " · 五点表=" + MROToolkit.Hardware.EcFanFivePoint.InUse
+			+ " · NUC/UMI=" + hw.IsNucUmiFamily
 			+ " · EC模式=" + MROToolkit.Hardware.GcuEcMode.IsEcMode
 			+ " · EC可访问=" + MROToolkit.Hardware.AcpiDriverEc.IsAvailable()
 			+ " · 非宝龙达=" + !hw.UsesBaolongda

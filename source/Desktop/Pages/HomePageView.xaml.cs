@@ -23,6 +23,13 @@ public partial class HomePageView : UserControl
         BatteryDetails.Visibility = details.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    internal void SetBluetoothBattery(string text)
+    {
+        BatterySummaryBluetooth.Text = text;
+        BatterySummaryBluetooth.ToolTip = text;
+        BatterySummaryBluetooth.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     internal void UpdateModeLayout()
     {
         bool expanded = HomeGpuCard.Visibility == Visibility.Collapsed;

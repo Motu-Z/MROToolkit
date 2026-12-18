@@ -2288,6 +2288,8 @@ public static class HardwareControl
 	/// </summary>
 	private static void RefreshLocalMonitoringCore()
 	{
+		if (_localMonitoringEnabled && Program.hw is { UsesEmdoorEwmi: true } emdoor)
+			TryStep(emdoor.RequestEmdoorRefresh, "emdoor-ewmi-sensors", countsAsHealthFailure: false);
 		if (_localMonitoringEnabled && Program.hw is { UsesIp3Wmi: true } ip3)
 			TryStep(ip3.RefreshIp3FanSpeeds, "ip3-fan-rpm", countsAsHealthFailure: false);
 

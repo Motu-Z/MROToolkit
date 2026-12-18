@@ -63,10 +63,18 @@ internal sealed record MachineIdentity(
 	internal bool Xingyao15Family { get; init; }
 
 	/// <summary>
-	/// 无界 Lunar Lake：同方 EC 只读机型。
-	/// 与无界 APU（AMD，走本地 SMU/EC）区分开，不混成一个家族。
+	/// 无界 Lunar Lake：仅限无界产品 + Intel + Lunar Lake。
+	/// 与无界 APU（AMD，走本地 SMU/EC）及其他英特尔无界机型区分开。
 	/// </summary>
 	internal bool WujieLnlFamily { get; init; }
+
+	/// <summary>无界 Lunar Lake 的亿道（Emdoor）EWMI 平台身份。</summary>
+	internal bool EmdoorEwmiFamily { get; init; }
+
+	/// <summary>亿道 EWMI 主 WMI 类与实例是否存在（尚未执行握手）。</summary>
+	internal bool EmdoorEwmiAvailable { get; init; }
+
+	internal string EmdoorEwmiSource { get; init; } = "";
 
 	/// <summary>无界办公本的板号分支（X 系 / IP3 / BLD）；未命中为 None。只用于身份识别，不改后端与写入。</summary>
 	internal WujieBoardKind WujieBoard { get; init; }
@@ -100,7 +108,7 @@ internal sealed record MachineIdentity(
 	private bool IsX10TiSBoard => Board.Trim().Equals("GM7MPHS", StringComparison.OrdinalIgnoreCase)
 		&& Model.Contains("X10Ti-S", StringComparison.OrdinalIgnoreCase);
 
-	/// <summary>10/16/20 系且已通过 \\.\ACPIDriver 读到 0x0740 项目号。</summary>
+	/// <summary>10/16/20 系且已读到有效 0x0740 项目号（ACPIDriver 或 WMI）。</summary>
 	internal bool Tongfang1020EcReady => Tongfang1020Family && IsTongfang1020ProjectId(TongfangEcProjectId);
 
 	internal CpuVendorKind ProcessorVendor { get; init; }
@@ -194,6 +202,8 @@ internal sealed record MachineIdentity(
 		}
 
 		string bios = T14Mold.Bios(out string biosSource);
+		bool emdoorBoardCandidate = IsEmdoorWujieLnlPlatform(model, board, bios)
+			&& CpuVendor.Kind == CpuVendorKind.Intel && EcChargeLimit.IsLunarLakeCpu();
 		WujieBoardKind wujieBoard = WujieBoardProbe.Classify(board, model);
 		if (wujieBoard == WujieBoardKind.None && WujieBoardProbe.HasIp3AcpiDevices)
 		{
@@ -258,8 +268,8 @@ internal sealed record MachineIdentity(
 		int tongfangEcProjectId = -1;
 		try
 		{
-			hasEcEvidence = TongfangEcEvidence.IsPresent;
-			tongfangEcProjectId = TongfangEcEvidence.ProjectId;
+			hasEcEvidence = !emdoorBoardCandidate && TongfangEcEvidence.IsPresent;
+			tongfangEcProjectId = emdoorBoardCandidate ? -1 : TongfangEcEvidence.ProjectId;
 			hasEcEvidence |= IsTongfang1020ProjectId(tongfangEcProjectId);
 		}
 		catch
@@ -274,7 +284,7 @@ internal sealed record MachineIdentity(
 		}
 		catch { }
 		bool hasFunctionalMulong = false;
-		try { hasFunctionalMulong = MROToolkit.Hardware.TurboSubModeWmi.IsSupported(); } catch { }
+		try { hasFunctionalMulong = !emdoorBoardCandidate && MROToolkit.Hardware.TurboSubModeWmi.IsSupported(); } catch { }
 		// 星耀 15：名字里有"星耀"但板号不是 P916F（P916F = 星耀 14，有自己的后端）。
 		string xingyaoModel = model ?? "";
 		bool xingyaoBoard = MROToolkit.Hardware.XingyaoPmc2.IsXingyaoPlatform();
@@ -290,11 +300,40 @@ internal sealed record MachineIdentity(
         string tongfangSource = wujieBoard == WujieBoardKind.Ip3
             ? Ip3IdentitySource(board)
             : knownNonGcuBackend ? "dedicated-local-backend" : "unknown";
-        bool wujieLnl = !knownNonGcuBackend && !wujieApu && processorVendor == CpuVendorKind.Intel
-            && IsWujieProduct(model, board) && EcChargeLimit.IsLunarLakeCpu();
-		bool tongfangFamily = !knownNonGcuBackend && (wujieLnl || ProbeTongfangFamily(board, model, processorVendor, whitelisted,
-			hasTongfangNvram, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource));
-        if (wujieLnl) tongfangSource = "wujie-lnl";
+        bool wujieProduct = IsWujieProduct(model, board);
+        bool wujieLnl = !knownNonGcuBackend && !wujieApu
+            && wujieProduct && processorVendor == CpuVendorKind.Intel
+            && IsWujieLnlCandidate(wujieProduct, processorVendor, EcChargeLimit.IsLunarLakeCpu());
+        bool emdoorPlatform = false;
+        bool emdoorWmiAvailable = false;
+        string emdoorSource = string.Empty;
+        if (wujieLnl)
+        {
+            if (IsEmdoorWujieLnlPlatform(model, board, bios))
+            {
+                emdoorPlatform = true;
+                emdoorSource = board.Contains("Lark4-LNL", StringComparison.OrdinalIgnoreCase)
+                    ? "board:Lark4-LNL"
+                    : "bios:EM_LNL";
+            }
+            try
+            {
+                EmdoorEwmiProbeResult probe = EmdoorEwmi.ProbeAvailability();
+                if (!emdoorPlatform && probe.HasEmdAcpiSignature)
+                {
+                    emdoorPlatform = true;
+                    emdoorSource = "wmi:EmdAcpi_*";
+                }
+                emdoorWmiAvailable = emdoorPlatform && probe.Available;
+            }
+            catch
+            {
+            }
+        }
+		bool tongfangFamily = !knownNonGcuBackend && !emdoorPlatform
+			&& ProbeTongfangFamily(board, model, processorVendor, whitelisted,
+				hasTongfangNvram, hasUwacpiService, hasFunctionalMulong, hasEcEvidence, out tongfangSource);
+        if (emdoorPlatform) tongfangSource = "emdoor-ewmi";
         if (tongfangFamily && !wujieLnl && includeGcuFacts)
         {
             try { gcuInstalled = MechrevoHw.IsGcuServiceInstalled; } catch { }
@@ -322,6 +361,9 @@ internal sealed record MachineIdentity(
 			BaolongdaT14Family = baolongdaT14Family,
 			WujieBoard = wujieBoard,
 			WujieLnlFamily = wujieLnl,
+			EmdoorEwmiFamily = emdoorPlatform,
+			EmdoorEwmiAvailable = emdoorWmiAvailable,
+			EmdoorEwmiSource = emdoorSource,
             GcuPayloadPresent = gcuPayloadPresent,
             GcuPayloadSource = gcuPayloadSource,
 			TongfangEcProjectId = tongfangEcProjectId,
@@ -337,8 +379,18 @@ internal sealed record MachineIdentity(
 				+ " 星耀15=" + xingyao15
 				+ " · EC项目=" + (tongfangEcProjectId >= 0 ? "0x" + tongfangEcProjectId.ToString("X2") : "?")
 				+ " 无界LNL=" + wujieLnl
+				+ " · EmdoorEWMI=" + emdoorPlatform
+				+ (emdoorWmiAvailable ? "(WMI可用)" : "")
 		};
 	}
+
+	internal static bool IsWujieLnlCandidate(bool wujieProduct, CpuVendorKind vendor, bool lunarLakeCpu) =>
+		wujieProduct && vendor == CpuVendorKind.Intel && lunarLakeCpu;
+
+	internal static bool IsEmdoorWujieLnlPlatform(string? model, string? board, string? bios) =>
+		IsWujieProduct(model ?? string.Empty, board ?? string.Empty)
+		&& ((board ?? string.Empty).Contains("Lark4-LNL", StringComparison.OrdinalIgnoreCase)
+			|| (bios ?? string.Empty).StartsWith("EM_LNL", StringComparison.OrdinalIgnoreCase));
 
 	private static bool IsWujieProduct(string model, string board) =>
 		model.Contains("无界", StringComparison.OrdinalIgnoreCase)

@@ -1577,6 +1577,8 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void OpenPawnWebsite_Click(object sender, RoutedEventArgs e) => OpenExternalUrl("https://pawnio.eu/");
+
     private void RefreshPawnIO()
     {
         (bool Installed, string Version) status = WpfBackend.PawnIoStatus();

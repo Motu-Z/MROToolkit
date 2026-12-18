@@ -2,7 +2,7 @@
   <PropertyGroup>
     <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
-  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)local-only') and ($(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)source\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools\dev\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tests\')))">
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)local-only') and ($(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)source\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools\dev\')) or $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tests')))">
     <_BuildProject>$(MSBuildProjectName)</_BuildProject>
     <!-- WPF 临时项目复用所属工程的 NuGet 还原结果。 -->
     <_BuildProject Condition="$(MSBuildProjectName.EndsWith('_wpftmp'))">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '_[^_]+_wpftmp$', ''))</_BuildProject>

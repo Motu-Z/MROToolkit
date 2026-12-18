@@ -30,4 +30,4 @@ jobs:
       - name: Check desktop boundaries
         run: dotnet run --project source/Build/LayerGuard -c Release --no-build
       - name: Run hardware-independent tests
-        run: dotnet test tests/MROToolkit.Welcome.Tests/MROToolkit.Tests.csproj -c Release --no-build
+        run: dotnet test tests/MROToolkit.Tests.csproj -c Release --no-build

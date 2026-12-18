@@ -10,5 +10,6 @@ internal enum BackendKind
 	BaolongdaWmi,
 	NucUmiLocal,
 	XingyaoPmc,
-	Ip3Wmi
+	Ip3Wmi,
+	EmdoorEwmi
 }

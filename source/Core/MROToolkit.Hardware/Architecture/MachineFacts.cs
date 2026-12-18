@@ -22,7 +22,8 @@ internal sealed record MachineFacts(
 		{
 			BackendRouter.RouteAvailability availability = BackendRouter.RouteAvailability.From(hw);
 			BackendRouteDecision routed = BackendRouter.Decide(identity, availability);
-			actual = routed.Backend == MechrevoBackendKind.Ip3Wmi && hw?.UsesIp3Wmi != true
+			actual = (routed.Backend == MechrevoBackendKind.Ip3Wmi && hw?.UsesIp3Wmi != true)
+				|| (routed.Backend == MechrevoBackendKind.EmdoorEwmi && hw?.UsesEmdoorEwmi != true)
 				? BackendKind.None : ToBackendKind(routed.Backend);
 			Logger.WriteLineIfChanged("route-actual", "[强化机型分流] 实际后端=" + routed.Backend
 				+ " | rule=#" + routed.RuleIndex + " " + routed.Rule
@@ -51,6 +52,7 @@ internal sealed record MachineFacts(
 			MechrevoBackendKind.XingyaoPmc => BackendKind.XingyaoPmc,
 			MechrevoBackendKind.Ip3Wmi => BackendKind.Ip3Wmi,
 			MechrevoBackendKind.TongfangEc => BackendKind.TongfangEc,
+			MechrevoBackendKind.EmdoorEwmi => BackendKind.EmdoorEwmi,
 			_ => BackendKind.None
 		};
 	}
@@ -109,6 +111,7 @@ internal sealed record MachineFacts(
 			MechrevoBackendKind.LegacyMifs => BackendKind.TongfangMifs,
 			MechrevoBackendKind.Ip3Wmi => BackendKind.Ip3Wmi,
 			MechrevoBackendKind.Gcu => BackendKind.TongfangGcu,
+			MechrevoBackendKind.EmdoorEwmi => BackendKind.EmdoorEwmi,
 			_ => BackendKind.None
 		};
 	}

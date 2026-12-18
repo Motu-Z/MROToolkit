@@ -158,7 +158,7 @@ public static class OfficialConsoleIsolation
 	internal static bool Available => Hardware.FeatureVisibility.ControlModeCard(Program.hw)
 		|| SupportsDirectTakeover(Hardware.BackendRouter.CurrentIdentity);
 	internal static bool SupportsDirectTakeover(Hardware.MachineIdentity identity) =>
-		identity.Xingyao14Family || identity.Tongfang1020Family;
+		identity.Xingyao14Family || identity.Tongfang1020Family || identity.IsIntelNuc || identity.IsUmi;
 	internal static bool UsesLocalControl => Hardware.GcuEcMode.IsEcMode
 		|| Hardware.BackendRouter.CurrentIdentity.Xingyao14Family
 		|| Hardware.BackendRouter.CurrentIdentity.Tongfang1020Family;
@@ -169,7 +169,8 @@ public static class OfficialConsoleIsolation
 	{
 		if (CanDetect) _ = StartupGcuServices.Value;
 	}
-	internal static bool EcReadOnly => Hardware.BackendRouter.CurrentIdentity.WujieLnlFamily
+	internal static bool EcReadOnly => (Hardware.BackendRouter.CurrentIdentity.WujieLnlFamily
+		&& !Hardware.BackendRouter.CurrentIdentity.EmdoorEwmiFamily)
 		|| UsesLocalControl
 		&& (!EcTakeoverRequested || !ecTakeoverReady || EcTakeoverChanging)
 		&& CanIsolate;

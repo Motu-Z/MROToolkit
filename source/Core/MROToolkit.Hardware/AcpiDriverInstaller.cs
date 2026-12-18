@@ -79,6 +79,15 @@ internal static class AcpiDriverInstaller
 		detail = "";
 		try
 		{
+			BoardWhitelist.BoardProductEvidence evidence = BoardWhitelist.GetBoardProductEvidence();
+			if (CpuVendor.Kind == CpuVendorKind.Intel && EcChargeLimit.IsLunarLakeCpu()
+				&& MachineIdentity.IsEmdoorWujieLnlPlatform(evidence.WmiModel ?? evidence.RegSystemProduct,
+					evidence.Product, T14Mold.Bios(out _)))
+			{
+				detail = "无界 LNL 使用亿道 EWMI 通道";
+				Logger.WriteLineIfChanged("acpi-drv-emdoor", "[acpi-drv] " + detail);
+				return false;
+			}
 			if (IsDeviceAvailable(forceProbe: true))
 			{
 				detail = "ACPIDriver 设备已可用，无需安装";

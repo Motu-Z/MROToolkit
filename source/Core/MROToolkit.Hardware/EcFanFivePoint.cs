@@ -9,10 +9,10 @@ namespace MROToolkit.Hardware;
 internal static class EcFanFivePoint
 {
 	private static bool ReadByte(int address, out byte value) =>
-		AcpiDriverEc.TryReadByte(address, out value) || (InUse && TongfangWmiEc.TryReadByte((ushort)address, out value));
+		TongfangEcAccess.TryReadByte(address, out value);
 
 	private static bool WriteByte(int address, byte value) =>
-		AcpiDriverEc.TryWriteByte(address, value) || (InUse && TongfangWmiEc.TryWriteByte((ushort)address, value));
+		TongfangEcAccess.TryWriteByte(address, value);
 
 	private const int PointCount = 5;
 

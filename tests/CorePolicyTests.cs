@@ -68,6 +68,30 @@ public class CorePolicyTests
     }
 
     [Theory]
+    [InlineData(true, 2, true, true)]
+    [InlineData(true, 2, false, false)]
+    [InlineData(false, 2, true, false)]
+    [InlineData(true, 1, true, false)]
+    public void WujieLnlCandidateRequiresWujieAndLunarLake(bool wujieProduct, int vendor,
+        bool lunarLakeCpu, bool expected)
+    {
+        Assert.Equal(expected, MachineIdentity.IsWujieLnlCandidate(wujieProduct, (CpuVendorKind)vendor, lunarLakeCpu));
+    }
+
+    [Fact]
+    public void EmdoorPlatformMatchesOnlyWujieLnlBoardOrBios()
+    {
+        Assert.True(MachineIdentity.IsEmdoorWujieLnlPlatform(
+            "WUJIE Series", "WUJIE Series-Lark4-LNL", "EM_LNL326_V1.0.21"));
+        Assert.True(MachineIdentity.IsEmdoorWujieLnlPlatform(
+            "无界 14 2026", "Other", "EM_LNL326_V1.0.19"));
+        Assert.False(MachineIdentity.IsEmdoorWujieLnlPlatform(
+            "Other", "GM5HG0A", "EM_LNL326_V1.0.21"));
+        Assert.False(MachineIdentity.IsEmdoorWujieLnlPlatform(
+            "WUJIE 14X", "WUJIE 14X", "N.1.04"));
+    }
+
+    [Theory]
     [InlineData(true, 0, 1)]
     [InlineData(true, 1, 2)]
     [InlineData(true, 2, -1)]
@@ -169,11 +193,46 @@ public class CorePolicyTests
         Assert.True(OfficialConsoleIsolation.SupportsDirectTakeover(identity));
         Assert.False(FeatureVisibility.AllowsGcuModeSelection(identity));
         Assert.Equal(MechrevoBackendKind.TongfangEc, BackendRouter.Decide(identity, availability).Backend);
+        var manifest = ModelRegistryData.Load().MatchManifest(identity, out string reason);
+        Assert.Equal("tongfang-1020-ec", manifest?.Id);
+        Assert.Equal("model=X10Ti-S", reason);
+        Assert.Equal(ChannelDecisionKind.Supported, manifest!.Decide("performanceMode", "ec").Kind);
+        Assert.True(manifest.TryGetChannel("fanCurve", out ChannelBinding fanCurve));
+        Assert.Equal("1", fanCurve.Param("fivePoint"));
 
         var ready = identity with { TongfangEcProjectId = 0x06 };
         Assert.True(ready.Tongfang1020EcReady);
         Assert.Equal(MechrevoBackendKind.TongfangEc, BackendRouter.Decide(ready, availability).Backend);
         Assert.False((identity with { Model = "Other" }).Tongfang1020Family);
+    }
+
+    [Theory]
+    [InlineData("LAPKC71F", "NUC X15", false)]
+    [InlineData("LAPKC71F", "NUC X15", true)]
+    [InlineData("Other", "UMI 30", false)]
+    [InlineData("Other", "UMI 30", true)]
+    public void NucUmiUsesDirectEcWithOfficialConsoleTakeover(string board, string model, bool gcuInstalled)
+    {
+        var identity = MachineIdentity.ForTest(board: board, model: model,
+            processorVendor: CpuVendorKind.Intel, gcuInstalled: gcuInstalled);
+        Assert.True(identity.IsIntelNuc || identity.IsUmi);
+        var availability = BackendRouter.RouteAvailability.None with { NucLocalReady = true, GcuReachable = true };
+        Assert.Equal(MechrevoBackendKind.NucUmiLocal, BackendRouter.Decide(identity, availability).Backend);
+        Assert.True(GcuEcMode.UsesDirectControlByDefault(identity));
+        Assert.True(OfficialConsoleIsolation.SupportsDirectTakeover(identity));
+        Assert.False(FeatureVisibility.AllowsGcuModeSelection(identity));
+
+        var facts = new MROToolkit.Hardware.Architecture.MachineFacts(identity,
+            MROToolkit.Hardware.Architecture.BackendKind.NucUmiLocal,
+            MROToolkit.Hardware.Architecture.BackendKind.NucUmiLocal);
+        var probe = new MROToolkit.Hardware.Architecture.FeatureProbe(false, false, false, null, false);
+        var curve = MROToolkit.Hardware.Architecture.FeatureGate.Get(
+            MROToolkit.Hardware.Architecture.FeatureId.FanCurve, facts, probe);
+        Assert.Equal(MROToolkit.Hardware.FeatureAvailability.Supported, curve.State);
+        Assert.Equal(MROToolkit.Hardware.Architecture.BackendChannel.Local, curve.Channel);
+        var controlMode = MROToolkit.Hardware.Architecture.FeatureGate.Get(
+            MROToolkit.Hardware.Architecture.FeatureId.ControlModeSwitch, facts, probe);
+        Assert.Equal(MROToolkit.Hardware.FeatureAvailability.Unsupported, controlMode.State);
     }
 
     [Fact]
@@ -299,5 +358,36 @@ public class CorePolicyTests
             var payload = Assert.Single(MechrevoService.CreateGpuRestartTargetPayloads(c.Mode, c.Direct));
             Assert.Equal(c.Expected, payload["Action"]);
         });
+    }
+
+    [Fact]
+    public void CopilotKeySwitchOnlyAppearsOnSupportedTongfangModels()
+    {
+        Assert.True(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "GM5HG0A", model: "Yilong 15 Pro", generation: "Gen50")));
+        Assert.False(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "GM5HG0A", model: "Yilong 15 Pro", generation: "Gen40")));
+        Assert.False(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "GM5HG0A", model: "Yilong 15 Pro", generation: "Gen30")));
+
+        Assert.False(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "LAPKC71F", model: "NUC X15",
+                processorVendor: CpuVendorKind.Intel, gcuInstalled: true)));
+        Assert.False(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "Other", model: "UMI 30",
+                processorVendor: CpuVendorKind.Intel, gcuInstalled: true)));
+
+        var wujieX = MachineIdentity.ForTest(
+            board: "WUJIE14-GX6HRXL", model: "WUJIE 14X Pro",
+            processorVendor: CpuVendorKind.Amd, generation: "NoDgpu") with
+        {
+            WujieBoard = WujieBoardKind.XSeries
+        };
+        Assert.False(TongfangCopilotKey.IsSupported(wujieX, "AMD Ryzen 7 7840HS with Radeon Graphics"));
+        Assert.False(TongfangCopilotKey.IsSupported(wujieX, "AMD Ryzen 7 8845HS with Radeon Graphics"));
+        Assert.True(TongfangCopilotKey.IsSupported(wujieX, "AMD Ryzen AI 9 365 w/ Radeon 880M"));
+
+        Assert.False(TongfangCopilotKey.IsSupported(
+            MachineIdentity.ForTest(board: "P916F", model: "XINGYAO 14", generation: "Gen50")));
     }
 }

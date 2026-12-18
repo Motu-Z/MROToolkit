@@ -175,12 +175,18 @@ public class MechrevoService
 	}
 
 
-	public int CurrentMode => _hw.IsIp3Mold && _hw.OperatingMode < 0 ? -1 : OpToMode(_hw.OperatingMode);
+	public int CurrentMode => _hw.EmdoorSoftwareCustomActive ? 3
+		: (_hw.IsIp3Mold || _hw.IsEmdoorEwmiMachine) && _hw.OperatingMode < 0 ? -1 : OpToMode(_hw.OperatingMode);
 
 	/// <summary>切换失败后主动获取 GCU 当前模式，用于纠正显示。
 	/// GCU 对紧连切换指令处理慢（数秒）且完成后推送不及时，因此周期性 GETSTATUS 直至拿到变化后的稳定值。</summary>
 	public async Task<int> RefreshCurrentModeAsync(int fallbackMode, CancellationToken cancellationToken = default)
 	{
+		if (_hw.UsesEmdoorEwmi)
+		{
+			await _hw.RequestEmdoorRefreshAsync(cancellationToken).ConfigureAwait(false);
+			return CurrentMode;
+		}
 		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
 		{
 			await Task.Run(() => _hw.RefreshWujieLnlTelemetry(), cancellationToken).ConfigureAwait(false);
@@ -453,6 +459,16 @@ public class MechrevoService
 			}
 			requestCts.Token.ThrowIfCancellationRequested();
 			MechrevoHw hw = _hw;
+			if (hw.IsEmdoorEwmiMachine)
+			{
+				bool applied = mode == 3 ? hw.UsesEmdoorEwmi
+					: await Task.Run(() => hw.SwitchEmdoorMode(mode), requestCts.Token).ConfigureAwait(false);
+				if (!applied) return ModeSwitchResult.Failed;
+				hw.SetEmdoorSoftwareCustomActive(mode == 3);
+				ModeControl.SyncExternalModeStatic(mode);
+				ModeChanged?.Invoke(mode);
+				return ModeSwitchResult.Ok;
+			}
 			if (mode is >= 0 and <= 2 && XingyaoPerformanceMode.UsesTwoModes && XingyaoPerformanceMode.IsApplicable(hw))
 			{
 				bool applied = XingyaoPerformanceMode.TryApplyVisualMode(mode, out string detail);
@@ -3187,12 +3203,17 @@ public class MechrevoService
 	{
 		try
 		{
+			if (_hw.IsEmdoorEwmiMachine && key is ("fnkey" or "winkey" or "touchpad"))
+				return await Task.Run(() => _hw.SetEmdoorQuickSwitch(key, on)).ConfigureAwait(false);
 			if (_hw.IsIp3Mold && key == "fanboost")
 				return await SwitchFanBoost(on).ConfigureAwait(false);
 			if (_hw.IsIp3Mold && MechrevoHw.IsIp3KeyboardSwitch(key))
 				return await _hw.SetIp3KeyboardSwitchAsync(key, on).ConfigureAwait(false);
 
-			if (!_hw.SupportsQuickSwitch(key))
+			bool gcuCopilotFallback = string.Equals(key, "copilot", StringComparison.Ordinal)
+				&& _hw.IsGcuConnected && !_hw.UsesBaolongda
+				&& TongfangCopilotKey.IsSupported(BackendRouter.CurrentIdentity);
+			if (!_hw.SupportsQuickSwitch(key) && !gcuCopilotFallback)
 			{
 				return false;
 			}
@@ -3292,6 +3313,15 @@ public class MechrevoService
 					Logger.WriteLine($"SwitchQuick(winkey,{on}) ⭐ 同方 EC ⇒ 确认={nucConfirmed}");
 					return nucConfirmed;
 				}
+			}
+			if (!_hw.IsGcuConnected && GcuEcMode.IsEcMode
+				&& TongfangCopilotKey.IsSupported(BackendRouter.CurrentIdentity)
+				&& string.Equals(key, "copilot", StringComparison.Ordinal))
+			{
+				bool copilotOk = TongfangEcQuickSwitches.TrySetCopilot(on, out bool copilotConfirmed);
+				_hw.QuickSwitches["copilot"] = copilotConfirmed ? on : _hw.QuickSwitches.TryGetValue("copilot", out bool oldCopilot) && oldCopilot;
+				Logger.WriteLine($"SwitchQuick(copilot,{on}) ⭐ 同方 EC ⇒ 确认={copilotConfirmed}");
+				return copilotConfirmed;
 			}
 			//  （宝龙达 · 窄范围）：Fn 键锁 / 触摸板 走 WMI（ 它没有 GCU ）
 			//    依据：真机诊断包已回读到 `Fn锁=0` / `触摸板=1` ⇒ 硬件支持
@@ -3554,6 +3584,12 @@ public class MechrevoService
 				_hw.QuickSwitches[key] = on;
 				confirmed = true;
 				Logger.WriteLine($"[quick] acrecovery 无状态回读 ⇒ 已按下发成功处理({on})");
+			}
+			if (!confirmed && key == "copilot" && !_hw.CopilotSeen)
+			{
+				_hw.QuickSwitches[key] = on;
+				confirmed = true;
+				Logger.WriteLine($"[quick] copilot 无状态回读 ⇒ 已按下发成功处理({on})");
 			}
 			if (confirmed && key == "acrecovery")
 			{

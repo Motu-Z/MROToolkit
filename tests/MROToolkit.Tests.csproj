@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\source\Core\MROToolkit.Core.csproj" />
+    <ProjectReference Include="..\source\Core\MROToolkit.Core.csproj" />
   </ItemGroup>
 
 </Project>

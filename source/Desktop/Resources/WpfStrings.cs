@@ -281,6 +281,7 @@ public static class WpfStrings
     public static string SettingsWindow_Text_17 => Get("SettingsWindow_Text_17");
     public static string PawnStatus_Text => Get("PawnStatus_Text");
     public static string ReinstallPawnButton_Content => Get("ReinstallPawnButton_Content");
+    public static string PawnWebsiteButton_Content => Get("PawnWebsiteButton_Content");
     public static string SettingsWindow_Text_18 => Get("SettingsWindow_Text_18");
     public static string OfficialStatus_Text => Get("OfficialStatus_Text");
     public static string IsolationButton_Content => Get("IsolationButton_Content");

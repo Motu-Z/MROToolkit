@@ -24,7 +24,7 @@ using MROToolkit.Helpers;
 
 namespace MROToolkit.Hardware;
 
-public class MechrevoHw : IDisposable
+public partial class MechrevoHw : IDisposable
 {
 	private sealed record PendingModeSwitch(int ExpectedOperatingMode, int? ExpectedCustomProfile, long ExpiresAtTick);
 
@@ -1869,7 +1869,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	internal void RefreshWujieLnlTelemetry(bool force = false)
 	{
-		if (BackendRouter.CurrentIdentity.WujieLnlFamily != true) return;
+		if (BackendRouter.CurrentIdentity.WujieLnlFamily != true
+			|| BackendRouter.CurrentIdentity.EmdoorEwmiFamily) return;
 		lock (_wujieLnlTelemetryGate)
 		{
 			long now = Environment.TickCount64;
@@ -2172,7 +2173,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	///  判据是后端在不在，不是"有没有跟 GCU 说过话"：老接口在而 GCU 从未连上时本属性为 true
 	/// ⇒ 依赖 GCU 上报的功能仍必须各自用 <see cref="IsGcuConnected" /> / 能力位把关（已逐点分类，见诊断报告 ②）。
 	/// </summary>
-	public bool IsConnected => UsesBuiltInModes || IsGcuConnected || _nucLocalReady || _xingyaoLocalReady
+	public bool IsConnected => UsesBuiltInModes || IsGcuConnected || _nucLocalReady || _xingyaoLocalReady || UsesEmdoorEwmi
 		|| (_activeBackend == MechrevoBackendKind.TongfangEc && BackendRouter.LastDecision?.Identity.WujieLnlFamily == true);
 
 	internal void MarkNucLocalReady()
@@ -2455,6 +2456,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		get
 		{
 			if (UsesIp3Wmi) return BackendRoute.Ip3Wmi;
+			if (UsesEmdoorEwmi) return BackendRoute.EmdoorEwmi;
 			if (_activeBackend == MechrevoBackendKind.TongfangEc) return BackendRoute.AcpiEc;
 			if (IsGcuConnected)
 			{
@@ -2715,7 +2717,17 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			try
 			{
 				await Task.Delay(5000).ConfigureAwait(continueOnCapturedContext: false);
-				if (BackendRouter.CurrentIdentity.WujieLnlFamily) return;
+				if (BackendRouter.CurrentIdentity.WujieLnlFamily
+					&& !BackendRouter.CurrentIdentity.EmdoorEwmiFamily) return;
+				if (BackendRouter.CurrentIdentity.EmdoorEwmiFamily)
+				{
+					if (UsesEmdoorEwmi && AppConfig.Get("fn_lock", 0) != 0)
+					{
+						bool replayed = SetEmdoorQuickSwitch("fnkey", true);
+						Logger.WriteLine("[boot] 无界 LNL 亿道 Fn 锁重放 ⇒ 确认=" + replayed);
+					}
+					return;
+				}
 				SyncEcFanBoostState();
 				// EC 直连：开机先用 EC 回读把档位补上，否则档位对账读到 -1 会每次重放。
 				if (GcuEcMode.IsEcMode && !IsGcuConnected && GcuEcExperimental.TryReadVisualMode(out int ecModeAtBoot))
@@ -2730,6 +2742,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				{
 					TongfangEcQuickSwitches.ApplyPersistedUsbCharge(this);
 					TongfangEcQuickSwitches.ApplyPersistedAcRecovery(this);
+					TongfangEcQuickSwitches.ApplyPersistedCopilot(this);
 				}
 				TongfangEcQuickSwitches.ApplyPersistedFnLock(this);
 			}
@@ -3258,6 +3271,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	}
 	public bool SupportsQuickSwitch(string key)
 	{
+		if (IsEmdoorEwmiMachine)
+			return SupportsEmdoorQuickSwitch(key);
 		if (IsIp3Mold && key == "fanboost")
 			return SupportsFanBoostQuickSwitch;
 		if (IsIp3Mold && IsIp3KeyboardSwitch(key))
@@ -3292,7 +3307,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			//    非宝龙达逐位不变：老接口/GCU 机型仍恒 `true`（ 与改动前逐字一致 ）。
 			"usb" => !UsesBaolongda && !DeclarationRuntime.FeatureBlocked("usbCharge", "ec", "mqtt"),
 			"deepsleep" => DeepSleepSeen, 
-			"copilot" => CopilotSeen || XingyaoQuickSwitch.IsApplicable(this), 
+			"copilot" => TongfangCopilotKey.IsSupported(BackendRouter.CurrentIdentity)
+				&& (GcuEcMode.IsEcMode || IsGcuConnected || CopilotSeen),
 			// 声明表明文说当前设备没有这一项（控制台不提供）⇒ 整条隐藏，不做旧判据回退。
 			"acrecovery" => !DeclarationRuntime.FeatureBlocked("acRecovery", "ec")
 				&& (Capabilities.AcRecovery || AcRecoverySeen || IsNucUmiFamily), 
@@ -5926,7 +5942,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// <para>这些机型的自定义档由当前设备配置承担：不写固件自定义门控/档位，参数走当前设备通道。</para>
 	/// </summary>
 	internal bool CustomModeIsLocalOnly =>
-		IsIp3Mold || UsesBaolongda || SmuCustomApu || UsesWjGcuPayload || XingyaoLocalReady
+		IsEmdoorEwmiMachine || IsIp3Mold || UsesBaolongda || SmuCustomApu || UsesWjGcuPayload || XingyaoLocalReady
 		|| IsTongfang1020EcLocal;
 
 	/// <summary>同方 GCU 体系：无界、星耀，以及已连接 GCU 的同方机型（不含 NUC/UMI/宝龙达）。</summary>
@@ -5979,18 +5995,18 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			byte target;
 			lock (TongfangEcFanControlByte.Gate)
 			{
-				if (!AcpiDriverEc.TryReadByte(1873, out byte value))
+				if (!TongfangEcAccess.TryReadByte(1873, out byte value))
 				{
 					return false;
 				}
 				target = on
 					? (byte)(value | TongfangEcFanControlByte.FanBoostBit)
 					: (byte)(value & ~TongfangEcFanControlByte.FanBoostBit);
-				if (!AcpiDriverEc.TryWriteByte(1873, target))
+				if (!TongfangEcAccess.TryWriteByte(1873, target))
 				{
 					return false;
 				}
-				confirmed = AcpiDriverEc.TryReadByte(1873, out byte read)
+				confirmed = TongfangEcAccess.TryReadByte(1873, out byte read)
 					&& ((read & TongfangEcFanControlByte.FanBoostBit) != 0) == on;
 			}
 			if (confirmed)
@@ -6019,7 +6035,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	{
 		try
 		{
-			if (IsNucUmiFamily || IsGcuConnected || !AcpiDriverEc.TryReadByte(1873, out byte value))
+			if (IsNucUmiFamily || IsGcuConnected || !TongfangEcAccess.TryReadByte(1873, out byte value))
 			{
 				return false;
 			}
@@ -6561,9 +6577,21 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		}
 		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
 		{
+			if (BackendRouter.CurrentIdentity.EmdoorEwmiFamily)
+			{
+				return false;
+			}
 			bool rpmRead = EcFanRpm.TryRead(out cpuRpm, out gpuRpm);
 			bool dutyRead = TryReadGcuEcFanDuties();
 			return rpmRead || dutyRead;
+		}
+		if (BackendRouter.CurrentIdentity.Tongfang1020Family
+			&& EcFanRpm.TryReadTongfang1020(out int legacyCpu, out int legacyGpu))
+		{
+			cpuRpm = legacyCpu;
+			gpuRpm = legacyGpu;
+			TryReadGcuEcFanDuties();
+			return true;
 		}
 		// 先读占空比：0xFFFF 在风扇停转时也可能是“全 1/停转”标志，
 		// 若占空比为 0 就按 0 RPM 处理，而不是当成 65535 转速。
@@ -6606,25 +6634,37 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			// 同一句柄一次读两个字节：避免两次独立打开之间被固件改写，减少"时有时无"。
 			if (AcpiDriverEc.TryReadMany(new[] { 1883, 1884 }, out byte[] dutyPair))
 			{
-				byte cpuDuty = dutyPair[0];
-				byte gpuDuty = dutyPair[1];
-				// 0xFF 是未映射/停转填充值，不能换算成 100%。
-				if (cpuDuty == 0xFF || gpuDuty == 0xFF)
+				if (ApplyGcuEcFanDutyPair(dutyPair[0], dutyPair[1]))
 				{
-					// 读失败/未映射时保留上一次的有效值，不要退回 0%，避免界面"时有时无"。
-					Logger.WriteLineIfChanged("gcu-ec-duty-bad", "[fan] 主界面占空比不可用：0x75B=0x" + cpuDuty.ToString("X2") + " · 0x75C=0x" + gpuDuty.ToString("X2") + "（保留上次值）");
-					return false;
+					return true;
 				}
-				CpuFanDuty = Math.Clamp(cpuDuty / 2, 0, 100);
-				GpuFanDuty = Math.Clamp(gpuDuty / 2, 0, 100);
-				Logger.WriteLineIfChanged("gcu-ec-duty-raw", "[fan] 主界面占空比来源=EC 0x75B/0x75C：" + cpuDuty + "/" + gpuDuty + " ⇒ " + CpuFanDuty + "%/" + GpuFanDuty + "%");
-				return true;
+			}
+			if (BackendRouter.CurrentIdentity.Tongfang1020Family
+				&& TongfangWmiEc.TryReadByte(1883, out byte wmiCpuDuty)
+				&& TongfangWmiEc.TryReadByte(1884, out byte wmiGpuDuty))
+			{
+				return ApplyGcuEcFanDutyPair(wmiCpuDuty, wmiGpuDuty);
 			}
 		}
 		catch
 		{
 		}
 		return false;
+	}
+
+	private bool ApplyGcuEcFanDutyPair(byte cpuDuty, byte gpuDuty)
+	{
+		// 0xFF 是未映射/停转填充值，不能换算成 100%。
+		if (cpuDuty == 0xFF || gpuDuty == 0xFF)
+		{
+			// 读失败/未映射时保留上一次的有效值，不要退回 0%，避免界面"时有时无"。
+			Logger.WriteLineIfChanged("gcu-ec-duty-bad", "[fan] 主界面占空比不可用：0x75B=0x" + cpuDuty.ToString("X2") + " · 0x75C=0x" + gpuDuty.ToString("X2") + "（保留上次值）");
+			return false;
+		}
+		CpuFanDuty = Math.Clamp(cpuDuty / 2, 0, 100);
+		GpuFanDuty = Math.Clamp(gpuDuty / 2, 0, 100);
+		Logger.WriteLineIfChanged("gcu-ec-duty-raw", "[fan] 主界面占空比来源=EC 0x75B/0x75C：" + cpuDuty + "/" + gpuDuty + " ⇒ " + CpuFanDuty + "%/" + GpuFanDuty + "%");
+		return true;
 	}
 
 	private static bool TryReadEcFanWord(int highAddress, out int rpm, int lowOffset, bool allowAcpi = true)
@@ -8559,7 +8599,25 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 					Logger.WriteLine("[backend] 同方本地 EC 模式已就绪");
 					return true;
 				}
+				if (kind == MechrevoBackendKind.EmdoorEwmi)
+				{
+					if (InitializeEmdoorBackend())
+					{
+						return true;
+					}
+					_activeBackend = MechrevoBackendKind.None;
+					return false;
+				}
 				// 声明后端探测失败 ⇒ 不换后端；NUC/UMI 本地通道另行处理。
+				if (kind == MechrevoBackendKind.None
+					&& BackendRouter.LastDecision?.Identity.WujieLnlFamily == true)
+				{
+					_activeBackend = MechrevoBackendKind.None;
+					Logger.WriteError(BackendRouter.LastDecision.Identity.EmdoorEwmiFamily
+						? "[backend] 无界 LNL EWMI 协议握手失败，通道未就绪"
+						: "[backend] 无界 LNL 未匹配到可用后端");
+					return false;
+				}
 				if (kind != MechrevoBackendKind.Gcu)
 				{
 					_activeBackend = MechrevoBackendKind.None;
@@ -8880,8 +8938,17 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	internal async Task RequestInitialStateAsync()
 	{
+		if (UsesEmdoorEwmi)
+		{
+			await RequestEmdoorRefreshAsync().ConfigureAwait(false);
+			return;
+		}
 		if (BackendRouter.CurrentIdentity.WujieLnlFamily)
 		{
+			if (BackendRouter.CurrentIdentity.EmdoorEwmiFamily)
+			{
+				return;
+			}
 			await Task.Run(() => RefreshWujieLnlTelemetry()).ConfigureAwait(false);
 			return;
 		}
@@ -12667,6 +12734,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		_legacyMifs = null;
 		_ip3Wmi?.Dispose();
 		_ip3Wmi = null;
+		if (UsesEmdoorEwmi) EmdoorEwmi.Disconnect();
 		// 宝龙达后端同样要放（ 它持有 WMI 实例 ）
 		//    而且在放之前 必须先把风扇交回固件
 		//      （ 否则风扇会停在程序上次写的转速上 —— 那是用户在关机前会明显感到的问题 ）

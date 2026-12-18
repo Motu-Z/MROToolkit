@@ -56,6 +56,7 @@ internal static class DeclarationRuntime
 			case "backlightAlways":
 			case "usbCharge":
 			case "acRecovery":
+			case "copilot":
 				return true;
 			default:
 				return false;

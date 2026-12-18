@@ -102,7 +102,7 @@ internal static class GcuEcExperimental
 
     /// <summary>后端路由判定为同方家族（含 EC-only 同方）。</summary>
     private static bool TongfangFamily()
-        => MROToolkit.Hardware.BackendRouter.LastDecision?.Identity?.TongfangFamily == true;
+        => MROToolkit.Hardware.BackendRouter.CurrentIdentity.TongfangFamily;
     internal static bool NoIndependentPerfKey()
     {
         var caps = MROToolkit.Contracts.MechrevoDeviceCapabilities.Current;
@@ -116,26 +116,33 @@ internal static class GcuEcExperimental
         // 这套按键上报只对同方家族的 EC 有效：其它家族不碰 0x1857。
         if (!TongfangFamily())
         {
+            Logger.WriteLineIfChanged("hotkey-notify-family", "[hotkey] 非同方家族 ⇒ 不接管 AP 位");
             return false;
         }
-        // 无界机型先复位平台改写字节与自定义门控，再和声明机型一样置 AP 位接管按键。
-        bool declaredPerformanceKey = MROToolkit.Hardware.DeclarationRuntime.Flag("hotkey", "apNotify");
-        bool noIndependentPerfKey = NoIndependentPerfKey();
-        if (noIndependentPerfKey)
+        if (MROToolkit.Helpers.OfficialConsoleIsolation.EcReadOnly)
+        {
+            Logger.WriteLineIfChanged("hotkey-notify-readonly", "[hotkey] EC 只读（未接管官方控制台）⇒ 不改 AP 位");
+            return false;
+        }
+        // 无界机型先复位平台改写字节与自定义门控，再置 AP 位接管按键。
+        if (NoIndependentPerfKey())
         {
             RestorePlatformOverride();
             RestoreCustomModeFlag();
         }
-        // 无界机型与声明了独立性能键的机型都置位接管；其余机型不碰这一位，保持固件原值。
-        if (!declaredPerformanceKey && !noIndependentPerfKey
-            && MROToolkit.AppConfig.Get("hotkey_ap_notify", 0) == 0)
+        // 同方 EC 模式默认置位接管；配置显式关闭时保持固件原值。
+        if (MROToolkit.AppConfig.Exists("hotkey_ap_notify")
+            && MROToolkit.AppConfig.Get("hotkey_ap_notify", 1) == 0)
         {
+            Logger.WriteLineIfChanged("hotkey-notify-skip",
+                "[hotkey] 配置已关闭 AP 位接管 ⇒ 保持固件原值");
             return false;
         }
         try
         {
             if (!AcpiDriverEc.TryReadByte(1857, out byte ap))
             {
+                Logger.WriteLineIfChanged("hotkey-notify-read", "[hotkey] 1857 读取失败 ⇒ 未接管 AP 位");
                 return false;
             }
             if ((ap & 0x01) != 0)
@@ -145,6 +152,7 @@ internal static class GcuEcExperimental
             byte target = (byte)(ap | 0x01);
             if (!AcpiDriverEc.TryWriteByte(1857, target))
             {
+                Logger.WriteLineIfChanged("hotkey-notify-write", "[hotkey] 1857 写入失败 ⇒ 未接管 AP 位");
                 return false;
             }
             bool ok = AcpiDriverEc.TryReadByte(1857, out byte back) && (back & 0x01) != 0;

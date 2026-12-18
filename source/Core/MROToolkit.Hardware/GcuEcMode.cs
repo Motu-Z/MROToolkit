@@ -22,20 +22,6 @@ public static class GcuEcMode
     private static bool GcuServiceInstalled => Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUBridge")
         || Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUService");
 
-    /// <summary>当前设备是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
-    private static bool MachineNeedsNoGcu()
-    {
-        try
-        {
-            MechrevoHw? hw = MROToolkit.Program.hw;
-            return hw != null && hw.IsNucUmiFamily;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
-
     internal static bool GcuServiceKeyExists(string name)
     {
         try
@@ -50,24 +36,20 @@ public static class GcuEcMode
         }
     }
 
-    /// <summary>本来就不用 GCU 的机型（NUC-UMI）默认走 EC。</summary>
-    /// <para>其余机型一律等用户在界面上选（导入 GCU / 改用 EC）：连不上 GCU 不再静默切 EC。</para>
-    private static bool ImplicitDirect =>
-        !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
-
-    /// <summary>EC 控制模式是否生效：运行时已进入 EC、显式选择 EC，或没装 GCU 时默认 EC。</summary>
-    internal static bool UsesDirectControlByDefault(MachineIdentity identity) => identity.Tongfang1020Family;
+    /// <summary>不提供 GCU 模式选择的本地 EC 平台。</summary>
+    internal static bool UsesDirectControlByDefault(MachineIdentity identity) =>
+        identity.Tongfang1020Family || identity.IsIntelNuc || identity.IsUmi;
 
     public static bool IsEcMode => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
-        || ((IsRuntimeActive || IsDirectConfigured || ImplicitDirect)
+        || ((IsRuntimeActive || IsDirectConfigured)
             && !BackendRouter.CurrentIdentity.WujieLnlFamily);
 
     /// <summary>EC 模式来源，供日志/诊断区分“已接管”和“用户强制”。</summary>
     public static string Reason => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
-        ? "tongfang-10-20-direct"
+        ? (BackendRouter.CurrentIdentity.Tongfang1020Family ? "tongfang-10-20-direct" : "nuc-umi-direct")
         : IsRuntimeActive
         ? (IsDirectConfigured ? "runtime+direct" : "runtime")
-        : (IsDirectConfigured ? "direct" : (ImplicitDirect ? "implicit" : "none"));
+        : (IsDirectConfigured ? "direct" : "none");
 
     /// <summary>进入 EC 后端时标记，供灯光/校准/风扇等本地通道判断。</summary>
     public static void MarkActive()

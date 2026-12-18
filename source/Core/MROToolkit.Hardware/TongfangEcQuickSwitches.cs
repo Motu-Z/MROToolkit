@@ -9,7 +9,7 @@ namespace MROToolkit.Hardware;
 // 机型适配参考：OpenRevo (https://github.com/faintonce/open-revo, GPL-3.0)。
 
 /// <summary>
-/// 同方 EC 通用快捷开关位：Fn 锁、摄像头、Win 键锁、关机 USB 给电、来电自启、强冷。
+/// 同方 EC 通用快捷开关位：Fn 锁、摄像头、Win 键锁、Copilot 键锁、关机 USB 给电、来电自启、强冷。
 /// <para>这套地址表同方机器和 NUC/UMI 是同一套（不是 NUC 独有），区别只在「这块 EC 是不是同方那一支」。</para>
 /// <para>宝龙达那支 EC 地址表不同，同一位不是同一个功能 ⇒ 走各自的厂商通道或声明为 none。</para>
 /// </summary>
@@ -42,6 +42,7 @@ internal static class TongfangEcQuickSwitches
             "camera" => "同方 EC 0x" + CameraCutoffAddress.ToString("X") + " bit3",
             "usb" => "同方 EC 0x" + TriggerAddress.ToString("X") + " bit4",
             "acrecovery" => "同方 EC 0x" + AcRecoveryAddress.ToString("X") + " bit3",
+            "copilot" => "同方 EC 0x" + CopilotAddress.ToString("X") + " bit2",
             "fanboost" => "同方 EC 0x" + FanBoostAddress.ToString("X") + " bit6",
             _ => "同方 EC（未登记位）",
         };
@@ -402,21 +403,85 @@ internal static class TongfangEcQuickSwitches
         return confirmed;
     }
 
+    private const string CopilotMemoryKey = "copilot_lock";
+
     /// <summary>Copilot 键锁：读改写 0x728 bit2，只动这一位。</summary>
     internal static bool TrySetCopilot(bool on, out bool confirmed)
     {
         confirmed = false;
-        if (!TryRead(CopilotAddress, out int current))
+        if (!TongfangCopilotKey.IsSupported()
+            || !Allowed("copilot")
+            || DeclarationRuntime.FeatureBlocked("quickSwitch", "ec"))
         {
             return false;
         }
-        int target = on ? (current | CopilotBit) : (current & ~CopilotBit);
-        if (!TryWrite(CopilotAddress, target))
+        lock (TurboSubModeWmi.Ec1832Gate)
         {
-            return false;
+            if (!TryRead(CopilotAddress, out int current))
+            {
+                return false;
+            }
+            int target = on ? (current | CopilotBit) : (current & ~CopilotBit);
+            if (target != current && !TryWrite(CopilotAddress, target))
+            {
+                return false;
+            }
+            confirmed = TryRead(CopilotAddress, out int after) && ((after & CopilotBit) != 0) == on;
         }
-        confirmed = TryRead(CopilotAddress, out int after) && ((after & CopilotBit) != 0) == on;
+        if (confirmed)
+        {
+            RememberCopilot(on);
+        }
         return confirmed;
+    }
+
+    private static void RememberCopilot(bool on)
+    {
+        AppConfig.Set(CopilotMemoryKey, on ? 1 : 0);
+        AppConfig.Flush();
+    }
+
+    /// <summary>
+    /// 开机按记忆重下发 Copilot 键锁：仅用户设置过时重放，未设置过不碰硬件。
+    /// </summary>
+    internal static bool ApplyPersistedCopilot(MechrevoHw hw)
+    {
+        if (!TongfangCopilotKey.IsSupported()
+            || !Allowed("copilot")
+            || DeclarationRuntime.FeatureBlocked("quickSwitch", "ec"))
+        {
+            return false;
+        }
+        if (!AppConfig.Exists(CopilotMemoryKey))
+        {
+            return false;
+        }
+        bool want = AppConfig.Get(CopilotMemoryKey, 0) != 0;
+        lock (TurboSubModeWmi.Ec1832Gate)
+        {
+            if (!TryRead(CopilotAddress, out int current))
+            {
+                return false;
+            }
+            bool now = (current & CopilotBit) != 0;
+            if (now == want)
+            {
+                hw.QuickSwitches["copilot"] = want;
+                return true;
+            }
+            int target = want ? (current | CopilotBit) : (current & ~CopilotBit);
+            if (!TryWrite(CopilotAddress, target))
+            {
+                return false;
+            }
+            bool confirmed = TryRead(CopilotAddress, out int after) && (((after & CopilotBit) != 0) == want);
+            if (confirmed)
+            {
+                hw.QuickSwitches["copilot"] = want;
+            }
+            Logger.WriteLine($"[copilot] 开机重下发 Copilot 键锁：0x{current:X2}⇒0x{target:X2} · 确认={confirmed}");
+            return confirmed;
+        }
     }
 
     internal static bool TrySetFanBoost(bool on, out bool confirmed)
@@ -550,8 +615,7 @@ internal static class TongfangEcQuickSwitches
 
     private static bool TryReadDriverBit(int address, int mask, out bool on)
     {
-        bool read = AcpiDriverEc.TryReadByte(address, out byte value)
-            || (BackendRouter.CurrentIdentity.Tongfang1020Family && TongfangWmiEc.TryReadByte((ushort)address, out value));
+        bool read = TongfangEcAccess.TryReadByte(address, out byte value);
         on = read && (value & mask) != 0;
         return read;
     }
@@ -584,6 +648,10 @@ internal static class TongfangEcQuickSwitches
         {
             hw.QuickSwitches["acrecovery"] = (ac & AcRecoveryBit) != 0;
         }
+        if (TongfangCopilotKey.IsSupported() && TryRead(CopilotAddress, out int copilot))
+        {
+            hw.QuickSwitches["copilot"] = (copilot & CopilotBit) != 0;
+        }
         if (TryRead(FanBoostAddress, out int fb))
         {
             hw.QuickSwitches["fanboost"] = (fb & FanBoostBit) != 0;
@@ -594,12 +662,7 @@ internal static class TongfangEcQuickSwitches
 
     private static bool TryRead(int address, out int value)
     {
-        if (AcpiDriverEc.TryReadByte(address, out byte b))
-        {
-            value = b;
-            return true;
-        }
-        if (BackendRouter.CurrentIdentity.Tongfang1020Family && TongfangWmiEc.TryReadByte((ushort)address, out b))
+        if (TongfangEcAccess.TryReadByte(address, out byte b))
         {
             value = b;
             return true;
@@ -641,8 +704,7 @@ internal static class TongfangEcQuickSwitches
                 "[quick] 该机型 EC 地址表与同方不同 ⇒ 拒绝写 0x" + address.ToString("X"));
             return false;
         }
-        return AcpiDriverEc.TryWriteByte(address, value)
-            || (BackendRouter.CurrentIdentity.Tongfang1020Family && TongfangWmiEc.TryWriteByte((ushort)address, (byte)value))
+        return TongfangEcAccess.TryWriteByte(address, (byte)value)
             || EcPortIo.TryWriteByte(address, value);
     }
 }

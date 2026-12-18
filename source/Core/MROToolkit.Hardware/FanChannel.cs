@@ -33,7 +33,8 @@ namespace MROToolkit.Hardware
             WujieTable,
             NucUmiLocal,
             BaolongdaLocal,
-            Ip3
+            Ip3,
+            Emdoor
         }
 
         internal static Family FamilyOf(MechrevoHw hw)
@@ -43,6 +44,7 @@ namespace MROToolkit.Hardware
                 return Family.Gcu;
             }
             if (hw.IsIp3Mold) return Family.Ip3;
+            if (hw.IsEmdoorEwmiMachine) return Family.Emdoor;
             if (hw.UsesBaolongda)
             {
                 return Family.BaolongdaLocal;
@@ -67,6 +69,7 @@ namespace MROToolkit.Hardware
                 Family.NucUmiLocal => "NUC/UMI 本机",
                 Family.TongfangEc => "同方 EC",
                 Family.Ip3 => "IP3 LPC",
+                Family.Emdoor => "Emdoor EWMI",
                 _ => "同方 GCU"
             };
         }
@@ -82,6 +85,14 @@ namespace MROToolkit.Hardware
             }
             try
             {
+                if (hw.IsEmdoorEwmiMachine)
+                {
+                    EmdoorEwmiSnapshot? snapshot = hw.EmdoorSnapshot;
+                    if (snapshot == null || Environment.TickCount64 - snapshot.TakenAt > 10000) return false;
+                    bool mainOk = snapshot.TryGetFan(0, out mainRpm);
+                    bool secondaryOk = snapshot.TryGetFan(1, out secondaryRpm);
+                    return mainOk || secondaryOk;
+                }
                 if (hw.IsIp3Mold)
                     return hw.TryReadIp3FanSpeeds(out mainRpm, out secondaryRpm);
                 if (BackendRouter.CurrentIdentity.WujieLnlFamily)

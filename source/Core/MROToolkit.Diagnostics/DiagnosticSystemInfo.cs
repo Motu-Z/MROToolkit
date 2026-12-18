@@ -80,8 +80,13 @@ internal static class DiagnosticSystemInfo
 		try
 		{
 			MechrevoHw hw = Program.hw;
-			MachineIdentity identity = BackendRouter.LastDecision?.Identity;
-			if (hw?.IsIp3Mold == true || (identity ?? MachineIdentity.CollectForDiagnostics(includeGcu)).WujieIp3)
+			MachineIdentity identity = BackendRouter.LastDecision?.Identity
+				?? MachineIdentity.CollectForDiagnostics(includeGcu);
+			if (identity.WujieLnlFamily)
+			{
+				// 无界 LNL 的亿道 WMI 探测已在上方接口可用性段输出。
+			}
+			else if (hw?.IsIp3Mold == true || identity.WujieIp3)
 				AppendIp3FanSpeeds(stringBuilder, hw);
 			else
 				stringBuilder.Append(DiagnosticBaolongdaInfo.Build());
@@ -100,8 +105,12 @@ internal static class DiagnosticSystemInfo
 		// 0x0770（ROMID 首字节）/ 0x087F（固件存储区，旧版指明是 H2RAM 盲区）。
 		//  有了这一节，下一份诊断包才能直接判别"被外部改回"还是"写进去了但没生效"。
 		//  纯只读：不写 EC/注册表/配置，不改写入行为，不改任何状态；读不到就如实写"不可读 + 原因"。
-		AppendChargeLimitEc(stringBuilder);
-		if (BackendRouter.CurrentIdentity.WujieLnlFamily && Program.hw is { } lnlHardware)
+		MachineIdentity currentIdentity = BackendRouter.CurrentIdentity;
+		if (!currentIdentity.EmdoorEwmiFamily)
+		{
+			AppendChargeLimitEc(stringBuilder);
+		}
+		if (currentIdentity.WujieLnlFamily && !currentIdentity.EmdoorEwmiFamily && Program.hw is { } lnlHardware)
 		{
 			lnlHardware.RefreshWujieLnlTelemetry(force: true);
 			stringBuilder.AppendLine(lnlHardware.WujieLnlSnapshot?.Describe()

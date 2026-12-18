@@ -29,6 +29,7 @@ internal enum BackendRoute
 	/// </summary>
 	AcpiEc,
 	Ip3Wmi,
+	EmdoorEwmi,
 }
 
 /// <summary>

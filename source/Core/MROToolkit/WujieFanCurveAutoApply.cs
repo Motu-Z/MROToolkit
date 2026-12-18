@@ -91,6 +91,11 @@ internal static class WujieFanCurveAutoApply
 		{
 			return;
 		}
+		// 软件自定义档可以使用固件的内置底档，底档回读不结束曲线控制。
+		if (mode != 3 && PerfModeService.Instance is { } perf && perf.Find(perf.DisplayedModeId)?.IsCustom == true)
+		{
+			return;
+		}
 		// 同一档位重复上报（界面刷新会多次触发）只处理一次，避免控制器被反复重建。
 		long now = Environment.TickCount64;
 		if (mode == _lastMode && now - _lastModeTick < 2000)

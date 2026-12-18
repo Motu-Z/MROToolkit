@@ -52,6 +52,7 @@ internal static class BackendRouter
 		BaolongdaT14Family,
 		WujieIp3,
 		WujieLnlFamily,
+		EmdoorEwmiFamily,
 		Tongfang1020Family,
 		Tongfang1020EcReady,
 		EcLocalAvailable
@@ -91,6 +92,8 @@ internal static class BackendRouter
 	/// <summary>内置规则表（顺序 = 优先级；首条命中即选中）。</summary>
 	private static readonly RuleSpec[] BuiltInRules =
 	{
+		new RuleSpec(13, "Wujie LNL Emdoor EWMI -> EmdoorEwmi", MechrevoBackendKind.EmdoorEwmi,
+			new[] { new RuleCondition(RouteFact.WujieLnlFamily), new RuleCondition(RouteFact.EmdoorEwmiFamily) }),
         new RuleSpec(10, "ARN39 family -> Ip3Wmi", MechrevoBackendKind.Ip3Wmi,
             new[] { new RuleCondition(RouteFact.WujieIp3) }),
         // ① 板号白名单是硬机型证据（宝龙达不是同方系，GCU 装了也不参与判定）。
@@ -108,8 +111,9 @@ internal static class BackendRouter
         // ③ 同方系：代际佐证 + 服务已装 + 载荷真的在 + GCU 确实连得上，才走 GCU 控制模式。
         // Explicit local NUC/UMI route precedes GCU candidates.
         new RuleSpec(5, "NUC/UMI local -> NucUmiLocal", MechrevoBackendKind.NucUmiLocal, new[] { new RuleCondition(RouteFact.NucLocalReady) }),
-        new RuleSpec(12, "Wujie LNL -> TongfangEc (read-only)", MechrevoBackendKind.TongfangEc,
-            new[] { new RuleCondition(RouteFact.WujieLnlFamily) }),
+        new RuleSpec(12, "Wujie LNL (Tongfang, non-Emdoor) -> TongfangEc (read-only)", MechrevoBackendKind.TongfangEc,
+            new[] { new RuleCondition(RouteFact.WujieLnlFamily), new RuleCondition(RouteFact.EmdoorEwmiFamily, false),
+                new RuleCondition(RouteFact.TongfangFamily) }),
         // 10/16/20 系按 EC 项目号与 ACPIDriver 证据直接走本地同方 EC。
         new RuleSpec(11, "Tongfang 10/16/20 family -> TongfangEc", MechrevoBackendKind.TongfangEc,
             new[] { new RuleCondition(RouteFact.TongfangFamily), new RuleCondition(RouteFact.Tongfang1020Family) }),
@@ -186,6 +190,10 @@ internal static class BackendRouter
 	// 后端能力声明（第 3 步）：事实需求 + 支持的机型类别
 	private static readonly BackendDeclaration[] Declarations =
 	{
+		new BackendDeclaration(MechrevoBackendKind.EmdoorEwmi, "Emdoor EWMI",
+			new[] { "wujieLnlFamily", "emdoorEwmiFamily" },
+			identity => identity.WujieLnlFamily && identity.EmdoorEwmiFamily,
+			"无界 Lunar Lake 亿道 EWMI 本地 WMI 控制"),
 		new BackendDeclaration(MechrevoBackendKind.Baolongda, "宝龙达（MRID6 / T14 系列）",
 			new[] { "board(product)", "boardWhitelist", "baolongdaT14Family" },
 			identity => identity.BaolongdaWhitelisted || identity.BaolongdaT14Family,
@@ -364,6 +372,7 @@ internal static class BackendRouter
 			RouteFact.BaolongdaT14Family => identity.BaolongdaT14Family,
 			RouteFact.WujieIp3 => identity.WujieIp3,
 			RouteFact.WujieLnlFamily => identity.WujieLnlFamily,
+			RouteFact.EmdoorEwmiFamily => identity.EmdoorEwmiFamily,
 			RouteFact.Tongfang1020Family => identity.Tongfang1020Family,
 			RouteFact.Tongfang1020EcReady => identity.Tongfang1020EcReady,
 			RouteFact.EcLocalAvailable => av.EcLocalAvailable,
@@ -439,10 +448,19 @@ internal static class BackendRouter
 			EcLocalAvailable = ecMode
 		};
 		MachineIdentity identity = CurrentIdentity;
-		if (identity.Tongfang1020Family && !identity.Tongfang1020EcReady
-			&& AcpiDriverEc.TryReadByte(TongfangEcEvidence.ProjectIdRegister, out byte projectId))
+		if (identity.Tongfang1020Family && !identity.Tongfang1020EcReady)
 		{
-			identity = identity with { TongfangEcProjectId = projectId };
+			bool okProject = AcpiDriverEc.TryReadByte(TongfangEcEvidence.ProjectIdRegister, out byte projectId);
+			if ((!okProject || projectId == 0x00 || projectId == 0xFF)
+				&& TongfangWmiEc.TryReadByte((ushort)TongfangEcEvidence.ProjectIdRegister, out byte wmiProjectId))
+			{
+				projectId = wmiProjectId;
+				okProject = true;
+			}
+			if (okProject && MachineIdentity.IsTongfang1020ProjectId(projectId))
+			{
+				identity = identity with { TongfangEcProjectId = projectId };
+			}
 		}
 		BackendRouteDecision decision = Decide(identity, availability);
 		System.Threading.Volatile.Write(ref _lastDecision, decision);
@@ -471,6 +489,7 @@ internal static class BackendRouter
 			MechrevoBackendKind.LegacyMifs => BackendRoute.LegacyMifs,
 			MechrevoBackendKind.TongfangEc => BackendRoute.AcpiEc,
 			MechrevoBackendKind.Ip3Wmi => BackendRoute.Ip3Wmi,
+			MechrevoBackendKind.EmdoorEwmi => BackendRoute.EmdoorEwmi,
 			_ => BackendRoute.None
 		};
 	}
@@ -505,10 +524,14 @@ internal static class BackendRouter
 		// ② 星耀15：身份单独识别，但暂时挂靠 GCU 控制（有当前设备未反馈、带 GCU 载荷）
 		Check("星耀15（暂挂 GCU）⇒ Gcu", MechrevoBackendKind.Gcu, 3,
 			MachineIdentity.ForTest(board: "GM6XY15", generation: "Gen50", gcuInstalled: true) with { Model = "星耀15 Pro Series GM6XY15", Xingyao15Family = true }, pass, fail);
-		Check("无界 LNL + 已装 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
+		Check("非亿道无界 LNL + 已装 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
 			MachineIdentity.ForTest(board: "GM6LNL", generation: "NoDgpu", gcuInstalled: true) with { WujieLnlFamily = true, TongfangFamily = true }, pass, fail);
-		Check("无界 LNL + 无 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
+		Check("非亿道无界 LNL + 无 GCU ⇒ TongfangEc", MechrevoBackendKind.TongfangEc, 12,
 			MachineIdentity.ForTest(board: "GM6LNL", generation: "NoDgpu") with { WujieLnlFamily = true, TongfangFamily = true }, pass, fail);
+		Check("亿道无界 LNL ⇒ EmdoorEwmi", MechrevoBackendKind.EmdoorEwmi, 13,
+			MachineIdentity.ForTest(board: "WUJIE Series-Lark4-LNL", model: "WUJIE Series", generation: "NoDgpu")
+				with { WujieLnlFamily = true, EmdoorEwmiFamily = true, EmdoorEwmiAvailable = true },
+			pass, fail);
 		// ② 40 系 + 已装 GCU ⇒ Gcu（代际佐证）
 		Check("Gen40 + 已装 GCU ⇒ Gcu", MechrevoBackendKind.Gcu, 3,
 			MachineIdentity.ForTest(board: "GM5HG0A", generation: "Gen40", gcuInstalled: true), pass, fail);

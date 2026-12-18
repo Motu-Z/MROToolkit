@@ -211,6 +211,9 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
+            if (_hw?.IsEmdoorEwmiMachine == true && key is ("fnkey" or "winkey" or "touchpad"
+                or "usb" or "acrecovery" or "fanboost" or "copilot" or "cpuadvperf"))
+                return _hw.SupportsEmdoorQuickSwitch(key);
             if (IsIp3Mold)
             {
                 return SupportsIp3Quick(key.ToLowerInvariant());
@@ -260,6 +263,9 @@ internal sealed class BackendProbe : IDisposable
                     // Win 键锁在这支模具上写不进也读不出 ⇒ 声明 none 时不出入口。
                     if (MROToolkit.Hardware.DeclarationRuntime.FeatureBlocked("winkey", "ec", "wmi-mailbox")) return false;
                     break;
+                case "copilot":
+                    if (MROToolkit.Hardware.DeclarationRuntime.FeatureBlocked("quickSwitch", "ec", "gcu", "wmi-mailbox")) return false;
+                    break;
             }
             if (_hw.SupportsQuickSwitch(key))
             {
@@ -269,8 +275,10 @@ internal sealed class BackendProbe : IDisposable
             {
                 case "acrecovery":
                     return _hw.Capabilities.AcRecovery || GcuEcExperimental.LocalQuickSwitch;
-                case "usb":
                 case "copilot":
+                    return MROToolkit.Hardware.TongfangCopilotKey.IsSupported()
+                        && (GcuEcExperimental.LocalQuickSwitch || _hw.IsGcuConnected);
+                case "usb":
                     return GcuEcExperimental.LocalQuickSwitch || _hw.SupportsQuickSwitch(key);
                 case "fanboost":
                     bool legacyFanBoost = _hw.Capabilities.FanBoost || _hw.UsesBaolongda
@@ -538,7 +546,7 @@ internal sealed class BackendProbe : IDisposable
         }
     }
 
-    private static readonly string[] QuickMirrorKeys = { "fnkey", "webcam", "winkey", "touchpad", "acrecovery", "fanboost", "usb" };
+    private static readonly string[] QuickMirrorKeys = { "fnkey", "webcam", "winkey", "touchpad", "acrecovery", "fanboost", "usb", "copilot" };
 
     private void SyncQuickMirrors(MechrevoHw hw, Action read)
     {
@@ -559,7 +567,8 @@ internal sealed class BackendProbe : IDisposable
     {
         detail = "";
         MechrevoHw? hw = _hw;
-        if (hw == null || MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda || MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily)
+        if (hw == null || MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda
+            || MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily)
         {
             return false;
         }
@@ -599,6 +608,8 @@ internal sealed class BackendProbe : IDisposable
                     ok = TongfangEcQuickSwitches.TrySetAcRecovery(on, out confirmed);
                     break;
                 case "copilot":
+                    if (hw.IsGcuConnected || !MROToolkit.Hardware.TongfangCopilotKey.IsSupported())
+                        return false;
                     ok = TongfangEcQuickSwitches.TrySetCopilot(on, out confirmed);
                     break;
                 default:
@@ -800,6 +811,8 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
+            if (_hw?.IsEmdoorEwmiMachine == true && key is ("fnkey" or "winkey" or "touchpad"))
+                return _service != null && await _service.SwitchQuick(key, on).ConfigureAwait(false);
             // 息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
             //   放在 _service 判空之前：息屏是纯显示层动作，不需要 GCU/MQTT 服务连接；
             //   原 taskbarautohide/transparency/darktheme/sleep* 分支保持不动。
@@ -834,6 +847,11 @@ internal sealed class BackendProbe : IDisposable
                 if (on) OsdService.Show("", WpfStrings.QuickOsd, WpfStrings.StateOn);
                 Logger.WriteError("[osd] 本地 OSD 开关=" + on);
                 return true;
+            }
+            if (_hw?.IsEmdoorEwmiMachine == true)
+            {
+                // 其余厂商开关不回落同方 EC / GCU；纯系统项已在上面处理。
+                return false;
             }
             if (IsIp3Mold)
             {
@@ -1819,6 +1837,8 @@ internal sealed class BackendProbe : IDisposable
 
     internal bool QuickState(string key)
     {
+        if (_hw?.IsEmdoorEwmiMachine == true && key is ("fnkey" or "winkey" or "touchpad"))
+            return _hw.QuickSwitches.TryGetValue(key, out bool emdoorState) && emdoorState;
         if (IsIp3Mold)
         {
             string ip3Key = key.ToLowerInvariant();
@@ -2008,6 +2028,15 @@ internal sealed class BackendProbe : IDisposable
         }
         if (string.Equals(key, "copilot", StringComparison.OrdinalIgnoreCase))
         {
+            if (!MROToolkit.Hardware.TongfangCopilotKey.IsSupported())
+            {
+                return false;
+            }
+            if (_hw.IsGcuConnected && _hw.CopilotSeen
+                && _hw.QuickSwitches.TryGetValue("copilot", out bool gcuCopilot))
+            {
+                return gcuCopilot;
+            }
             return TongfangEcQuickSwitches.TryReadCopilotFromDriver(out bool copilotOn) && copilotOn;
         }
         if (string.Equals(key, "usb", StringComparison.OrdinalIgnoreCase))

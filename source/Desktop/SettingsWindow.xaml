@@ -514,8 +514,12 @@
                         </StackPanel>
                         <Grid Margin="0,6,0,0">
                             <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_18}" VerticalAlignment="Center" />
-                            <Button x:Name="ReinstallPawnButton" Content="{x:Static loc:WpfStrings.ReinstallPawnButton_Content}" Style="{StaticResource FlatButton}"
-                                    HorizontalAlignment="Right" Click="ReinstallPawnIO_Click" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="ReinstallPawnButton" Content="{x:Static loc:WpfStrings.ReinstallPawnButton_Content}" Style="{StaticResource FlatButton}"
+                                        Click="ReinstallPawnIO_Click" />
+                                <Button Content="{x:Static loc:WpfStrings.PawnWebsiteButton_Content}" Style="{StaticResource FlatButton}"
+                                        Margin="8,0,0,0" Click="OpenPawnWebsite_Click" />
+                            </StackPanel>
                         </Grid>
                         <TextBlock x:Name="PawnStatus" Text="{x:Static loc:WpfStrings.PawnStatus_Text}" Style="{StaticResource Hint}" />
                     </StackPanel>
