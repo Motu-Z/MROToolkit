@@ -374,7 +374,7 @@ public partial class App : Application
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
             await System.Threading.Tasks.Task.Delay(5000);
-            MROToolkit.Desktop.Services.TopLapRgbHostService.Initialize();
+            await MROToolkit.Desktop.Services.TopLapRgbHostService.InitializeAsync();
         });
         MROToolkit.Mode.PerfModeRunner.RejectedDetailProvider = () =>
             MROToolkit.Desktop.Services.WpfBackend.GcuPayloadMissing

@@ -56,7 +56,7 @@ internal static class TopLapRgbHostService
         try { AcpiKeys.Publish(code); } catch { }
     }
 
-    internal static void Initialize()
+    internal static async Task InitializeAsync(CancellationToken token = default)
     {
         if (Initialized) return;
         MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
@@ -139,7 +139,7 @@ internal static class TopLapRgbHostService
             });
             _server.Runtime.SoftwareOutputChanged += OnSoftwareOutputChanged;
             _subscribedRuntime = true;
-            _server.StartAsync().GetAwaiter().GetResult();
+            await _server.StartAsync(token).ConfigureAwait(false);
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             _subscribedPower = true;
             try
