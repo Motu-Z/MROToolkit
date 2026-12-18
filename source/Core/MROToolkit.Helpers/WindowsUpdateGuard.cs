@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace MROToolkit.Helpers;
 
 /// <summary>
-/// 2026-10-10（用户要求「把禁用 Windows 更新功能加入电源与系统」）：
+/// （要求「把禁用 Windows 更新功能加入电源与系统」）：
 /// 「禁用 Windows 更新」开关 —— 动作完全复刻用户提供的 Windows更新启用禁用.bat
 /// （停/启 wuauserv + UsoSvc、策略注册表 NoAutoUpdate/DisableWindowsUpdateAccess、
 /// WaaSMedicSvc Start=4、禁用/启用三个 WindowsUpdate 计划任务），不走 GCU。
@@ -14,12 +14,9 @@ namespace MROToolkit.Helpers;
 /// 依赖管理员权限：LM 以 requireAdministrator 运行，正常恒为管理员。
 /// </summary>
 /// <remarks>
-/// 2026-10-10（修用户反馈「禁用Windows更新开关打不开」）：用户报「打不开」，并说明
-/// 「是参考这个脚本的 脚本是可以用的」，而命令/键/任务名与参考脚本逐字一致 ⇒ 差异只在退出码处理。
-/// 原实现用 &amp;&amp; 短路串起全部动作，第一步 net stop wuauserv 一失败就整条中断
-/// （证据：日志 11 次 allOk=False、零异常、wuauserv 的 Start 仍=2 ⇒ 第 2 步从未执行），
-/// 返回 false 后 UI 又把勾静默拨回，用户看到的就是「打不开」。现改为与 .bat 等价的语义：
-/// 逐项无条件执行、逐项收结果，某项失败不影响后续项；任务不存在记为跳过（本机 sih/sihboot 不存在）；
+/// 依次执行全部步骤并汇总每一步的退出码，避免第一步失败后短路中断。
+/// 任一关键步骤失败时返回失败结果，由界面显示实际状态。
+/// 逐项无条件执行、逐项收结果，某项失败不影响后续项；任务不存在记为跳过（当前设备 sih/sihboot 不存在）；
 /// 并把「必需项」与「可选项」分开判定 <see cref="Result.Ok" />。
 /// </remarks>
 internal static class WindowsUpdateGuard
@@ -37,9 +34,9 @@ internal static class WindowsUpdateGuard
 	};
 
 	/// <summary>
-	/// 2026-10-10：一次开关动作的结果 —— <see cref="Ok" /> + 失败项 + 跳过项。
+	/// 一次开关动作的结果 —— <see cref="Ok" /> + 失败项 + 跳过项。
 	/// 判定：<see cref="Failed" /> 为空即 <see cref="Ok" />（必需项全生效 = 与 .bat 等效）；
-	/// <see cref="Skipped" /> 只用于可选项（本机不存在的计划任务 / 受保护的 WaaSMedicSvc），不计入失败。
+	/// <see cref="Skipped" /> 只用于可选项（当前设备不存在的计划任务 / 受保护的 WaaSMedicSvc），不计入失败。
 	/// </summary>
 	internal sealed class Result
 	{
@@ -138,7 +135,7 @@ internal static class WindowsUpdateGuard
 
 	/// <summary>
 	/// 开(禁用)：停服务 + 写策略注册表 + 禁计划任务；关(恢复)：全部还原。
-	/// 2026-10-10：逐项执行、逐项收结果，不再用 &amp;&amp; 短路（某项失败不影响后续项，与参考 .bat 一致）；
+	/// 逐项执行、逐项收结果，不再用 &amp;&amp; 短路（某项失败不影响后续项，与参考 .bat 一致）；
 	/// 必需项/可选项的划分见 <see cref="CollectSteps" /> 的注释。
 	/// </summary>
 	public static Result SetDisabled(bool disable)
@@ -171,11 +168,11 @@ internal static class WindowsUpdateGuard
 	}
 
 	/// <summary>
-	/// 2026-10-10：把一次开关（禁用 / 还原）拆成有序的「必需项」清单，逐项独立执行、互不短路。
+	/// 把一次开关（禁用 / 还原）拆成有序的「必需项」清单，逐项独立执行、互不短路。
 	/// 必需项（决定 <see cref="Result.Ok" />）：wuauserv 停/启 + 启动类型、UsoSvc 停/启 + 启动类型、
 	/// 策略注册表（NoAutoUpdate / DisableWindowsUpdateAccess，还原时删键）、三个计划任务的启用状态。
 	/// 可选项（失败只警告、记 <see cref="Result.Skipped" />，不影响 Ok）：WaaSMedicSvc 的 Start 值，
-	/// 以及本机不存在的计划任务（sih / sihboot，schtasks 退出码 1/2）。
+	/// 以及当前设备不存在的计划任务（sih / sihboot，schtasks 退出码 1/2）。
 	/// </summary>
 	private static IEnumerable<(string Label, Action<Result> Step)> CollectSteps(bool disable)
 	{
@@ -238,7 +235,7 @@ internal static class WindowsUpdateGuard
 	}
 
 	/// <summary>
-	/// 2026-10-10：策略注册表按必需项逐条写、逐条收结果（原实现只返回常量 true，
+	/// 策略注册表按必需项逐条写、逐条收结果（原实现只返回常量 true，
 	/// 写失败会被当成成功；现在失败进失败清单，但同样不影响其它项）。
 	/// </summary>
 	private static void WritePolicy(Result result, bool disabled)
@@ -292,7 +289,7 @@ internal static class WindowsUpdateGuard
 	}
 
 	/// <summary>
-	/// 2026-10-10（修「开关打不开」）：可选项 —— WaaSMedicSvc 是受保护服务（LaunchProtected=2），
+	/// （修「开关打不开」）：可选项 —— WaaSMedicSvc 是受保护服务（LaunchProtected=2），
 	/// 写 Start 可能被系统拒绝；失败只警告并记 skip，不计入整体失败（对齐 .bat 里被忽略的那条）。
 	/// </summary>
 	private static void OptionalWaasMedicStart(Result result, int start)
@@ -325,8 +322,8 @@ internal static class WindowsUpdateGuard
 	}
 
 	/// <summary>
-	/// 2026-10-10：三个计划任务逐个处理 —— 成功记成功，<b>任务不存在记 skip（不算失败）</b>
-	/// （本机只有 Scheduled Start，sih / sihboot 不存在），其余失败才记失败项。
+	/// 三个计划任务逐个处理 —— 成功记成功，<b>任务不存在记 skip（不算失败）</b>
+	/// （当前设备只有 Scheduled Start，sih / sihboot 不存在），其余失败才记失败项。
 	/// </summary>
 	private static void SetTasksEnabled(Result result, bool enable)
 	{
@@ -365,7 +362,7 @@ internal static class WindowsUpdateGuard
 	}
 
 	/// <summary>
-	/// 2026-10-10：改为返回退出码并重定向 stdout/stderr，把 sc / net / schtasks 的原始输出写进日志
+	/// 改为返回退出码并重定向 stdout/stderr，把 sc / net / schtasks 的原始输出写进日志
 	/// （便于事后列出「哪几项成功 / 哪几项失败」）；启动或执行失败返回 -1。
 	/// </summary>
 	private static int Run(string exe, params string[] args)

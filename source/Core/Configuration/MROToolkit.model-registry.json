@@ -41,6 +41,32 @@
   },
   "machineManifests": [
     {
+      "id": "wujie-lnl",
+      "match": { "modelKeywords": ["无界", "WUJIE"], "boardPrefixes": ["WJ"] },
+      "channels": {
+        "fanRpm": { "channel": "ec", "params": { "mainHigh": "0x464", "mainLow": "0x465", "secondHigh": "0x46C", "secondLow": "0x46B" } },
+        "controlMode": "none",
+        "performanceMode": "none",
+        "customMode": "none",
+        "plCustom": "none",
+        "fanCurve": "none",
+        "fanBoost": "none",
+        "chargeLimit": "none",
+        "hotkey": "none",
+        "quickSwitch": "none",
+        "usbCharge": "none",
+        "acRecovery": "none",
+        "fnkey": "none",
+        "backlightAlways": "none",
+        "keyboardBacklight": "none",
+        "logoLight": "none",
+        "lightbar": "none",
+        "gpuModeSwitch": "none",
+        "gpuHotSwap": "none",
+        "igpuOnly": "none"
+      }
+    },
+    {
       "id": "tongfang-1020-ec",
       "profile": "tongfang.ec.1020",
       "match": { "ecProjectIds": [1, 2, 3, 4, 5, 6, 7, 8, 10] }

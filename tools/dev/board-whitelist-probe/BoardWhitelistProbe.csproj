@@ -3,8 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>BoardWhitelistProbe</AssemblyName>
-    <!-- ⚠️ 与生产工程同判据：**不开** ImplicitUsings（生产里每个文件自带 using）·
-         ⭐ Nullable 开，免得 link 进来的 `string?` 报 CS8632 -->
+    <!-- 与生产工程保持一致：关闭 ImplicitUsings，启用 Nullable，避免链接的 string? 触发 CS8632。 -->
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace />
@@ -12,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <!-- ⭐ link **生产源文件本体**（⛔ 不是副本）—— 验的就是真代码 -->
+    <!--  link **生产源文件本体**（ 不是副本）—— 验的就是真代码 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\BoardWhitelist.cs" Link="BoardWhitelist.cs" />
   </ItemGroup>
 </Project>

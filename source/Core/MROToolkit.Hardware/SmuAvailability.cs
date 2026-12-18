@@ -1,4 +1,4 @@
-// （30 系 · SMU 功耗控制）：**SMU 通路可用性**的唯一探测点（进程内缓存一次）。
+// （30 系 · SMU 功耗控制）：SMU 通路可用性的唯一探测点（进程内缓存一次）。
 using System;
 using System.Threading;
 
@@ -8,14 +8,14 @@ internal static class SmuAvailability
 {
 	private static readonly object Gate = new object();
 
-	// -1 = 还没探测；0 = 不可用；1 = 可用（**成功/失败都缓存**，避免每次开窗都探测）
+	// -1 = 还没探测；0 = 不可用；1 = 可用（成功/失败都缓存，避免每次开窗都探测）
 	private static int _readyCache = -1;
 
 	private static string _reason = "尚未探测";
 	private static bool _driverMissing;
 	internal static bool DriverMissing => !IsReady && _driverMissing;
 
-	/// <summary>SMU 通路是否可用（首次访问时探测并缓存；⛔ 不会每次都读 SMU）。</summary>
+	/// <summary>SMU 通路是否可用（首次访问时探测并缓存；不会每次都读 SMU）。</summary>
 	internal static bool IsReady
 	{
 		get
@@ -23,7 +23,7 @@ internal static class SmuAvailability
 			return EnsureProbed(force: false);
 		}
 	}
-	// **只读缓存值**（未探测过 = false， **不触发探测**）—— 给"开设置窗/构建行/算能力位"这类
+	// 只读缓存值（未探测过 = false，不触发探测）—— 给"开设置窗/构建行/算能力位"这类
 	internal static bool IsReadyCached
 	{
 		get
@@ -43,7 +43,7 @@ internal static class SmuAvailability
 	}
 
 	/// <summary>
-	/// 探测一次（默认走缓存）。<paramref name="force" /> = true 时强制重探（排障用；正常 UI/下发路径**不要**用）。
+	/// 探测一次（默认走缓存）。<paramref name="force" /> = true 时强制重探（排障用；正常 UI/下发路径不要用）。
 	/// </summary>
 	internal static bool EnsureProbed(bool force = false)
 	{
@@ -77,7 +77,7 @@ internal static class SmuAvailability
 				else
 				{
 					// SharedSmu = 进程内共享单例（未初始化时初始化一次；失败返回 null）。
-					// ⚠️ 它需要管理员权限（主程序清单本身是 requireAdministrator）。
+					//  它需要管理员权限（主程序清单本身是 requireAdministrator）。
 					PawnIO.RyzenSmuService smu = MROToolkit.Mode.ModeControl.SharedSmu;
 					if (smu == null)
 					{

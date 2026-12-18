@@ -1,4 +1,4 @@
-// **无界 APU 判据**（唯一判据，探测命令与 UI 共用；本文件**只读**）。
+// 无界 APU 判据（唯一判据，探测命令与 UI 共用；本文件只读）。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,7 +6,7 @@ using MROToolkit.Gpu;
 
 namespace MROToolkit.Hardware;
 
-/// <summary>⭐ 无界 APU 判据结果（只读快照；供探测命令与 UI/日志共用）。</summary>
+/// <summary> 无界 APU 判据结果（只读快照；供探测命令与 UI/日志共用）。</summary>
 internal sealed record WujieSmuVerdict(
 	string Model,
 	string Board,
@@ -22,10 +22,10 @@ internal sealed record WujieSmuVerdict(
 	string HitField,
 	string HitValue)
 {
-	/// <summary>⭐⭐ 三条全真 ⇒ 允许「SMU 自定义」。</summary>
+	/// <summary> 三条全真 ⇒ 允许「SMU 自定义」。</summary>
 	internal bool Allowed => IsWujie && ApuOk && SmuReady;
 
-	/// <summary>⭐ 未满足的判据（逐条列出，给日志/报告用）。</summary>
+	/// <summary> 未满足的判据（逐条列出，给日志/报告用）。</summary>
 	internal string UnmetReasons
 	{
 		get
@@ -47,12 +47,12 @@ internal sealed record WujieSmuVerdict(
 		}
 	}
 }
-// （本机：无界 APU 要能用 SMU 自定义）：**只读判据 + 默认可见日志** 。
+// （当前设备：无界 APU 要能用 SMU 自定义）：只读判据 + 默认可见日志。
 internal static class WujieSmuGate
 {
-	/// <summary>机型名关键字（⛔ 不含模具号；大小写不敏感）。</summary>
+	/// <summary>机型名关键字（ 不含模具号；大小写不敏感）。</summary>
 	private static readonly string[] WujieModelKeywords = new string[3] { "无界", "WUJIE", "WJ" };
-	// 范围常量（UI/写入**同一判据**）：PL1/PL2 = [15, 90]W；温度墙沿用 60–105℃。
+	// 范围常量（UI/写入同一判据）：PL1/PL2 = [15, 90]W；温度墙沿用 60–105℃。
 	internal const int PlMinWatts = 15;
 
 	internal const int PlMaxWatts = 90;
@@ -62,8 +62,8 @@ internal static class WujieSmuGate
 	internal const int TccMaxCelsius = 105;
 
 	/// <summary>
-	/// ⭐ **无界 APU 判据**（不含 SMU 可用性）：机型名含无界/WUJIE/WJ && CpuVendor.IsAmd && 无 NVIDIA 独显 ✅。
-	/// <para>⚠️ 只读；SMU 是否可用由调用方另加 `SmuAvailability.IsReady`（与 `<see cref="PerfModeCapabilities.UsesSmuForCustomPower" />` 同源）。</para>
+	///  无界 APU 判据（不含 SMU 可用性）：机型名含无界/WUJIE/WJ && CpuVendor.IsAmd && 无 NVIDIA 独显。
+	/// <para> 只读；SMU 是否可用由调用方另加 `SmuAvailability.IsReady`（与 `<see cref="PerfModeCapabilities.UsesSmuForCustomPower" />` 同源）。</para>
 	/// </summary>
 	internal static bool IsWujieApu()
 	{
@@ -71,15 +71,15 @@ internal static class WujieSmuGate
 		return verdict.IsWujie && verdict.ApuOk;
 	}
 
-	/// <summary>⭐ 无界 APU **且** SMU 通路可用 ⇒ 允许 SMU 自定义（会触发一次 SMU 探测，已缓存）。</summary>
+	/// <summary> 无界 APU 且 SMU 通路可用 ⇒ 允许 SMU 自定义（会触发一次 SMU 探测，已缓存）。</summary>
 	internal static bool IsWujieSmuAllowed()
 	{
 		return IsWujieApu() && SmuAvailability.IsReady;
 	}
 
 	/// <summary>
-	/// ⭐ 星耀 AMD（XINGYAO / P916F）**窄判据**：星耀平台 + AMD + 无 NVIDIA 独显（不含 SMU 就绪）。
-	/// <para>与 <see cref="IsWujieApu" /> **互斥**：无界机型继续走原判据，星耀不改变
+	///  星耀 AMD（XINGYAO / P916F）窄判据：星耀平台 + AMD + 无 NVIDIA 独显（不含 SMU 就绪）。
+	/// <para>与 <see cref="IsWujieApu" /> 互斥：无界机型继续走原判据，星耀不改变
 	/// <c>WujieSmuApu</c> 语义，也不打开无界专属的风扇 EC／EC 限充／键盘协议。</para>
 	/// </summary>
 	internal static bool IsXingyaoAmdApu()
@@ -100,7 +100,7 @@ internal static class WujieSmuGate
 		}
 	}
 
-	/// <summary>⭐ 星耀 AMD **且** SMU 通路可用 ⇒ 允许「SMU 自定义」（窄判据全真）。</summary>
+	/// <summary> 星耀 AMD 且 SMU 通路可用 ⇒ 允许「SMU 自定义」（窄判据全真）。</summary>
 	internal static bool IsXingyaoSmuAllowed()
 	{
 		try
@@ -121,7 +121,7 @@ internal static class WujieSmuGate
 	internal static bool IsIp3SmuCandidate(MachineIdentity identity, bool isAmd) =>
 		identity.WujieIp3 && isAmd && identity.GpuGeneration == nameof(DgpuGenerationKind.NoDgpu);
 
-	/// <summary>⭐ 宝龙达 T14 模具（板号/型号带 WUJIE14 或 T140/T141）。</summary>
+	/// <summary> 宝龙达 T14 模具（板号/型号带 WUJIE14 或 T140/T141）。</summary>
 	internal static bool IsT14Machine()
 	{
 		try
@@ -135,9 +135,9 @@ internal static class WujieSmuGate
 	}
 
 	/// <summary>
-	/// ⭐ T14 模具 AMD APU **窄判据**：T14 + AMD + 无 NVIDIA 独显（不含 SMU 就绪）。
-	/// <para>与 <see cref="IsWujieApu" /> **互斥**：T14 只借 SMU 自定义这一条链路，
-	/// ⛔ 不打开无界专属的风扇 EC／EC 限充／键盘（那套 EC 地址在本模具上不存在）。</para>
+	///  T14 模具 AMD APU 窄判据：T14 + AMD + 无 NVIDIA 独显（不含 SMU 就绪）。
+	/// <para>与 <see cref="IsWujieApu" /> 互斥：T14 只借 SMU 自定义这一条链路，
+	///  不打开无界专属的风扇 EC／EC 限充／键盘（那套 EC 地址在本模具上不存在）。</para>
 	/// </summary>
 	internal static bool IsT14AmdApu()
 	{
@@ -156,7 +156,7 @@ internal static class WujieSmuGate
 		}
 	}
 
-	/// <summary>⭐ T14 AMD 且 SMU 通路可用 ⇒ 允许「SMU 自定义」。</summary>
+	/// <summary> T14 AMD 且 SMU 通路可用 ⇒ 允许「SMU 自定义」。</summary>
 	internal static bool IsT14SmuAllowed()
 	{
 		try
@@ -170,8 +170,8 @@ internal static class WujieSmuGate
 	}
 
 	/// <summary>
-	/// ⭐ 只读诊断日志（去重）：星耀 AMD 平台才打印，便于实测确认「SMU 自定义」是否开放；
-	/// ⛔ 不改变任何能力/不写硬件。
+	///  只读诊断日志（去重）：星耀 AMD 平台才打印，便于实测确认「SMU 自定义」是否开放；
+	///  不改变任何能力/不写硬件。
 	/// </summary>
 	internal static void LogXingyaoPredicate()
 	{
@@ -201,8 +201,8 @@ internal static class WujieSmuGate
 	}
 
 	/// <summary>
-	/// ⭐⭐ 要求的默认可见日志（去重）：
-	/// `[smu-ui] 无界 APU：SMU自定义=True（model=… · code=… · smuVer=…）· PL上限=90W` ✅
+	///  要求的默认可见日志（去重）：
+	/// `[smu-ui] 无界 APU：SMU自定义=True（model=… · code=… · smuVer=…）· PL上限=90W`
 	/// </summary>
 	internal static void LogAllowed()
 	{
@@ -263,12 +263,12 @@ internal static class WujieSmuGate
 		return false;
 	}
 
-	/// <summary>⭐ 兼容旧入口：只按 SystemProductName 判（内部/诊断用）。</summary>
+	/// <summary> 兼容旧入口：只按 SystemProductName 判（内部/诊断用）。</summary>
 	internal static bool IsWujieModel(string model)
 	{
 		return IsWujieMachine(model, "", "", "", out string _, out string _);
 	}
-	/// <summary>⭐ 执行只读判据（进程内不缓存结果本身，但底层探测各自有缓存/只读）。</summary>
+	/// <summary> 执行只读判据（进程内不缓存结果本身，但底层探测各自有缓存/只读）。</summary>
 	internal static WujieSmuVerdict Evaluate()
 	{
 		MechrevoDeviceCapabilities caps = MechrevoDeviceCapabilities.Current;
@@ -314,7 +314,7 @@ internal static class WujieSmuGate
 		}
 		catch
 		{
-			// 读不到适配器 ⇒ ⛔ 不能证明"没有 NVIDIA 独显" ⇒ 按不成立处理（ApuOk=false）。
+			// 读不到适配器 ⇒ 不能证明"没有 NVIDIA 独显" ⇒ 按不成立处理（ApuOk=false）。
 			hasNvidia = true;
 		}
 		bool apuOk = isAmd && !hasNvidia;
@@ -334,8 +334,8 @@ internal static class WujieSmuGate
 	}
 
 	/// <summary>
-	/// ⭐⭐ 要求的默认可见日志（去重）：
-	/// <c>[smu-ui] 无界 APU 判据：model=… · amd=… · apu=… · smuReady=… ⇒ SMU自定义=True/False</c> ✅
+	///  要求的默认可见日志（去重）：
+	/// <c>[smu-ui] 无界 APU 判据：model=… · amd=… · apu=… · smuReady=… ⇒ SMU自定义=True/False</c>
 	/// </summary>
 	internal static void LogPredicate()
 	{

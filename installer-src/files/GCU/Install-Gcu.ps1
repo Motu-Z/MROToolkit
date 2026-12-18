@@ -5,13 +5,13 @@
 # %ProgramFiles%\L-Mechrevo\GCU, verifies Authenticode, installs the UWACPI driver,
 # registers + starts the GCUBridge service and adds the MQTT blocking firewall rule.
 # The whole step is idempotent: re-running repairs instead of failing.
-# 2026-10-09: the payload identity is now the manifest hash of the whole payload set the copy step
+# : the payload identity is now the manifest hash of the whole payload set the copy step
 # lays down (see Get-GcuPayloadIdentity / Merge-GcuPayloadManifest), not the SHA256 of the single
 # GCUService.exe - an overlay-only change used to leave the identity unchanged, so the VerifyOnly
 # fast path skipped the copy and the new files never landed. The post-install self-check
 # (Test-GcuPostInstall / Wait-GcuPostInstallFacts / Write-GcuInstallStatus plus a per-file payload
 # landing check) is now wired into main's [post-install] step, which it never was before.
-# 2026-10-14 (7z payload switch): the payload is now ONE 7z per variant (30 / 40 / 50 /
+# (7z payload switch): the payload is now ONE 7z per variant (30 / 40 / 50 /
 # WJXY; no shared base tree, and 40B is gone - the 40-series has exactly one payload). This script
 # selects a variant via Select-GcuPayload.ps1 and unpacks the matching 7z with 7za.exe into a temp
 # dir. The payload identity is the manifest hash of that single complete tree (see
@@ -19,28 +19,26 @@
 # uninstall.bat / uninstallReg.bat still ship inside the archives and are laid down with it;
 # nothing calls them automatically (our own Install-Service / Uninstall-Gcu.ps1 stay authoritative).
 #
-# 2026-10-14 (owner correction - LANDING LAYOUT IS THE INSTALL TREE, NOT A TEMPLATE):
-#   owner, verbatim: "the GCU unpacked into the install folder should go to
-#   C:\Program Files\L-Mechrevo\GCU\AiStoneService\ and NOT under shard; and payload should be a
-#   TEMPORARY file instead of being installed into the install folder", plus
-#   "keep the ps1 (the uninstaller needs them), do NOT keep 7z, do NOT keep the GCU variants that
-#   were not used".
-#   => the unpacked tree now lands DIRECTLY at {app}\GCU\AiStoneService (no
-#      payload\<Variant>\<ServiceDir> normalisation level at all), the archive's own service
-#      directory name is NOT kept (30 unpacks to UniwillService inside the 7z but is laid
-#      down as AiStoneService, see Get-GcuServiceLeafName), and the 5 archives + 7za.exe are
-#      install-time TEMPORARY files: the setup copies them into {tmp} ([Files] Flags: dontcopy +
-#      ExtractTemporaryFile) and this script deletes the archive plus 7za.exe as soon as the
-#      unpack succeeded, so neither ever ends up under {app}\GCU.
-#   => because the unpacked tree and the destination are now the SAME directory, the 7z is unpacked
-#      to {tmp} first and the copy into {app}\GCU\AiStoneService happens only AFTER the vendor
-#      files were signature-verified (see Expand-GcuPayloadArchive / Test-VendorPayloadSource and
-#      the [4/8] landing in main), so a truncated/corrupt archive can never leave a half-landed
-#      install tree behind - it aborts while the existing payload is still untouched.
-#   => {app}\GCU\ holds exactly: AiStoneService\ (the payload) + logo\Language\ (shared) + the
-#      three .ps1 that the uninstaller/selector need. UWACPIDriver\ lives in the APPLICATION ROOT
-#      ({app}\UWACPIDriver). Nothing else. (README.txt / NOTICE.txt land in {app}\GCU as plain
-#      [Files] entries, matching the old structure's base-level GCU\ root.)
+# C:\Program Files\L-Mechrevo\GCU\AiStoneService\ and NOT under shard; and payload should be a
+# TEMPORARY file instead of being installed into the install folder", plus
+# "keep the ps1 (the uninstaller needs them), do NOT keep 7z, do NOT keep the GCU variants that
+# were not used".
+# => the unpacked tree now lands DIRECTLY at {app}\GCU\AiStoneService (no
+# payload\<Variant>\<ServiceDir> normalisation level at all), the archive's own service
+# directory name is NOT kept (30 unpacks to UniwillService inside the 7z but is laid
+# down as AiStoneService, see Get-GcuServiceLeafName), and the 5 archives + 7za.exe are
+# install-time TEMPORARY files: the setup copies them into {tmp} ([Files] Flags: dontcopy +
+# ExtractTemporaryFile) and this script deletes the archive plus 7za.exe as soon as the
+# unpack succeeded, so neither ever ends up under {app}\GCU.
+# => because the unpacked tree and the destination are now the SAME directory, the 7z is unpacked
+# to {tmp} first and the copy into {app}\GCU\AiStoneService happens only AFTER the vendor
+# files were signature-verified (see Expand-GcuPayloadArchive / Test-VendorPayloadSource and
+# the [4/8] landing in main), so a truncated/corrupt archive can never leave a half-landed
+# install tree behind - it aborts while the existing payload is still untouched.
+# => {app}\GCU\ holds exactly: AiStoneService\ (the payload) + logo\Language\ (shared) + the
+# three .ps1 that the uninstaller/selector need. UWACPIDriver\ lives in the APPLICATION ROOT
+# ({app}\UWACPIDriver). Nothing else. (README.txt / NOTICE.txt land in {app}\GCU as plain
+# [Files] entries, matching the old structure's base-level GCU\ root.)
 <#
 .SYNOPSIS
     Install the shipped GCU vendor payload bundled by L-Mechrevo.
@@ -68,7 +66,6 @@
 [CmdletBinding()]
 param(
     # Install-time TEMPORARY staging directory: it must hold payload\<Variant>.7z and 7za.exe, and
-    # both are deleted from it once the unpack succeeded (owner: "payload should be a TEMPORARY
     # file instead of being installed into the install folder"). The setup passes {tmp}.
     [Parameter(Mandatory = $true)][string]$StagingRoot,
     # The GCU directory of the install tree ({app}\GCU). The unpacked payload lands in
@@ -77,7 +74,7 @@ param(
     # '30' is required by install_script_30gcu.iss ([Run] passes -Variant 30). Without it the
     # parameter binder rejects the call and the script dies before its first line (exit 1, no log).
     # The set must contain every value Select-GcuPayload.ps1 can hand back:
-    # 2026-10-14 (7z payload switch): Auto / 30 / 40 / 50 / WJXY.
+    # (7z payload switch): Auto / 30 / 40 / 50 / WJXY.
     # 40B is GONE: the 40-series has exactly one payload (40.7z); -Variant 40B is accepted and
     # treated as '40' for compatibility, and the selector never hands it back either.
     [ValidateSet('Auto','50','40','30','40B','WJ','WJXY')][string]$Variant = 'Auto',
@@ -89,24 +86,21 @@ param(
     [string]$ImportExpectedPath,
     [switch]$NoStart,
     [switch]$SinglePayload,
-    # ⭐ 2026-10-15（owner 的解压失败兜底）：**载荷已由人工解压放好** ⇒ 跳过解包，
     # 在 $TargetDir 里找 AiStoneService（容忍多一层变体目录），校验 文件数/总字节/关键文件签名 后，
     # 继续走原有的落地与系统步骤（[3/8]~[8/8]）。`安装GCU.cmd`（解压失败时由本脚本写到 {app}\GCU\）就是用它调的。
     [switch]$PayloadReady,
     # ---------------------------------------------------------------------
-    # Install-time removal of the vendor "official console" (2026-10-09, owner): OPTIONAL now.
-    # ⭐ 2026-10-15 (owner, "并提示是否保留原版控制台"): **默认 = 保留**（原为移除）。
     # The Inno package's install-time question now asks whether to KEEP it (default button = keep)
     # and passes exactly one of these:
-    #   -RemoveVendorConsole = remove (only when the user explicitly chose to remove)
-    #   -KeepVendorConsole   = keep   (the default; also what a silent install gets, since it never asks)
+    # -RemoveVendorConsole = remove (only when the user explicitly chose to remove)
+    # -KeepVendorConsole = keep (the default; also what a silent install gets, since it never asks)
     # Both switches given -> remove wins (logged). These switches carry no default of their own
     # ($false when absent); the ONE place the default is defined is the $VendorConsoleAction
     # assignment in main (search "SINGLE SOURCE OF TRUTH") - change that single word to flip it.
     [switch]$RemoveVendorConsole,
     [switch]$KeepVendorConsole,
-    # ⭐ 2026-10-15：解包器选择（只影响"用哪个工具解压"）。auto = tar 优先/7za 兜底（发布默认）；
-    #   tar = 只用系统 tar（失败不兜底）；7z = 只用随包 7za.exe（"纯 7za 测试包"用这个）。
+    # ：解包器选择（只影响"用哪个工具解压"）。auto = tar 优先/7za 兜底（发布默认）；
+    # tar = 只用系统 tar（失败不兜底）；7z = 只用随包 7za.exe（"纯 7za 测试包"用这个）。
     [ValidateSet('auto', 'tar', '7z')]
     [string]$UnpackTool = 'auto',
     [switch]$DryRun
@@ -132,8 +126,8 @@ $script:StagingArchive = $null
 $script:StagingSevenZip = $null
 # The private unpack directory (filled in by main, best-effort removed by the catch block).
 $script:UnpackRoot = $null
-# ⭐ 2026-10-15（-PayloadReady 人工解压兜底）：这几个**必须在这里初始化** —— 本脚本是 StrictMode 2.0，
-# 未初始化的 `$script:` 变量一读就抛（实测：手工路径下 `$script:GcuWorkBase` 未设 ⇒ 用户数据备份那步直接 FATAL ❌）。
+# （-PayloadReady 人工解压兜底）：这几个必须在这里初始化 —— 本脚本是 StrictMode 2.0，
+# 初始化工作目录变量，避免手工路径下读取未定义变量导致脚本终止。
 $script:ManualPayloadLanding = $false
 $script:LandedPayloadDir = $null
 $script:GcuWorkBase = ''
@@ -151,24 +145,23 @@ function Write-Log {
 function Get-GcuServiceLeafName {
     # The directory NAME the unpacked payload is laid down under, inside {app}\GCU.
     #
-    # 2026-10-14 (owner correction): every variant lands as 'AiStoneService', including the two
     # archives whose INTERNAL service folder is called 'UniwillService' (30.7z -> 30\
     # UniwillService, 30.7z -> 30\UniwillService). Reasons, all checked before deciding:
-    #   * the vendor full layout is `<ServiceDir>\MyControlCenter\GCUService.exe` at a FIXED depth
-    #     under the GCU root. If the leaf name were kept, the unpacked tree inside the 7z has the
-    #     SAME shape as its destination and a copy into an existing 'UniwillService' could nest
-    #     (…\UniwillService\UniwillService); a single, constant destination removes that entire
-    #     class of failure.
-    #   * not renaming means {app}\GCU\<X> depends on which archive was selected, so every
-    #     downstream path - our app, the uninstaller, the support docs, the [UninstallDelete]
-    #     entries - would need to know the variant. With one name there is ONE path to check.
-    #   * the vendor binary does NOT read its own directory name: service.ini is only
-    #     "[serviceinit]\nprocess=True" and it holds no path, and the only hard-coded product path
-    #     inside the archives is 'C:\Program Files\OEM\Control Center\AiStoneService\...' (the
-    #     vendor's own install location, already AiStoneService) in
-    #     MyControlCenter\Command\ControlCenter.bat - so renaming cannot break a self-reference,
-    #     while it makes the older UniwillService archives agree with the string the vendor itself
-    #     uses everywhere else.
+    # * the vendor full layout is `<ServiceDir>\MyControlCenter\GCUService.exe` at a FIXED depth
+    # under the GCU root. If the leaf name were kept, the unpacked tree inside the 7z has the
+    # SAME shape as its destination and a copy into an existing 'UniwillService' could nest
+    # (…\UniwillService\UniwillService); a single, constant destination removes that entire
+    # class of failure.
+    # * not renaming means {app}\GCU\<X> depends on which archive was selected, so every
+    # downstream path - our app, the uninstaller, the support docs, the [UninstallDelete]
+    # entries - would need to know the variant. With one name there is ONE path to check.
+    # * the vendor binary does NOT read its own directory name: service.ini is only
+    # "[serviceinit]\nprocess=True" and it holds no path, and the only hard-coded product path
+    # inside the archives is 'C:\Program Files\OEM\Control Center\AiStoneService\...' (the
+    # vendor's own install location, already AiStoneService) in
+    # MyControlCenter\Command\ControlCenter.bat - so renaming cannot break a self-reference,
+    # while it makes the older UniwillService archives agree with the string the vendor itself
+    # uses everywhere else.
     return 'AiStoneService'
 }
 
@@ -194,7 +187,7 @@ function Assert-SignedFile {
 }
 
 function Stop-GcuLockersForCopy {
-    # 2026-10-08 (fix: upgrade copy blocked by a live prior generation): best-effort release of the
+    # (fix: upgrade copy blocked by a live prior generation): best-effort release of the
     # files a still-running GCU service/process may hold open. Idempotent, logged, never throws 鈥?
     # it is only a helper for the Copy-Tree retry loop below, not a substitute for the setup-side stop.
     try {
@@ -232,7 +225,7 @@ function Copy-Tree {
     }
     $robocopy = Join-Path $env:SystemRoot 'System32\robocopy.exe'
     if (Test-Path -LiteralPath $robocopy) {
-        # 2026-10-08: robocopy >= 8 (failure class) is retried a few times before giving up.
+        # : robocopy >= 8 (failure class) is retried a few times before giving up.
         # Why: an upgrade can still have a previous-generation GCU process/service holding one of the
         # target files (observed: exit 11 copying payload\GCU\AiStoneService) 鈥?that lock is usually
         # transient (service being torn down), so a short bounded retry turns a fatal abort into a
@@ -358,7 +351,6 @@ function Restore-ImportBridge {
 }
 
 function Assert-Port13688Free {
-    # A single owner: after the prior service is gone, nothing may still be listening on 13688.
     $cmd = Get-Command -Name Get-NetTCPConnection -ErrorAction SilentlyContinue
     if (-not $cmd) { return }
     $owners = @(Get-NetTCPConnection -LocalPort 13688 -State Listen -ErrorAction SilentlyContinue |
@@ -466,7 +458,7 @@ function Get-GcuPayloadIdentity {
     # canonical relative path plus its byte size plus its SHA256, one line per file, the lines sorted
     # by path, joined with "\n" and hashed once with SHA256.
     #
-    # 2026-10-09 (fix: "overlay install never landed"): the identity used to be the SHA256 of
+    # (fix: "overlay install never landed"): the identity used to be the SHA256 of
     # MyControlCenter\GCUService.exe alone. payload\40 grew from 3 to 13 files while GCUService.exe
     # stayed byte-identical, so the identity did not change and the VerifyOnly fast path in main
     # skipped robocopy entirely - the 10 added files never reached the target (measured on this
@@ -517,7 +509,7 @@ function Get-GcuPayloadIdentity {
 }
 
 function Merge-GcuPayloadManifest {
-    # The set the copy step really lays down. Since 2026-10-14 each variant is ONE complete tree
+    # The set the copy step really lays down. Since each variant is ONE complete tree
     # (the unpacked 7z) - there is no overlay merge any more - so a single manifest is the normal
     # case; the array parameter is kept so historical callers still work.
     # The merged manifest is what GcuPayloadSha256 records and what the landing check verifies.
@@ -587,7 +579,7 @@ function Compare-PayloadIdentity {
     # Manifest-hash-only comparison (see Get-GcuPayloadIdentity). There is intentionally no version
     # parameter: version numbers cannot order or identify these payloads (unshared version line,
     # same-name/different-hash).
-    # Compatibility: machines installed before 2026-10-09 recorded the single-file
+    # Compatibility: machines installed before recorded the single-file
     # (MyControlCenter\GCUService.exe) hash under the same value name, so the first upgrade to this
     # build necessarily compares 'Different' and re-lays the whole payload once - that is the wanted
     # repair, not a downgrade.
@@ -632,25 +624,21 @@ function Remove-GcuStagingTemporaries {
 }
 
 function New-GcuUnpackDir {
-    # ⭐ 2026-10-15（真机「50 系装不上，7za.exe failed with exit code 2」）：解包落点**带回退 + 真写探针**。
     # 动机：%TEMP% 在部分机器上不可用 —— 被安全软件/组策略限制、被「存储感知 / 磁盘清理」在解包过程中清掉、
-    #   或临时卷满 / 当前账户无写权限。7za 对这种拒绝**只报** `Can not open output file` + 退出码 2，
-    #   与「归档损坏」难以区分（真机日志里就只剩一行 exit code 2，无从定位 —— 见下方 Expand 里的观测补丁）。
+    # 或临时卷满 / 当前账户无写权限。7za 对这种拒绝只报 `Can not open output file` + 退出码 2，
     # 顺序：%TEMP% → %ProgramData%\MROToolkit\tmp → %SystemRoot%\Temp。
-    #   ⚠️ 三个候选都在 {app} 之外，不违反「payload 不落在安装目录」的既定策略。
-    #   ⚠️ **只有真能写文件才算可用**（"建得出目录" ≠ "写得进文件" —— 本机沙箱里出现的正是这种半通状态）。
-    # ⚠️ 候选路径用**纯字符串拼接**构造，不要用 Join-Path —— Join-Path 会去解析驱动器提供程序，
-    # 遇到不存在的盘（例如 TEMP 指向已拔掉的 U 盘/Z:）会在**进入 try 之前**抛 "Cannot find drive"，
-    # 于是回退逻辑根本轮不到执行（本机实测踩过）。拼接出来的路径交给下面各自的 try/catch 处理。
+    # 三个候选都在 {app} 之外，不违反「payload 不落在安装目录」的既定策略。
+    # 只有真能写文件才算可用（"建得出目录" ≠ "写得进文件" —— 本机沙箱里出现的正是这种半通状态）。
+    # 候选路径用纯字符串拼接构造，不要用 Join-Path —— Join-Path 会去解析驱动器提供程序，
+    # 遇到不存在的盘（例如 TEMP 指向已拔掉的 U 盘/Z:）会在进入 try 之前抛 "Cannot find drive"，
     $bases = @()
     if ($env:TEMP)        { $bases += ($env:TEMP.TrimEnd('\') + '\lm-gcu-unpack') }
     if ($env:ProgramData) { $bases += ($env:ProgramData.TrimEnd('\') + '\MROToolkit\tmp\lm-gcu-unpack') }
     if ($env:SystemRoot)  { $bases += ($env:SystemRoot.TrimEnd('\') + '\Temp\lm-gcu-unpack') }
-    # ⭐ 2026-10-15（真机 50 系极光X Pro：C 盘可能不够 56 MB 解压空间 / 安全软件拦 %TEMP%）：
-    # **最后手段** = 安装目录所在盘（$TargetDir 里一个专用子目录）。它必然有余量（我们正要往那写几十 MB），
+    # 最后手段 = 安装目录所在盘（$TargetDir 里一个专用子目录）。它必然有余量（我们正要往那写几十 MB），
     # 且与 %TEMP% 分属不同卷、不受临时目录清理/拦截影响。
-    # ⚠️ 取舍：这会在 {app}\GCU 下**短暂**出现一个 `_gcu_unpack`（解包结束即 Remove-Item）；
-    #    仅在前面 3 个候选全不可用时才会走到 ⇒ 正常情况下**永不出现**，不违反「payload 不留安装目录」的既定策略。
+    # 取舍：这会在 {app}\GCU 下短暂出现一个 `_gcu_unpack`（解包结束即 Remove-Item）；
+    # 仅在前面 3 个候选全不可用时才会走到 ⇒ 正常情况下永不出现，不违反「payload 不留安装目录」的既定策略。
     if ($TargetDir)       { $bases += ($TargetDir.TrimEnd('\') + '\_gcu_unpack') }
     $errors = @()
     foreach ($base in $bases) {
@@ -660,9 +648,8 @@ function New-GcuUnpackDir {
             $probe = $dir + '\write-probe.tmp'
             Set-Content -LiteralPath $probe -Value 'ok' -Encoding Ascii -ErrorAction Stop
             Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
-            # 记下**探针验证过的基目录**：后面所有"需要个可写临时位置"的地方（例如用户数据备份，
-            # 见 $backupRoot）都复用它 —— ⛔ 别再去 Join-Path $env:TEMP（TEMP 不可用时那会直接抛
-            # "Cannot find drive" 把整个安装打断，真机实测踩过）。
+            # 记下探针验证过的基目录：后面所有"需要个可写临时位置"的地方（例如用户数据备份，
+            # 见 $backupRoot）都复用它 —— 别再去 Join-Path $env:TEMP（TEMP 不可用时那会直接抛
             $script:GcuWorkBase = $base
             return $dir
         } catch {
@@ -674,21 +661,20 @@ function New-GcuUnpackDir {
 }
 
 # ===========================================================================
-# ⭐⭐ 2026-10-15（owner：「如果实在是解压失败，直接把 7z 包放在 GCU 对应位置，弹出文件夹，
-#     引导用户手动解压，然后运行『安装GCU』脚本」）：**最后一道兜底**。
+# 引导用户手动解压，然后运行『安装GCU』脚本」）：最后一道兜底。
 #
 # 触发条件（三条同时满足）：
-#   ① 自动解包**彻底失败**（tar 与 7za 都不行）；
-#   ② ⭐ 归档本身**完好**（大小 + SHA256 == 出厂值）—— 归档真坏了绝不让用户手工装 ❌；
-#   ③ 目标目录里**还没有**合格的载荷（人工已放好的话就走 -PayloadReady 那条路 ✅）。
+# ① 自动解包彻底失败（tar 与 7za 都不行）；
+# ② 归档本身完好（大小 + SHA256 == 出厂值）—— 归档真坏了绝不让用户手工装 ；
+# ③ 目标目录里还没有合格的载荷（人工已放好的话就走 -PayloadReady 那条路 ）。
 # 兜底动作：
-#   ① 把该变体的 7z 复制到 {app}\GCU\<变体>.7z（⭐ 就放 GCU 对应位置，⛔ 不放桌面）✅
-#   ② 写 `安装GCU.cmd`（⭐ 纯 ASCII，自提权后调用本脚本 -PayloadReady）✅
-#   ③ 写 `手动安装说明.txt`（⭐ UTF-8 BOM，记事本可正常显示中文）✅
-#   ④ ⭐ **弹出该文件夹**（explorer.exe）；-DryRun 下不弹窗、不弹框 ✅
-#   ⑤ ⭐ 退出码 = **0**、状态 = **Warning**（⭐ 应用本体照常装上，不把整场安装判成失败）✅
+# ① 把该变体的 7z 复制到 {app}\GCU\<变体>.7z（ 就放 GCU 对应位置， 不放桌面）
+# ② 写 `安装GCU.cmd`（ 纯 ASCII，自提权后调用本脚本 -PayloadReady）
+# ③ 写 `手动安装说明.txt`（ UTF-8 BOM，记事本可正常显示中文）
+# ④ 弹出该文件夹（explorer.exe）；-DryRun 下不弹窗、不弹框
+# ⑤ 退出码 = 0、状态 = Warning（ 应用本体照常装上，不把整场安装判成失败）
 # 用户手动解压 + 双击 `安装GCU.cmd`（或重跑安装程序）⇒ 走 `-PayloadReady`：
-#   跳过解包/落地，只做 [5/8]~[8/8]（驱动 / 服务 / 防火墙 / 权限）✅
+# 跳过解包/落地，只做 [5/8]~[8/8]（驱动 / 服务 / 防火墙 / 权限）
 # ===========================================================================
 
 # 出厂值：归档大小 + SHA256（判断"解包失败"到底是工具被拦还是归档坏了）
@@ -699,7 +685,7 @@ $script:PayloadArchiveFactory = @{
     'WJ'   = @{ Size = 17484769; Sha256 = 'D71D3D975E8DB3A95F051E86CB6CB380011B16DD375AEB42EE66AF6001725638'; Name = 'WJ.7z' }
     'WJXY' = @{ Size = 17484769; Sha256 = 'D71D3D975E8DB3A95F051E86CB6CB380011B16DD375AEB42EE66AF6001725638'; Name = 'WJ.7z' }
 }
-# 落地后的期望值：AiStoneService 下的**文件数 + 总字节**（本机 5 变体实测，2026-10-15）
+# 落地后的期望值：AiStoneService 下的文件数 + 总字节（本机 5 变体实测，）
 $script:PayloadLandedExpect = @{
     '30'   = @{ Files = 173; Bytes = 46012624 }
     '40'   = @{ Files = 93;  Bytes = 55608072 }   # 2026-10-21: 40 系暂用 50 载荷 ⇒ 落地期望值同 50
@@ -709,7 +695,7 @@ $script:PayloadLandedExpect = @{
 }
 
 function Test-GcuArchiveMatchesFactory {
-    # 归档是否与出厂值逐位一致。返回 @{Ok;Detail}。⛔ 任何异常都算"无法确认" ⇒ Ok=$false（宁可不让用户手工装）。
+    # 归档是否与出厂值逐位一致。返回 @{Ok;Detail}。 任何异常都算"无法确认" ⇒ Ok=$false（宁可不让用户手工装）。
     param([string]$Archive, [string]$Variant)
     if (-not $script:PayloadArchiveFactory.ContainsKey($Variant)) { return @{ Ok = $false; Detail = ("no factory record for variant '{0}'" -f $Variant) } }
     $exp = $script:PayloadArchiveFactory[$Variant]
@@ -726,11 +712,9 @@ function Test-GcuArchiveMatchesFactory {
 
 function Resolve-LandedServiceDir {
     # 找出"人工放好的"载荷服务目录。
-    # ⭐⭐ 2026-10-15（owner 指出「UniwillService 呢」）：⭐ **必须同时认两个名字** ——
-    #   30 的归档里那个文件夹叫 **UniwillService**（我们落地时才改名成 AiStoneService），
-    #   40 / 50 / WJXY 才叫 AiStoneService。⭐ 用户手工解压拿到的是**归档里的原名** ⇒
-    #   若只认 AiStoneService，30 的手工兜底会直接失败 ❌（本轮实测确认归档内确为 UniwillService）。
-    # ⭐ 并容忍多套一层变体目录（"解压到当前文件夹"会得到 20\UniwillService 这种）。
+    # 30 的归档里那个文件夹叫 UniwillService（我们落地时才改名成 AiStoneService），
+    # 40 / 50 / WJXY 才叫 AiStoneService。 用户手工解压拿到的是归档里的原名 ⇒
+    # 并容忍多套一层变体目录（"解压到当前文件夹"会得到 20\UniwillService 这种）。
     param([string]$TargetDir)
     if ([string]::IsNullOrWhiteSpace($TargetDir) -or -not (Test-Path -LiteralPath $TargetDir)) { return $null }
     $leafNames = @('AiStoneService', 'UniwillService')
@@ -750,7 +734,7 @@ function Resolve-LandedServiceDir {
 
 function Test-LandedPayloadMatches {
     # 校验人工放好的载荷：文件数 + 总字节 == 该变体已知值，且关键文件验签通过。
-    # ⛔ 这是"手工路径"唯一的把门人 —— 数量 / 字节 / 签名三项缺一不可。
+    # 这是"手工路径"唯一的把门人 —— 数量 / 字节 / 签名三项缺一不可。
     param([string]$ServiceDir, [string]$Variant)
     $result = @{ Ok = $false; Detail = ''; Files = 0; Bytes = 0 }
     if (-not $script:PayloadLandedExpect.ContainsKey($Variant)) {
@@ -785,9 +769,9 @@ function Test-LandedPayloadMatches {
 }
 
 function Write-ManualPayloadFallback {
-    # 放包 + 写脚本与说明 + 弹文件夹。返回目标文件夹路径。⛔ 不抛异常（调用方随后按 Warning 退出）。
-    # ⭐ ServiceDirInArchive：⭐ 归档里那个服务文件夹的**原名** —— 30 是 `UniwillService`，
-    #   40/50/WJXY 是 `AiStoneService`（2026-10-15 实测）。说明文案必须写对，否则用户会找不到。
+    # 放包 + 写脚本与说明 + 弹文件夹。返回目标文件夹路径。 不抛异常（调用方随后按 Warning 退出）。
+    # ServiceDirInArchive： 归档里那个服务文件夹的原名 —— 30 是 `UniwillService`，
+    # 40/50/WJXY 是 `AiStoneService`（ 实测）。说明文案必须写对，否则用户会找不到。
     param([string]$Archive, [string]$Variant, [string]$InnerRoot, [string]$ServiceDirInArchive, [string]$TargetDir, [bool]$DryRun)
     $script:ManualPayloadDir = $TargetDir
     try {
@@ -874,21 +858,20 @@ MROToolkit：GCU 载荷自动解压失败，请手动完成（约 2 分钟）
 }
 
 function Remove-ManualPayloadLeftovers {
-    # ⭐⭐ 2026-10-15（owner：「脚本跑完了能不能清理手动安装导致的多余文件」）：
-    # 清理"手工安装"留下的多余文件。⛔ 只在**载荷已成功落地之后**才允许调用。
-    # 只删这三类**确定属于本次手工流程**的东西：
-    #   ⭐ ① 归档 `{TargetDir}\<变体>.7z`（只认 5 个已知文件名）
-    #   ⭐ ② 用户解压出来的副本 `{TargetDir}\<顶层>\…`（只认归档顶层名 20/30/40/50/WJXY）
-    #   ⭐ ③ `安装GCU.cmd` / `手动安装说明.txt`（-IncludeHelper）
-    # ⛔ 绝不动：`{TargetDir}\AiStoneService`（正式载荷）· `logo` · `logs` · `UWACPIDriver`
-    # ⭐ 两道安全闸：副本目录里**必须**真的有服务目录 + 正式位置 `AiStoneService\GCUBridge.exe` **必须**已在
-    #   —— 任一不满足就**保留不删**并记日志（宁可留垃圾，绝不能让用户没载荷可用）。
+    # 清理"手工安装"留下的多余文件。 只在载荷已成功落地之后才允许调用。
+    # 只删这三类确定属于本次手工流程的东西：
+    # ① 归档 `{TargetDir}\<变体>.7z`（只认 5 个已知文件名）
+    # ② 用户解压出来的副本 `{TargetDir}\<顶层>\…`（只认归档顶层名 20/30/40/50/WJXY）
+    # ③ `安装GCU.cmd` / `手动安装说明.txt`（-IncludeHelper）
+    # 绝不动：`{TargetDir}\AiStoneService`（正式载荷）· `logo` · `logs` · `UWACPIDriver`
+    # 两道安全闸：副本目录里必须真的有服务目录 + 正式位置 `AiStoneService\GCUBridge.exe` 必须已在
+    # —— 任一不满足就保留不删并记日志（宁可留垃圾，绝不能让用户没载荷可用）。
     param([string]$TargetDir, [string]$Variant, [bool]$IncludeHelper = $false)
     if ([string]::IsNullOrWhiteSpace($TargetDir) -or -not (Test-Path -LiteralPath $TargetDir)) { return }
     $removed = 0
     $landedExe = Join-Path (Join-Path $TargetDir 'AiStoneService') 'GCUBridge.exe'
 
-    # ① 归档（⭐ 同样加闸：载荷没落到正式位置之前**不许删归档** —— 用户可能还要靠它重解压一遍）
+    # ① 归档（ 同样加闸：载荷没落到正式位置之前不许删归档 —— 用户可能还要靠它重解压一遍）
     if ($script:PayloadArchiveFactory.ContainsKey($Variant)) {
         $archivePath = Join-Path $TargetDir $script:PayloadArchiveFactory[$Variant].Name
         if ((Test-Path -LiteralPath $archivePath) -and (-not (Test-Path -LiteralPath $landedExe))) {
@@ -905,7 +888,7 @@ function Remove-ManualPayloadLeftovers {
         }
     }
 
-    # ② 解压出来的副本（只认归档的 5 个顶层名；⛔ 不含 AiStoneService）
+    # ② 解压出来的副本（只认归档的 5 个顶层名； 不含 AiStoneService）
     foreach ($top in @('20', '30', '40', '50', 'WJXY')) {
         $copyDir = Join-Path $TargetDir $top
         if (-not (Test-Path -LiteralPath $copyDir)) { continue }
@@ -979,7 +962,7 @@ function Expand-GcuPayloadArchive {
         [Parameter(Mandatory = $true)][string]$ArchiveRelPath,
         [Parameter(Mandatory = $true)][string]$InnerRoot,
         [Parameter(Mandatory = $true)][string]$ServiceDir,
-        # ⭐ 2026-10-15（手工兜底用）：变体键与 GCU 目标目录。
+        # （手工兜底用）：变体键与 GCU 目标目录。
         # 两者都只在"解包彻底失败 ⇒ 放包 + 引导手工解压"那条路上用到；调用方在 main 里传入。
         [string]$VariantKey = '',
         [string]$TargetDirForFallback = ''
@@ -1001,7 +984,7 @@ function Expand-GcuPayloadArchive {
         }
     }
     $sevenZip = Join-Path $StagingRoot '7za.exe'
-    # ⭐ 2026-10-15：**7za.exe 缺失不再直接致命** —— 解包优先走系统自带的 `tar.exe`（微软签名，见下方），
+    # ：7za.exe 缺失不再直接致命 —— 解包优先走系统自带的 `tar.exe`（微软签名，见下方），
     # 只有 tar 也不可用/失败时才会真正需要 7za。这里降级为"记一行、待会儿真要用时再判"。
     $sevenZipAvailable = Test-Path -LiteralPath $sevenZip
     if (-not $sevenZipAvailable) {
@@ -1012,40 +995,36 @@ function Expand-GcuPayloadArchive {
     $script:StagingArchive = $archive
     $script:StagingSevenZip = $sevenZip
 
-    # ⭐ 2026-10-15：解包落点改为**带回退 + 真写探针**（%TEMP% 不可用的机器自动换到 ProgramData / SystemRoot\Temp）。
+    # ：解包落点改为带回退 + 真写探针（%TEMP% 不可用的机器自动换到 ProgramData / SystemRoot\Temp）。
     $tmp = New-GcuUnpackDir
     Write-Log ("  unpack dir (writable probe passed) = {0}" -f $tmp)
     try {
         Write-Log ("  unpacking {0} -> {1}" -f $archive, $tmp)
-        # ⭐ 2026-10-15（真机报「50 系装不上」，日志只留下 "7za.exe failed with exit code 2" 而无从定位）：
-        # 先把**待解包归档本身**的大小 + SHA256 写进日志。用途：
-        #   * 归档在暂存/落包时被截断或损坏 => 这里的 size/SHA 与出厂值不符（出厂值见下方 NOTE）；
-        #   * 归档完好却仍失败 => 那就是**解压目标目录**的问题（%TEMP% 不可写 / 被安全软件拦 / 卷满）。
+        # 先把待解包归档本身的大小 + SHA256 写进日志。用途：
+        # * 归档在暂存/落包时被截断或损坏 => 这里的 size/SHA 与出厂值不符（出厂值见下方 NOTE）；
+        # * 归档完好却仍失败 => 那就是解压目标目录的问题（%TEMP% 不可写 / 被安全软件拦 / 卷满）。
         # 这两类原因的处理完全不同，原日志无法区分。
-        # NOTE（出厂值，2026-10-15 实测）：
-        #   30.7z     8802015 B  199A5124B1B700856BB77BBDD6133713DBBA47307E0B90454387011BE3BD54DE
-        #   40.7z    14444731 B  1A8B0232B68A0F14ADA536A28F94FC34C045C46A177C453DD8714A5FDE9D2123
-        #   50.7z    17106392 B  17826E53405C7B7C02FBB3DDF5828EA5B15292BA507956D885D337741F7BB3B0
-        #   WJXY.7z  17484769 B  D71D3D975E8DB3A95F051E86CB6CB380011B16DD375AEB42EE66AF6001725638
+        # NOTE（出厂值， 实测）：
+        # 30.7z 8802015 B 199A5124B1B700856BB77BBDD6133713DBBA47307E0B90454387011BE3BD54DE
+        # 40.7z 14444731 B 1A8B0232B68A0F14ADA536A28F94FC34C045C46A177C453DD8714A5FDE9D2123
+        # 50.7z 17106392 B 17826E53405C7B7C02FBB3DDF5828EA5B15292BA507956D885D337741F7BB3B0
+        # WJXY.7z 17484769 B D71D3D975E8DB3A95F051E86CB6CB380011B16DD375AEB42EE66AF6001725638
         try {
             $archiveInfo = Get-Item -LiteralPath $archive
             Write-Log ("  archive on disk: {0} bytes, sha256={1}" -f $archiveInfo.Length, (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)
         } catch {
             Write-Log ("  archive stat failed (continuing): " + $_.Exception.Message)
         }
-        # ⭐⭐ 2026-10-15（真机 50 系 22:47：**归档 SHA 与出厂一致、%TEMP% 写探针也通过，7za 仍然失败**）：
-        # **优先用系统自带的 `tar.exe`（bsdtar / libarchive，微软签名）解包** —— 它原生支持读取 7z，
-        # 而且**不需要往 %TEMP% 落地一个未签名的 `7za.exe`**（那正是最可能被安全软件 / ASR 规则拦掉的形态：
+        # 优先用系统自带的 `tar.exe`（bsdtar / libarchive，微软签名）解包 —— 它原生支持读取 7z，
+        # 而且不需要往 %TEMP% 落地一个未签名的 `7za.exe`（那正是最可能被安全软件 / ASR 规则拦掉的形态：
         # "阻止未满足流行度/年龄/受信任列表的可执行文件运行"）。
-        # 本机逐字节验证（2026-10-15）：载荷（30/40/50/WJXY）用 tar 与 7za 解出的
-        # **文件数 / 总字节 / 完整文件名单完全一致**（175/173/71/93/98，名称差异 0）。
-        # tar 不存在（Windows < 1803）或解失败时，才回退到随包的 7za.exe。
+        # tar 与 7za 对同一载荷的解包文件数、字节总数和文件名单一致。
+        # tar 不存在（Windows < 1803）或解包失败时回退到随包的 7za.exe。
         $systemTar = Join-Path $env:SystemRoot 'System32\tar.exe'
-        # ⭐ 2026-10-15（用户「帮我打包一个纯7za的测试包」）：`-UnpackTool auto|tar|7z` ——
-        # 只决定"用哪个解包器"，⛔ 不影响任何判据 / 验签 / 落地逻辑。
-        #   auto（默认）= tar 优先、7za 兜底（正式发布的行为）
-        #   tar         = **只用** system tar，失败即失败（不兜底，方便对照测试）
-        #   7z          = **只用**随包 7za.exe（⛔ 完全不碰 tar；测试用）
+        # -UnpackTool 只选择解包器，不影响校验、签名或落盘逻辑。
+        # auto（默认）= tar 优先、7za 兜底（正式发布的行为）
+        # tar = 只用 system tar，失败即失败（不兜底，方便对照测试）
+        # 7z = 只用随包 7za.exe（ 完全不碰 tar；测试用）
         $toolChoice = 'auto'
         if ($UnpackTool) { $toolChoice = ([string]$UnpackTool).Trim().ToLowerInvariant() }
         Write-Log ("  unpack tool choice = {0}" -f $toolChoice)
@@ -1064,8 +1043,8 @@ function Expand-GcuPayloadArchive {
                 $unpackOutput = @(& $systemTar -xf $archive -C $tmp 2>&1 | ForEach-Object { $_.ToString() })
                 $unpackExit = $LASTEXITCODE
             } catch {
-                # ⭐ 2026-10-15：`& tar.exe` 也可能抛（不是有效可执行程序/被拦）⇒ 一律折算成"失败"，
-                # 交给下面的回退与手工兜底，⛔ 不许让异常直接冒到顶层。
+                # ：`& tar.exe` 也可能抛（不是有效可执行程序/被拦）⇒ 一律折算成"失败"，
+                # 交给下面的回退与手工兜底， 不许让异常直接冒到顶层。
                 $unpackOutput = @('exec failed: ' + $_.Exception.Message)
                 $unpackExit = -1
             } finally {
@@ -1093,16 +1072,14 @@ function Expand-GcuPayloadArchive {
         }
         if (-not $unpackTool) {
             if (-not $allow7za) { throw 'no unpack tool available' }
-            # ⚠️ Argument shape matters: 7za needs '-o<dir>' as ONE argument. Binding it as separate
+            # Argument shape matters: 7za needs '-o<dir>' as ONE argument. Binding it as separate
             # '-o', "$tmp" tokens works with `&`, but quoting it INSIDE the argument string
             # ('-o"$tmp"') makes PowerShell hand 7za the literal quotes on some hosts, which 7za then
             # treats as part of the path => every file fails with "Can not open output file".
             # Using the explicit form below keeps it one argument with no stray quotes.
             $outArg = '-o' + $tmp
-            # ⭐ 2026-10-15：**不再 `| Out-Null`** —— 7za 的报错必须进日志（原实现把它整个吞掉，真机只剩
-            # 一行 "7za.exe failed with exit code 2"）。⚠️ 也不能在 `$ErrorActionPreference='Stop'`（第 106 行）
-            # 下直接 `2>&1`：那会把 7za 往 stderr 写的每一行当成**终止性错误**抛出，走不到下面的退出码判断，
-            # 日志里只剩一个**空消息**的 FATAL（真机 22:47 就是这个形态）。
+            # 一行 "7za.exe failed with exit code 2"）。 也不能在 `$ErrorActionPreference='Stop'`（第 106 行）
+            # 下直接 `2>&1`：那会把 7za 往 stderr 写的每一行当成终止性错误抛出，走不到下面的退出码判断，
             $unpackOutput = @()
             $unpackExit = $null
             $eapBefore7 = $ErrorActionPreference
@@ -1111,8 +1088,7 @@ function Expand-GcuPayloadArchive {
                 $unpackOutput = @(& $sevenZip x -y $outArg $archive 2>&1 | ForEach-Object { $_.ToString() })
                 $unpackExit = $LASTEXITCODE
             } catch {
-                # ⭐⭐ 2026-10-15（真机形态）：7za 被安全软件拦 / 文件不是有效可执行程序时，`& $sevenZip`
-                # **抛异常**而不是返回退出码 ⇒ 原来会直接冒到顶层 FATAL，"手工兜底"根本没机会跑 ❌。
+                # 抛异常而不是返回退出码 ⇒ 原来会直接冒到顶层 FATAL，"手工兜底"根本没机会跑 。
                 # 这里折算成"失败"（exit=-1），让下面统一走：tar 回退 → 手工兜底 / 抛错。
                 $unpackOutput = @('exec failed: ' + $_.Exception.Message)
                 $unpackExit = -1
@@ -1122,10 +1098,9 @@ function Expand-GcuPayloadArchive {
             if ($unpackExit -ne 0) {
                 Write-Log ("  7za exit code = {0}; output ({1} line(s); last 25 below):" -f $unpackExit, $unpackOutput.Count)
                 @($unpackOutput | Select-Object -Last 25) | ForEach-Object { Write-Log ("    " + $_) }
-                # ⭐⭐ 2026-10-15（owner 的最后一道兜底）：**归档完好但解包失败** ⇒ 不把整场安装判成失败，
                 # 而是把包放到 {app}\GCU\、写好 `安装GCU.cmd` 与 `手动安装说明.txt`、弹出那个文件夹，
                 # 然后按 Warning 退出（exit 0）。用户手动解压 + 跑那个脚本即可完成 GCU 安装。
-                # ⚠️ 归档本身不完整/不符出厂值 ⇒ 绝不给这条路（继续抛错，让安装失败）✅
+                # 归档本身不完整/不符出厂值 ⇒ 绝不给这条路（继续抛错，让安装失败）
                 if ($VariantKey -and $TargetDirForFallback) {
                     $factory = Test-GcuArchiveMatchesFactory -Archive $archive -Variant $VariantKey
                     Write-Log ('  LM-MANUAL: factory check -> Ok={0} ({1})' -f $factory.Ok, $factory.Detail)
@@ -1168,11 +1143,11 @@ function Expand-GcuPayloadArchive {
         }
 
         # ---- anti-regression invariants on the UNPACKED tree (log-only criteria so a field
-        #      diagnostics bundle can pinpoint which variant/archive went wrong) ----
+        # diagnostics bundle can pinpoint which variant/archive went wrong) ----
         # 1) The two files EVERY generation ships must be inside the service directory we just
-        #    located. GCUUtil.exe / OSDTpDetect.exe are deliberately NOT asserted: measured
-        #    2026-10-14, GCUUtil.exe only exists in 50.7z / WJXY.7z and 30/40 have none, so
-        #    requiring it would fail three currently-correct variants.
+        # located. GCUUtil.exe / OSDTpDetect.exe are deliberately NOT asserted: measured
+        # , GCUUtil.exe only exists in 50.7z / WJXY.7z and 30/40 have none, so
+        # requiring it would fail three currently-correct variants.
         $svcRequired = @('GCUBridge.exe', 'MyControlCenter\GCUService.exe')
         foreach ($rel in $svcRequired) {
             $probe = Join-Path $serviceSource $rel
@@ -1182,9 +1157,9 @@ function Expand-GcuPayloadArchive {
         }
         Write-Log ("  payload invariant OK: {0}\{1} carries {2}" -f $InnerRoot, $ServiceDir, ($svcRequired -join ' + '))
         # 2) Legacy-naming sentinel: when the catalog says the archive-internal service dir is
-        #    'UniwillService' (only 30), that directory MUST still be there. If someone
-        #    "helpfully" rewrites the catalog to AiStoneService for those two, the Join-Path above
-        #    would already have thrown - this names the regression explicitly in the log.
+        # 'UniwillService' (only 30), that directory MUST still be there. If someone
+        # "helpfully" rewrites the catalog to AiStoneService for those two, the Join-Path above
+        # would already have thrown - this names the regression explicitly in the log.
         if ($ServiceDir -eq 'UniwillService') {
             Write-Log ("  legacy-naming invariant OK: archive kept its 'UniwillService' folder; it will be laid down as '{0}' (see Get-GcuServiceLeafName)" -f $script:GcuServiceLeafName)
             $unexpected = Join-Path $roots[0].FullName $script:GcuServiceLeafName
@@ -1230,7 +1205,7 @@ function Get-GcuVariantFamily {
     # copy step in main). The 50 / 40 / 30 payload layouts share file names but not shapes
     # (Mode1..3 x5 vs Mode1..3 x2 + Mode4 x5), so carrying UserPofiles across generations would put
     # the previous variant's same-named files back = mixed generation.
-    # 2026-10-09 (40B restored): '40B' maps to the SAME family as '40' - same generation, and neither
+    # (40B restored): '40B' maps to the SAME family as '40' - same generation, and neither
     # overlay ships UserPofiles of its own, so both lay down the base tree layout. A 40 <-> 40B
     # switch therefore keeps the user's mode profiles; every other pair still replaces them.
     # The helper is kept instead of comparing the raw strings so the comparison stays
@@ -1322,9 +1297,8 @@ function Test-GcuPostInstall {
         [pscustomobject]@{
             Name = 'item-support'
             Ok = [bool]$ItemSupportPresent
-            # ⭐ 2026-10-15（真机日志暴露的文案 bug）：原来这里是一句**固定**的"missing"文案，于是当
             # ItemSupportPresent = True 时日志写成
-            #   `self-check item-support: OK - ... ItemSupport missing - the vendor service did not write it`
+            # `self-check item-support: OK - ... ItemSupport missing - the vendor service did not write it`
             # —— Ok 与 Detail 自相矛盾（下一行 facts 里明明写着 ItemSupport=True），读日志的人会被误导。
             # 改成按真实值二选一。
             Detail = $(if ($ItemSupportPresent) {
@@ -1344,7 +1318,6 @@ function Test-GcuPostInstall {
 }
 
 # ---------------------------------------------------------------------------
-# N7 (owner correction): remove the vendor's official console as well as the
 # existing GCU service, leaving only our console. The earlier "prompt the user,
 # never delete" rule was the orchestrator's invention and is withdrawn.
 #
@@ -1353,15 +1326,12 @@ function Test-GcuPostInstall {
 # software is NOT. Every step is announced and logged; a locked component is
 # reported and skipped, never fatal.
 #
-# 2026-10-09 (owner, second correction - "make it optional, but the default button is REMOVE"):
 # the history above is kept verbatim.
-# ⭐⭐ 2026-10-15 (owner, THIRD correction - "并提示是否保留原版控制台"): **默认翻转为保留**，
-#    并且卸载判定收敛为**纯 ID**（见下方 $script:VendorConsoleProductCodes）。触发原因：同一天真机
-#    事故 —— 旧的名字匹配把「机械革命电子保修卡」当官方控制台卸掉了。
+# 事故 —— 旧的名字匹配把「机械革命电子保修卡」当官方控制台卸掉了。
 # What decides now: step [2/8] is no longer unconditional. The Inno package's install-time question
 # ("是否保留原版控制台？", default button = KEEP) reaches this script as -KeepVendorConsole or
 # -RemoveVendorConsole. The default when no switch is passed (manual run) and when nobody can be
-# asked (silent install: /SILENT, /VERYSILENT) is now **KEEP**: Remove-VendorConsole /
+# asked (silent install: /SILENT, /VERYSILENT) is now KEEP: Remove-VendorConsole /
 # Remove-VendorConsoleCore are then never called, so every vendor artefact (packages, directories,
 # autostart entries, shortcuts) stays exactly where it is. Only an explicit "否 / 移除" removes them.
 # ---------------------------------------------------------------------------
@@ -1376,43 +1346,23 @@ $script:VendorProcessNames = @(
     'CCUWinUI', 'SystrayComponent', 'ControlCenterU', 'GamingCenterU', 'GCUUI'
 )
 # ---------------------------------------------------------------------------
-# ⭐⭐ 2026-10-15（真机事故 + 用户要求「根据ID判断」）：**卸载判定改为 ID 优先**。
 #
-# 事故：真机日志出现
-#     found official console uninstall entry: 机械革命电子保修卡
-#     running uninstall for 机械革命电子保修卡: MsiExec.exe /I{EB0CBF70-14A2-4607-92E5-44BC58334B61} /qn /norestart
-# 即「移除官方控制台」把**同厂的电子保修卡**也卸了。原因：旧标记表里有 **厂商级** 关键字
-#     'Mechrevo'、'机械革命'、'AISTONE'、'Uniwill'
-# 任何名字里带这些词的同厂软件都会被匹配 ⇒ 必然误伤。
-#
-# 实测现象（判据方向）："根据ID判断 因为其他同方模具的机型命名不一样的 但是id一样"。
-# 已实测依据（源文件 D:\搞电脑的东西\机械革命控制台\解包源文件\<版本>\install_script.iss）：
-#   官方控制台 **5 个版本**（5.17.49.19 / 5.17.51.34 / 5.56.51.58 / 5.56.60.12 / 5.56.60.34）的
-#   Inno AppId **完全相同**：`AppId={{6ea3ce12-b991-4b65-9f8d-b148eaaecd87}`
-#   而显示名来自各自的 setup.ini（`AppName={ini:...,APP,AppName|Control Center}` /
-#   `UninstallDisplayName={ini:...,APP,ServiceName|Control Center Service}`）⇒ **每个模具都不一样**。
-#   ⇒ 按名字判定必然出错；**按 AppId（ARP 键名 `<AppId>_is1`）判定才稳**。
-#
-# ⛔ 因此厂商级标记全部从卸载判定里删除；名称只作为**窄兜底**（仅控制台本体的名字），
-#    并加一张**名称硬保留表**（保修/服务/驱动/电源/军规……），先判保留再判可移除。
+# 官方控制台各版本的显示名称来自各自 setup.ini，可能随模具变化；Inno AppId 保持一致。
+# 卸载判定使用 AppId 与保留 GUID 列表，不按厂商级关键词或显示名称匹配。
 # ---------------------------------------------------------------------------
 $script:VendorConsoleProductCodes = @(
-    # 官方控制台（Control Center / GamingCenter / 电竞控制台 …）：Inno AppId，跨 5 个版本实测一致。
+    # 官方控制台（Control Center / GamingCenter / 电竞控制台等）使用的 Inno AppId。
     '{6EA3CE12-B991-4B65-9F8D-B148EAAECD87}'
 )
 $script:VendorNeverRemoveProductCodes = @(
-    # 机械革命电子保修卡 —— 2026-10-15 被误删的那一个，⛔ 永不移除。
+    # 机械革命电子保修卡 —— 被误删的那一个， 永不移除。
     '{EB0CBF70-14A2-4607-92E5-44BC58334B61}',
     # 我们自己（install_script.iss AppId，已固定，不会随构建变化）。
     '{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}'
 )
 # ASCII-only file: the Chinese display names are built from code points, never typed literally.
-# ⭐⭐ 2026-10-15（用户：「ID 优先判定直接改成纯ID判定」）：**名字表已整段删除** ——
-# 卸载判定只看上面的 ID 表。下面两张表（VendorUninstallMarkers / VendorKeepNameMarkers）在
-# "纯 ID" 方案下不再需要，且它们正是 2026-10-15 误删「机械革命电子保修卡」的根源，
-# ⇒ 彻底移除，避免以后有人手滑又按名字匹配。
-# ⚠️ 若将来遇到"ID 未知的老控制台"：往 $script:VendorConsoleProductCodes 里加 GUID，
-#    ⛔ 不要恢复按名字匹配。找不到 ID 的一律 KEEP（宁可漏删，绝不误删）。
+# 卸载判定只使用上面的 ID 表；未知 ID 一律保留，避免误删其他厂商组件。
+# 新版本控制台需要加入 $script:VendorConsoleProductCodes，继续按 GUID 匹配。
 # Product folders under Program Files. Never L-Mechrevo\GCU (our payload).
 $script:VendorDirectoryAllowList = @(
     'OEM\ControlCenter',
@@ -1435,12 +1385,11 @@ function Test-VendorArtefactRemovable {
         # package without a DisplayName) is normal on a real machine. A Mandatory [string] rejects
         # '' at BINDING time, i.e. before the IsNullOrWhiteSpace guard below can run, and the
         # exception used to abort the whole vendor-console removal on the first such key.
-        # Field log (2026-10-09, owner machine):
-        #   vendor-console removal failed (non-fatal): cannot bind to parameter "Value" ... empty string
-        #   vendor-console removal done: 0 removed, 0 skipped
+        # vendor-console removal failed (non-fatal): cannot bind to parameter "Value" ... empty string
+        # vendor-console removal done: 0 removed, 0 skipped
         [Parameter(Mandatory = $true)][AllowEmptyString()][AllowNull()][string]$Value,
-        # ⭐ 2026-10-15（用户「根据ID判断」）：卸载判定的**稳定标识** —— ARP 子键名，形如 "<AppId>_is1"。
-        # 只有 -Kind 'uninstall' 会用到它；其它 kind 传空即可。默认值必须有，否则 StrictMode 下读它会报错。
+        # ARP 子键名，形如 "<AppId>_is1"。仅 -Kind 'uninstall' 使用；
+        # 默认值用于满足 StrictMode 下的变量读取。
         [AllowEmptyString()][AllowNull()][string]$KeyName = ''
     )
     if ([string]::IsNullOrWhiteSpace($Value)) { return 'KEEP' }
@@ -1459,16 +1408,11 @@ function Test-VendorArtefactRemovable {
             return 'KEEP'
         }
         'uninstall' {
-            # ⭐⭐ 2026-10-15（用户：「ID 优先判定直接改成纯ID判定」）：**只看 ID，⛔ 完全不认名字**。
-            # 为什么必须这样：官方控制台的显示名来自各自 setup.ini 的 AppName / ServiceName，
-            # **每个模具、每个版本都不一样**（实测现象："其他同方模具的机型命名不一样的 但是id一样"）；
-            # 而 AppId 恒定（5 个版本实测一致）。任何按名字的判定都必然误伤 —— 2026-10-15 真机就是
-            # 因为旧表里有 'Mechrevo' / '机械革命'，把「机械革命电子保修卡」当控制台卸掉了。
-            # 规则：ARP 子键名形如 "<AppId>_is1" ⇒ 取出花括号 GUID ⇒
-            #   · 命中 VendorNeverRemoveProductCodes ⇒ KEEP
-            #   · 命中 VendorConsoleProductCodes    ⇒ REMOVABLE
-            #   · 其余一切（含没有 ID 的条目）      ⇒ KEEP
-            # ⇒ **宁可漏删，绝不误删**；要覆盖更多控制台版本，就往 ID 表里加 GUID，⛔ 不要退回按名字。
+            # 只按 ID 判定，不匹配显示名称。ARP 子键名形如 "<AppId>_is1"，从中取出花括号 GUID：
+            # · 命中 VendorNeverRemoveProductCodes ⇒ KEEP
+            # · 命中 VendorConsoleProductCodes ⇒ REMOVABLE
+            # · 其余一切（含没有 ID 的条目） ⇒ KEEP
+            # ⇒ 宁可漏删，绝不误删；要覆盖更多控制台版本，就往 ID 表里加 GUID， 不要退回按名字。
             $key = ''
             if ($null -ne $KeyName) { $key = ([string]$KeyName).Trim() }
             if (-not $key) { return 'KEEP' }
@@ -1579,7 +1523,7 @@ function Remove-VendorConsoleCore {
             $props = $null
             try { $props = Get-ItemProperty -LiteralPath $item.PSPath -ErrorAction Stop } catch { continue }
             $display = Get-NotePropertyString -Object $props -Name 'DisplayName'
-            # ⭐ 2026-10-15：把 ARP 子键名（= AppId/ProductCode）一起交给判定 —— ID 优先，名字只兜底。
+            # ：把 ARP 子键名（= AppId/ProductCode）一起交给判定 —— ID 优先，名字只兜底。
             if ((Test-VendorArtefactRemovable -Kind 'uninstall' -Value $display -KeyName $item.PSChildName) -ne 'REMOVABLE') { continue }
             $uninstallFound++
             Write-Log ('  found official console uninstall entry: {0}' -f $display)
@@ -1808,7 +1752,6 @@ function Wait-GcuPostInstallFacts {
     # GCUBridge writes ItemSupport / ServiceReady and binds 13688 after Start-Service returns.
     # A single immediate probe is a field false-fail: setup then exits 1 while the service is
     # still coming up, and the app sits on "GCU connecting" forever.
-# 2026-10-13 (owner): cap the "wait until the service reports ready" window at 5 s TOTAL
 # (was 30 s). Retry semantics kept - poll every 1 s until the deadline. A timeout stays a
 # WARNING only: the install always continues and is never marked failed by this wait.
     param([int]$TimeoutSeconds = 5)
@@ -1969,7 +1912,6 @@ function Start-GcuService {
 
 # ---------------------------------------------------------------------------
 # N5: privileges are acquired ONCE, here, while the installer is elevated.
-# The app is permanently elevated by owner decision; the installer is the only
 # place elevation is obtained, so the autostart task must exist before the app
 # ever runs. An unelevated app cannot create a highest-privileges task, which is
 # the same permission root cause as the original "reboot does not autostart" bug.
@@ -2062,7 +2004,7 @@ function Set-InstallMarker {
         }
         Set-ItemProperty -LiteralPath $key -Name 'GcuVariant' -Value $markerVariant
         Write-Log ("  GcuVariant marker = {0} (selection={1}, payload={2})" -f $markerVariant, $Selection.Variant, $markerVariant)
-        # 2026-10-14: the service dir now comes from the unpacked archive's own layout
+        # : the service dir now comes from the unpacked archive's own layout
         # (UniwillService for 30, AiStoneService for 40/50/WJXY).
         $serviceDirName = $null
         if ($Selection.PSObject.Properties.Name -contains 'ServiceDir') { $serviceDirName = $Selection.ServiceDir }
@@ -2084,18 +2026,18 @@ function Set-InstallMarker {
 }
 
 function Restart-AppAfterGcuInstall {
-    # 2026-10-09 (warmupreload fallback, installer side - the LAST resort for the warm-up window).
+    # (warmupreload fallback, installer side - the LAST resort for the warm-up window).
     # The app decides part of its device capability state once, while it is being constructed; an
     # instance that was already running before this GCU install therefore keeps its old "unsupported
     # / read-only" evaluation, and the app-side in-place soft reload cannot cover that construction-
     # time state (see source\MechrevoLite\GcuWarmupReload.cs). Reason, verbatim: GCU was just
     # installed, so restart L-Mechrevo once to load the full capability set.
     # Contract (deliberately narrow):
-    #   * Only the full-install tail calls this. The VerifyOnly fast path (nothing changed) and every
-    #     earlier install step are untouched, so this never fires for a repair/verify run.
-    #   * At most ONE restart attempt per install run; no loop, no retry storm.
-    #   * If the app is NOT running, do nothing at all - the installer never launches it on its own.
-    #   * Non-fatal: any failure is logged and the install still finishes successfully.
+    # * Only the full-install tail calls this. The VerifyOnly fast path (nothing changed) and every
+    # earlier install step are untouched, so this never fires for a repair/verify run.
+    # * At most ONE restart attempt per install run; no loop, no retry storm.
+    # * If the app is NOT running, do nothing at all - the installer never launches it on its own.
+    # * Non-fatal: any failure is logged and the install still finishes successfully.
     param([Parameter(Mandatory = $true)][string]$AppExe)
     try {
         $appProcessName = [System.IO.Path]::GetFileNameWithoutExtension($AppExe)
@@ -2167,9 +2109,8 @@ try {
     Write-Log ("SinglePayload = {0}" -f [bool]$SinglePayload)
     Write-Log ("DryRun      = {0}" -f [bool]$DryRun)
 
-# ⭐⭐ 2026-10-15（用户「同样日志要收集完全」）：**环境头**。动机：排查真机 22:47 那份日志时，
 # 我们花了很久才排除「归档损坏 / 临时目录不可写」，而 OS 版本、是否提权、TEMP 在哪、所在盘剩多少空间、
-# 两个解包工具**到底能不能执行**——这些"环境类失败"最直接的证据，一条都没记。
+# 两个解包工具到底能不能执行——这些"环境类失败"最直接的证据，一条都没记。
 # 现在每份安装日志自带这一段；尤其 `7za can run` / `tar can run` 两行，能立刻区分
 # 「工具被安全软件拦住（起不来）」与「工具能跑但解包失败」。
 Write-Log '--- environment ---'
@@ -2201,7 +2142,7 @@ foreach ($qualified in @($TargetDir, $env:TEMP)) {
         Write-Log ("Drive for {0}: free space unknown ({1})" -f $qualified, $_.Exception.Message)
     }
 }
-# 解包工具可用性（**能不能执行**本身就是关键证据）
+# 解包工具可用性（能不能执行本身就是关键证据）
 $tarProbe = Join-Path $env:SystemRoot 'System32\tar.exe'
 if (Test-Path -LiteralPath $tarProbe) {
     $tarEap = $ErrorActionPreference
@@ -2210,7 +2151,7 @@ if (Test-Path -LiteralPath $tarProbe) {
         $tarVer = @(& $tarProbe --version 2>&1 | Select-Object -First 1 | ForEach-Object { $_.ToString() })
         $tarExit = $LASTEXITCODE
     } catch {
-        # ⭐ 探针绝不许终止脚本（同下面 7za 的道理）——只报告"跑不起来"。
+        # 探针绝不许终止脚本（同下面 7za 的道理）——只报告"跑不起来"。
         $tarVer = @('probe failed: ' + $_.Exception.Message)
         $tarExit = -1
     } finally {
@@ -2236,10 +2177,9 @@ if (Test-Path -LiteralPath $zaProbe) {
         $zaVer = @(& $zaProbe 2>&1 | Select-Object -First 4 | ForEach-Object { $_.ToString() })
         $zaExit = $LASTEXITCODE
     } catch {
-        # ⭐⭐ 2026-10-15（真机实测踩到）：`& 7za.exe` 在"文件不是有效的可执行程序 / 被安全软件拦"时
-        # **抛异常**，而这里原来只有 try/finally ⇒ ⭐ **整个安装脚本会在解包之前就 FATAL 退出** ❌
+        # 抛异常，而这里原来只有 try/finally ⇒ 整个安装脚本会在解包之前就 FATAL 退出
         # —— 偏偏这就是我们要修的那种机器形态。⇒ 探针必须吞掉异常、只记一行，
-        # 让后面的"tar 优先 / 手工兜底"有机会执行 ✅
+        # 让后面的"tar 优先 / 手工兜底"有机会执行
         $zaVer = @('probe failed: ' + $_.Exception.Message)
         $zaExit = -1
     } finally {
@@ -2253,11 +2193,8 @@ if (Test-Path -LiteralPath $zaProbe) {
 
     # ---------------------------------------------------------------------
     # Install-time "official console" decision - SINGLE SOURCE OF TRUTH for the default.
-    # 2026-10-09 (owner, first wording): optional, "make it optional, but the default button is REMOVE".
-    # ⭐⭐ 2026-10-15 (owner, superseded - "并提示是否保留原版控制台"): **默认改为保留**。
-    #   理由：同一天真机事故证明"默认移除"太危险 —— 移除判定曾按名字匹配，把同厂的
-    #   「机械革命电子保修卡」也卸了。现在卸载判定已收敛为**纯 ID**（只认官方控制台的 AppId），
-    #   且默认不动任何厂商物件：用户显式选"否/移除"才会执行 [2/8]。
+    # 「机械革命电子保修卡」也卸了。现在卸载判定已收敛为纯 ID（只认官方控制台的 AppId），
+    # 且默认不动任何厂商物件：用户显式选"否/移除"才会执行 [2/8]。
     # The default is the one word 'Keep' below; flipping it back to 'Remove' changes the behaviour of
     # (a) a manual run without switches and (b) a silent install (which is never asked), while the
     # installer's answer (which passes one of the two switches) keeps winning over it.
@@ -2280,11 +2217,10 @@ if (Test-Path -LiteralPath $zaProbe) {
     $selectorScript = Join-Path $PSScriptRoot 'Select-GcuPayload.ps1'
     $selectorExe = Join-Path $PSHOME 'powershell.exe'
     # ---------------------------------------------------------------------
-    # 2026-10-16 (r30, owner: "hardware id takes priority over the displayed name
     # because the displayed name can be modified"): collect the GPU signals HERE,
     # on the caller side, and hand both to the selector via -GpuName / -GpuDeviceId.
     #
-    # Why the caller must collect (verified 2026-10-16 on a 40-series machine):
+    # Why the caller must collect (verified on a 40-series machine):
     # the selector's own registry collector enumerates the display class key set
     # and that set contains a protected subkey (Properties) on which
     # Get-ChildItem throws SecurityException "requested registry access is not
@@ -2297,10 +2233,10 @@ if (Test-Path -LiteralPath $zaProbe) {
     # so the judge no longer depends on the child's own registry walk at all.
     #
     # Route A (preferred): hardware id - MatchingDeviceId / HardwareID from the
-    #   display class registry, full 'PCI\VEN_10DE&DEV_xxxx' strings.
+    # display class registry, full 'PCI\VEN_10DE&DEV_xxxx' strings.
     # Route B (fallback): display name from Win32_VideoController, with virtual
-    #   display adapters filtered out (GameViewer Virtual Display Adapter /
-    #   USB Mobile Monitor Virtual Display style devices must not feed the judge).
+    # display adapters filtered out (GameViewer Virtual Display Adapter /
+    # USB Mobile Monitor Virtual Display style devices must not feed the judge).
     # Either route may come up empty; the selector then applies its own safety
     # floor, and the log line below records exactly what was collected.
     # ---------------------------------------------------------------------
@@ -2308,8 +2244,7 @@ if (Test-Path -LiteralPath $zaProbe) {
     $script:CollectedGpuIds = @()
     $script:GpuNameSource = 'none'
     try {
-        # .NET registry API (r30): Get-ChildItem on the class key throws on the protected
-        # Properties subkey even with a numeric-name filter, so enumerate subkey NAMES only.
+        # 类键包含受保护的 Properties 子键；使用 .NET Registry API 只枚举子键名称。
         $dispClass = 'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
         $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Default').OpenSubKey($dispClass)
         if ($root) {
@@ -2319,8 +2254,7 @@ if (Test-Path -LiteralPath $zaProbe) {
                 if (-not $k) { continue }
                 $desc = [string]$k.GetValue('DriverDesc')
                 if (-not $desc -or $desc -notmatch 'NVIDIA') { continue }
-                # NOTE (r30): @() BEFORE .Count - under StrictMode 2.0 a single-string
-                # HardwareID has no Count property and the old pattern aborted the walk.
+                # 先用 @() 包装再读 .Count，避免 StrictMode 下单个字符串没有 Count 属性。
                 $hwids = @(@($k.GetValue('HardwareID')) | Where-Object { $_ -and ("$_").ToUpperInvariant() -match 'PCI\\VEN_10DE&DEV_[0-9A-Fa-f]{4}' })
                 if (@($hwids).Count -gt 0) { $script:CollectedGpuIds += @($hwids) }
                 elseif (("$($k.GetValue('MatchingDeviceId'))").ToUpperInvariant() -match 'PCI\\VEN_10DE&DEV_[0-9A-Fa-f]{4}') {
@@ -2360,7 +2294,7 @@ if (Test-Path -LiteralPath $zaProbe) {
         throw ("GCU payload selection failed (exit {0})" -f $LASTEXITCODE)
     }
     $selection = ($selectionJson | Out-String) | ConvertFrom-Json
-    # 2026-10-14 (7z payload switch): the selector returns Variant / Archive / ArchivePath /
+    # (7z payload switch): the selector returns Variant / Archive / ArchivePath /
     # DisplayName / Note. The judge fields (Generation / Reason / Evidence) no longer exist; the
     # single 'Note' line already carries the machine string, the keyword hit, the chosen variant
     # and the archive, so it is what the log must keep.
@@ -2384,7 +2318,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     # which only worked while the archives were installed under {app}\GCU\payload.
     $archiveRelPath = Join-Path 'payload' $archiveInfo.FileName
     if ($PayloadReady) {
-        # ⭐⭐ 2026-10-15（owner 的手工兜底路线）：载荷已由人工解压放好 ⇒ **跳过解包**，
         # 直接在 $TargetDir 里找 AiStoneService（容忍多一层变体目录），校验 数量/字节/签名 后继续走
         # 原有的 [3/8]/[4/8] 落地与验签流程（它会把手放的载荷规整到 $TargetDir\AiStoneService）。
         Write-Log '  -PayloadReady: skipping the automatic unpack; looking for a hand-landed payload'
@@ -2399,10 +2332,10 @@ if (Test-Path -LiteralPath $zaProbe) {
             throw ("-PayloadReady: the hand-landed payload does not match variant {0}: {1}" -f $archiveInfo.Variant, $landedVerdict.Detail)
         }
         $unpackRoot = $landed
-        # ⚠️ 作用域实测：主流程在块级作用域里跑，`if` 分支里赋的局部变量**不保证**传得到后面几行
-        # （2026-10-15：分支里明明赋了值，2148 行的 Join-Path 仍收到 $null ❌）⇒ 用**脚本级**变量做载体。
-        # ⛔ 并且**绝不**把人工目录登记进 `$script:UnpackRoot` —— 那是"失败清理要删的临时目录"，
-        # 登记了就会把用户手工解压出来的东西删掉（实测踩过 ❌）。
+        # 作用域实测：主流程在块级作用域里跑，`if` 分支里赋的局部变量不保证传得到后面几行
+        # （：分支里明明赋了值，2148 行的 Join-Path 仍收到 $null ）⇒ 用脚本级变量做载体。
+        # 并且绝不把人工目录登记进 `$script:UnpackRoot` —— 那是"失败清理要删的临时目录"，
+        # 登记了就会把用户手工解压出来的东西删掉（实测踩过 ）。
         $script:LandedPayloadDir = $landed
         $script:ManualPayloadLanding = $true
         $script:UnpackRoot = $null
@@ -2413,7 +2346,7 @@ if (Test-Path -LiteralPath $zaProbe) {
             -VariantKey $variantKey -TargetDirForFallback $TargetDir
         $script:UnpackRoot = $unpackRoot
     }
-    # ⭐ 兜底取回（块级作用域不保证可见）· 人工路径从 LandedPayloadDir 取，⛔ 不碰失败清理用的 UnpackRoot
+    # 兜底取回（块级作用域不保证可见）· 人工路径从 LandedPayloadDir 取， 不碰失败清理用的 UnpackRoot
     if (-not $unpackRoot) {
         if ($script:ManualPayloadLanding) { $unpackRoot = $script:LandedPayloadDir } else { $unpackRoot = $script:UnpackRoot }
     }
@@ -2433,16 +2366,14 @@ if (Test-Path -LiteralPath $zaProbe) {
     $baseServiceSource = $unpackRoot
     $trioServiceSource = $baseServiceSource
     $serviceTarget = Join-Path $TargetDir $script:GcuServiceLeafName
-    # 2026-10-13: UWACPIDriver 三件改为随包直接落 {app}\UWACPIDriver（shared\ 目录）；这个
+    # : UWACPIDriver 三件改为随包直接落 {app}\UWACPIDriver（shared\ 目录）；这个
     # staging 源现在指向 shared\UWACPIDriver（若存在则再复制一次，不存在则用已落盘的那份）。
-    # ⚠️ 2026-10-14: shared\ is no longer laid down as a directory - the setup spreads its contents
+    # : shared\ is no longer laid down as a directory - the setup spreads its contents
     # out to their destinations ({app}\UWACPIDriver, {app}\GCU\logo\Language,
     # {app}\GCU\AiStoneService) via plain [Files] entries, so this staging source is only the
     # manual/by-hand path; the installed copy is what normally feeds Install-UwacpiDriver. The
-    # logo source below is now {app}\GCU\logo (owner: "put logo in the GCU folder") and there is NO
     # copy step for it any more: the [Files] entry already put the two .json files there.
     $driverSource = Join-Path (Join-Path $StagingRoot 'shared') 'UWACPIDriver'
-    # 2026-10-13 (owner: "UWACPIDriver 放根目录吧"): the bundled ACPI driver now lands in the
     # APPLICATION ROOT ({app}\UWACPIDriver) instead of {app}\GCU\UWACPIDriver. Root-first, GCU-legacy
     # fallback: derive {app} from -AppExe (the installer always passes it); if that is unusable, keep
     # the old <TargetDir>\UWACPIDriver so a manual/staged run still works. Nothing else about the
@@ -2478,7 +2409,7 @@ if (Test-Path -LiteralPath $zaProbe) {
     if (-not (Test-Path -LiteralPath (Join-Path $baseServiceSource 'GCUBridge.exe'))) {
         throw ("selected payload is incomplete; missing GCUBridge.exe under {0}" -f $baseServiceSource)
     }
-    # Identity is the manifest hash of the payload set this run lays down. Since 2026-10-14 there
+    # Identity is the manifest hash of the payload set this run lays down. Since there
     # is exactly ONE source tree per variant (the unpacked 7z), so the old base+overlay merge
     # collapses to a single manifest. The functions are kept because the registry value
     # GcuPayloadSha256 and the landing check both still read this manifest.
@@ -2569,13 +2500,12 @@ if (Test-Path -LiteralPath $zaProbe) {
         Suspend-ImportBridge
     } elseif (-not $DryRun) { Assert-Port13688Free }
 
-    # N7 (owner correction 2026-10-09, second pass): [2/8] is no longer unconditional. It runs ONLY
     # when this run was explicitly told to remove the vendor console:
-    #   -RemoveVendorConsole -> Remove-VendorConsole: vendor ARP uninstallers (⭐ 纯 ID 匹配),
-    #          Remove-AppxPackage / provisioned packages, the allow-listed ControlCenter /
-    #          GamingCenter* / AISTONE directories, autostart entries and shortcuts.
-    #   -KeepVendorConsole, **or no switch at all** (⭐ 2026-10-15 默认已翻转为保留）
-    #          -> NOTHING here is called at all: every vendor artefact must stay exactly where it is.
+    # -RemoveVendorConsole -> Remove-VendorConsole: vendor ARP uninstallers ( 纯 ID 匹配),
+    # Remove-AppxPackage / provisioned packages, the allow-listed ControlCenter /
+    # GamingCenter* / AISTONE directories, autostart entries and shortcuts.
+    # -KeepVendorConsole, or no switch at all ( 默认已翻转为保留）
+    # -> NOTHING here is called at all: every vendor artefact must stay exactly where it is.
     # The Inno package's install-time question ("是否保留原版控制台？", default button = KEEP) hands the
     # answer over as a parameter; a silent install is never asked and therefore lands on the default = KEEP.
     if ($script:VendorConsoleAction -ne 'Remove') {
@@ -2596,7 +2526,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     }
 
     Write-Log ('[3/8] staging the unpacked {0} payload for the landing at {1}' -f $selection.Variant, $serviceTarget)
-    # 2026-10-14 (owner correction + the "only the fan tables landed" field result): the copy into
     # the install tree happens NO EARLIER than after the signature check in [4/8] below. Reason: the
     # unpacked tree and the destination are now the same directory name (AiStoneService), so a
     # partial/corrupt archive copied straight in would leave the install directory in exactly the
@@ -2606,13 +2535,13 @@ if (Test-Path -LiteralPath $zaProbe) {
     # Preserve user data across the overwrite: mode profiles (UserPofiles) and fan curves
     # (UserFanTables) live under <serviceTarget>\MyControlCenter. Back them up before the
     # tree copy and restore them after, so an upgrade keeps the user's settings.
-    # 2026-10-06 (fix B): UserPofiles are only carried over when the GCU variant is unchanged.
+    # (fix B): UserPofiles are only carried over when the GCU variant is unchanged.
     # The 30-series payload's UserPofiles and the base (40/50) tree's UserPofiles share file
     # names but not layouts (Mode1..3 x5 vs Mode1..3 x2 + Mode4 x5), so carrying them across
     # variants puts the previous variant's same-named files back = mixed generation.
-    # 2026-10-09: the comparison is on the variant FAMILY (see Get-GcuVariantFamily). The helper
+    # : the comparison is on the variant FAMILY (see Get-GcuVariantFamily). The helper
     # still maps the retired '40B' to '40' so that a machine whose registry says GcuVariant=40B
-    # (written by a pre-2026-10-14 build) keeps its mode profiles when it moves to the single 40
+    # (written by a pre- build) keeps its mode profiles when it moves to the single 40
     # payload. No new install ever writes 40B again.
     # Only this decision is normalized: Set-InstallMarker keeps writing the real variant, so
     # HKLM\SOFTWARE\L-Mechrevo\GcuVariant is the variant that actually got installed.
@@ -2636,9 +2565,8 @@ if (Test-Path -LiteralPath $zaProbe) {
     # The backup is staged in {tmp}, NOT under {app}: the install directory must keep nothing but
     # the payload, the shared language files and the three .ps1. It survives until the restore
     # below (same process, same run), so {tmp} is a safe place for it.
-    # ⭐ 2026-10-15：**不再 Join-Path $env:TEMP** —— TEMP 不可用的机器上那一句会直接抛
-    # "Cannot find drive / Cannot find path" 把整个安装打断（真机实测：解包已成功、却死在这一步）。
-    # 复用 New-GcuUnpackDir 里**用写探针验证过**的基目录（同一次运行、同一个进程内），拿不到才退回旧行为。
+    # ：不再 Join-Path $env:TEMP —— TEMP 不可用的机器上那一句会直接抛
+    # 复用 New-GcuUnpackDir 里用写探针验证过的基目录（同一次运行、同一个进程内），拿不到才退回旧行为。
     $backupBase = $script:GcuWorkBase
     if (-not $backupBase) { $backupBase = $env:TEMP }
     $backupRoot = Join-Path $backupBase ('.lm-gcu-userdata-' + (Get-Date).ToString('yyyyMMddHHmmss'))
@@ -2653,7 +2581,7 @@ if (Test-Path -LiteralPath $zaProbe) {
             Write-Log ("  preserving user data: {0} -> {1}" -f $existing, $dst)
         }
     }
-    # 2026-10-13: the bundled driver is also shipped as a standard [Files] entry straight into
+    # : the bundled driver is also shipped as a standard [Files] entry straight into
     # {app}\UWACPIDriver, so a missing staging copy must not abort the GCU step - the .inf/.cat/.sys
     # are already in place and the signature check + pnputil below still run on them.
     if (Test-Path -LiteralPath $driverSource) {
@@ -2662,8 +2590,7 @@ if (Test-Path -LiteralPath $zaProbe) {
     else {
         Write-Log ("  UWACPIDriver staging source missing ({0}); using the copy already installed under {1}" -f $driverSource, $driverTarget)
     }
-    # logo: no copy step. Since 2026-10-14 the two language files are plain [Files] entries
-    # straight into {app}\GCU\logo\Language (owner: "put logo in the GCU folder"), exactly where the
+    # logo: no copy step. Since the two language files are plain [Files] entries
     # old package's base tree kept them ({app}\GCU\payload\GCU\logo\Language before the 7z switch).
     $logoDir = Join-Path $TargetDir 'logo\Language'
     if (Test-Path -LiteralPath (Join-Path $logoDir 'zh-cn.json')) {
@@ -2674,7 +2601,7 @@ if (Test-Path -LiteralPath $zaProbe) {
     }
 
     Write-Log '[4/8] verifying Authenticode signatures of the unpacked payload (staged copy, before it is landed)'
-    # ⚠️ Verify the STAGED files, not the {app}-side ones: the whole point of this order is to prove
+    # Verify the STAGED files, not the {app}-side ones: the whole point of this order is to prove
     # the archive is complete and signed BEFORE anything is written over the existing install tree.
     # Checking $serviceExe here would check the OUTPUT of the copy that has not happened yet (and on
     # a fresh install would fail outright - there is no GCUBridge.exe in {app} until the landing).
@@ -2685,7 +2612,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     Assert-SignedFile -Path $driverSys -Label 'UWACPIDriver'
 
     # ---- the landing itself: only now, with the vendor files proven complete + signed ----
-    # 2026-10-14 (owner correction): the unpacked payload goes DIRECTLY into
     # {app}\GCU\AiStoneService - no payload\<Variant>\<ServiceDir> level, no template tree, real
     # files in their real place. Copy-Tree copies the CONTENTS of the staged service directory, so
     # the result is {app}\GCU\AiStoneService\GCUBridge.exe / MyControlCenter\GCUService.exe ...
@@ -2710,7 +2636,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     # 30 unpacks to a folder called 'UniwillService' inside its archive and is laid down as
     # 'AiStoneService'. If that rename ever silently stops working, the copy would land the tree
     # under the wrong leaf (or nest it) and the service would start from the wrong path - which is
-    # exactly the regression the owner asked to be caught before a 30 machine sees it.
     # Variant-aware: only the archives whose INTERNAL name is 'UniwillService' can leave such a
     # residue, and only they would show a stale sibling inside the target directory.
     if ($archiveInfo.ServiceDir -eq 'UniwillService') {
@@ -2747,7 +2672,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     }
     # The payload is in place -> the install-time temporary files have done their job. 7za.exe and
     # the archive are deleted from the staging directory ({tmp}) so no copy of either can ever end
-    # up inside {app}\GCU (owner: "do NOT keep 7z", "payload should be a TEMPORARY file").
     Remove-GcuStagingTemporaries -ArchivePath $script:StagingArchive -SevenZipPath $script:StagingSevenZip
     Remove-Item -LiteralPath $unpackRoot -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -2800,15 +2724,15 @@ if (Test-Path -LiteralPath $zaProbe) {
     Grant-AcpiDriverAccess
 
     # ---------------------------------------------------------------------------
-    # Post-install self-check (2026-10-09): Test-GcuPostInstall / Wait-GcuPostInstallFacts /
+    # Post-install self-check (): Test-GcuPostInstall / Wait-GcuPostInstallFacts /
     # Write-GcuInstallStatus existed but main never called them, so a payload that never landed and a
     # service that never became ready were both silent (no gcu-install-status.json at all).
     # Failure semantics:
-    #   - payload landing mismatch (expected file missing / size / SHA256 differs) = REAL FAILURE ->
-    #     status json + explicit ERROR log + exit 1; the Inno [Run] entry has no ignoreerrors, so
-    #     setup reports the failure instead of ending on a green "finished".
-    #   - service/backend not "ready" yet = WARNING only (the vendor service may come up on the next
-    #     boot); the status json records it and the install still succeeds.
+    # - payload landing mismatch (expected file missing / size / SHA256 differs) = REAL FAILURE ->
+    # status json + explicit ERROR log + exit 1; the Inno [Run] entry has no ignoreerrors, so
+    # setup reports the failure instead of ending on a green "finished".
+    # - service/backend not "ready" yet = WARNING only (the vendor service may come up on the next
+    # boot); the status json records it and the install still succeeds.
     # ---------------------------------------------------------------------------
     Write-Log '[post-install] self-check: payload landing + GCU service readiness'
     $landing = Test-GcuPayloadLanded -Manifest $payloadManifest -TargetDir $serviceTarget
@@ -2816,7 +2740,6 @@ if (Test-Path -LiteralPath $zaProbe) {
     foreach ($m in @($landing.Missing)) { Write-Log ('  ERROR expected payload file missing after the copy: ' + $m) }
     foreach ($m in @($landing.Mismatched)) { Write-Log ('  ERROR payload file does not match the shipped bytes: ' + $m) }
 
-# 2026-10-13 (owner): 30 s -> 5 s total. Deadline exceeded = log + continue, never a failure.
     $waited = Wait-GcuPostInstallFacts -TimeoutSeconds 5
     $facts = $waited.Facts
     $verdict = $waited.Verdict
@@ -2847,7 +2770,7 @@ if (Test-Path -LiteralPath $zaProbe) {
     }
 
     # ---------------------------------------------------------------------------
-    # Warm-up fallback (2026-10-09, warmupreload): last resort, and ONLY on this full-install path.
+    # Warm-up fallback (, warmupreload): last resort, and ONLY on this full-install path.
     # A running L-Mechrevo froze its capability/model identity while the GCU backend was still
     # starting, so it may stay in read-only mode until it is restarted. The app has an in-place
     # soft reload for the ItemSupport part, but not for state it read once at construction time,
@@ -2855,13 +2778,12 @@ if (Test-Path -LiteralPath $zaProbe) {
     # Not running = nothing happens. VerifyOnly (nothing was laid down) returns earlier and never
     # reaches here. Failures are logged only; this step can never fail the install.
     # ---------------------------------------------------------------------------
-    # ⭐⭐ 2026-10-15（owner：「脚本跑完了能不能清理手动安装导致的多余文件」）：
-    # 走到这里 = ⭐ 载荷已落好（landing 检查通过 ✅）+ ⭐ 系统步骤已做完 ⇒ ⭐ 手工那套可以收走了：
-    #   ⭐ ① 归档 `{GCU}\<变体>.7z`（约 17 MB）
-    #   ⭐ ② 用户解压出来的那份副本 `{GCU}\<顶层>\<服务目录>`（约 56 MB；⛔ 绝不碰 `{GCU}\AiStoneService`）
-    #   ⭐ ③ `安装GCU.cmd` 与 `手动安装说明.txt`
-    # ⚠️ 只在"载荷确实已就位"时才清 —— 上面 `if (-not $landing.Ok) { … exit 1 }` 已经把关 ✅
-    # ⚠️ `{GCU}\logs`（手工那次运行的日志）**故意保留**：它是排障证据；卸载清单里已加对应项 ✅
+    # 走到这里 = 载荷已落好（landing 检查通过 ）+ 系统步骤已做完 ⇒ 手工那套可以收走了：
+    # ① 归档 `{GCU}\<变体>.7z`（约 17 MB）
+    # ② 用户解压出来的那份副本 `{GCU}\<顶层>\<服务目录>`（约 56 MB； 绝不碰 `{GCU}\AiStoneService`）
+    # ③ `安装GCU.cmd` 与 `手动安装说明.txt`
+    # 只在"载荷确实已就位"时才清 —— 上面 `if (-not $landing.Ok) { … exit 1 }` 已经把关
+    # `{GCU}\logs`（手工那次运行的日志）故意保留：它是排障证据；卸载清单里已加对应项
     if ($script:ManualPayloadLanding -or @(Get-ChildItem -LiteralPath $TargetDir -Filter '*.7z' -File -ErrorAction SilentlyContinue).Count -gt 0) {
         Remove-ManualPayloadLeftovers -TargetDir $TargetDir -Variant ([string]$archiveInfo.Variant) -IncludeHelper $true
     }
@@ -2899,9 +2821,8 @@ catch {
         }
     }
     if ($script:LogFile) {
-        # ⚠️ 2026-10-15：`$_.Exception.Message` 在 PS 5.1 的 NativeCommandError 一类错误记录上**可能是空的**
-        # （真机 22:47 的日志就是「FATAL: 」+ 什么都没有 ⇒ 唯一线索被白白丢掉）。
-        # 因此这里补打**整个错误记录的 Out-String** 与 `Exception.ToString()`，保证任何情况下都留下可读文本。
+        # ：`$_.Exception.Message` 在 PS 5.1 的 NativeCommandError 一类错误记录上可能是空的
+        # 因此这里补打整个错误记录的 Out-String 与 `Exception.ToString()`，保证任何情况下都留下可读文本。
         Write-Log ('FATAL: ' + $_.Exception.Message)
         try {
             $fatalDetail = ($_ | Out-String).Trim()

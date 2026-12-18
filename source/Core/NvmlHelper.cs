@@ -114,7 +114,7 @@ public static class NvmlHelper
         }
     }
 
-    /// <summary>无 NVIDIA / 无 nvidia-smi 属于“本机不适用”，不是模块丢失；
+    /// <summary>无 NVIDIA / 无 nvidia-smi 属于“当前设备不适用”，不是模块丢失；
     /// 不能触发 LHM 重建/隔离。</summary>
     internal static bool ModuleGone => _disabled && !_notApplicable;
 

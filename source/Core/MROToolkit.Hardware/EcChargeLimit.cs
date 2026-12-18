@@ -19,8 +19,8 @@ internal static class EcChargeLimit
 	public static int UpperRegister => DeclarationRuntime.RegisterAddress("chargeLimit", "upper", 1977);
 
 	/// <summary>只写上限：官方老机型（Code 01、老同方接口机型）的限充只写上限值。</summary>
-	/// <para>⚠️ 安全依据：公开记录 CVE-2026-64143 载明，部分 2020 年前后的 Uniwill 机型在启用充电限制后</para>
-	/// <para>    会出现电池永久损坏；上游因此不再提供强开路径。⇒ 这些机型一律不开闸、不写下限。</para> 
+	/// <para> 安全依据：公开记录 CVE-2026-64143 载明，部分 2020 年前后的 Uniwill 机型在启用充电限制后</para>
+	/// <para> 会出现电池永久损坏；上游因此不再提供强开路径。⇒ 这些机型一律不开闸、不写下限。</para>
 	/// <para>声明 chargeLimit.params.upperOnly = 1，或后端分流落到老同方接口通道时成立。</para> 
 	/// <para>成立时跳过复充下限写入与门控临时开闸，只写上限并回读。</para> 
 	public static bool UpperOnly 
@@ -45,7 +45,7 @@ internal static class EcChargeLimit
 
 
 
-	// 复充下限 0x07D0：上限写成功后会 best-effort 补写一次（= 上限 − 5），⛔ 不参与成败判定。
+	// 复充下限 0x07D0：上限写成功后会 best-effort 补写一次（= 上限 − 5），不参与成败判定。
 
 	// 另有一条只读观察（ScheduleLowerBoundObservation），用来核对固件是否自己推导出了同一个值。
 
@@ -65,19 +65,19 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>本机限充是否为步进三档（位对式）：只有固定档位，没有任意百分比。</summary>
+	/// <summary>当前设备限充是否为步进三档（位对式）：只有固定档位，没有任意百分比。</summary>
 
 	internal static bool UsesSteppedLevels => EcChargeLimitBitPair.InUse;
 
 
 
-	// 2026-10-10（限充门控持久化 · 移植 Leo-stro/mechrevo-charge-limit）：Uniwill EC 固件的充电控制循环
+	// （限充门控持久化 · 移植 Leo-stro/mechrevo-charge-limit）：Uniwill EC 固件的充电控制循环
 
 	// 开头有产品线门控（0x07C3 平台值或 0x0770 ROMID 首字节为 4/5 才执行限充），且持久化靠固件把实时上限
 
 	// 抄进存储区 0x087F（主机不可写的 H2RAM 盲区）。门控默认不成立的机器上，直接写 0x7B9 往往无效或重启即丢。
 
-	// 方案：写入前若门控未开，临时把 0x07C3 写成 4，保持数秒让固件循环执行 store_limit() 把上限抄进存储区
+	// 方案：写入前若门控未开，临时把 0x07C3 写成 4，保持数秒让固件循环执行 store_limit 把上限抄进存储区
 
 	// （跨重启/断电持久），随后还原原值（用完即还、零残留、不碰 ROMID 身份字节）。
 
@@ -85,7 +85,7 @@ internal static class EcChargeLimit
 
 
 
-    // 2026-11-29 实测（无界 14X）：0x7C3 保持 4 期间 Fn 功能键会错乱；写回出厂值 7 立即恢复，
+    //  实测（无界 14X）：0x7C3 保持 4 期间 Fn 功能键会错乱；写回出厂值 7 立即恢复，
     // 不需要重启（此前看起来只能重启恢复，是因为钉住状态下 LM 每 4 秒又把它写回 4）。
     // ⇒ 无界只保留临时开闸，不做长期保持。
     /// <summary>是否允许把门控 0x7C3 临时写成 4 开闸。</summary>
@@ -106,17 +106,17 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
+	// （限充真效果判据 · 按旧版 Leo-stro/mechrevo-charge-limit 判据）：
 
-	// 旧版实测（无界 15X，非 50 系）—— 写 0x07B9 + 保持 0x07C3=4 约 2.5s 让固件 store_limit() 把上限抄进
+	// 旧版流程：写 0x07B9 并临时将 0x07C3 置 4，保持约 2.5 秒让固件 store_limit 将上限写入
 
-	// 存储区 0x087F 之后，还必须再等约 7s，读 0x0742 的 bit2（=1）才算**真的生效**；
+	// 存储区 0x087F 之后，还必须再等约 7s，读 0x0742 的 bit2（=1）才算真的生效；
 
 	// 只看 0x07B9 回读只能证明"写进去了"，不能证明"生效了"（上层判据见 ChargeLimitEffectEvidence）。
 
 	// 0x0770 = ROMID 首字节（旧版用它做 4/5 产品线门控判断）；
 
-	// 0x087F = 固件存储区（跨重启持久）；旧版明确指出它是 H2RAM 盲区，主机通常**读不到**。
+	// 0x087F = 固件存储区（跨重启持久）；旧版明确指出它是 H2RAM 盲区，主机通常读不到。
 
 	public static int EffectRegister => DeclarationRuntime.RegisterAddress("chargeLimit", "effect", 1858);
 
@@ -154,9 +154,9 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（限充真效果判据 · 门控还原时序）：最近一次写入安排的门控还原任务。
+	// （限充真效果判据 · 门控还原时序）：最近一次写入安排的门控还原任务。
 
-	// 真效果判据必须**等门控还原完成**之后再开始 7s 计时（旧版顺序：还原 → 回读确认 → 等 7s → 读 0x0742）。
+	// 真效果判据必须等门控还原完成之后再开始 7s 计时（旧版顺序：还原 → 回读确认 → 等 7s → 读 0x0742）。
 
 	// 没有安排还原时保持 Task.CompletedTask ⇒ 判据立即进入 7s 等待。
 
@@ -164,9 +164,9 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（门控残留兜底）：门控被临时置 4 且尚未还原时记下原值（int.MinValue = 无未决还原）。
+	// （门控残留兜底）：门控被临时置 4 且尚未还原时记下原值（int.MinValue = 无未决还原）。
 
-	// 进程在 2.5s 保持窗口内退出时后台还原任务不会执行 ⇒ 门控会留在 4（会让电池**完全不充电**），
+	// 进程在 2.5s 保持窗口内退出时后台还原任务不会执行 ⇒ 门控会留在 4（会让电池完全不充电），
 
 	// 故在首次开门时注册一次进程退出兜底，退出时同步尽力还原并回读。
 
@@ -222,7 +222,7 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>旧版判据下的期望复充下限（上限 − 5）。⚠️ 仅用于**只读比对/日志**：⛔ 不再写进 EC（0x07D0 交由固件推导）。</summary>
+	/// <summary>旧版判据下的期望复充下限（上限 − 5）。仅用于只读比对/日志：不再写进 EC（0x07D0 交由固件推导）。</summary>
 
 	internal static int LowerValueFor(int percent)
 
@@ -242,9 +242,9 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（限充回读掩码 · ⭐ 用户实测）：0x07B9 的 bit7 是**固件自己置的"限充已启用"标志**，
+	// 限充回读掩码：0x07B9 的 bit7 是固件设置的“限充已启用”标志，
 
-	// 低 7 位才是百分数 —— 同一台机器实测三组读数（写多少读多少）：
+	// 低 7 位为百分数，例如：
 
 	//   上限 80% ⇒ 0x07B9=0xD0（= 0x80 | 0x50=80）、复充下限 0x07D0=0x4B（75 = 80−5）；
 
@@ -252,11 +252,11 @@ internal static class EcChargeLimit
 
 	//   不限充（0x07B9 写 0）⇒ 0x07B9=0x00（全日志 7 次读数均为 0x00，bit7 从不置位）。
 
-	// ⇒ 凡"语义上是百分数"的读取都必须**先掩 bit7 再 Clamp**，否则 0xD0(208)/0xBC(188) 一律被读成 100%
+	// ⇒ 凡"语义上是百分数"的读取都必须先掩 bit7 再 Clamp，否则 0xD0(208)/0xBC(188) 一律被读成 100%
 
 	//   （症状：UI 显示"不限充"、每 10s 一条"回读不一致"噪音、每次 GCU 上报都白重写一次限充）。
 
-	// ⚠️ 只读探测/诊断照实打印**原始字节**（含 bit7），⛔ 不在这里把标志位藏掉。
+	//  只读探测/诊断照实打印原始字节（含 bit7），不在这里把标志位藏掉。
 
 	public const int EnabledFlagMask = 128;
 
@@ -408,27 +408,27 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-15（限充可用性 · 能力探测 · 用户批准的修法②）：改前只查机型白名单（ModelSupport 平台码集合 /
+	// 原实现只查机型白名单（ModelSupport 平台码集合 /
 
-	// GCU 已服务）—— 白名单外的机型（用户报的「很多机型」）连设备都不试开就判不可用 ⇒ 开关灰掉 / 弹窗；
+	// GCU 已服务）—— 白名单外的机型连设备都不试开就判不可用 ⇒ 开关灰掉 / 弹窗；
 
-	// 而白名单内但固件门控不成立的机型又「盲写 0x07B9、静默无效」。现在改为**实际尝试打开一次设备**
+	// 而白名单内但固件门控不成立的机型又「盲写 0x07B9、静默无效」。现在改为实际尝试打开一次设备
 
 	// (\\.\ACPIDriver)：打得开 ⇒ 支持；打不开 ⇒ 不支持。
 
-	// ⚠️ 全程**只读**：只 CreateFile + CloseHandle，⛔ 不写任何寄存器。
+	//  全程只读：只 CreateFile + CloseHandle，不写任何寄存器。
 
-	// ⚠️ 带**缓存**（别每次调都开设备）：正/负结果都缓存 <see cref="ChannelProbeTtl"/>，过期自动重探 ——
+	//  带缓存（别每次调都开设备）：正/负结果都缓存 <see cref="ChannelProbeTtl"/>，过期自动重探 ——
 
 	//    这样「驱动尚未加载 ⇒ 判不支持」不会永久粘住（装好驱动后最多一个 TTL 就自愈）。
 
-	// ⚠️ 保留 ec_charge_limit=1 强制放行：覆盖值**不缓存**、每次现读（与改前 IsSupportedMachine 同款语义）。
+	//  保留 ec_charge_limit=1 强制放行：覆盖值不缓存、每次现读（与原实现 IsSupportedMachine 同款语义）。
 
-	// ⚠️ ModelSupport 白名单**保留**（仍作为「已知支持机型」的信息源、界面侧仍用它决定整卡可见性），
+	//  ModelSupport 白名单保留（仍作为「已知支持机型」的信息源、界面侧仍用它决定整卡可见性），
 
-	//    但**不再作为唯一门**。⛔ 未删任何既有判据（IsSupportedMachine 原样保留、仍可被其它调用方使用）。
+	//    但不再作为唯一门。未删任何既有判据（IsSupportedMachine 原样保留、仍可被其它调用方使用）。
 
-	// ⚠️ 打开权限用与 TrySet 相同的 GENERIC_READ|GENERIC_WRITE：只有「能按写入方式打开」才真正预示
+	//  打开权限用与 TrySet 相同的 GENERIC_READ|GENERIC_WRITE：只有「能按写入方式打开」才真正预示
 
 	//    TrySet 会成功（只读打开成功而写打开失败会造成「判支持却写不进」的假阳性）。
 
@@ -452,7 +452,7 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>只读能力探测（带 TTL 缓存）：\\.\ACPIDriver 能否以读写方式打开。⛔ 不写任何寄存器、不改 config。</summary>
+	/// <summary>只读能力探测（带 TTL 缓存）：\\.\ACPIDriver 能否以读写方式打开。不写任何寄存器、不改 config。</summary>
 
 	internal static bool ProbeChannelAvailable()
 
@@ -534,9 +534,9 @@ internal static class EcChargeLimit
 
 		}
 
-		// 2026-10-21（要求）：无界 Intel（LNL）与星耀（WJ 载荷）暂未验证 EC 限充位置 ⇒ 暂时隐藏。
+		// （要求）：无界 Intel（LNL）与星耀（WJ 载荷）暂未验证 EC 限充位置 ⇒ 暂时隐藏。
 
-		// ⚠️ 只影响这两类机型的 EC 限充 UI 判定；其它同方/GCU 机型逐位不变；ec_charge_limit=1 强覆盖仍在上面优先生效。
+		//  只影响这两类机型的 EC 限充 UI 判定；其它同方/GCU 机型逐位不变；ec_charge_limit=1 强覆盖仍在上面优先生效。
 
 		if (IsTemporarilyHiddenModel(out string hiddenReason))
 
@@ -550,17 +550,17 @@ internal static class EcChargeLimit
 
 		}
 
-		// ⚠️ 2026-10-15（隐藏规则 B 的**分层** · 关键设计）：10/16/20/30 系的代际门控**故意不放在这里** ——
+		//  （隐藏规则 B 的分层 · 关键设计）：10/16/20/30 系的代际门控故意不放在这里 ——
 
-		// 本方法回答的是「EC 通道能不能用」，而界面侧还用它决定**整张电池卡片**的可见性
+		// 本方法回答的是「EC 通道能不能用」，而界面侧还用它决定整张电池卡片的可见性
 
 		// （ApplyChargeLimitSliderGating 的 panelBattery.Visible）与三档按钮的启用态。若把代际门控塞进来，
 
-		// 老机型会连电池卡片带**三档按钮（GCU 路）**一起消失，与用户「只保留GCU路」的要求相反。
+		// 老机型会连同电池卡片与三档按钮一起隐藏，违背保留 GCU 路径的要求。
 
-		// ⇒ 代际门控只作用在「EC 直写」这一件事上，见 IsEcDirectWriteAllowed()（并作为 TrySet 的兜底）。
+		// ⇒ 代际门控只作用在「EC 直写」这一件事上，见 IsEcDirectWriteAllowed（并作为 TrySet 的兜底）。
 
-		// UI 审计模式：与改前逐字一致（RuntimeModelSupport.Current() 在审计模式返回 Supported("audit") ⇒ 恒真），
+		// UI 审计模式：与原实现逐字一致（RuntimeModelSupport.Current 在审计模式返回 Supported("audit") ⇒ 恒真），
 
 		// 否则审计/回归会在没有驱动的机器上少掉整块电池布局。
 
@@ -572,9 +572,9 @@ internal static class EcChargeLimit
 
 		}
 
-		// 声明表优先：本机型明确没有限充（写成 none），或声明走别的通道而本版本没实现 ⇒ 直接判不可用。
+		// 声明表优先：当前设备型明确没有限充（写成 none），或声明走别的通道而本版本没实现 ⇒ 直接判不可用。
 
-		// ⚠️ 放在审计模式之后、既有判据之前：没声明时这里什么都不做，下面那些判据逐位不变。
+		//  放在审计模式之后、既有判据之前：没声明时这里什么都不做，下面那些判据逐位不变。
 
 		ChannelDecision declared = DeclarationRuntime.Decide("chargeLimit", "ec");
 
@@ -600,33 +600,33 @@ internal static class EcChargeLimit
 
 		}
 
-		// ⭐⭐ 2026-10-16（0.291.9 · 修"宝龙达机上限充没隐藏"）：
+		//  （0.291.9 · 修"宝龙达机上限充没隐藏"）：
 
-		//   ⚠️ 根因：⭐ 下面那条 ⭐ **机型白名单**（⭐ `IsSupportedMachine(...)` ✅）⭐ 的语义是"或" ✅，
+		//    根因：下面那条 机型白名单（ `IsSupportedMachine(...)` ） 的语义是"或"，
 
-		//      本来是为"⭐ 有 GCU 但没装 ACPIDriver"⭐ 的同方机型放宽用的 ✅。
+		//      本来是为" 有 GCU 但没装 ACPIDriver" 的同方机型放宽用的。
 
-		//   ⚠️ 但 ⭐ 我们给宝龙达加了 ⭐ `RuntimeModelSupport` 的 Supported 分支 ⚠️
+		//    但 程序给宝龙达加了 `RuntimeModelSupport` 的 Supported 分支
 
-		//      ⇒ ⭐ 白名单**命中** ⇒ ⭐ 本方法**直接 return true** ❌
+		//      ⇒ 白名单命中 ⇒ 本方法直接 return true
 
-		//      ⇒ ⭐ ⭐ **限充 UI 照样显示** ❌ —— ⭐ 而蛟龙上 `\\.\ACPIDriver` **打不开**
+		//      ⇒ 限充 UI 照样显示 —— 而蛟龙上 `\\.\ACPIDriver` 打不开
 
-		//      （⭐ 真机诊断包实锤：⭐ `Win32 error 2 系统找不到指定的文件` ❌）
+		//      （ 真机诊断包实锤：`Win32 error 2 系统找不到指定的文件` ）
 
-		//      ⇒ ⭐ ⭐ **"能点但没用" = ⭐ 违反铁律** ⚠️
+		//      ⇒ "能点但没用" = 违反铁律
 
-		//   ⭐ 修法：⭐ **宝龙达直接判不可用** ✅ —— ⭐ 该模具【本来就没有】`UWACPIDriver`
+		//    修法：宝龙达直接判不可用 —— 该模具【本来就没有】`UWACPIDriver`
 
-		//      （⭐ 真机已证实 ✅）⇒ ⭐ 限充物理上做不到 ⇒ ⭐ 整块限充 UI 隐藏 ✅
+		//      （ 真机已证实 ）⇒ 限充物理上做不到 ⇒ 整块限充 UI 隐藏
 
-		//   ⚠️ 安全性：⭐ 这一支**只对宝龙达生效** ⇒ ⭐ 同方/GCU 机型（⭐ 含"有 GCU 但没装
+		//    安全性：这一支只对宝龙达生效 ⇒ 同方/GCU 机型（ 含"有 GCU 但没装
 
-		//      ACPIDriver"⭐ 那些 ✅）**逐位不变** ✅
+		//      ACPIDriver" 那些 ）逐位不变
 
-		//   ⚠️ 位置：⭐ 在 ⭐ `ec_charge_limit` 配置覆盖**之后** ✅ ⇒ ⭐ 需要强行打开时
+		//    位置：在 `ec_charge_limit` 配置覆盖之后 ⇒ 需要强行打开时
 
-		//      仍可用 `ec_charge_limit=1` 逃生 ✅（⭐ 与既有设计一致 ✅）
+		//      仍可用 `ec_charge_limit=1` 逃生 （ 与既有设计一致 ）
 
 		if (Program.hw?.UsesBaolongda == true)
 
@@ -643,15 +643,15 @@ internal static class EcChargeLimit
 
 		}
 
-		// ⚠️ 语义是**或**、不是替换（用户批准的修法②：「ModelSupport 白名单**保留**…但**不再作为唯一门**」）：
+		//  语义是或、不是替换
 
-		//   ① 既有判据（机型白名单 / GCU 已服务）判支持 ⇒ 支持 —— 与改前逐字一致；
+		//   ① 既有判据（机型白名单 / GCU 已服务）判支持 ⇒ 支持 —— 与原实现逐字一致；
 
-		//   ② 否则再看**能力探测**（设备真能打开）⇒ 白名单外的可用机型也能进（正是用户报的「很多机型」）。
+		//   ② 否则再看能力探测（设备真能打开）⇒ 白名单外的可用机型也能进。
 
-		// ⛔ 用「与」会把「有 GCU、但没装 ACPIDriver」的机型判成不支持 ⇒ 连电池卡片带 GCU 三档一起消失，
+		//  用「与」会把「有 GCU、但没装 ACPIDriver」的机型判成不支持 ⇒ 连电池卡片带 GCU 三档一起消失，
 
-		//    那既是回归、也违反用户「只保留 GCU 路」。故这里取或：只**放宽**、不收紧。
+		//    否则会同时隐藏 GCU 三档，故采用或判断：只放宽、不收紧。
 
 		if (IsSupportedMachine(RuntimeModelSupport.Current(), FeatureMatrix.Current()))
 
@@ -667,11 +667,11 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>2026-10-21：无界 Intel 里只有 Lunar Lake 平台暂时隐藏（其它 Intel 无界不动）。
+	/// <summary>：无界 Intel 里只有 Lunar Lake 平台暂时隐藏（其它 Intel 无界不动）。
 
 	/// 判据：CPU 名匹配 Core Ultra xxxV，或 CPUID family 6 / model 0xBD（Lunar Lake）。只读，不写任何东西。</summary>
 
-	private static bool IsLunarLakeCpu()
+	internal static bool IsLunarLakeCpu()
 
 	{
 
@@ -747,7 +747,7 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>2026-10-21：暂时隐藏 EC 限充 UI 的机型判定（只读，不写 EC）。</summary>
+	/// <summary>：暂时隐藏 EC 限充 UI 的机型判定（只读，不写 EC）。</summary>
 
 	private static bool IsTemporarilyHiddenModel(out string reason)
 
@@ -827,13 +827,13 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-15（限充代系门控 · 实测现象「10系-30系用这个可能损坏硬件必须强制隐藏EC三档和滑块 只保留GCU路」）：
+	//
 
-	// 2026-11-16（已定）：30 系改为放开 EC 直写；10/16/20 系维持强制拦截。
+	// （已定）：30 系改为放开 EC 直写；10/16/20 系维持强制拦截。
 
 	// 10/16/20 系按本地 EC 项目号 0x0740 识别，不再依赖已退役的 GCU 1020 变体。
 
-	// ⚠️ 读不到项目号 ⇒ 判否（不阻断）；未打开设备时本来也不会写入 EC。
+	//  读不到项目号 ⇒ 判否（不阻断）；未打开设备时本来也不会写入 EC。
 
 	private static int _legacyGenerationCache = -1;
 
@@ -847,19 +847,19 @@ internal static class EcChargeLimit
 
 	/// <summary>
 
-	/// 2026-10-15（隐藏规则 B 的落地判据）：**EC 直写方式**在本机是否被允许 —— 等价于
+	/// （隐藏规则 B 的落地判据）：EC 直写方式在当前设备是否被允许 —— 等价于
 
-	/// 「<see cref="IsAvailableOnThisMachine"/>（通道可用）**且** 不是 10/16/20/30 系（可能损坏硬件）」。
+	/// 「<see cref="IsAvailableOnThisMachine"/>（通道可用）且 不是 10/16/20/30 系（可能损坏硬件）」。
 
-	/// <para>⛔ 所有**写 0x07B9** 的入口都过这里（SetBatteryChargeLimit / EnsureChargeLimitHeld / 开关与
+	/// <para> 所有写 0x07B9 的入口都过这里（SetBatteryChargeLimit / EnsureChargeLimitHeld / 开关与
 
 	/// 三档的 EC 分支）；而 <see cref="IsAvailableOnThisMachine"/> 继续回答「通道能不能用」，界面侧据此
 
 	/// 决定整张卡片与三档按钮的可见/启用 ⇒ 老机型仍然保留 GCU 路。</para>
 
-	/// <para>⚠️ 注：ec_charge_limit=1 会在 IsAvailableOnThisMachine 里放行（通道层面），但**不**绕过
+	/// <para> 注：ec_charge_limit=1 会在 IsAvailableOnThisMachine 里放行（通道层面），但不绕过
 
-	/// 代际门控 —— 实测现象「必须强制隐藏」，故代际门控优先于该强制位。</para>
+	/// 代际门控优先于强制放行位，确保不支持 EC 直写的代际保持隐藏。</para>
 
 	/// </summary>
 
@@ -887,7 +887,7 @@ internal static class EcChargeLimit
 
 
 
-	/// <summary>本机是否属 10/16/20 系（EC 项目号 0x0740）—— 规则 B 的唯一判据。</summary>
+	/// <summary>当前设备是否属 10/16/20 系（EC 项目号 0x0740）—— 规则 B 的唯一判据。</summary>
 
 	internal static bool IsLegacyGenerationBlocked()
 
@@ -954,7 +954,7 @@ internal static class EcChargeLimit
 
 	/// <summary>
 
-	/// 本机当前**没有在线独显**时，EC 直写限充按保守处理（不写 0x7B9）。
+	/// 当前设备当前没有在线独显时，EC 直写限充按保守处理（不写 0x7B9）。
 
 	/// <para>依据：代际/载荷选择曾经被注册表里的残留显卡记录带偏（真机实例：在线只有核显，
 
@@ -962,7 +962,7 @@ internal static class EcChargeLimit
 
 	/// 写了只是把百分数存下来、使能位永远不成立。</para>
 
-	/// <para>⚠️ 逃生口：<c>ec_charge_limit=1</c> 强制放行；核显模式（dGPU 停用）不算"没有独显"。</para>
+	/// <para> 逃生口：<c>ec_charge_limit=1</c> 强制放行；核显模式（dGPU 停用）不算"没有独显"。</para>
 
 	/// </summary>
 
@@ -1022,27 +1022,27 @@ internal static class EcChargeLimit
 
 	/// <summary>
 
-	/// ⭐⭐ 2026-10-16（0.291.8.1 · 修「耀世16ultra 2025 表示 EC 限制充电打不开」）：
+	/// （0.291.8.1 · 修「耀世16ultra 2025 表示 EC 限制充电打不开」）：
 
-	/// **写入前**的"本机 EC 固件到底支不支持限充"预检（⭐ 纯只读，⛔ 不写任何寄存器/配置）。
+	/// **写入前的"当前设备 EC 固件到底支不支持限充"预检（ 纯只读，不写任何寄存器/配置）。
 
 	/// <para>背景（真机诊断包逐字证据）：那台机每次点开关都被 `TrySet` 里的证据门拒绝
 
 	/// （`门控 0x7C3=0x07（非 4/5）、0x770=0xFF（非 4/5）、存储区 0x87F=0xFF（无内容）`），
 
-	/// 但拒绝只写在**日志**里 + 一条**异步** toast ⇒ 用户看到开关"打开了"却又没效果，
+	/// 但拒绝只写在日志里 + 一条异步 toast ⇒ 用户看到开关"打开了"却又没效果，
 
 	/// 反复点了 60+ 次 ⇒ 观感就是"打不开"，还刷了一屏错误日志。</para>
 
-	/// <para>判据与 `TrySet` 里那道门**逐字同源**（⭐ 不另造一套）：
+	/// <para>判据与 `TrySet` 里那道门逐字同源（ 不另造一套）：
 
 	/// 门控 0x7C3 读得到且 ∉{4,5} ＋ ROMID 0x770 ∉{4,5} ＋ 存储区 0x87F 无内容
 
-	/// ⇒ 判"本机固件不支持"，界面侧据此**提前**给出可见反馈并还原开关（⛔ 不进入写入路径）。
+	/// ⇒ 判"当前设备固件不支持"，界面侧据此提前给出可见反馈并还原开关（ 不进入写入路径）。
 
-	/// ⚠️ 逃生口：`ec_charge_limit=1` 时一律返回 true（与 `TrySet` 的强制覆盖一致）。</para>
+	/// 逃生口：`ec_charge_limit=1` 时一律返回 true（与 `TrySet` 的强制覆盖一致）。</para>
 
-	/// <para>⛔ 只读：不发帧、不写 EC/config/注册表、不碰控件。</para>
+	/// <para> 只读：不发帧、不写 EC/config/注册表、不碰控件。</para>
 
 	/// </summary>
 
@@ -1050,17 +1050,17 @@ internal static class EcChargeLimit
 
 	{
 
-		// 2026-10-16（0.291.9.3）：本方法**不再是「固件支持与否」的判据** —— 它的旧判据与 TrySet 那道门逐字同源，
+		// （0.291.9.3）：本方法不再是「固件支持与否」的判据 —— 它的旧判据与 TrySet 那道门逐字同源，
 
-		// 而那道门已被证明三条都不是正面证据（详见 TrySet 内 2026-10-16 那段注释：门控非 4/5 是正常初值、
+		// 而那道门已被证明三条都不是正面证据（详见 TrySet 内 那段注释：门控非 4/5 是正常初值、
 
 		// 0x0770 的 0xFF 疑似未映射填充、0x087F 只在一次成功写入后才被固件抄写 ⇒ 循环论证）。
 
-		// ⇒ 写之前**没有**可靠证据可以否定，故这里一律返回 true（「可尝试」），把判定交给写后证据
+		// ⇒ 写之前没有可靠证据可以否定，故这里一律返回 true（「可尝试」），把判定交给写后证据
 
 		//    （0x07B9 写后回读确认 ＋ 0x0742 bit2 效果证据）。
 
-		// ⛔ 只读：不发帧、不写 EC/config/注册表、不碰控件。
+		//  只读：不发帧、不写 EC/config/注册表、不碰控件。
 
 		return true;
 
@@ -1070,13 +1070,13 @@ internal static class EcChargeLimit
 
 	/// <summary>
 
-	/// 2026-10-15（写入前门控预读 · 用户批准的修法③）：新增 <paramref name="refusedByFirmware"/> —— 为真表示
+	/// 写入前门控预读：新增 <paramref name="refusedByFirmware"/> —— 为真表示
 
-	/// 本次**不是**「写失败」，而是「按证据判定本机 EC 固件不支持充电上限」故**主动拒绝盲写**（调用方据此给
+	/// 本次不是「写失败」，而是「按证据判定当前设备 EC 固件不支持充电上限」故主动拒绝盲写（调用方据此给
 
 	/// 用户可见文案，见 BatteryControl.SetBatteryChargeLimit）。
 
-	/// ⚠️ 两参重载语义与改前逐字一致（委托到本重载并丢弃该标志）。
+	/// 两参重载语义与原实现逐字一致（委托到本重载并丢弃该标志）。
 
 	/// </summary>
 
@@ -1114,13 +1114,13 @@ internal static class EcChargeLimit
 
 		}
 
-		// 2026-10-15（隐藏规则 B · 最后一道兜底）：10/16/20/30 系上**一个字节都不写 EC** —— 放在这里是因为
+		// （隐藏规则 B · 最后一道兜底）：10/16/20/30 系上一个字节都不写 EC —— 放在这里是因为
 
-		// 本方法（TrySet）是**全部** 0x07B9 写入的唯一汇聚点（BatteryControl / ChargeLimitMonitor / Program
+		// 本方法（TrySet）是全部 0x07B9 写入的唯一汇聚点（BatteryControl / ChargeLimitMonitor / Program
 
-		// 三处调用方），比在各自调用点分别加闸更稳、且不可能漏。⛔ 未打开设备、未写任何寄存器。
+		// 三处调用方），比在各自调用点分别加闸更稳、且不可能漏。未打开设备、未写任何寄存器。
 
-		// 实测现象：「10系-30系用这个可能损坏硬件必须强制隐藏EC三档和滑块 只保留GCU路」。
+		// 10-30 系列不得开放 EC 三档限充入口，只保留 GCU 路径。
 
 		if (IsLegacyGenerationBlocked())
 
@@ -1188,13 +1188,13 @@ internal static class EcChargeLimit
 
 			{
 
-				// 2026-10-10（限充门控持久化 · 移植 Leo-stro/mechrevo-charge-limit）：
+				// （限充门控持久化 · 移植 Leo-stro/mechrevo-charge-limit）：
 
 				// 门控本就没开（0x07C3 原值非 4/5）时，先临时写成 4，写入并回读确认后保持 2.5s
 
-				// 让固件 store_limit() 把上限抄进存储区 0x087F（跨重启/断电持久），最后还原原值。
+				// 让固件 store_limit 把上限抄进存储区 0x087F（跨重启/断电持久），最后还原原值。
 
-				// 全程尽力而为：读不到或写门控失败都跳过，行为与改前逐字一致，不影响原有写入/回读。
+				// 全程尽力而为：读不到或写门控失败都跳过，行为与原实现逐字一致，不影响原有写入/回读。
 
 				// 恢复到 100% 时先解除钉住：门控常开配上限 0 没有意义，还原成原值更干净。
 
@@ -1222,25 +1222,25 @@ internal static class EcChargeLimit
 
 					: ((romIdGate == 4 || romIdGate == 5) ? "0x770(ROMID)" : "无");
 
-				// 2026-10-16（0.291.9.3 · ⭐ 撤销「写入前固件预检拒绝」——真机实例：翼龙15Pro 无极限充滑块被误挡）：
+				// 撤销写入前的固件预检拒绝：非 {4,5} 的门控值和空存储区都不足以证明固件不支持限充。
 
-				// 原判据「门控 0x07C3 ∉{4,5} **且** ROMID 0x0770 ∉{4,5} **且** 存储区 0x087F 无内容 ⇒ 判本机固件不支持、拒绝盲写」
+				// 原判据「门控 0x07C3 ∉{4,5} 且 ROMID 0x0770 ∉{4,5} 且 存储区 0x087F 无内容 ⇒ 判当前设备固件不支持、拒绝盲写」
 
-				// 经复核：**三条都不是正面证据**，故整条拒绝**删除**（只读预读与默认级别可见日志保留）：
+				// 经复核：三条都不是正面证据，故整条拒绝删除（只读预读与默认级别可见日志保留）：
 
-				//   ① 门控 0x07C3 ∉{4,5} 是**正常初值**、不是「不支持」的证据 —— 本方法紧接着（见下面 gateTouched 分支）
+				//   ① 门控 0x07C3 ∉{4,5} 是正常初值、不是「不支持」的证据 —— 本方法紧接着（见下面 gateTouched 分支）
 
-				//      正是因为它非 4/5 才**自己把它写成 4** 来开闸；把开闸前的状态当否定证据，语义自相矛盾。
+				//      正是因为它非 4/5 才自己把它写成 4 来开闸；把开闸前的状态当否定证据，语义自相矛盾。
 
 				//   ② ROMID 0x0770 读成 0xFF：同一 H2RAM 窗口里的 0x07C3 / 0x07B9 都读得到真实值 ⇒ 0x0770 的 0xFF
 
 				//      更可能是「该地址未映射时的填充值」（上面旧注释自己也这么写），不是「固件说没有」。
 
-				//   ③ 存储区 0x087F 无内容：该地址是**固件在一次成功写入之后**（门控保持 2.5s 期间）才抄写的
+				//   ③ 存储区 0x087F 无内容：该地址是固件在一次成功写入之后（门控保持 2.5s 期间）才抄写的
 
-				//      ⇒ 拿它当「写入前的准入条件」是**循环论证**：永不写入 ⇒ 0x087F 永为 0xFF ⇒ 永远被拒。
+				//      ⇒ 拿它当「写入前的准入条件」是循环论证：永不写入 ⇒ 0x087F 永为 0xFF ⇒ 永远被拒。
 
-				// ⭐ 结论：**写之前没有任何可靠证据**能判定「本机不支持」；**写之后**才有真证据 ——
+				//  结论：写之前没有任何可靠证据能判定「当前设备不支持」；写之后才有真证据 ——
 
 				//    0x07B9 写后回读确认（掩 bit7，见下面）＋ ChargeLimitEffectEvidence（门控还原后等 >=7s 读 0x0742 bit2）。
 
@@ -1248,11 +1248,11 @@ internal static class EcChargeLimit
 
 				//    （那由写后证据与可见文案承担），也不再拿未经证实的判据把可用机型挡在门外（无极限充滑块 ⇒ 恢复可用）。
 
-				// ⚠️ 仍然保留的真闸：IsLegacyGenerationBlocked()（10/16/20 系，可能损坏硬件，见上面）。
+				//  仍然保留的真闸：IsLegacyGenerationBlocked（10/16/20 系，可能损坏硬件，见上面）。
 
 				//    ec_charge_limit=1 依旧作为逃生口放行。
 
-				// ⚠️ refusedByFirmware 现恒为 false（保留出参以不动调用方签名与 BatteryControl 侧那条可见文案分支）。
+				//  refusedByFirmware 现恒为 false（保留出参以不动调用方签名与 BatteryControl 侧那条可见文案分支）。
 
 				{
 
@@ -1282,7 +1282,7 @@ internal static class EcChargeLimit
 
 				bool gateTouched = false;
 
-				// ⚠️ UpperOnly 机型（Code 01 / 老同方 10-20 系）绝不临时开闸：
+				//  UpperOnly 机型（Code 01 / 老同方 10-20 系）绝不临时开闸：
                 //    开闸可能造成电池永久损坏（CVE-2026-64143）。
                 if (gateOriginal >= 0 && !gateWasOpen && !UpperOnly
                 && GateTouchAllowed())
@@ -1331,7 +1331,7 @@ internal static class EcChargeLimit
 
 				{
 
-					// 开关已关掉且门控仍是我们钉住的状态：还原成当初记录的原值。
+					// 开关已关掉且门控仍是程序钉住的状态：还原成当初记录的原值。
 
 					if (!ChargeGatePin.TryReleaseNow()) return false;
 
@@ -1353,9 +1353,9 @@ internal static class EcChargeLimit
 
 					}
 
-					// 2026-10-10（回读容忍 bit7 标志）：固件可能在"写 → 回读"窗口内自己把 bit7 置上
+					// （回读容忍 bit7 标志）：固件可能在"写 → 回读"窗口内自己把 bit7 置上
 
-					// （实测 0x07B9 写 80 后读回 0xD0 = 0x80 | 0x50）。比较**掩掉 bit7 的低 7 位**：
+					// （实测 0x07B9 写 80 后读回 0xD0 = 0x80 | 0x50）。比较掩掉 bit7 的低 7 位：
 
 					// bit7 只是"已启用"标志、不携带百分数信息 ⇒ 容忍它不会放过真失败（写丢了或
 
@@ -1377,7 +1377,7 @@ internal static class EcChargeLimit
 
 					// 上限成功后 best-effort 补齐复充下限；声明了 upperOnly 的机型（官方只写上限）整段跳过。
 
-					// ⚠️ 不参与成败判定（部分固件会自己推导，写失败/被覆盖都不影响上限）。
+					//  不参与成败判定（部分固件会自己推导，写失败/被覆盖都不影响上限）。
 
 					if (percent < 100 && !UpperOnly)
 
@@ -1411,7 +1411,7 @@ internal static class EcChargeLimit
 
 					// 复充下限 0x07D0 的定位（当前实现，以此为准）：
 
-					// · 上限成功后 best-effort 写一次（见上），⚠️ 不参与成败判定、失败也不回滚上限；
+					// · 上限成功后 best-effort 写一次（见上），不参与成败判定、失败也不回滚上限；
 
 					// · 整次成败只由 0x07B9（掩掉 bit7 后）决定，避免多出一个本不该存在的失败模式；
 
@@ -1453,7 +1453,7 @@ internal static class EcChargeLimit
 
 						// 保持门控开着等固件完成存储，再还原原值（用完即还、零残留）。
 
-						// 18:50（卡顿修复 · 用户反馈「开启 EC 限充卡一下」）：原先在这里同步 Sleep 2.5s，
+						// 18:50原先在这里同步 Sleep 2.5s，
 
 						// 而 TrySet 全程持 Gate 锁 —— UI 侧同锁的 EC 回读（SyncChargeLimitSwitch →
 
@@ -1491,11 +1491,11 @@ internal static class EcChargeLimit
 
 								{
 
-									// 2026-10-10（门控还原确认 + 失败重试一次 · 按旧版判据）：
+									// （门控还原确认 + 失败重试一次 · 按旧版判据）：
 
-									// 旧版写完必回读确认，不一致就重试一次；我们以前只 Write 不看结果，
+									// 旧版写完必回读确认，不一致就重试一次；程序以前只 Write 不看结果，
 
-									// 写丢了也不知道 —— 而门控留在 4 会让电池**完全不充电**（旧版明确警告过）。
+									// 写丢了也不知道 —— 而门控留在 4 会让电池完全不充电（旧版明确警告过）。
 
 									bool restored = Write(handle, GateRegister, (byte)original);
 
@@ -1553,11 +1553,11 @@ internal static class EcChargeLimit
 
 					}
 
-					// 2026-10-10（对齐旧版 · 只读观察复充下限）：仅在 0x07B9 确实写成功（回读确认过）时才观察 ——
+					// （对齐旧版 · 只读观察复充下限）：仅在 0x07B9 确实写成功（回读确认过）时才观察 ——
 
-					// 不论门控是否被我们临时打开，都在存储窗口（2.5s，与门控保持窗口同时长）之后**只读**看一眼 0x07D0，
+					// 不论门控是否被程序临时打开，都在存储窗口（2.5s，与门控保持窗口同时长）之后只读看一眼 0x07D0，
 
-					// 验证固件是否自己推成"上限 − 5"。⛔ 纯只读：不写 0x07D0、不回滚、不影响本方法的返回值。
+					// 验证固件是否自己推成"上限 − 5"。纯只读：不写 0x07D0、不回滚、不影响本方法的返回值。
 
 					if (upperWritten)
 
@@ -1585,15 +1585,15 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（只读观察 · 复充下限）：写完上限、等固件的存储窗口（2.5s）过去之后，**只读**一次 0x07D0。
+	// （只读观察 · 复充下限）：写完上限、等固件的存储窗口（2.5s）过去之后，只读一次 0x07D0。
 
-	// 目的：验证"旧版只写 0x07B9、下限由固件 store_limit() 自己推"这条判据在本机是否成立 ——
+	// 目的：验证"旧版只写 0x07B9、下限由固件 store_limit 自己推"这条判据在当前设备是否成立 ——
 
-	//   · 读到 == 上限 − 5（= LowerValueFor）⇒ 固件自主推导成立 ⇒ 我们以前那笔显式写入本来就是冗余的；
+	//   · 读到 == 上限 − 5（= LowerValueFor）⇒ 固件自主推导成立 ⇒ 程序以前那笔显式写入本来就是冗余的；
 
-	//   · 读到别的值 ⇒ ⚠️ 本机固件可能不推导下限，0x07D0 停留在上一次的旧值（只影响回充时机，
+	//   · 读到别的值 ⇒ 当前设备固件可能不推导下限，0x07D0 停留在上一次的旧值（只影响回充时机，
 
-	//     **不影响充电上限**：上限只由 0x07B9 决定）。⛔ 不写、不回滚、不改变 TrySet 结果。
+	//     不影响充电上限：上限只由 0x07B9 决定）。不写、不回滚、不改变 TrySet 结果。
 
 	private static void ScheduleLowerBoundObservation(int percent)
 
@@ -1759,21 +1759,21 @@ internal static class EcChargeLimit
 
 
 
-	// 2026-10-10（限充真效果判据 · 门控还原时序）：真效果判据要等这次写入的**门控还原完成后**再计时。
+	// （限充真效果判据 · 门控还原时序）：真效果判据要等这次写入的门控还原完成后再计时。
 
 	internal static System.Threading.Tasks.Task GateRestoreCompleted => System.Threading.Volatile.Read(ref _gateRestoreCompleted);
 
 
 
-	// 2026-10-10（只读探测 · 按旧版判据存原始值）：一次性把限充相关寄存器读成包 ——
+	// （只读探测 · 按旧版判据存原始值）：一次性把限充相关寄存器读成包 ——
 
-	// 0x07B9（上限）/ 0x07D0（复充下限：旧版不写、我们**自 2026-10-10 起也停写**，只读用于验证固件是否自己推成 上限−5）/ 0x07C3（门控）/ 0x0742（生效位）/
+	// 0x07B9（上限）/ 0x07D0（复充下限：旧版不写、程序自 起也停写，只读用于验证固件是否自己推成 上限−5）/ 0x07C3（门控）/ 0x0742（生效位）/
 
 	// 0x0770（ROMID 首字节）/ 0x087F（固件存储区，旧版指明是盲区，通常读不到）。
 
-	// ⚠️ 全程只读、复用本类既有的 \\.\ACPIDriver IOCTL 封装（⛔ 不新造 IOCTL、⛔ 不改任何寄存器）。
+	//  全程只读、复用本类既有的 \\.\ACPIDriver IOCTL 封装（ 不新造 IOCTL、不改任何寄存器）。
 
-	// ⛔ 任何调用方都不得据此改变写入行为（只存档，供以后按机型判断）。
+	//  任何调用方都不得据此改变写入行为（只存档，供以后按机型判断）。
 
 	internal static ChargeLimitEcProbe ProbeRegisters()
 
@@ -1815,19 +1815,19 @@ internal static class EcChargeLimit
 
 
 
-	// ── XRAM：EC 版本号（⭐ 只读试读 · 2026-10-16）──
+	//  XRAM：EC 版本号（ 只读试读 · ）
 
-	// 蛟龙限充项目实测：EC 版本在 **XRAM 0x8410~0x8413**（4 字节，形如 00.28.00.00）。
+	// 蛟龙限充项目实测：EC 版本在 XRAM 0x8410~0x8413（4 字节，形如 00.28.00.00）。
 
-	// ⚠️⚠️ 那是**另一套地址空间** —— 我们既有的 \\.\ACPIDriver 通道按文档只覆盖
+	//  那是另一套地址空间 —— 程序既有的 \\.\ACPIDriver 通道按文档只覆盖
 
-	//   **H2RAM 0x700–0x7FF**（见 ProbeRegisters 的 channelNote），0x8410 远超该窗口。
+	//   H2RAM 0x700–0x7FF（见 ProbeRegisters 的 channelNote），0x8410 远超该窗口。
 
-	//   ⇒ ⭐ 这个地址**能不能读到 {由驱动决定}，必须实测**，⛔ 不能想当然（用户批准的诊断项）。
+	//   ⇒ 这个地址能不能读到 {由驱动决定}，必须实测，不能想当然。
 
-	// ⚠️ 只读：只发 IoctlEcRead，⛔ 绝不发 IoctlEcWrite、⛔ 不改任何寄存器。
+	//  只读：只发 IoctlEcRead，绝不发 IoctlEcWrite、不改任何寄存器。
 
-	// ⛔ 任何调用方都不得据此改变限充行为（限充当前【暂缓】）。
+	//  任何调用方都不得据此改变限充行为（限充当前【暂缓】）。
 
 	internal const int XramEcVersionRegister = 33808;
 
@@ -1835,13 +1835,13 @@ internal static class EcChargeLimit
 
 	/// <summary>
 
-	/// 只读试读任意 EC 地址（⭐ 诊断用）。⛔ 不写任何寄存器。
+	/// 只读试读任意 EC 地址（ 诊断用）。不写任何寄存器。
 
-	/// <para>⚠️ 复用本类既有的 <c>\\.\ACPIDriver</c> IOCTL 封装（⛔ 不新造 IOCTL ✅）。</para>
+	/// <para> 复用本类既有的 <c>\\.\ACPIDriver</c> IOCTL 封装（ 不新造 IOCTL ）。</para>
 
-	/// <para>⚠️ 本方法**不保证**地址可达：现有通道按文档只覆盖 H2RAM 0x700–0x7FF，
+	/// <para> 本方法不保证地址可达：现有通道按文档只覆盖 H2RAM 0x700–0x7FF，
 
-	/// 超出该窗口的地址（例如 XRAM 0x8410）能否读到由驱动决定 ⇒ 返回 false 只代表「这次没读到」✅。</para>
+	/// 超出该窗口的地址（例如 XRAM 0x8410）能否读到由驱动决定 ⇒ 返回 false 只代表「这次没读到」。</para>
 
 	/// </summary>
 

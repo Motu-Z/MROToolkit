@@ -226,9 +226,9 @@ internal class PowerNative
 			SetPowerPlan(scheme);
 			return;
 		}
-		// 2026-10-09（修 B2「强制切回平衡」）：这里原来无条件调 SetPowerPlan(AppConfig.GetModeString("scheme"))，
+		// （修 B2「强制切回平衡」）：这里原来无条件调 SetPowerPlan(AppConfig.GetModeString("scheme"))，
 		// 而 "scheme" 早先既没进 Modes 的 schema、也没有任何来源 ⇒ 恒为 null ⇒ SetPowerPlan(null) 落到
-		// 「null 就切 381b4222（平衡）」的兜底，于是**每次切档都把用户/新引擎设好的电源方案抢回平衡**
+		// 「null 就切 381b4222（平衡）」的兜底，于是每次切档都把用户/新引擎设好的电源方案抢回平衡
 		// （真机日志签名：Power Plan 89a53c2b-… -> 381b4222-… :OK 紧跟 SetPerformanceMode）。
 		// 现在：只有确实配了该档的 scheme_N 才切；没配就一个字节都不动。
 		string modeScheme = AppConfig.GetModeString("scheme");
@@ -265,7 +265,7 @@ internal class PowerNative
 	{
 		if (!overlays.Contains(scheme))
 		{
-			// 2026-10-09（修 B2）：原来是「scheme == null ⇒ 切成 381b4222（平衡）」的兜底，正是它把方案
+			// （修 B2）：原来是「scheme == null ⇒ 切成 381b4222（平衡）」的兜底，正是它把方案
 			// 抢回平衡。现在只接受一个合法的方案 GUID；空的 / 不是 GUID 的输入一律不动系统设置
 			// （电源方案的权威来源是 PerfModeApplyPlanner 的 ApplyPowerPlan 步与电源计划下拉）。
 			if (string.IsNullOrWhiteSpace(scheme) || !Guid.TryParse(scheme, out var result))

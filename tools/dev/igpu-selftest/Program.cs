@@ -4,21 +4,21 @@ using MROToolkit.Gpu;
 using MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-13 离线夹具：断言「核显省电」这条路的**决策逻辑**（⭐ 会动硬件的代码，逻辑必须先离线全绿）。
+/// 离线夹具：断言「核显省电」这条路的**决策逻辑**（ 会动硬件的代码，逻辑必须先离线全绿）。
 ///
-/// <para>被测代码 = 产品源码（⭐ 直接 Link 编译，⛔ 不是复制一份逻辑）：
+/// <para>被测代码 = 产品源码（ 直接 Link 编译， 不是复制一份逻辑）：
 /// <c>source\MROToolkit.Hardware\IgpuOnlySaveModeDecision.cs</c> ·
 /// <c>source\MROToolkit.Gpu\GpuScenarioGuard.cs</c> ·
 /// <c>source\MROToolkit.Gpu\DgpuApplicationSafety.cs</c>。</para>
 ///
 /// <para>四组判据（对应任务书 ①②③）：
-/// ① 确认判据 <c>IgpuOnlySaveMode == 期望值</c>（⛔ 不再看显示路由）；
+/// ① 确认判据 <c>IgpuOnlySaveMode == 期望值</c>（ 不再看显示路由）；
 /// ② 保护名单过滤（安全门 (a)）；
 /// ③ 「独显唯一驱动显示 ⇒ 拒绝强制」（安全门 (b)）；
 /// ④ 回滚触发条件（安全门 (c)）。</para>
 ///
 /// <para>用法：<c>dotnet run -c Release --project tools\dev\igpu-selftest</c>（退出码 0 = 全绿）。
-/// ⚠️ 本夹具**不碰硬件**：不发 EC/GCU 命令、不结束任何进程、不读注册表。</para>
+///  本夹具**不碰硬件**：不发 EC/GCU 命令、不结束任何进程、不读注册表。</para>
 /// </summary>
 internal static class Program
 {
@@ -68,7 +68,7 @@ internal static class Program
 		Check("ON(0) 对 ON(0) ⇒ 达成", IgpuOnlySaveModeDecision.IsTargetReached(0, 0), true);
 		Check("OFF(1) 对 OFF(1) ⇒ 达成", IgpuOnlySaveModeDecision.IsTargetReached(1, 1), true);
 		Check("AUTO(3) 对 AUTO(3) ⇒ 达成", IgpuOnlySaveModeDecision.IsTargetReached(3, 3), true);
-		// ⚠️ 旧实现无条件 return true ⇒ 下面这几条是"这次必须能报失败"的核心。
+		//  旧实现无条件 return true ⇒ 下面这几条是"这次必须能报失败"的核心。
 		Check("粘滞初值 OFF(1) 对 ON(0) ⇒ ⛔ 未达成（旧实现会误报成功）", IgpuOnlySaveModeDecision.IsTargetReached(1, 0), false);
 		Check("粘滞初值 OFF(1) 对 AUTO(3) ⇒ ⛔ 未达成", IgpuOnlySaveModeDecision.IsTargetReached(1, 3), false);
 		Check("读不到(-1) 对 ON(0) ⇒ ⛔ 未达成（⛔ 不拿初值当确认）", IgpuOnlySaveModeDecision.IsTargetReached(-1, 0), false);

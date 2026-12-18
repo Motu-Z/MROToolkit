@@ -1,4 +1,4 @@
-// ⭐ task-23：P0 启动恢复补齐（与旧 Program deferredInitialization 对齐）。
+// P0 启动恢复补齐（与旧 Program deferredInitialization 对齐）。
 // 只做后端就绪后的启动恢复调度；不创建/不修改任何窗口，不改 MainWindow/OriginalStyleWindow。
 using System;
 using System.Threading;
@@ -14,7 +14,7 @@ internal static class StartupRecoveryService
 
     /// <summary>
     /// 启动后等待后端就绪，再依次执行旧 Program 的启动恢复项。
-    /// ⚠️ 全部 try/catch 独立处理：某一项失败不阻塞其它项；每项都有日志。
+    ///  全部 try/catch 独立处理：某一项失败不阻塞其它项；每项都有日志。
     /// </summary>
     internal static void Schedule()
     {
@@ -68,7 +68,7 @@ internal static class StartupRecoveryService
         // GCU 模式下已开启隔离则只关界面，不动 GCU 服务。
         Try("OfficialConsoleIsolation.AlignBeforeReady", () =>
         {
-            if (WpfBackend.EcModeActive)
+            if (MROToolkit.Helpers.OfficialConsoleIsolation.UsesLocalControl)
             {
                 (bool ok, string detail) = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                 Logger.WriteLine("[startup-recovery] EC 模式隔离对齐 ⇒ " + (ok ? "完成" : "未完全生效")
@@ -140,7 +140,7 @@ internal static class StartupRecoveryService
 
         Try("LightingStartupRestore.RunOnce", () =>
         {
-            // 固件开机态与本机保存态不一致时补下发一次（等键盘灯固件初始化完再比对）。
+            // 固件开机态与当前设备保存态不一致时补下发一次（等键盘灯固件初始化完再比对）。
             _ = Task.Run(async () =>
             {
                 await Task.Delay(3000).ConfigureAwait(false);
@@ -200,7 +200,7 @@ internal static class StartupRecoveryService
             {
                 return hw;
             }
-            // ⭐ 同方 EC 直连（GCU 服务没起来）机型 hw.IsConnected 恒为 false，
+            //  同方 EC 直连（GCU 服务没起来）机型 hw.IsConnected 恒为 false，
             //   但 EC 通道可用 ⇒ 这里判死会把整段启动恢复（屏幕开关 / 键盘灯 / 限充 / 负压 / 风扇）全部跳过。
             //   实测苍龙 EC 直连就是这样：只有一行“后端 60s 内未连接 ⇒ 跳过启动恢复”。
             if (hw != null && WpfBackend.EcModeActive)

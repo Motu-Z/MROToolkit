@@ -36,7 +36,7 @@ internal static class UsageTelemetry
 
 	internal const int MaxCrashBytes = 16384;
 
-	// 2026-10-06 step8 (upstream 0.290.6 A-3): 30 分钟 -> 15 秒。错误即时入队，成功上传后的下一次最早间隔。
+	// 错误日志入队后的最小上传间隔。
 	internal static readonly TimeSpan ErrorLogInterval = TimeSpan.FromSeconds(15L);
 
 	internal const string CrashUploadedKey = "usage_crash_uploaded";
@@ -45,7 +45,7 @@ internal static class UsageTelemetry
 
 	internal const int CurrentNoticeVersion = 1;
 
-	// 2026-10-06 step8 方案C: 服务器没有回执时的退路开关（默认开 = 把 HTTP 200 视为已确认）。
+	// 服务器没有完整回执时，是否把 HTTP 200 视为已确认（默认开启）。
 	// 置 0 则退回"严格回执"：没有 batch/bytes/sha256 一律不当成确认，本地记录保留并退避重试。
 	internal const string AckFallbackKey = "telemetry_ack_fallback";
 
@@ -98,7 +98,7 @@ internal static class UsageTelemetry
 
 	internal static Func<string, string, CancellationToken, Task>? HttpPostOverride { get; set; }
 
-	/// <summary>2026-10-22（本机：隐私与反馈功能暂时隐藏和关闭）：置 true 时彻底停用匿名统计上传。
+	/// <summary>（当前设备：隐私与反馈功能暂时隐藏和关闭）：置 true 时彻底停用匿名统计上传。
 	/// 保留本地崩溃/日志文件写入，但不联网。</summary>
 	internal const bool TemporarilyDisabled = true;
 
@@ -452,7 +452,7 @@ internal static class UsageTelemetry
 				_cts = new CancellationTokenSource();
 				CancellationToken token = _cts.Token;
 				_loop = Task.Run(() => RunAsync(token), token);
-				// 2026-10-06 step8 (A-1): 错误级日志即时唤醒采集循环，不再等 15 s 轮询。
+				// 错误级日志到达时立即唤醒采集循环。
 				Logger.ErrorRecorded -= SignalLog;
 				Logger.ErrorRecorded += SignalLog;
 				Interlocked.Exchange(ref _forceLog, 1);
@@ -592,7 +592,7 @@ internal static class UsageTelemetry
 		}
 	}
 
-	// 2026-10-06 step8 (A-6): 崩溃现场同步进待传队列（只落盘，不联网）。
+	// 将崩溃现场同步写入待传队列，不联网。
 	internal static void PersistCrashForUpload()
 	{
 		try
@@ -731,7 +731,7 @@ internal static class UsageTelemetry
 		}
 	}
 
-	// 2026-10-06 step8 方案C 的三态判定。
+	// 日志上传回执的判定结果。
 	internal enum LogAckOutcome
 	{
 		// 回执齐全且 batch/bytes/sha256 全对 -> 可以删本地待传记录。

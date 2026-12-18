@@ -9,6 +9,11 @@ namespace MROToolkit.Hardware;
 /// </summary>
 internal static class TongfangEcLegacyPerformanceMode
 {
+	private static bool ReadByte(int address, out byte value) =>
+		AcpiDriverEc.TryReadByte(address, out value) || (InUse && TongfangWmiEc.TryReadByte((ushort)address, out value));
+
+	private static bool WriteByte(int address, byte value) =>
+		AcpiDriverEc.TryWriteByte(address, value) || (InUse && TongfangWmiEc.TryWriteByte((ushort)address, value));
 	internal const string ProtocolName = "fanctl-1020";
 
 	private const byte ModeGaming = 0x00;
@@ -47,7 +52,7 @@ internal static class TongfangEcLegacyPerformanceMode
 		int[] addresses = { address1, address2, address3 };
 		for (int i = 0; i < addresses.Length; i++)
 		{
-			if (!AcpiDriverEc.TryReadByte(addresses[i], out values[i]))
+			if (!ReadByte(addresses[i], out values[i]))
 			{
 				detail = "读取 0x" + addresses[i].ToString("X3") + " 失败";
 				return false;
@@ -114,16 +119,16 @@ internal static class TongfangEcLegacyPerformanceMode
 	internal static bool TryRead(out int visualMode)
 	{
 		visualMode = -1;
-		return AcpiDriverEc.TryReadByte(FanModeAddress, out byte raw)
+		return ReadByte(FanModeAddress, out byte raw)
 			&& TryDecodeMode(raw, out visualMode);
 	}
 
 	internal static bool TryReadGamingDefaults(out int pl1, out int pl2, out int pl4)
 	{
 		pl1 = pl2 = pl4 = 0;
-		if (!AcpiDriverEc.TryReadByte(DefaultPlAddress("gamingPl1", 0x730), out byte rawPl1)
-			|| !AcpiDriverEc.TryReadByte(DefaultPlAddress("gamingPl2", 0x731), out byte rawPl2)
-			|| !AcpiDriverEc.TryReadByte(DefaultPlAddress("gamingPl4", 0x732), out byte rawPl4))
+		if (!ReadByte(DefaultPlAddress("gamingPl1", 0x730), out byte rawPl1)
+			|| !ReadByte(DefaultPlAddress("gamingPl2", 0x731), out byte rawPl2)
+			|| !ReadByte(DefaultPlAddress("gamingPl4", 0x732), out byte rawPl4))
 		{
 			return false;
 		}
@@ -141,7 +146,7 @@ internal static class TongfangEcLegacyPerformanceMode
 			byte[] before = new byte[3];
 			for (int i = 0; i < before.Length; i++)
 			{
-				if (!AcpiDriverEc.TryReadByte(PlAddress(i), out before[i]))
+				if (!ReadByte(PlAddress(i), out before[i]))
 				{
 					detail = "读取当前 PL 失败";
 					return false;
@@ -176,7 +181,7 @@ internal static class TongfangEcLegacyPerformanceMode
 			bool verified = ok;
 			for (int i = 0; i < target.Length; i++)
 			{
-				verified &= AcpiDriverEc.TryReadByte(PlAddress(i), out byte after) && after == target[i];
+				verified &= ReadByte(PlAddress(i), out byte after) && after == target[i];
 			}
 			if (verified)
 			{
@@ -202,7 +207,7 @@ internal static class TongfangEcLegacyPerformanceMode
 			if (target[index] < before[index])
 			{
 				wrote = true;
-				ok &= AcpiDriverEc.TryWriteByte(PlAddress(index), (byte)target[index]);
+				ok &= WriteByte(PlAddress(index), (byte)target[index]);
 				Thread.Sleep(WriteGapMs);
 			}
 		}
@@ -212,7 +217,7 @@ internal static class TongfangEcLegacyPerformanceMode
 			if (target[index] > before[index])
 			{
 				wrote = true;
-				ok &= AcpiDriverEc.TryWriteByte(PlAddress(index), (byte)target[index]);
+				ok &= WriteByte(PlAddress(index), (byte)target[index]);
 				Thread.Sleep(WriteGapMs);
 			}
 		}
@@ -224,7 +229,7 @@ internal static class TongfangEcLegacyPerformanceMode
 		bool ok = true;
 		for (int i = 0; i < values.Length; i++)
 		{
-			ok &= AcpiDriverEc.TryWriteByte(PlAddress(i), values[i]);
+			ok &= WriteByte(PlAddress(i), values[i]);
 			Thread.Sleep(WriteGapMs);
 		}
 		return ok;
@@ -238,7 +243,7 @@ internal static class TongfangEcLegacyPerformanceMode
 			detail = visualMode == 3 ? "该系列没有独立自定义档位" : "未知性能模式";
 			return false;
 		}
-		if (!AcpiDriverEc.TryReadByte(FanModeAddress, out byte currentMode))
+		if (!ReadByte(FanModeAddress, out byte currentMode))
 		{
 			detail = "读取档位字节失败";
 			return false;
@@ -247,7 +252,7 @@ internal static class TongfangEcLegacyPerformanceMode
 		byte[] beforePl = new byte[3];
 		for (int i = 0; i < beforePl.Length; i++)
 		{
-			if (!AcpiDriverEc.TryReadByte(PlAddress(i), out beforePl[i]))
+			if (!ReadByte(PlAddress(i), out beforePl[i]))
 			{
 				detail = "读取当前 PL 失败";
 				return false;
@@ -308,19 +313,19 @@ internal static class TongfangEcLegacyPerformanceMode
 			{
 				continue;
 			}
-			ok &= AcpiDriverEc.TryWriteByte(PlAddress(i), targetPl[i]);
+			ok &= WriteByte(PlAddress(i), targetPl[i]);
 			wrote = true;
 			Thread.Sleep(WriteGapMs);
 		}
 
 		Thread.Sleep(VerifyDelayMs);
-		bool readMode = AcpiDriverEc.TryReadByte(FanModeAddress, out byte afterMode);
+		bool readMode = ReadByte(FanModeAddress, out byte afterMode);
 		bool modeOk = readMode && ModeSemanticBits(afterMode) == ModeSemanticBits(targetMode);
 		bool plOk = true;
 		byte[] afterPl = new byte[3];
 		for (int i = 0; i < afterPl.Length; i++)
 		{
-			plOk &= AcpiDriverEc.TryReadByte(PlAddress(i), out afterPl[i]) && afterPl[i] == targetPl[i];
+			plOk &= ReadByte(PlAddress(i), out afterPl[i]) && afterPl[i] == targetPl[i];
 		}
 
 		if (ok && modeOk && plOk)
@@ -351,12 +356,12 @@ internal static class TongfangEcLegacyPerformanceMode
 	{
 		lock (TongfangEcFanControlByte.Gate)
 		{
-			if (!AcpiDriverEc.TryReadByte(FanModeAddress, out byte current))
+			if (!ReadByte(FanModeAddress, out byte current))
 			{
 				return false;
 			}
 			byte target = MergeModeBits(current, semanticMode);
-			return target == current || AcpiDriverEc.TryWriteByte(FanModeAddress, target);
+			return target == current || WriteByte(FanModeAddress, target);
 		}
 	}
 
@@ -366,7 +371,7 @@ internal static class TongfangEcLegacyPerformanceMode
 		Thread.Sleep(WriteGapMs);
 		for (int i = 0; i < pl.Length; i++)
 		{
-			ok &= AcpiDriverEc.TryWriteByte(PlAddress(i), pl[i]);
+			ok &= WriteByte(PlAddress(i), pl[i]);
 			Thread.Sleep(WriteGapMs);
 		}
 		if (!ok)
@@ -374,14 +379,14 @@ internal static class TongfangEcLegacyPerformanceMode
 			return false;
 		}
 		Thread.Sleep(VerifyDelayMs);
-		if (!AcpiDriverEc.TryReadByte(FanModeAddress, out byte restoredMode)
+		if (!ReadByte(FanModeAddress, out byte restoredMode)
 			|| ModeSemanticBits(restoredMode) != ModeSemanticBits(mode))
 		{
 			return false;
 		}
 		for (int i = 0; i < pl.Length; i++)
 		{
-			if (!AcpiDriverEc.TryReadByte(PlAddress(i), out byte restoredPl) || restoredPl != pl[i])
+			if (!ReadByte(PlAddress(i), out byte restoredPl) || restoredPl != pl[i])
 			{
 				return false;
 			}
@@ -389,3 +394,4 @@ internal static class TongfangEcLegacyPerformanceMode
 		return true;
 	}
 }
+

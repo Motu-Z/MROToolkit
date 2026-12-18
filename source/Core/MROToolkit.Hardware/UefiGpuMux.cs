@@ -150,7 +150,7 @@ internal static class UefiGpuMux
 
     /// <summary>
     /// 已确认为老双模模具：NVRAM 变量读到了，但 payload 小于 80 字节。
-    /// 读不到变量（权限/机型不支持）时返回 false —— ⛔ 不凭“读不到”去拦截任何写入。
+    /// 读不到变量（权限/机型不支持）时返回 false —— 不凭“读不到”去拦截任何写入。
     /// </summary>
     internal static bool IsLegacyDualModeConfirmed
     {
@@ -183,6 +183,11 @@ internal static class UefiGpuMux
     internal static bool TryWriteColdMode(int visualMode, out string detail)
     {
         detail = "";
+        if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+        {
+            detail = "此机型仅支持读取 EC 遥测";
+            return false;
+        }
         if (visualMode < 0 || visualMode > 2)
         {
             detail = "只支持核显/混合/独显直连";

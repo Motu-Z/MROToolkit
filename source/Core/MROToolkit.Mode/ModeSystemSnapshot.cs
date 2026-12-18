@@ -8,7 +8,7 @@ namespace MROToolkit.Mode;
 /// <summary>
 /// 系统侧四项（电源计划 / Windows 电源模式 / CPU 睿频模式 / 处理器最大频率）的"用户原值"快照。
 /// <para>规则：</para>
-/// <para>① 只在**第一次**要改写某一项之前记录一次，之后不再覆盖（避免追着用户的改动跑）；</para>
+/// <para>① 只在第一次要改写某一项之前记录一次，之后不再覆盖（避免追着用户的改动跑）；</para>
 /// <para>② 切模式时先把上一个模式改动过的项恢复成快照，再下发新模式的配置；</para>
 /// <para>③ 前后两个模式都没改过这些项（全「不改变」）⇒ 一律不动；</para>
 /// <para>④ 关闭开关后完全不参与，等于旧行为（只改不恢复）。</para>
@@ -439,7 +439,7 @@ public static class ModeSystemSnapshot
 	}
 
 	/// <summary>
-	/// 切档时清理上一个模式的系统项自定义：**只有上一个模式真的改过系统项**（离开它）才恢复快照；
+	/// 切档时清理上一个模式的系统项自定义：只有上一个模式真的改过系统项（离开它）才恢复快照；
 	/// 上一个模式没改过（全「不改变」）⇒ 什么都不做，不会因为"进入一个不带系统项的模式"而触发清理。
 	/// <para>不是切档（同模式内重应用 / 漂移修正）时原样返回。</para>
 	/// </summary>
@@ -450,7 +450,7 @@ public static class ModeSystemSnapshot
 		bool forceRestore = false, bool replaceCurrentSettings = false)
 	{
 		ownAfter = null;
-		// 判"同档重应用"必须用**当前已生效档位**（ActiveModeId，切档成功后才更新）：
+		// 判"同档重应用"必须用当前已生效档位（ActiveModeId，切档成功后才更新）：
 		// 内置档切换不经过本方法，用"上次处理过的档位"会一直停在旧值，
 		// 结果回到自定义档被误判成"同档重应用"⇒ 归属永远登记不上、也就永不恢复。
 		string activeModeId = PerfModeStore.ActiveModeId ?? "";
@@ -497,7 +497,7 @@ public static class ModeSystemSnapshot
 		{
 			CaptureIfMissing(item);
 		}
-		// 本次真的恢复掉的项（恢复完就回到基线，不再算"我们写的"）。
+		// 本次真的恢复掉的项（恢复完就回到基线，不再算"程序写的"）。
 		HashSet<Field> restoredNow = new HashSet<Field>();
 		List<PerfApplyStep> list = new List<PerfApplyStep>(4);
 		List<string> list2 = new List<string>(4);
@@ -511,7 +511,7 @@ public static class ModeSystemSnapshot
 				restoredNow.Add(field);
 			}
 		}
-		// ⭐ 归属要"并"不要"换"：上一个模式写过、这次没恢复也没重写的项仍然是我们写的，
+		//  归属要"并"不要"换"：上一个模式写过、这次没恢复也没重写的项仍然是程序写的，
 		//   丢掉归属就再也恢复不回去（例如切到不带该项目的模式后，上限会一直留着）。
 		ownAfter = new HashSet<Field>(hashSet);
 		foreach (Field carried in hashSet2)

@@ -9,7 +9,7 @@ namespace MROToolkit.Diagnostics;
 /// 诊断包用：[强化机型分流（只读）] 一节。
 /// <para>与运行日志 <c>[强化机型分流]</c> / <c>[gate] 机型分类</c> 共用同一份 <see cref="MachineIdentity" />，
 /// 保证诊断包的机型事实与运行判定一致（第 4 步：日志/诊断对齐）。</para>
-/// <para>⭐ 2026-10-27（task-41）：补齐「声明 vs 实际」与规则矩阵自测：
+/// <para>：补齐「声明 vs 实际」与规则矩阵自测：
 /// 运行期事实取 <see cref="BackendRouter.LastDecision" /> 里的同一实例；诊断会现场重采一次并对比，
 /// 重算一次路由确认规则表是纯函数；再与实际探测结果（<see cref="MechrevoBackendOrder.LastActualKind" />）对照。</para>
 /// <para>只读：不探测后端（实际后端只是读 Probe 已写下的结果）、不发 MQTT、不写任何东西。</para>

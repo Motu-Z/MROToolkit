@@ -9,10 +9,10 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// 开机灯光重放：把本机**磁盘上记得的**「效果 + 开关 + 亮度」重新下发一次。
-/// <para>⭐ 固件重启会把自己的默认灯效盖回来（与用户上次的选择无关）⇒ 只能由本机记住并重放。</para>
-/// <para>⛔ 用户从未在本机保存过灯光（磁盘无标记/无 .cfg）⇒ 什么都不下发，硬件状态可能来自官方控制台。</para>
-/// <para>⭐ 跳过规则（本机 2026-11-19 要求）：能力位**自动判定不支持**的通道、以及用户在设置里**强制隐藏**的通道，
+/// 开机灯光重放：把当前设备磁盘上记得的「效果 + 开关 + 亮度」重新下发一次。
+/// <para> 固件重启会把自己的默认灯效盖回来（与用户上次的选择无关）⇒ 只能由当前设备记住并重放。</para>
+/// <para> 用户从未在当前设备保存过灯光（磁盘无标记/无 .cfg）⇒ 什么都不下发，硬件状态可能来自官方控制台。</para>
+/// <para> 跳过规则（当前设备 要求）：能力位自动判定不支持的通道、以及用户在设置里强制隐藏的通道，
 /// 既不记忆也不重放 —— 否则会给不存在的灯带/Logo 发帧，或者把用户故意藏起来的通道又点亮。</para>
 /// </summary>
 internal static class LightingStartupRestore
@@ -174,7 +174,7 @@ internal static class LightingStartupRestore
         {
             // 白光键盘只有 1~2 档亮度，不能拿单区/RGB 那套（效果 + 0~4 档 + 颜色）去重放，
             // 否则会把颜色通道和亮度字节一起写坏，白光反而点不亮。
-            int whiteLevel = Math.Clamp(saved.Light <= 0 ? 2 : saved.Light, 1, 2);
+            int whiteLevel = saved.Light <= 0 || saved.Light >= 3 ? 2 : 1;
             bool whiteOk = MROToolkit.Hardware.EcKeyboardLight.TryApply(saved.PowerOn, whiteLevel);
             Logger.WriteError("[light-restore] 白光键盘按保存设置重放" + (whiteOk ? "成功" : "失败（不重试）")
                 + "（档位=" + whiteLevel + " 电源=" + (saved.PowerOn ? "开" : "关") + "）");
@@ -182,7 +182,7 @@ internal static class LightingStartupRestore
         }
         if (KeyboardChannelPolicy.IsHidKeyboard(hw))
         {
-            // ⭐ 只发帧不会把背光点起来：固件键盘电源还关着的时候，灯要等手动拨一次开关才亮。
+            //  只发帧不会把背光点起来：固件键盘电源还关着的时候，灯要等手动拨一次开关才亮。
             //    重放前按保存态先补一次电源，走与手动开关同一条路；NUC/UMI 键盘链路不动。
             if (!independentHid && hw.IsNucUmiFamily != true)
             {
@@ -210,10 +210,10 @@ internal static class LightingStartupRestore
                 + " 电源=" + (saved.PowerOn ? "开" : "关") + "）");
             return;
         }
-        // ⭐ 固件重启后「读回来的开关态」不可信（常常恒 false）⇒ 按保存态**无条件重发一次**；
+        //  固件重启后「读回来的开关态」不可信（常常恒 false）⇒ 按保存态无条件重发一次；
         //   不再像旧版那样 hw.KeyboardPower == saved.PowerOn 就跳过（实测反馈的「点了没反应/效果丢失」就出在这）。
         bool ok;
-        // ⭐ EC 单区键盘：关灯要连同颜色通道一起清，只写亮度字节会留下“灯还亮着”的颜色。
+        //  EC 单区键盘：关灯要连同颜色通道一起清，只写亮度字节会留下“灯还亮着”的颜色。
         //   开机时灯控还没初始化完（Active 可能还是 false），这里先按单区判据把通道路径定下来，
         //   保证记住的是“关”时启动也真的把灯关掉。
         bool singleZoneKeyboard = NucKeyboardLighting.IsSingleZone();
@@ -297,7 +297,7 @@ internal static class LightingStartupRestore
         {
             if (hw.IsNucUmiFamily && string.Equals(topic, LightbarTopic, StringComparison.Ordinal))
             {
-                // UMI 灯带：本机 EC/固件写 + 回读，先开关再效果（与 BackendProbe 同一顺序）。
+                // UMI 灯带：当前设备 EC/固件写 + 回读，先开关再效果（与 BackendProbe 同一顺序）。
                 bool powerOk = UmiLightbar.SetPower(saved.PowerOn);
                 if (powerOk && saved.PowerOn)
                 {

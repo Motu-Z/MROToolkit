@@ -1,4 +1,4 @@
-// 风扇曲线的存档读写（后端）：只有本机闭环的档位需要落 CpuFanDuty/GpuFanDuty。
+// 风扇曲线的存档读写（后端）：只有当前设备闭环的档位需要落 CpuFanDuty/GpuFanDuty。
 using System;
 using MROToolkit.Mode;
 
@@ -6,12 +6,12 @@ namespace MROToolkit.Hardware
 {
 	internal static class FanCurvePersistence
 	{
-		/// <summary>该档的风扇曲线是否由本机保存（自定义档 / 固件配置档）。</summary>
+		/// <summary>该档的风扇曲线是否由当前设备保存（自定义档 / 固件配置档）。</summary>
 		internal static bool IsLocalCurveMode(string modeId)
 			=> modeId.StartsWith("custom", StringComparison.Ordinal)
 			|| modeId.StartsWith("fw", StringComparison.Ordinal);
 
-		/// <summary>本机闭环档位缺少存档时，把当前点位补写进去（来源是硬件回读的默认曲线）。</summary>
+		/// <summary>当前设备闭环档位缺少存档时，把当前点位补写进去（来源是硬件回读的默认曲线）。</summary>
 		internal static void PersistIfMissing(string modeId, int[]? cpuSaved, int[]? gpuSaved, int[] cpu, int[] gpu)
 		{
 			if (!IsLocalCurveMode(modeId) || (cpuSaved != null && gpuSaved != null))

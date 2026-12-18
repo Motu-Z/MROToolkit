@@ -11,7 +11,7 @@ internal static class HidKeyboardScoring
 
 	internal const ushort PerKeyKeyboardLastProductId = 0x600B;
 
-	/// <summary>灯带/Logo/铰链控制器：⛔ 不是键盘控件，打分一律 0。</summary>
+	/// <summary>灯带/Logo/铰链控制器：不是键盘控件，打分一律 0。</summary>
 	internal static bool IsLightingAuxiliary(ushort productId)
 	{
 		return productId == 0x7000 || productId == 0x7001 || productId == 0x7002;

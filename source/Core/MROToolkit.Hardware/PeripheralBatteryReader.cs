@@ -356,7 +356,7 @@ internal sealed class PeripheralBatteryReader
         batteryCaps = default;
         if (Marshal.SizeOf<HidpValueCaps>() != 72)
         {
-            // ⚠️ 结构必须与 HIDP_VALUE_CAPS（x64=72 字节）一致，不一致就整条 HID 路径放弃（安全优先）
+            //  结构必须与 HIDP_VALUE_CAPS（x64=72 字节）一致，不一致就整条 HID 路径放弃（安全优先）
             return false;
         }
 

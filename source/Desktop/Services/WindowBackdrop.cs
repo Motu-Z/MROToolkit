@@ -24,11 +24,11 @@ internal enum BackdropMode
 
 /// <summary>
 /// V 线 · V1/V2：把 <c>DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)</c> 接到 WPF 窗口上。
-/// <para>⚠️ 关键点（Mica 不生效的头号原因）：<see cref="WindowChrome.GlassFrameThickness"/> 必须是 <c>-1</c>
+/// <para> 关键点（Mica 不生效的头号原因）：<see cref="WindowChrome.GlassFrameThickness"/> 必须是 <c>-1</c>
 /// （把玻璃frame扩展到整个客户区），XAML 里现在写的是 <c>0</c>；同时窗口 <see cref="Window.Background"/>
 /// 必须是「带 alpha 的底色」——V5 起是 <c>WindowBgBrush 主题基色 + ui_mica_tint 算出的 alpha</c>
 /// （tint=0 时 alpha=0，等价于原来的全透明），否则 WPF 会把一整块不透明画布盖在 DWM 背景上面。</para>
-/// <para>⚠️ <see cref="WindowChrome"/> 可能是被多个窗口共享的实例：这里一律 <c>Clone()</c> 后再
+/// <para> <see cref="WindowChrome"/> 可能是被多个窗口共享的实例：这里一律 <c>Clone</c> 后再
 /// <see cref="WindowChrome.SetWindowChrome"/>，绝不原地改 XAML 里那个实例（否则会影响同实例的其它窗口，
 /// 回退时也没法保证「原样」）。</para>
 /// </summary>
@@ -41,7 +41,7 @@ internal static class WindowBackdrop
     /// V 线 · V5：云母强度配置键，<b>0–100</b>。
     /// <para>语义：<c>0</c> = 窗口底色完全透明（DWM 的 Mica 最强）、<c>100</c> = 完全不透明（云母看不见）。
     /// 缺省 <see cref="DefaultTint" />（55）：深色下留 45% 的云母透过率，观感和 Win11 原生设置页接近。</para>
-    /// <para>⚠️ 这个键只在 Mica 真的生效时起作用：<see cref="Mode" /> 不是 Mica / 套用失败时窗口背景走回退逻辑，
+    /// <para> 这个键只在 Mica 真的生效时起作用：<see cref="Mode" /> 不是 Mica / 套用失败时窗口背景走回退逻辑，
     /// 强度既不读也不写（关闭 Mica 后必须逐像素回到原来的 <c>WindowBgBrush</c>）。</para>
     /// </summary>
     internal const string TintConfigKey = "ui_mica_tint";

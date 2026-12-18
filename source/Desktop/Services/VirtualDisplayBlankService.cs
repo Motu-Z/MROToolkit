@@ -8,40 +8,40 @@ using System.Windows.Forms;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// task-20：<c>VirtualDisplayBlank</c>（「息屏（不睡眠）」执行体）的 WPF 生命周期接线。
+/// <c>VirtualDisplayBlank</c>（「息屏（不睡眠）」执行体）的 WPF 生命周期接线。
 ///
 /// <para>基线证据（`6faf99b^`）：类本身在 <c>source/Core/MROToolkit.Display/VirtualDisplayBlank.cs</c>
 /// （693 行，WPF 侧 <c>source/Core/MROToolkit.Display/VirtualDisplayBlank.cs</c> 与之逐行一致）。旧调用点：</para>
 /// <code>
-/// Program.cs:979        Task.Run(() =&gt; VirtualDisplayBlank.CleanupResidualOnStartup());   // 启动清残留（崩溃/强杀后虚拟屏挂死）
-/// Program.cs:3951       VirtualDisplayBlank.RestoreImmediate();                            // 唤醒/恢复路径
-/// SettingsForm.cs:12255 VirtualDisplayBlank.AbortOnSuspend();                              // PBT_APMSUSPEND
-/// SettingsForm.cs:13174 VirtualDisplayBlank.RestoreImmediate();                            // StopRuntimeTimers（退出）
-/// SettingsForm.cs:13194 VirtualDisplayBlank.RestoreImmediate();                            // DisposeRuntimeResources（退出）
-/// SettingsForm.cs:4811  VirtualDisplayBlank.Start();                                       // 「更多开关/磁贴」息屏点击
+/// Program.cs:979 Task.Run( =&gt; VirtualDisplayBlank.CleanupResidualOnStartup); // 启动清残留（崩溃/强杀后虚拟屏挂死）
+/// Program.cs:3951 VirtualDisplayBlank.RestoreImmediate; // 唤醒/恢复路径
+/// SettingsForm.cs:12255 VirtualDisplayBlank.AbortOnSuspend; // PBT_APMSUSPEND
+/// SettingsForm.cs:13174 VirtualDisplayBlank.RestoreImmediate; // StopRuntimeTimers（退出）
+/// SettingsForm.cs:13194 VirtualDisplayBlank.RestoreImmediate; // DisposeRuntimeResources（退出）
+/// SettingsForm.cs:4811 VirtualDisplayBlank.Start; // 「更多开关/磁贴」息屏点击
 /// </code>
 ///
-/// <para>WPF 现状（task-20 核对结论）：**类在 Core 里，但 WPF/Core 全库 0 调用**。快速开关 monitoroff 实际链路：
-/// <c>OriginalStyleWindow.xaml.cs:2445 QuickTile_Click → BackendProbe.SwitchQuickAsync() → SetSystemQuick()
-/// （无 monitoroff 分支）→ MechrevoService.SwitchQuick()（无 monitoroff 分支；MechrevoHw.HasQuickSwitchDispatch
+/// <para>WPF 现状（ 核对结论）：类在 Core 里，但 WPF/Core 全库 0 调用。快速开关 monitoroff 实际链路：
+/// <c>OriginalStyleWindow.xaml.cs:2445 QuickTile_Click → BackendProbe.SwitchQuickAsync → SetSystemQuick
+/// （无 monitoroff 分支）→ MechrevoService.SwitchQuick（无 monitoroff 分支；MechrevoHw.HasQuickSwitchDispatch
 /// 也没有）→ false</c> ⇒ 当前点击「息屏」不生效、启动也不清虚拟屏残留、睡眠/唤醒也不处理。
-/// 本服务补齐**生命周期部分**（启动清残留 / 睡眠前 abort / 唤醒与退出 restore），
+/// 本服务补齐生命周期部分（启动清残留 / 睡眠前 abort / 唤醒与退出 restore），
 /// 并给出 <see cref="TryHandleQuickSwitch" /> 供窗口任务在 BackendProbe 里一行接入点击路径。</para>
 ///
-/// <para>⚠️ 接线（本任务不改 App.xaml.cs / BackendProbe.cs；由 Lead 派给窗口任务执行）：</para>
+/// <para> 接线（本任务不改 App.xaml.cs / BackendProbe.cs；由 Lead 派给窗口任务执行）：</para>
 /// <code>
 /// // App.OnStartup：取得单实例锁、设置语言/字体之后，创建 OriginalStyleWindow 之前
-/// VirtualDisplayBlankService.InitializeStartupCleanup();
-/// VirtualDisplayBlankService.AttachPowerEvents();
+/// VirtualDisplayBlankService.InitializeStartupCleanup;
+/// VirtualDisplayBlankService.AttachPowerEvents;
 /// // App.OnExit（DisableLocalMonitoring 附近）
-/// VirtualDisplayBlankService.Shutdown();
+/// VirtualDisplayBlankService.Shutdown;
 ///
-/// // BackendProbe.SwitchQuickAsync() 开头（SetSystemQuick 之前）：
+/// // BackendProbe.SwitchQuickAsync 开头（SetSystemQuick 之前）：
 /// if (VirtualDisplayBlankService.TryHandleQuickSwitch(key, on, out bool blankConfirmed))
 ///     return blankConfirmed;
 /// </code>
 ///
-/// <para>⛔ 仅调用既有 Core 类；不改显示拓扑/驱动/配置，不持 ES_DISPLAY_REQUIRED；异常一律吞掉并记日志，不影响启动。</para>
+/// <para> 仅调用既有 Core 类；不改显示拓扑/驱动/配置，不持 ES_DISPLAY_REQUIRED；异常一律吞掉并记日志，不影响启动。</para>
 /// </summary>
 internal static class VirtualDisplayBlankService
 {
@@ -55,7 +55,7 @@ internal static class VirtualDisplayBlankService
     /// <summary>
     /// 启动后后台清一次虚拟显示屏残留（等价旧 <c>Program.cs:979</c> 的 Task.Run）：
     /// 崩溃/被强杀时 OnExit 不执行，usbmmidd 虚拟屏会一直挂在系统里；
-    /// 只关本程序自己的 usbmmidd 虚拟屏，⛔ 不切显示拓扑、⛔ 不卸驱动/不删设备节点、⛔ 不阻塞启动。
+    /// 只关本程序自己的 usbmmidd 虚拟屏，不切显示拓扑、不卸驱动/不删设备节点、不阻塞启动。
     /// </summary>
     internal static void InitializeStartupCleanup()
     {
@@ -74,7 +74,7 @@ internal static class VirtualDisplayBlankService
 
     /// <summary>
     /// 挂电源事件（等价旧 <c>SettingsForm</c> 的 PBT_APMSUSPEND/PBT_APMRESUMEAUTOMATIC 分支）：
-    /// Suspend → <c>AbortOnSuspend()</c>（修「唤醒后屏幕反复被关闭」）；Resume → <c>RestoreImmediate()</c>。
+    /// Suspend → <c>AbortOnSuspend</c>（修「唤醒后屏幕反复被关闭」）；Resume → <c>RestoreImmediate</c>。
     /// WPF 消息泵下 SystemEvents 可用；重复调用幂等。
     /// </summary>
     internal static void AttachPowerEvents()
@@ -119,27 +119,20 @@ internal static class VirtualDisplayBlankService
     /// <summary>最近一次息屏拒绝/失败原因（供 UI/OSD 使用）。</summary>
     internal static string LastError { get; private set; } = "";
 
-    /// <summary>只有“单个内屏 + 没有外接屏”才允许息屏。</summary>
-    internal static bool IsSingleInternalDisplay(out string reason)
+    /// <summary>有活动外接显示路径时拦截；未激活的其他显示驱动不参与判断。</summary>
+    internal static bool CanBlankWithCurrentDisplayTopology(out string reason)
     {
         reason = "";
         try
         {
-            Screen[] screens = Screen.AllScreens;
-            if (screens.Length != 1)
+            if (!DisplayNative.TryHasActiveExternalDisplay(out bool external, out string detail))
             {
-                reason = "外接显示器时“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = detail;
                 return false;
             }
-            string? laptop = MROToolkit.Display.ScreenNative.FindLaptopScreen(false);
-            if (string.IsNullOrWhiteSpace(laptop))
+            if (external)
             {
-                reason = "未识别到内屏，已取消息屏";
-                return false;
-            }
-            if (!string.Equals(screens[0].DeviceName, laptop, StringComparison.OrdinalIgnoreCase))
-            {
-                reason = "当前不是内屏，“息屏（不睡眠）”不可用（仅内屏可用）";
+                reason = "检测到外接显示器，息屏已取消";
                 return false;
             }
             return true;
@@ -167,13 +160,13 @@ internal static class VirtualDisplayBlankService
         {
             return true;
         }
-        if (!IsSingleInternalDisplay(out string reason))
+        if (!CanBlankWithCurrentDisplayTopology(out string reason))
         {
             LastError = reason;
             Logger.WriteError("[blank] " + reason);
             try
             {
-                MROToolkit.Desktop.ToastService.Show(reason, failure: true);
+                MROToolkit.Desktop.OsdService.Show("\uE7F4", "息屏", reason);
             }
             catch
             {
@@ -197,7 +190,7 @@ internal static class VirtualDisplayBlankService
     }
 
     /// <summary>
-    /// 启动息屏序列（等价旧 <c>SettingsForm.ApplyQuickMonitorOffAsync</c> 里的 <c>VirtualDisplayBlank.Start()</c>）。
+    /// 启动息屏序列（等价旧 <c>SettingsForm.ApplyQuickMonitorOffAsync</c> 里的 <c>VirtualDisplayBlank.Start</c>）。
     /// 返回 null = 已启动；返回字符串 = 启动被拒绝的原因（应在 UI 提示，旧版用 MessageBox）。
     /// </summary>
     internal static string? StartBlank()
@@ -218,7 +211,7 @@ internal static class VirtualDisplayBlankService
         }
     }
 
-    /// <summary>立即恢复显示（等价旧 <c>VirtualDisplayBlank.RestoreImmediate()</c>；幂等）。</summary>
+    /// <summary>立即恢复显示（等价旧 <c>VirtualDisplayBlank.RestoreImmediate</c>；幂等）。</summary>
     internal static void RestoreImmediate()
     {
         try

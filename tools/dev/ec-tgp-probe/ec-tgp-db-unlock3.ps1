@@ -1,6 +1,6 @@
 ﻿# DB 解锁 v3：写方法探测。方法签名已知：
-#   GetULong(Data:UInt32) / SetULong(Data:UInt32) / FireULong(Hack:UInt32)
-#   GetSetULong(Data:UInt64,Return:UInt32) / GetButton(Data:UInt64,Return:UInt32)
+# GetULong(Data:UInt32) / SetULong(Data:UInt32) / FireULong(Hack:UInt32)
+# GetSetULong(Data:UInt64,Return:UInt32) / GetButton(Data:UInt64,Return:UInt32)
 # ⇒ 写只能用 32 位（SetULong / FireULong），需要找出「地址+值」在 32 位里的排布。
 # 本脚本只针对 0x743 一个地址做候选编码尝试，每次写完立刻回读；成功即停。
 # 日志：%TEMP%\ec-db-log3.txt
@@ -50,7 +50,7 @@ try {
     $orig = [int]($before -band 0xFF)
     Log ("原值=0x{0:X2}" -f $orig)
 
-    # 候选编码（全部把地址放在低 16 位，值放高位 —— ⛔ 不尝试反向，避免写到别的地址）
+    # 候选编码（全部把地址放在低 16 位，值放高位 —— 不尝试反向，避免写到别的地址）
     $candidates = @(
         @{ Method = 'SetULong';  Value = [uint32](($TargetValue -shl 16) -bor $Addr);  Note = 'SetULong  value<<16 | addr' },
         @{ Method = 'SetULong';  Value = [uint32](($TargetValue -shl 24) -bor $Addr);  Note = 'SetULong  value<<24 | addr' },

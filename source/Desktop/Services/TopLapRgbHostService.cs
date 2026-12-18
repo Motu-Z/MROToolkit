@@ -21,6 +21,7 @@ internal static class TopLapRgbHostService
     internal const string DefaultLayoutId = "tongfang-ansi-101";
     private const string StateFileName = "toplaprgb-state.json";
     private const string LeaseName = "TopLapRgb.Tongfang.Keyboard";
+    private const int LegacyLightingQuiesceMs = 150;
 
     private static readonly object SaveLock = new();
 
@@ -30,7 +31,7 @@ internal static class TopLapRgbHostService
     private static TongfangKeyboard? _keyboard;
     private static TongfangOutputPipeline? _pipeline;
     private static WasapiLoopbackAudioSource? _audio;
-    private static DxgiScreenSampleSource? _screen;
+    private static GdiScreenSampleSource? _screen;
     private static RawInputKeyboard? _rawInput;
     private static GlobalIdleMonitor? _idle;
     private static SystemPowerStatusMonitor? _power;
@@ -81,13 +82,16 @@ internal static class TopLapRgbHostService
             _idle = new GlobalIdleMonitor();
             WasapiLoopbackAudioSource.TryCreate(out _audio, out string? audioError);
             if (_audio == null) Logger.WriteError("[toplaprgb] WASAPI 不可用：" + audioError);
-            DxgiScreenSampleSource.TryCreate(out _screen, out string? screenError, 9, 4);
-            if (_screen == null) Logger.WriteError("[toplaprgb] DXGI 抓屏不可用：" + screenError);
+            GdiScreenSampleSource.TryCreate(out _screen, out string? screenError, 9, 4);
+            if (_screen == null) Logger.WriteError("[toplaprgb] 屏幕取色不可用：" + screenError);
             state.PowerEnv = _power.Current;
 
             if (TongfangDeviceLease.TryAcquire(LeaseName, TimeSpan.FromMilliseconds(150), out _lease, out string leaseMessage))
             {
                 _leaseWarning = "";
+                // 探测前先停旧灯效帧流并等待在途帧写完，避免握手 GetFeature 被旧流抢读。
+                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+                Thread.Sleep(LegacyLightingQuiesceMs);
                 TongfangModeMarker.TrySelfHeal(msg => Logger.WriteLine("[toplaprgb] " + msg));
                 _probe = TongfangProbe.Probe();
                 if (_probe.Keyboard != null)
@@ -100,6 +104,8 @@ internal static class TopLapRgbHostService
                 {
                     state.HwCap = _probe.LedCapability;
                     StatusMessage = _probe.Detail + (_probe.Failure != null ? "：" + _probe.Failure : "");
+                    // 无兼容硬件时恢复旧灯效，避免键盘无灯。
+                    MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
                 }
             }
             else
@@ -392,6 +398,8 @@ internal static class TopLapRgbHostService
             _keyboard = null;
             _pipeline = null;
             if (_lease == null) return;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+            Thread.Sleep(LegacyLightingQuiesceMs);
             _probe = TongfangProbe.Probe();
             if (_probe.Keyboard != null)
             {
@@ -402,12 +410,14 @@ internal static class TopLapRgbHostService
             }
             else
             {
+                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
                 _server.AttachHardware(null, null);
                 Logger.WriteError("[toplaprgb] 唤醒重连未找到逐键键盘：" + _probe.Detail);
             }
         }
         catch (Exception ex)
         {
+            try { MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; } catch { }
             Logger.WriteError("[toplaprgb] 唤醒重连异常：" + ex.GetType().Name + " " + ex.Message);
         }
     }

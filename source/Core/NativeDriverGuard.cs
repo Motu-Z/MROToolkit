@@ -3,20 +3,20 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// 2026-10-09（本地功耗采样 NVML 原生崩溃修复）：进程内原生驱动模块（nvml.dll / nvapi64.dll）存活守卫。
+/// （本地功耗采样 NVML 原生崩溃修复）：进程内原生驱动模块（nvml.dll / nvapi64.dll）存活守卫。
 ///
 /// 事故依据（用户提供的 .NET Runtime 1026 / Application Error 1000）：
 ///   异常代码 0xc0000005，出错模块 coreclr.dll，栈顶为
-///   LibreHardwareMonitor.Interop.NvidiaML.NvmlDeviceGetPowerUsage(...) ← Gpu.NvidiaGpu.Update()
-///   ← MROToolkit.Hardware.LhmMonitor.Update() ← HardwareControl.RefreshLocalMonitoring()
-///   ← SampleLocalPower() ← CustomModeForm.UpdatePowerWallVerdict() ← 构造函数里挂的 2s Timer。
+///   LibreHardwareMonitor.Interop.NvidiaML.NvmlDeviceGetPowerUsage(...) ← Gpu.NvidiaGpu.Update
+///   ← MROToolkit.Hardware.LhmMonitor.Update ← HardwareControl.RefreshLocalMonitoring
+///   ← SampleLocalPower ← CustomModeForm.UpdatePowerWallVerdict ← 构造函数里挂的 2s Timer。
 ///
-/// 原理：CoreCLR 的 P/Invoke 桩在首次调用后会**缓存导出函数地址**（调用点缓存），
+/// 原理：CoreCLR 的 P/Invoke 桩在首次调用后会缓存导出函数地址（调用点缓存），
 /// 一旦 nvml.dll 被驱动更新/TDR/卸载流程 unmap（或被重载到别的基址），那个缓存地址就指向未映射内存；
 /// 下一次调用会在桩内（coreclr.dll）的间接 call 指令上触发 0xc0000005 —— 正好解释了「出错模块 coreclr.dll」。
 /// 这类 AV 在 .NET 上通常不可捕获，会直接终止进程（所以没有 crash.txt）。
 ///
-/// 因此必须在**发原生调用之前**用廉价且安全的 kernel32 查询确认模块还在、且基址没变：
+/// 因此必须在发原生调用之前用廉价且安全的 kernel32 查询确认模块还在、且基址没变：
 /// GetModuleHandleW 只查本进程加载器链表，不进入任何驱动，不会触发原生 AV。
 /// 判定为失效时调用方必须完全跳过该原生库（缓存地址已不可信，无法在本进程内安全重解析）。
 /// </summary>

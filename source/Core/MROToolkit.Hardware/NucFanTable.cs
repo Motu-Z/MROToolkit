@@ -215,7 +215,7 @@ internal static class NucFanTable
         return ok;
     }
 
-    /// <summary>本机是否有独立 GPU 表：声明表 fanCurve.params.gpuCurve 写 0 表示只有一路 PWM，GPU 表不写。</summary>
+    /// <summary>当前设备是否有独立 GPU 表：声明表 fanCurve.params.gpuCurve 写 0 表示只有一路 PWM，GPU 表不写。</summary>
     internal static bool GpuCurveSupported
         => !string.Equals(DeclarationRuntime.Param("fanCurve", "gpuCurve"), "0", StringComparison.Ordinal);
 

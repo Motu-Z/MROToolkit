@@ -1,9 +1,9 @@
-// 2026-10-18（本机：设置页加 PawnIO 安装入口）：⭐⭐ **PawnIO 状态检测 + 安装入口（复用 Install-PawnIO.ps1）** ⭐⭐
+// （当前设备：设置页加 PawnIO 安装入口）：PawnIO 状态检测 + 安装入口（复用 Install-PawnIO.ps1）
 //
-// ⭐ 状态判据（要求）：注册表服务键 `HKLM\SYSTEM\CurrentControlSet\Services\PawnIO` 是否存在；
+//  状态判据（要求）：注册表服务键 `HKLM\SYSTEM\CurrentControlSet\Services\PawnIO` 是否存在；
 //    版本从卸载表 `...\Uninstall\*` 的 DisplayName 含 "PawnIO" 的 DisplayVersion 读取（64/32 位都查）。
-// ⭐ 安装入口：**复用 CpuTuningForm 同一套** `{app}\Install-PawnIO.ps1` → powershell.exe -File（runas）；
-//    ⛔ 不另写下载逻辑 ✅
+//  安装入口：复用 CpuTuningForm 同一套 `{app}\Install-PawnIO.ps1` → powershell.exe -File（runas）；
+//     不另写下载逻辑
 
 using System;
 using System.Diagnostics;
@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace MROToolkit.Hardware;
 
-/// <summary>⭐⭐ PawnIO 驱动状态/安装（仅检测与启动现有脚本，不实现下载）✅。</summary>
+/// <summary> PawnIO 驱动状态/安装（仅检测与启动现有脚本，不实现下载）。</summary>
 internal static class PawnIOInstaller
 {
 	private const string ServiceKeyPath = "SYSTEM\\CurrentControlSet\\Services\\PawnIO";
@@ -88,7 +88,7 @@ internal static class PawnIOInstaller
 	}
 
 	/// <summary>
-	/// ⭐ 以管理员启动现有 `Install-PawnIO.ps1`（与 CpuTuningForm.InstallDriverAsync 同一入口/同一脚本）✅。
+	///  以管理员启动现有 `Install-PawnIO.ps1`（与 CpuTuningForm.InstallDriverAsync 同一入口/同一脚本）。
 	/// <returns>脚本退出码；异常返回 -1（调用方如实提示）。</returns>
 	/// </summary>
 	internal static async Task<int> RunInstallerAsync()

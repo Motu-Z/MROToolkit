@@ -5,20 +5,20 @@ using System.Text;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-09（40B ≡ 40，实测现象「对了 LM里面好像有一些GCU判断条件 GCU40和40B应该等价」）：
-/// GCU 变体（注册表 <c>HKLM\SOFTWARE\L-Mechrevo\GcuVariant</c>）的**家族**归一化 ——
-/// 「40B 与 40 在行为判断上等价」这件事**只在这里定义一次**；凡按变体做分流判断的地方一律走本类，
+///
+/// GCU 变体（注册表 <c>HKLM\SOFTWARE\L-Mechrevo\GcuVariant</c>）的家族归一化 ——
+/// 「40B 与 40 在行为判断上等价」这件事只在这里定义一次；凡按变体做分流判断的地方一律走本类，
 /// 以后再加变体（例如 50B）只改 <see cref="Resolve"/> 一处。
-/// <para><b>⚠️ 只归一「行为判断」，不归一「载荷身份」</b>：选哪个载荷、校验 <c>GcuPayloadSha256</c>、
-/// 诊断按变体选落地基线、展示变体名，都必须仍用注册表原值区分 —— 40B 与 40 曾是**不同的字节集**
-/// （payload\40 = 4 文件、payload\40B = 8 文件，2026-10-10 世代）。故意不走本类的那一处见
+/// <para><b> 只归一「行为判断」，不归一「载荷身份」</b>：选哪个载荷、校验 <c>GcuPayloadSha256</c>、
+/// 诊断按变体选落地基线、展示变体名，都必须仍用注册表原值区分 —— 40B 与 40 曾是不同的字节集
+/// （payload\40 = 4 文件、payload\40B = 8 文件，世代）。故意不走本类的那一处见
 /// <c>DiagnosticGcuEvidenceInfo.BaselineForVariant</c>（那里按变体精确取表）。</para>
 /// <para>随包载荷为「4 个独立 7z」（30 / 40 / 50 / WJ），
-/// 40B 覆盖层**整体不再存在**。本类保留 40B→40 归一，只是为了让**老机器上遗留的注册表值**
+/// 40B 覆盖层整体不再存在。本类保留 40B→40 归一，只是为了让老机器上遗留的注册表值
 /// （上一版装过 40B 的机器写的就是 <c>GcuVariant=40B</c>）继续按 40 家族判断；新安装不会再产生它。</para>
-/// <para>✅ 纯字符串运算：不读注册表、不碰硬件、不写任何状态；离线可跑自测见 <see cref="RunSelfTest"/>。
-/// ⚠️ 参数类型不写 <c>string?</c> 注解：本工程未开 nullable（写了会新增 CS8632 警告），
-/// 但运行时**允许**传 null，null / 空 / 全空白一律按"没有变体"处理。</para>
+/// <para> 纯字符串运算：不读注册表、不碰硬件、不写任何状态；离线可跑自测见 <see cref="RunSelfTest"/>。
+///  参数类型不写 <c>string?</c> 注解：本工程未开 nullable（写了会新增 CS8632 警告），
+/// 但运行时允许传 null，null / 空 / 全空白一律按"没有变体"处理。</para>
 /// </summary>
 internal static class GcuVariantFamily
 {
@@ -27,8 +27,8 @@ internal static class GcuVariantFamily
 
 	/// <summary>
 	/// 40 系备用载荷变体（Uniwill 覆盖层）；行为上属 <see cref="Forty"/> 家族。
-	/// ⚠️ 2026-10-14 起**已退役**：随包载荷换成 5 个 7z 后 40 系只有 40 这一份载荷，
-	/// 常量与归一规则仅为兼容老注册表值而保留，⛔ 新代码不得再据此选载荷。
+	///  起已退役：随包载荷换成 5 个 7z 后 40 系只有 40 这一份载荷，
+	/// 常量与归一规则仅为兼容老注册表值而保留，新代码不得再据此选载荷。
 	/// </summary>
 	internal const string FortyB = "40B";
 
@@ -101,7 +101,7 @@ internal static class GcuVariantFamily
 		Check(Resolve("30") == "30" && Resolve("50") == "50" && Resolve("gcu") == "GCU", "Resolve：30 / 50 / gcu 原样成族", pass, fail);
 		Check(Resolve("wj") == "WJ", "Resolve：wj 原样成族", pass, fail);
 
-		// ---- ④ 载荷身份**不**被本类合并（40 ≠ 40B，供诊断按变体精确取表）----
+		// ---- ④ 载荷身份不被本类合并（40 ≠ 40B，供诊断按变体精确取表）----
 		Check(!string.Equals("40", FortyB, StringComparison.OrdinalIgnoreCase), "载荷身份仍分开：\"40\" != \"40B\"（OrdinalIgnoreCase）—— 等价的是行为判断，不是载荷身份", pass, fail);
 		Check(Resolve("40B") == Forty && "40B" != Forty, "Resolve 只改家族键，注册表原值 \"40B\" 一字未动", pass, fail);
 

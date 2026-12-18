@@ -3,12 +3,12 @@ using System;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 2026-10-09（kbdctrl②，用户更正原话「【7 分区】的蛟龙17也是单分区的」）：
-/// 键盘灯 <c>Keyboard/Ctrl</c> 帧里 <c>ColorBlocks</c>/<c>ColorBuffer</c> 段数的**实验注入开关**。
 ///
-/// <para><b>默认 = <c>official</c>（7 段）</b>：与 2026-10-09 官方 30 系控制台抓包的首个 SetEffectALL
-/// **逐字节一致**。⛔ 默认<b>不会</b>因为"检测到单分区"而改变帧结构 —— 用户已明确
-/// 「蛟龙17 也是单分区，而它的官方帧仍是 ColorBlocks:7」，即 7 段是官方对单分区键盘也照发的**固定格式**，
+/// 键盘灯 <c>Keyboard/Ctrl</c> 帧里 <c>ColorBlocks</c>/<c>ColorBuffer</c> 段数的实验注入开关。
+///
+/// <para><b>默认 = <c>official</c>（7 段）</b>：与 官方 30 系控制台协议记录的首个 SetEffectALL
+/// 逐字节一致。默认<b>不会</b>因为"检测到单分区"而改变帧结构 —— 用户已明确
+/// 「蛟龙17 也是单分区，而它的官方帧仍是 ColorBlocks:7」，即 7 段是官方对单分区键盘也照发的固定格式，
 /// 不能拿它当分区数证据。</para>
 ///
 /// <para><b>单分区的适配不靠改块数</b>：靠 <c>MonochromeIndex</c>（单色/预设色）、<c>SetLightingLevel</c>（亮度）、
@@ -23,12 +23,12 @@ namespace MROToolkit.Hardware;
 /// <item>其它值 ⇒ 按默认 official，并把原值写进日志（写错不会意外改变行为）</item>
 /// </list>
 ///
-/// <para><b>⚠️ 尚待真机验证（本类不表结论）</b>：单分区键盘究竟该发 1 段还是仍发 7 段
-/// （"前 1 段有效 + 其余黑/残留"）—— 现有证据**不足以判定**：
+/// <para><b> 尚待真机验证（本类不表结论）</b>：单分区键盘究竟该发 1 段还是仍发 7 段
+/// （"前 1 段有效 + 其余黑/残留"）—— 现有证据不足以判定：
 /// ① 官方对单分区（蛟龙17）抓到的就是 <c>ColorBlocks:7</c>；
-/// ② 仓库里唯一一次"单分区实机验证成功"的修复（2026-10-04，<c>SetLightEffect</c> single-zone 分支，
-/// 补 <c>MonochromeIndex</c> + 带 ID 的 ColorBuffer）用的也是 <b>7 段</b>，且用户确认灯恢复正常；
-/// ③ 归档里**没有**任何 <c>ColorBlocks:1</c> 的真实帧样本。
+/// ② 仓库里唯一一次"单分区实机验证成功"的修复（，<c>SetLightEffect</c> single-zone 分支，
+/// 补 <c>MonochromeIndex</c> + 带 ID 的 ColorBuffer）用的也是 <b>7 段</b>，且确认灯恢复正常；
+/// ③ 归档里没有任何 <c>ColorBlocks:1</c> 的真实帧样本。
 /// ⇒ 故默认不动 7；要试 1 就在真机上设 <c>LMECHREVO_KB_BLOCKS=1</c> 做 A/B，并把
 /// <c>[kbd] Keyboard/Ctrl 分区数=…（来源=…）</c> 那行日志一起回传核对。</para>
 /// </summary>

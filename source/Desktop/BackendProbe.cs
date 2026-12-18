@@ -136,10 +136,11 @@ internal sealed class BackendProbe : IDisposable
         if (_hw is not { } hw) return null;
         if (!hw.IsConnected)
         {
+            bool? ecKeyboard = services?.Lighting.ResolveKeyboardSwitchState();
             // EC direct can sample Logo without a connected GCU or legacy backend.
             bool? ecLogo = allowOfflineEcLogo ? services?.Lighting.ResolveLogoSwitchState(null) : null;
-            return ecLogo.HasValue
-                ? new LightingSwitchSnapshot(null, null, false, null, ecLogo, null, null)
+            return ecKeyboard.HasValue || ecLogo.HasValue
+                ? new LightingSwitchSnapshot(ecKeyboard, ecKeyboard, false, null, ecLogo, null, null)
                 : null;
         }
         bool? ecPower = services?.Lighting.ResolveKeyboardSwitchState();
@@ -215,7 +216,7 @@ internal sealed class BackendProbe : IDisposable
                 return SupportsIp3Quick(key.ToLowerInvariant());
             }
 
-            // 纯本机通道的开关：不依赖后端是否就绪（后端句柄还没建好时也要保留入口）。
+            // 纯当前设备通道的开关：不依赖后端是否就绪（后端句柄还没建好时也要保留入口）。
             switch (key)
             {
                 case "apuboost":
@@ -799,7 +800,7 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-            // ⭐ task-24：息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
+            // 息屏（monitoroff）由 Core VirtualDisplayBlank 接管（等价旧 SettingsForm.ApplyQuickMonitorOffAsync）。
             //   放在 _service 判空之前：息屏是纯显示层动作，不需要 GCU/MQTT 服务连接；
             //   原 taskbarautohide/transparency/darktheme/sleep* 分支保持不动。
             //   一次性语义：on=true 启动息屏（失败返回 false 供 UI 回弹并已记日志），on=false 无动作返回 false。
@@ -858,11 +859,12 @@ internal sealed class BackendProbe : IDisposable
 
             // 星耀 WMAA 快捷开关不依赖 GCU service。
             if (MROToolkit.Hardware.XingyaoQuickSwitch.IsApplicable(_hw)
-                && (key is "winkey" or "fnkey" or "copilot" or "touchpad")
-                && MROToolkit.Hardware.XingyaoQuickSwitch.TrySet(key, on, out string xingyaoDetail))
+                && MROToolkit.Hardware.XingyaoQuickSwitch.SupportsKey(key))
             {
+                bool applied = MROToolkit.Hardware.XingyaoQuickSwitch.TrySet(key, on, out string xingyaoDetail);
                 Logger.WriteLine("[xingyao-quick] " + xingyaoDetail);
-                return true;
+                if (applied) _hw!.QuickSwitches[key] = on;
+                return applied;
             }
             // 关机 USB 供电：GCU 在线时走绝对 ON/OFF 命令，拿得到设备状态；
             // 没有 GCU 时走 同方 EC 电平写并回读确认，开关状态以软件记忆（usb_charge）为准。
@@ -1005,7 +1007,12 @@ internal sealed class BackendProbe : IDisposable
         {
             if (_service != null)
             {
-                return await _service.ApplyGpuOverclock(on, rememberIntent).ConfigureAwait(false);
+                bool applied = await _service.ApplyGpuOverclock(on, rememberIntent).ConfigureAwait(false);
+                if (applied)
+                {
+                    MechrevoService.GpuOverclockEnabled = on;
+                }
+                return applied;
             }
             MechrevoHw? hw = _hw;
             if (hw == null)
@@ -1048,6 +1055,10 @@ internal sealed class BackendProbe : IDisposable
             if (direct && rememberIntent)
             {
                 MechrevoService.SaveGpuOcIntent(on);
+            }
+            if (direct)
+            {
+                MechrevoService.GpuOverclockEnabled = on;
             }
             return direct;
         }
@@ -1915,6 +1926,15 @@ internal sealed class BackendProbe : IDisposable
         {
             return false;
         }
+        if (XingyaoQuickSwitch.IsApplicable(_hw) && XingyaoQuickSwitch.SupportsKey(key))
+        {
+            if (XingyaoQuickSwitch.TryGet(key, out bool state, out _))
+            {
+                _hw.QuickSwitches[key] = state;
+                return state;
+            }
+            return _hw.QuickSwitches.TryGetValue(key, out bool previous) && previous;
+        }
         if (string.Equals(key, "touchpad", StringComparison.OrdinalIgnoreCase))
         {
             // 宝龙达：状态以硬件功能号 12 回读为准（Windows 的 PTP 状态不随厂商通道变化）。
@@ -1960,11 +1980,6 @@ internal sealed class BackendProbe : IDisposable
         if (system.HasValue)
         {
             return system.Value;
-        }
-        if (MROToolkit.Hardware.XingyaoQuickSwitch.IsApplicable(_hw)
-            && MROToolkit.Hardware.XingyaoQuickSwitch.TryGet(key, out bool xingyaoQuick, out _))
-        {
-            return xingyaoQuick;
         }
         if (string.Equals(key, "logolight", StringComparison.OrdinalIgnoreCase)
             && _hw.UsesBaolongda && _hw.TryReadLogoLightViaBackend(out bool logoOn))

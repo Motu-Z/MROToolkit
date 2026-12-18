@@ -8,12 +8,12 @@ using MROToolkit.Display;
 namespace MROToolkit.Diagnostics;
 
 /// <summary>
-/// 2026-10-09（诊断增强）：诊断包新增「显示配置」一节。
-/// 背景：极光X「多显示器刷新率」与极光Pro23「GCU 连不上」两件事定性时，包里**完全没有任何显示器信息**，
-/// 只能靠本机口述"外接屏是 300Hz"。本节把"系统侧看到几块屏、哪块是 eDP 内屏、各自分辨率/刷新率、
+/// （诊断增强）：诊断包新增「显示配置」一节。
+/// 背景：极光X「多显示器刷新率」与极光Pro23「GCU 连不上」两件事定性时，包里完全没有任何显示器信息，
+/// 只能靠当前设备口述"外接屏是 300Hz"。本节把"系统侧看到几块屏、哪块是 eDP 内屏、各自分辨率/刷新率、
 /// 活动路径输出技术、以及 GCU 上报的 HzList/CurrentHz"一次性落进包，
-/// 这样**一份包**就能看出「GCU 报的档位 vs 系统侧实测」的差异。
-/// ⚠️ 只加采集，不改任何判定/显示设置；任一子项读取失败都只写"该项读取失败"，绝不让诊断包导出失败。
+/// 这样一份包就能看出「GCU 报的档位 vs 系统侧实测」的差异。
+///  只加采集，不改任何判定/显示设置；任一子项读取失败都只写"该项读取失败"，绝不让诊断包导出失败。
 /// </summary>
 internal static class DiagnosticDisplayInfo
 {
@@ -30,7 +30,7 @@ internal static class DiagnosticDisplayInfo
 			AppendMonitorEdid(stringBuilder);
 			if (includeGcu)
 				AppendGcuRefresh(stringBuilder);
-			// （本机：亮度调节延迟 / 外部变化不同步）：诊断包补「屏幕亮度」一节
+			// （当前设备：亮度调节延迟 / 外部变化不同步）：诊断包补「屏幕亮度」一节
 			AppendBrightnessState(stringBuilder);
 		}
 		catch (Exception ex)
@@ -260,9 +260,9 @@ internal static class DiagnosticDisplayInfo
 					string text2 = DecodeUshortString(item2["UserFriendlyName"]);
 					string text3 = DecodeUshortString(item2["ManufacturerName"]);
 					string text4 = DecodeUshortString(item2["SerialNumberID"]);
-					// 2026-10-09（75:00）：显示器 EDID 序列号是**真机 ICC 文件名**（`<PnP>_<序列号>.icm`）里那一处漏打码的来源，
+					// （75:00）：显示器 EDID 序列号是真机 ICC 文件名（`<PnP>_<序列号>.icm`）里那一处漏打码的来源，
 					// 登记进共享敏感值表 ⇒ ① 打码时按它逐字兜底 ② 打码自检也会拿它去全文查零命中（两份判据同一份数据）。
-					// 2026-10-09（批次3 #3）：面板号（`BOE0B40` 这类）在 Register 内被挡掉 —— 它是面板信息，不是序列号。
+					// （批次3 #3）：面板号（`BOE0B40` 这类）在 Register 内被挡掉 —— 它是面板信息，不是序列号。
 					DiagnosticGcuEvidenceInfo.SensitiveValues.Register(text4, "序列号（显示器 EDID SerialNumberID）");
 					string text5 = Fmt(item2["ProductCodeID"]);
 					string text6 = Fmt(item2["YearOfManufacture"]);
@@ -277,7 +277,7 @@ internal static class DiagnosticDisplayInfo
 					{
 						num3++;
 					}
-					// 2026-10-09（批次3 #3）：`Serial` 这一格是**本机 EDID 标识**，与包内其它行同一判据走 Mask ——
+					// （批次3 #3）：`Serial` 这一格是当前设备 EDID 标识，与包内其它行同一判据走 Mask ——
 					// 面板号（BOE0B40 这类）按【面板信息】原样保留（不进敏感值表，见 PanelIdentifiers），
 					// 真序列号仍被盖成 <序列号已打码>（否则这一行会与文末「隐私打码自检」互相矛盾）。
 					sb.AppendLine($"  #{num} 友好名={(string.IsNullOrWhiteSpace(text2) ? "(空)" : text2)} 厂商={(string.IsNullOrWhiteSpace(text3) ? "(空)" : text3)} ProductCodeID={text5} Serial={((text4.Length > 0) ? DiagnosticGcuEvidenceInfo.Mask(text4) : "(空)")} 年份={text6} 周={text7}");
@@ -325,7 +325,7 @@ internal static class DiagnosticDisplayInfo
 				sb.AppendLine("  Program.hw 尚未创建（该项读取失败）。");
 				return;
 			}
-			// 2026-10-15（C-1 收尾）：本行的其余字段（HzList / CurrentHz / SupportsDisplayRefresh / DC_HZ）
+			// （C-1 收尾）：本行的其余字段（HzList / CurrentHz / SupportsDisplayRefresh / DC_HZ）
 			// 全部来自 GCU 上报，故「已连接」必须用 GCU 语义的 IsGcuConnected，而非 IsConnected
 			// （= UsesLegacyMifs || IsGcuConnected）；否则老机型接口机型上会显示「已连接=是」而 HzList 为空，
 			// 自相矛盾且误导诊断。
@@ -343,8 +343,8 @@ internal static class DiagnosticDisplayInfo
 		sb.AppendLine("屏幕亮度（只读 · WMI 优先 / dxva2 备选）：");
 		try
 		{
-			// ⚠️ 本节**只读**：ScreenBrightness.TryGet / MonitorBrightness.TryGet 都不写硬件；
-			//    ⛔ 不调用 ScreenBrightness.Set（诊断包绝不能改用户亮度）。
+			//  本节只读：ScreenBrightness.TryGet / MonitorBrightness.TryGet 都不写硬件；
+			//     不调用 ScreenBrightness.Set（诊断包绝不能改用户亮度）。
 			bool wmiOk = ScreenBrightness.TryGet(out int wmi);
 			bool wmiCached = ScreenGateProbe.WmiBrightnessReadable();
 			bool dxOk = MonitorBrightness.TryGet(out int dx, out string dxReason);

@@ -1,19 +1,18 @@
 ﻿# 只读探针：EC 里的 TGP / DB 字节 vs nvidia-smi 的 GPU 预算
 #
-# 目的（2026-10-17）：40 系 GCU 参考实现里，TGP/DB 的 EC 地址是
-#   0x743 (1859) ConfigurableTGP_DynamicBoost_CTRL_BYTE   控制字节
-#   0x744 (1860) ConfigurableTGP_VALUE                    基础 TGP
-#   0x745 (1861) DynamicBoost_TotalProcessingPowerTarget    DB 总处理功耗目标
-#   0x746 (1862) DynamicBoost_MaxinumTGP                    DB 最大 TGP
-# 但那四个常量只有声明、没有可见调用点 ⇒ "哪个字节 = 115W / 140W" 必须真机对照。
+# 目的（）：40 系 GCU 参考实现里，TGP/DB 的 EC 地址是
+# 0x743 (1859) ConfigurableTGP_DynamicBoost_CTRL_BYTE 控制字节
+# 0x744 (1860) ConfigurableTGP_VALUE 基础 TGP
+# 0x745 (1861) DynamicBoost_TotalProcessingPowerTarget DB 总处理功耗目标
+# 0x746 (1862) DynamicBoost_MaxinumTGP DB 最大 TGP
 #
-# ⛔ 本脚本**只读**：只调 GetSetULong 的"读"标志（0x10000000000 + 地址），绝不写入。
-# ⚠️ 必须**以管理员身份**运行（AcpiTest_MULong 需要管理员；LM 自身也是 requireAdministrator）。
+# 本脚本只读：只调 GetSetULong 的"读"标志（0x10000000000 + 地址），绝不写入。
+# 必须以管理员身份运行（AcpiTest_MULong 需要管理员；LM 自身也是 requireAdministrator）。
 #
 # 用法：
-#   1) 单次快照：      pwsh -File ec-tgp-probe.ps1
-#   2) 边切档边采样：  pwsh -File ec-tgp-probe.ps1 -Seconds 90
-#      ⇒ 启动后请把性能模式在【平衡 ↔ 狂暴】之间切换几次，脚本只打印"有变化"的行。
+# 1) 单次快照： pwsh -File ec-tgp-probe.ps1
+# 2) 边切档边采样： pwsh -File ec-tgp-probe.ps1 -Seconds 90
+# ⇒ 启动后请把性能模式在【平衡 ↔ 狂暴】之间切换几次，脚本只打印"有变化"的行。
 #
 # 结果怎么看：找出哪几个字节在切换后跟着 115 → 140 变，那就是该档的 TGP/DB 落点。
 
@@ -28,7 +27,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# ── 管理员检查 ────────────────────────────────────────────────
+# 管理员检查
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($id)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -42,7 +41,7 @@ if ($LogPath) {
     try { Start-Transcript -Path $LogPath -Force | Out-Null } catch { }
 }
 
-# ── nvidia-smi ───────────────────────────────────────────────
+# nvidia-smi
 function Get-GpuPower {
     $smi = 'C:\Windows\System32\nvidia-smi.exe'
     if (-not (Test-Path $smi)) { return $null }
@@ -57,10 +56,10 @@ function Get-GpuPower {
     }
 }
 
-# ── EC 只读（ACPI WMI GetSetULong）──────────────────────────────
-# ⚠️ AcpiTest_MULong 可能有多条实例（对应不同 Scope）⇒ 必须取**一条**，
-#    否则 Invoke-CimMethod -InputObject 会收到 Object[] 而报 ParameterBindingException。
-#    GCU 用的是 `ACPI\PNP0C14\1_1`（见参考实现 WMIEC.cs），这里优先选它。
+# EC 只读（ACPI WMI GetSetULong）
+# AcpiTest_MULong 可能有多条实例（对应不同 Scope）⇒ 必须取一条，
+# 否则 Invoke-CimMethod -InputObject 会收到 Object[] 而报 ParameterBindingException。
+# GCU 用的是 `ACPI\PNP0C14\1_1`（见参考实现 WMIEC.cs），这里优先选它。
 $cimAll = @(Get-CimInstance -Namespace 'root\WMI' -ClassName 'AcpiTest_MULong' -ErrorAction Stop)
 if ($cimAll.Count -eq 0) { Write-Host "❌ 没有 AcpiTest_MULong（本机不是同方 ACPI？）" -ForegroundColor Red; exit 6 }
 $cim = $cimAll | Where-Object { $_.InstanceName -like '*PNP0C14\1_1*' } | Select-Object -First 1
@@ -101,7 +100,7 @@ function Format-Snapshot($snap) {
     }
 }
 
-# ── 单次快照 ─────────────────────────────────────────────────
+# 单次快照
 if ($Seconds -le 0) {
     $snap = Take-Snapshot
     Format-Snapshot $snap
@@ -111,7 +110,7 @@ if ($Seconds -le 0) {
     exit 0
 }
 
-# ── 连续采样：只打印"有变化"的行 ─────────────────────────────────
+# 连续采样：只打印"有变化"的行
 Write-Host ""
 Write-Host "采样 $Seconds 秒，每 $IntervalSec 秒一次；**只打印有变化的行**。" -ForegroundColor Yellow
 Write-Host "👉 现在请切换性能模式（平衡 ↔ 狂暴）几次，并留意哪几个字节跟着 115/140 变。" -ForegroundColor Yellow

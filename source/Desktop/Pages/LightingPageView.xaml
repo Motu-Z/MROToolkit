@@ -13,13 +13,16 @@
                             <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="{x:Static loc:WpfStrings.LightingPageView_Text}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
-                                        <ToggleButton x:Name="LightingOffBatteryToggle" Content="{x:Static loc:WpfStrings.LightOffOnBatteryCheck_Content}" Style="{StaticResource SegmentButton}" HorizontalAlignment="Right" />
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel x:Name="LightingIdleControls" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Static loc:WpfStrings.LightingPageView_Text}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                                            <WrapPanel x:Name="LightingIdlePanel" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <ToggleButton x:Name="LightingOffBatteryToggle" Grid.Column="1" Content="{x:Static loc:WpfStrings.LightOffOnBatteryCheck_Content}" Style="{StaticResource SegmentButton}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
-                                    <StackPanel x:Name="LightingIdleControls">
-                                        <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_6}" Style="{StaticResource MutedText}" Margin="0,10,0,6" />
-                                        <WrapPanel x:Name="LightingIdlePanel" />
-                                    </StackPanel>
                                     <CheckBox x:Name="Ip3BacklightAlwaysSwitch" Content="{x:Static loc:WpfStrings.QuickBacklightAlways}"
                                               Style="{StaticResource SwitchBox}" Margin="0,10,0,6" HorizontalAlignment="Left"
                                               Visibility="Collapsed" />

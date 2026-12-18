@@ -10,7 +10,7 @@ namespace MROToolkit.Hardware
     /// <para>驱动由厂商提供：先按 SCM 方式创建/启动内核服务，再通过厂商 DLL 做端口读写；
     /// EC RAM 走 0x2E/0x2F 间接窗口（16 位索引），不使用 ACPI EC 的 0x66/0x62，
     /// 因此不会与系统的 acpiec.sys 争抢端口。</para>
-    /// <para>⚠️ 驱动文件必须存在（DLL + SYS）；缺文件/被内存完整性拦截/服务被禁用都会如实返回失败。</para>
+    /// <para> 驱动文件必须存在（DLL + SYS）；缺文件/被内存完整性拦截/服务被禁用都会如实返回失败。</para>
     /// </summary>
     internal static class BaolongdaVendorEc
     {
@@ -53,7 +53,7 @@ namespace MROToolkit.Hardware
             0xC83D
         };
 
-        /// <summary>额外允许只读的地址：EC 身份、解锁寄存器，以及电池/限充状态寄存器（只读，⛔ 不写）。</summary>
+        /// <summary>额外允许只读的地址：EC 身份、解锁寄存器，以及电池/限充状态寄存器（只读，不写）。</summary>
         private static readonly int[] AllowedReadOnlyAddresses =
         {
             EcChipIdAddress,
@@ -267,7 +267,7 @@ namespace MROToolkit.Hardware
 
         /// <summary>
         /// 只读确认 EC 身份（芯片 ID 0x2000 与 EC 版本 0xC411）。
-        /// <para>未就绪时先加载厂商驱动；⛔ 不写任何寄存器（解锁寄存器也不碰）。</para>
+        /// <para>未就绪时先加载厂商驱动；不写任何寄存器（解锁寄存器也不碰）。</para>
         /// </summary>
         internal static bool TryReadEcIdentity(out byte chipId, out byte version, out string detail)
         {

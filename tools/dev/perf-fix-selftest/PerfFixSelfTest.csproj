@@ -11,7 +11,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="HardwareStubs.cs" />
-    <!-- ⭐ 直接 Link 产品源码本体（⛔ 不是复制一份逻辑），与 tools\dev\kblight-selftest 同一做法。
+    <!--  直接 Link 产品源码本体（ 不是复制一份逻辑），与 tools\dev\kblight-selftest 同一做法。
          覆盖两件事：
          ① PL1 ≤ PL2 ≤ PL4 联动（纯函数 PowerLimitOrder）；
          ② 宝龙达（无 GCU）自定义档是否真的生成 ApplyGpuOverclock 步骤（PerfModeApplyPlanner）。 -->
@@ -27,11 +27,9 @@
     <Compile Include="..\..\..\source\Core\MROToolkit.Mode\PerfModeRoute.cs" Link="PerfModeRoute.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Mode\PerfModeSettings.cs" Link="PerfModeSettings.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Mode\FirmwareSlotPlan.cs" Link="FirmwareSlotPlan.cs" />
-    <!-- ⭐⭐ 2026-10-19（本机：「显卡超频设置了但频率没变化」）：D = "应用是否走硬件下发"的纯判据
-         （宝龙达自定义档非激活也要下发；非宝龙达保持旧判据）。纯函数、⛔ 不依赖硬件。 -->
+    <!-- 判断“应用是否走硬件下发”的纯函数判据：宝龙达自定义档非激活时也需要下发，其他后端保持原判据。 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Mode\PerfApplyGate.cs" Link="PerfApplyGate.cs" />
-    <!-- ⭐⭐ 2026-11-13（耀世本机：「键盘灯自己熄灭」）：HID 键盘设备打分是纯函数 ⇒ 直接 Link 断言，
-         保证 048D:7001（灯带）永远不会被当成键盘设备（0600? 同分时也不能靠枚举顺序）。 -->
+    <!-- HID 键盘设备打分为纯函数，直接链接产品源码断言，确保 048D:7001 灯带不会被识别为键盘设备。 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\HidKeyboardScoring.cs" Link="HidKeyboardScoring.cs" />
   </ItemGroup>
 </Project>

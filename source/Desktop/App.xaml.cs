@@ -217,15 +217,16 @@ public partial class App : Application
         {
             try
             {
-                if (!MROToolkit.Desktop.Services.WpfBackend.IsTongfangFamily) return;
+                if (!MROToolkit.Helpers.OfficialConsoleIsolation.CanDetect) return;
                 MROToolkit.Helpers.OfficialConsoleIsolation.DetectGcuServicesAtStartup();
-                bool ecMode = MROToolkit.Desktop.Services.WpfBackend.EcModeActive;
-                if (ecMode) MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
+                bool ecMode = MROToolkit.Helpers.OfficialConsoleIsolation.UsesLocalControl;
+                if (MROToolkit.Desktop.Services.WpfBackend.EcModeActive) MROToolkit.Desktop.Services.WpfBackend.EcMarkActive();
                 if (!MROToolkit.Helpers.OfficialConsoleIsolation.CanIsolate) return;
                 if (ecMode)
                 {
                     (bool ok, string detail) = MROToolkit.Helpers.OfficialConsoleIsolation.EnsureEcModeIsolation();
                     Logger.WriteLine("[official-console] 启动对齐(EC) ⇒ " + (ok ? "完成" : "未完全生效") + " · " + detail);
+                    MROToolkit.Desktop.Services.WpfBackend.RefreshOfficialIsolationGuard();
                 }
                 else
                 {
@@ -265,7 +266,7 @@ public partial class App : Application
             }
         }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 
-        // ⭐ task-24：`--ui-probe` 优先无界面处理（等价旧 Program.cs:340-343：必须在单实例互斥体之前，
+        // `--ui-probe` 优先无界面处理（等价旧 Program.cs:340-343：必须在单实例互斥体之前，
         //   预览/帮助不建主窗、不连硬件。list=退出 0；未知能力档/窗体=退出 2；正常启动不受影响）。
         if (MROToolkit.Desktop.Services.UiProbeRunnerService.TryHandleHeadless(e.Args, out int uiProbeExitCode))
         {
@@ -273,7 +274,7 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        // task-40：JIGUANG 机型已知 NVML 原生 AV（0xc0000005），在采样泵启动前先停用进程内 NVML。
+        // JIGUANG 机型已知 NVML 原生 AV（0xc0000005），在采样泵启动前先停用进程内 NVML。
         MROToolkit.Desktop.Services.NvmlSafetyPolicy.Apply();
 
         bool startupLaunch = false;
@@ -285,7 +286,7 @@ public partial class App : Application
                 break;
             }
         }
-        // ⭐ task-22：兼容旧 Program.Main 的无界面启动参数（charge / --register-autostart）。
+        // 兼容旧 Program.Main 的无界面启动参数（charge / --register-autostart）。
         //   必须在单实例互斥体之前处理：计划任务/提权注册不应被已有 UI 实例挡掉。
         if (MROToolkit.Desktop.Services.HeadlessStartupService.TryHandle(e.Args, out int headlessExitCode))
         {
@@ -344,13 +345,13 @@ public partial class App : Application
         catch
         {
         }
-        // ⭐ task-24：启动诊断日志（等价旧 Program.cs:920-954 顺序：UiQa/Force30Perf/LightCompat/KeyboardCtrl*/
+        // 启动诊断日志（等价旧 Program.cs:920-954 顺序：UiQa/Force30Perf/LightCompat/KeyboardCtrl*/
         //   MachineCodeProbe；全部只读，子项内部各自 try/catch，失败绝不影响启动）。
         //   单实例判定之后调用 ⇒ 第二个实例不会再重复打一遍（旧 Program 的同一时序语义）。
         try
         {
             MROToolkit.Desktop.Services.StartupDiagnosticsService.Run();
-            // ModelScope：基线 MigrateToModelScope 全库 0 调用（task-20 核对）⇒ 这里只补只读 marker 日志，不迁移。
+            // ModelScope：基线 MigrateToModelScope 全库 0 调用（ 核对）⇒ 这里只补只读 marker 日志，不迁移。
             MROToolkit.Desktop.Services.ModelScopeDiagnosticsService.LogStatus();
             // UiQa：初始化/缓存开关 + 启动状态行（默认 OFF 也打），只影响显隐（窗口钩子后续任务做）。
             _ = MROToolkit.Desktop.Services.UiQaShowAll.Enabled;
@@ -360,9 +361,9 @@ public partial class App : Application
         {
             Logger.WriteLine("[diag] 启动诊断接线失败（不影响启动）：" + ex.GetType().Name + " " + ex.Message);
         }
-        // ⭐ task-24：合法 `--ui-probe <profile>:<form>` 时应用合成能力位预览（旧 UiProbeRunner 语义；无参数时无操作）。
+        // 合法 `--ui-probe <profile>:<form>` 时应用合成能力位预览（旧 UiProbeRunner 语义；无参数时无操作）。
         MROToolkit.Desktop.Services.UiProbeRunnerService.TryApplyPreview(e.Args);
-        // ⭐ task-24：息屏生命周期（等价旧 Program.cs:979 / SettingsForm PBT_APMSUSPEND、APMRESUMEAUTOMATIC）：
+        // 息屏生命周期（等价旧 Program.cs:979 / SettingsForm PBT_APMSUSPEND、APMRESUMEAUTOMATIC）：
         //   启动后台清 usbmmidd 虚拟屏残留 + 挂电源事件；退出恢复在 OnExit（不阻塞启动）。
         MROToolkit.Desktop.Services.VirtualDisplayBlankService.InitializeStartupCleanup();
         MROToolkit.Desktop.Services.VirtualDisplayBlankService.AttachPowerEvents();
@@ -394,7 +395,7 @@ public partial class App : Application
         }
 
         ApplyFont();
-        // ⭐ task-22：与旧 Program 一致，后台核对/修复启动计划任务（失败只记日志，不阻塞 UI）✅
+        // 与旧 Program 一致，后台核对/修复启动计划任务（失败只记日志，不阻塞 UI）
         _ = System.Threading.Tasks.Task.Run(() => global::Startup.StartupCheck());
         base.OnStartup(e);
         // 系统 CapsLock / NumLock 变化时弹 LM OSD，并让快捷开关跟随真实状态。
@@ -425,11 +426,11 @@ public partial class App : Application
         }
         window.Show();
         if (!hiddenCreate) window.PositionCompactAtTaskbar();
-        // ⭐ task-23：后端连接后的 P0 启动恢复（限充核对/风扇启动清理/CPU 自动应用/无界曲线）
+        // 后端连接后的 P0 启动恢复（限充核对/风扇启动清理/CPU 自动应用/无界曲线）
         MROToolkit.Desktop.Services.StartupRecoveryService.Schedule();
         if (startupLaunch)
         {
-            // ⭐ task-23：旧 startMinimized 语义——启动任务仅驻留托盘，不显示主界面。
+            // 旧 startMinimized 语义——启动任务仅驻留托盘，不显示主界面。
             // 在 SystemIdle 执行，确保 OriginalStyleWindow 的 wide 页也已按 last_window_mode 打开后再隐藏。
             _ = Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -590,7 +591,7 @@ public partial class App : Application
         catch
         {
         }
-        // ⭐ task-24：退出恢复显示 + 解挂电源事件（等价旧 SettingsForm.DisposeRuntimeResources 的 RestoreImmediate；
+        // 退出恢复显示 + 解挂电源事件（等价旧 SettingsForm.DisposeRuntimeResources 的 RestoreImmediate；
         //   幂等：未息屏时内部直接返回，不改变用户可见行为）。
         try
         {

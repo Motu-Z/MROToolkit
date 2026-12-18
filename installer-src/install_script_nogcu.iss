@@ -4,21 +4,21 @@
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.0build2
+AppVerName=MROToolkit 0.1.1alpha5
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.0build2
+AppVersion=0.1.1alpha5
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
-OutputBaseFilename=MRT-0.1.0build2-setup
+OutputBaseFilename=MRT-0.1.1alpha5-setup
 OutputDir=..\dist\update
 UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
-VersionInfoVersion=0.1.0.2
-VersionInfoProductVersion=0.1.0.2
-VersionInfoProductTextVersion=0.1.0build2
-UninstallDisplayName=MROToolkit 0.1.0build2
+VersionInfoVersion=0.1.1.5
+VersionInfoProductVersion=0.1.1.5
+VersionInfoProductTextVersion=0.1.1alpha5
+UninstallDisplayName=MROToolkit 0.1.1alpha5
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -81,7 +81,7 @@ Source: "files\更新日志.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\用前必看.txt"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\usbmmidd_v2\*"; DestDir: "{app}\usbmmidd_v2"; Flags: ignoreversion recursesubdirs createallsubdirs 
 
-; 2026-10-08：删除原 [Dirs] 段的三条空目录条目（{app}\ru\ / {app}\sv\ / {app}\zh-Hant\）。
+; ：删除原 [Dirs] 段的三条空目录条目（{app}\ru\ / {app}\sv\ / {app}\zh-Hant\）。
 ; 原因同上（本包只带 zh-CN 资源，这三条只会产生空文件夹）。
 
 [InstallDelete]
@@ -89,7 +89,7 @@ Source: "files\usbmmidd_v2\*"; DestDir: "{app}\usbmmidd_v2"; Flags: ignoreversio
 Type: filesandordirs; Name: "{app}\zh-CN"
 
 [Run]
-; 2026-10-05：全新安装前清空用户数据（升级时不执行，见 Check）。卸载全删、升级保留。
+; ：全新安装前清空用户数据（升级时不执行，见 Check）。卸载全删、升级保留。
 Filename: "{app}\MROToolkit.exe"; Description: "{cm:LaunchApp}"; Flags: postinstall skipifsilent nowait
 
 [UninstallRun]
@@ -206,7 +206,7 @@ end;
 // 判定"是否已安装过 L-Mechrevo"：读卸载注册项（不依赖任何路径常量）。
 // 必须这样判：InitializeSetup 运行时安装目录还没确定，{app} 尚未初始化，
 // 展开它会抛 "An attempt was made to expand the "app" constant before it was initialized."
-// （2026-10-05 beta21.7 实测报错即由此而来）。AppId 复用上面的 LmAppIdKey。
+// （ beta21.7 实测报错即由此而来）。AppId 复用上面的 LmAppIdKey。
 function IsLmAlreadyInstalled(): Boolean;
 begin
   Result :=
@@ -233,7 +233,7 @@ begin
 end;
 
 function IsGcuServiceInstalled(): Boolean;
-// 2026-11-20：本机是否已装 GCU 服务（只读服务注册表键；⛔ 不启动、不探测进程）。
+// ：本机是否已装 GCU 服务（只读服务注册表键； 不启动、不探测进程）。
 begin
   // 两个服务名都要看：只装了 Bridge 的机器也算「已装 GCU」。
   Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\GCUService')
@@ -241,7 +241,7 @@ begin
 end;
 
 function IsBaolongdaBoard(): Boolean;
-// 2026-11-20：宝龙达模具（板号 MRID6 / MRID6-*）不用 GCU，也不走 EC 直控 —— 不提示、不改配置。
+// ：宝龙达模具（板号 MRID6 / MRID6-*）不用 GCU，也不走 EC 直控 —— 不提示、不改配置。
 var
   Board: String;
 begin
@@ -259,10 +259,10 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-// 2026-11-20（本机）：本包不含 GCU 服务 ⇒ 只如实告知 + 问一句「是否导入 GCU」。
-//   选「否」=> 不预写配置；主程序按「无 GCU 服务」自行默认 EC 直控。
-//   ⚠️ 已装 GCU 服务 / 宝龙达模具 / 同目录自带 GCU 包时，不问也不改配置。
-//   ⚠️ Result 一律保持 ''，两个选项都继续安装（⛔ 绝不中止）。
+// （本机）：本包不含 GCU 服务 ⇒ 只如实告知 + 问一句「是否导入 GCU」。
+// 选「否」=> 不预写配置；主程序按「无 GCU 服务」自行默认 EC 直控。
+// 已装 GCU 服务 / 宝龙达模具 / 同目录自带 GCU 包时，不问也不改配置。
+// Result 一律保持 ''，两个选项都继续安装（ 绝不中止）。
 var
   ResultCode: Integer;
 begin
@@ -288,7 +288,7 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
-  // 2026-10-05：旧版卸载项存在 = 覆盖升级 -> 保留用户数据；不存在 = 全新安装 -> 清残留使首次引导重现
+  // ：旧版卸载项存在 = 覆盖升级 -> 保留用户数据；不存在 = 全新安装 -> 清残留使首次引导重现
   // 不能用 ExpandConstant('{app}...')：此刻 {app} 还没初始化，会抛内部错误。
   GFreshInstall := not IsLmAlreadyInstalled();
   Result := True;
@@ -472,7 +472,7 @@ begin
   end;
 end;
 
-// ── UWACPIDriver（EC 通道）确保安装 ──────────────────────────────────────────
+// UWACPIDriver（EC 通道）确保安装
 // 装机目录里带着驱动三件，但系统里可能根本没有这个设备/驱动（重装系统、卸载旧控制台、
 // 控制台的卸载脚本会用 devcon 删掉 ACPI\INOU0000）。没驱动时 EC 读写全线失败，
 // 所以安装阶段先探一次设备，打不开就导入驱动包，再让 PnP 重新枚举一次把设备节点找回来。

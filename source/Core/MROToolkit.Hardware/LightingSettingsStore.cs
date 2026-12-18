@@ -12,25 +12,25 @@ internal static class LightingSettingsStore
 {
 	internal const string ConfigDirectoryOverrideVariable = "LMECHREVO_LIGHT_CFG_DIR";
 
-	// 2026-10-10（①「安装后灯被熄灭」）：用户"明确设置过灯光"的标记文件。
+	// （①「安装后灯被熄灭」）：用户"明确设置过灯光"的标记文件。
 	// 安装程序会删掉整个 %APPDATA%\MechrevoLite（含键盘/灯带/Logo 三个 .cfg），卸载期也默认删；
 	// 文件一旦缺失，旧逻辑就用「默认值 PowerOn=true」冒充用户意图 ⇒ 启动/唤醒时无条件重发一次灯光
 	// （键盘 SetPower + 灯带/Logo/Hinge/Sync 的 SetPower/SetEffectALL），单分区机上就表现成
-	// 「发了却不亮 / 被熄灭」。本标记用来把「配置缺失（=从未配置或被安装删掉）」与「用户明确选择」
-	// 区分开：**只有用户真的做过灯光操作时才写它**，不做时间戳推断、不做内容猜测。
-	// ⚠️ 文件名与三个 .cfg 同目录（同样支持 LMECHREVO_LIGHT_CFG_DIR 覆盖），便于安装/卸载一起带走。
+	// 「发了却不亮 / 被熄灭」。本标记用来把「配置缺失（=从未配置或被安装删掉）」与「显式选择」
+	// 区分开：只有用户真的做过灯光操作时才写它，不做时间戳推断、不做内容猜测。
+	//  文件名与三个 .cfg 同目录（同样支持 LMECHREVO_LIGHT_CFG_DIR 覆盖），便于安装/卸载一起带走。
 	private const string UserIntentMarkerFileName = "lighting.user-configured";
 
 	private static volatile bool _userLightingIntent;
 
 	/// <summary>
-	/// 2026-10-10（① 安装后灯被熄灭）：用户是否**明确设置过**灯光（情况 A / C 的前提）。
+	/// （① 安装后灯被熄灭）：用户是否明确设置过灯光（情况 A / C 的前提）。
 	/// <para>
-	/// 情况 B（返回 false）：配置从来不存在，或被安装程序删掉 ⇒ 调用方**必须什么都不下发**
-	/// —— 此时硬件上的灯光状态可能是官方控制台或 EC/固件设的，⛔ LM 不去覆盖才是对的。
+	/// 情况 B（返回 false）：配置从来不存在，或被安装程序删掉 ⇒ 调用方必须什么都不下发
+	/// —— 此时硬件上的灯光状态可能是官方控制台或 EC/固件设的，LM 不去覆盖才是对的。
 	/// </para>
 	/// <para>
-	/// 迁移：老版本没有这个标记文件，但三个通道 .cfg **只可能由用户操作写入**
+	/// 迁移：老版本没有这个标记文件，但三个通道 .cfg 只可能由用户操作写入
 	/// （<see cref="Save"/> 的全部调用点都是 UI 事件）⇒ 存在即视为用户配置过，一次性补写标记，
 	/// 保证既有用户仍是情况 A/C，行为不变。
 	/// </para>
@@ -63,8 +63,8 @@ internal static class LightingSettingsStore
 	}
 
 	/// <summary>
-	/// 2026-10-10（① 安装后灯被熄灭）：记录「用户明确做过灯光操作」。⛔ 只在用户真的点了/拖了灯光控件时调用，
-	/// ⛔ 不在配置加载、启动恢复、空闲/离电熄灭等自动路径里调用。
+	/// （① 安装后灯被熄灭）：记录「显式做过灯光操作」。只在用户真的点了/拖了灯光控件时调用，
+	///  不在配置加载、启动恢复、空闲/离电熄灭等自动路径里调用。
 	/// </summary>
 	internal static void MarkUserLightingIntent(string reason)
 	{
@@ -77,7 +77,7 @@ internal static class LightingSettingsStore
 			string markerPath = GetUserIntentMarkerPath();
 			Directory.CreateDirectory(Path.GetDirectoryName(markerPath));
 			File.WriteAllText(markerPath, "configured=1" + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-			// ⭐ 2026-11-19（本机：键盘名字在、灯效没了）：只有文件真的写成功才认这个意图。
+			//  （当前设备：键盘名字在、灯效没了）：只有文件真的写成功才认这个意图。
 			//   旧写法先把内存标记置真、再 try 写文件；写失败只剩一条普通日志 ⇒ 诊断显示"用户意图标记=有"、
 			//   磁盘上却一个文件都没有，开机重放于是按"用户配置过"去覆盖固件状态。
 			_userLightingIntent = true;
@@ -91,8 +91,8 @@ internal static class LightingSettingsStore
 	}
 
 	/// <summary>
-	/// 2026-11-19：磁盘上是否**真的**有用户灯光配置（标记文件或任一通道 .cfg）。
-	/// <para>⛔ 与 <see cref="HasUserLightingIntent"/> 的区别：本方法不看内存标记，只认磁盘证据 ——
+	/// 磁盘上是否真的有用户灯光配置（标记文件或任一通道 .cfg）。
+	/// <para> 与 <see cref="HasUserLightingIntent"/> 的区别：本方法不看内存标记，只认磁盘证据 ——
 	/// 开机重放与诊断必须用它，否则写入失败时会误判"用户配置过"。</para>
 	/// </summary>
 	internal static bool HasPersistedLightingIntent()
@@ -114,8 +114,8 @@ internal static class LightingSettingsStore
 
 	private static bool HasLegacySavedChannelConfig()
 	{
-		// 只查三个"仅由用户操作写入"的通道配置；⛔ 刻意不看 KeyboardRgb 的 rgb.cfg
-		// —— 它在进程退出时会被无条件 SaveConfig() 写出来（Dispose），不能代表用户意图。
+		// 只查三个"仅由用户操作写入"的通道配置；刻意不看 KeyboardRgb 的 rgb.cfg
+		// —— 它在进程退出时会被无条件 SaveConfig 写出来（Dispose），不能代表用户意图。
 		string directory = GetConfigDirectory();
 		return File.Exists(Path.Combine(directory, "keyboard.cfg"))
 			|| File.Exists(Path.Combine(directory, "lightbar.cfg"))
@@ -156,7 +156,7 @@ internal static class LightingSettingsStore
 		return settings;
 	}
 
-	/// <summary>诊断用：灯光设置快照（只读；⛔ 不下发任何硬件命令）。</summary>
+	/// <summary>诊断用：灯光设置快照（只读；不下发任何硬件命令）。</summary>
 	internal static string DescribeForDiagnostics()
 	{
 		(string Topic, string Label)[] channels = new (string, string)[5]
@@ -168,7 +168,7 @@ internal static class LightingSettingsStore
 			("HidLightbar_Sync/Ctrl", "同步")
 		};
 		StringBuilder sb = new StringBuilder();
-		// 2026-11-19：意图标记要看**磁盘** —— 旧版本"先置内存再写文件"，写失败会谎报"有"。
+		// 意图标记要看磁盘 —— 旧版本"先置内存再写文件"，写失败会谎报"有"。
 		bool intentFile = false;
 		try
 		{
@@ -207,13 +207,13 @@ internal static class LightingSettingsStore
 			Directory.CreateDirectory(Path.GetDirectoryName(path));
 			File.WriteAllText(text, Serialize(settings), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 			File.Move(text, path, overwrite: true);
-			// 2026-11-19（本机：灯带/Logo 完全没有记忆）：落盘成功必须留痕，否则下次诊断还是只能猜。
+			// （当前设备：灯带/Logo 完全没有记忆）：落盘成功必须留痕，否则下次诊断还是只能猜。
 			Logger.WriteLine("[light-cfg] 已保存 " + topic + " ⇒ " + path + "（效果=" + settings.Effect
 				+ " 亮度=" + settings.Light + (settings.BrightnessPct >= 0 ? "(" + settings.BrightnessPct + "%)" : "")
 				+ " 电源=" + (settings.PowerOn ? "on" : "off")
 				+ (settings.PowerExplicit ? " 显式" : " 默认") + "）");
-			// 2026-10-10（① 安装后灯被熄灭）：Save 的全部调用点都是用户的灯光操作
-			// （RgbForm / SettingsForm / LightForm 的点击、拖拽）⇒ 这里顺手记下"用户明确设置过"。
+			// （① 安装后灯被熄灭）：Save 的全部调用点都是用户的灯光操作
+			// （RgbForm / SettingsForm / LightForm 的点击、拖拽）⇒ 这里顺手记下"显式设置过"。
 			MarkUserLightingIntent("Save " + topic);
 		}
 		catch (Exception ex)
@@ -234,22 +234,22 @@ internal static class LightingSettingsStore
 		{
 			return;
 		}
-		// ⭐⭐⭐ 2026-10-18（本机：每次启动仍默认打开 Logo 灯）：⭐ **只有用户亲手点灯光开关**才走到这里
-		//   ⇒ 这是全仓唯一写 powerexplicit=1 的落点，记一行（默认日志级别可见，⛔ 自动路径不许调用本方法）✅
+		//  （当前设备：每次启动仍默认打开 Logo 灯）：只有用户亲手点灯光开关才走到这里
+		//   ⇒ 这是全仓唯一写 powerexplicit=1 的落点，记一行（默认日志级别可见，自动路径不许调用本方法）
 		string tag = (topic == MqttTopics.LogoLightCtrl) ? "[logo]" : "[light]";
 		Logger.WriteError(tag + $" PowerExplicit 置 1（触发={trigger} · topic={topic} · powerOn={(powerOn ? 1 : 0)}）");
 		MarkUserLightingIntent("SavePower " + topic);
 	}
 
-	/// <summary>⭐ 一次性迁移标记（config.json）：Logo 通道旧的 powerexplicit 只清一次。</summary>
+	/// <summary> 一次性迁移标记（config.json）：Logo 通道旧的 powerexplicit 只清一次。</summary>
 	internal const string LogoPowerExplicitMigratedKey = "logo_explicit_migrated";
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：每次启动仍默认打开 Logo 灯）：**一次性迁移** —— 清掉 Logo 通道历史上
-	/// 可能被"自动路径/早期版本"置上的 `powerexplicit=1`（⛔ 不碰 power 本身）。
-	/// <para>⭐ 清后行为：启动恢复按"旧配置未显式设置"处理 ⇒ **不自动点亮** ✅
-	/// （用户以后亲手点 Logo 开关会重新置 1，届时正常恢复）✅。</para>
-	/// <para>⚠️ 只清 Logo 通道；键盘/灯带等通道的用户显式意图一律保持原样 ✅。</para>
+	///  （当前设备：每次启动仍默认打开 Logo 灯）：一次性迁移 —— 清掉 Logo 通道历史上
+	/// 可能被"自动路径/早期版本"置上的 `powerexplicit=1`（ 不碰 power 本身）。
+	/// <para> 清后行为：启动恢复按"旧配置未显式设置"处理 ⇒ 不自动点亮
+	/// （用户以后亲手点 Logo 开关会重新置 1，届时正常恢复）。</para>
+	/// <para> 只清 Logo 通道；键盘/灯带等通道的用户显式意图一律保持原样。</para>
 	/// </summary>
 	internal static void MigrateLogoPowerExplicitOnce()
 	{
@@ -275,7 +275,7 @@ internal static class LightingSettingsStore
 				};
 				if (!WriteSettingsFile(MqttTopics.LogoLightCtrl, cleared))
 				{
-					// ⛔ 写回失败 ⇒ 不落标记，下次启动重试（⛔ 不谎报"迁移完成"）
+					//  写回失败 ⇒ 不落标记，下次启动重试（ 不谎报"迁移完成"）
 					Logger.WriteError("[logo] PowerExplicit 迁移：写回失败 ⇒ 本次不落标记，下次启动重试");
 					return;
 				}
@@ -291,7 +291,7 @@ internal static class LightingSettingsStore
 		}
 	}
 
-	/// <summary>⭐ 原子写配置文件（⛔ **不**记"用户灯光意图"标记 —— 迁移/内部路径专用）✅</summary>
+	/// <summary> 原子写配置文件（ 不记"用户灯光意图"标记 —— 迁移/内部路径专用）</summary>
 	private static bool WriteSettingsFile(string topic, LightChannelSettings settings)
 	{
 		string path = GetPath(topic);
@@ -375,7 +375,7 @@ internal static class LightingSettingsStore
 			}
 			case "powerexplicit":
 			{
-				// ⇒ 启动恢复**不点灯**（ 不再因为 power=1 就无条件点亮）
+				// ⇒ 启动恢复不点灯（ 不再因为 power=1 就无条件点亮）
 				explicitPower = int.TryParse(text2, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ef) && ef != 0;
 				break;
 			}
@@ -454,7 +454,7 @@ internal static class LightingSettingsStore
 			{
 				if (int.TryParse(text2, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pctResult))
 				{
-					// 0..100 原样；负数视为"没记录"，越界夹到 100（⛔ 不让坏值把整份配置读崩）。
+					// 0..100 原样；负数视为"没记录"，越界夹到 100（ 不让坏值把整份配置读崩）。
 					brightnessPct = pctResult < 0 ? -1 : Math.Clamp(pctResult, 0, 100);
 				}
 				break;
@@ -480,8 +480,8 @@ internal static class LightingSettingsStore
 		{
 			"effect=" + settings.Effect,
 			"light=" + settings.Light.ToString(CultureInfo.InvariantCulture),
-			// ⭐ 2026-11-19（本机）：HID 键盘亮度是连续的 0..100 ⇒ 精确值单独存一行；
-			//   `light=` 继续只表示档位（EC 回落 / 老版本 / OSD 全靠它，⛔ 不改语义）。
+			//  （当前设备）：HID 键盘亮度是连续的 0..100 ⇒ 精确值单独存一行；
+			//   `light=` 继续只表示档位（EC 回落 / 老版本 / OSD 全靠它，不改语义）。
 			"brightness_pct=" + settings.BrightnessPct.ToString(CultureInfo.InvariantCulture),
 			"speed=" + settings.Speed.ToString(CultureInfo.InvariantCulture),
 			"color=" + settings.ColorArgb.ToString(CultureInfo.InvariantCulture),

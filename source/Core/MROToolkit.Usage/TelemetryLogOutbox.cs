@@ -7,7 +7,6 @@ using System.Text.Json;
 
 namespace MROToolkit.Usage;
 
-// 2026-10-06 step8 (upstream 0.290.6 A-2，本地加固):
 // 待上传日志批次的磁盘 Outbox。
 //  - 原子落盘：先写 .tmp → Flush(flushToDisk:true) → File.Move
 //  - 容量上限默认 32 批（键 telemetry_outbox_max_batches，可配置 8~128），超限时按文件名序（= 时间序）删最旧

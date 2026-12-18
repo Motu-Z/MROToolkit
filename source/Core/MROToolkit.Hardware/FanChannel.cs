@@ -3,11 +3,11 @@ using System;
 namespace MROToolkit.Hardware
 {
     /// <summary>
-    /// 风扇域的**单一家族分派点**。
+    /// 风扇域的单一家族分派点。
     /// <para>原先"读转速 / 读占空比 / 开强冷"这三件事在服务层和界面层各自判断机型
     /// （宝龙达 / NUC·UMI / 无界 / 同方 EC 各一支），同一套语义写了两三遍，判据容易漂。
     /// 这里把分派收成一处：上层只说"读风扇""开强冷"，由本类决定走哪条通道。</para>
-    /// <para>⚠️ 本类只做分派，不复制任何实现：每个分支仍调用既有的通道实现。</para>
+    /// <para> 本类只做分派，不复制任何实现：每个分支仍调用既有的通道实现。</para>
     /// </summary>
     internal static class FanChannel
     {
@@ -84,8 +84,10 @@ namespace MROToolkit.Hardware
             {
                 if (hw.IsIp3Mold)
                     return hw.TryReadIp3FanSpeeds(out mainRpm, out secondaryRpm);
+                if (BackendRouter.CurrentIdentity.WujieLnlFamily)
+                    return hw.TryReadGcuEcFanSpeeds(out mainRpm, out secondaryRpm);
 
-                // 声明表给了本机转速字地址就按它读；读不到再走下面的机型分支（不改变既有通路）。
+                // 声明表给了当前设备转速字地址就按它读；读不到再走下面的机型分支（不改变既有通路）。
                 if (EcFanRpm.TryRead(out int declaredMain, out int declaredSecond))
                 {
                     mainRpm = declaredMain;

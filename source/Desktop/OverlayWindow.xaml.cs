@@ -276,7 +276,7 @@ public partial class OverlayWindow : Window
 
     private bool HasItem(int bit) => (_items & bit) != 0;
 
-    /// <summary>行是否显示：该行有任意一项被选中，且（GPU 行还要求）本机有 GPU 遥测。</summary>
+    /// <summary>行是否显示：该行有任意一项被选中，且（GPU 行还要求）当前设备有 GPU 遥测。</summary>
     private void ApplyRowVisibility()
     {
         GpuRow.Visibility = Vis((_items & ItemsGpuRow) != 0 && _gpuTelemetry);
@@ -388,7 +388,7 @@ public partial class OverlayWindow : Window
             PowerStatusSnapshot power = snapshot ?? PowerStatusService.Read();
             (int kind, bool hasSample, int watts, int biosRaw) =
                 MROToolkit.Desktop.Services.WpfBackend.DescribePowerInput(acOnline, power);
-            // task-38: 文案在 WPF 侧拼装，Core 只给类别与瓦数，不依赖它的语言。
+            // 文案在 WPF 侧拼装，Core 只给类别与瓦数，不依赖它的语言。
             if (hasSample)
             {
                 string text;
@@ -624,7 +624,7 @@ public partial class OverlayWindow : Window
         Hide();
     }
 
-    // ── 锁定 + 鼠标穿透 ──────────────────────────────────────────────
+    //  锁定 + 鼠标穿透
     private const int GwlExStyle = -20;
     private const int WsExTransparent = 0x00000020;
     private const int WsExLayered = 0x00080000;

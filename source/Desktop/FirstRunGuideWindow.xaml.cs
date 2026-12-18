@@ -14,11 +14,11 @@ using MROToolkit.Usage;
 namespace MROToolkit.Desktop;
 
 /// <summary>
-/// P0-4：首次使用引导的 WPF 版 —— 逐项等价迁移自 WinForms
+/// 首次使用引导的 WPF 版 —— 逐项等价迁移自 WinForms
 /// <c>MROToolkit.FirstRunGuideForm</c>（source/MechrevoLite/FirstRunGuideForm.cs）。
 ///
-/// <para>⭐ 迁移目标：解除 <see cref="OriginalFormHostWindow"/> 对旧 WinForms 窗口的托管依赖（审计 P0-4），
-/// 引导本身的**步骤 / 配置键 / 完成动作**必须与旧版逐项一致：</para>
+/// <para> 迁移目标：解除 <see cref="OriginalFormHostWindow"/> 对旧 WinForms 窗口的托管依赖（审计 ），
+/// 引导本身的步骤 / 配置键 / 完成动作必须与旧版逐项一致：</para>
 /// <list type="bullet">
 /// <item>完整引导（首次启动）：<c>onboarding_version &lt; 1</c> 时显示；
 /// 步骤 1/2/3（警告）/ 可选步骤 4（核显模式三选一）/ 可选步骤 5（匿名统计开关）；</item>
@@ -27,10 +27,10 @@ namespace MROToolkit.Desktop;
 /// <c>igpu_only_asked=1</c>、<c>IgpuOnlyAttempt.RememberAnswer/RememberUnknownAnswer</c>、
 /// <c>usage_telemetry</c>（仅当用户真的改了才写，走 <see cref="UsageTelemetry" />.SetEnabled）；</item>
 /// <item>关闭（含 X / Esc / 两个按钮）统一在 <see cref="Window.Closed" /> 里落盘；
-/// <see cref="Program" />.UiAuditMode 下**一律不写配置**；宝龙达/硬件未知时步骤 4 整步不建且**绝不落盘**。</item>
+/// <see cref="Program" />.UiAuditMode 下一律不写配置；宝龙达/硬件未知时步骤 4 整步不建且绝不落盘。</item>
 /// </list>
 ///
-/// <para>⚠️ 不变项（与旧版一致，改前改后行为不变）：</para>
+/// <para> 不变项（与旧版一致，原实现改后行为不变）：</para>
 /// <list type="number">
 /// <item>文本框内容全部来自 <see cref="Strings" />（同一套中英资源，不硬编码）；</item>
 /// <item>步骤 4 默认选中「不确定」（fail-safe：保持显示，交给硬件判据）；</item>
@@ -45,13 +45,13 @@ public partial class FirstRunGuideWindow : Window
     private const string ChoiceNo = "no";
     private const string ChoiceUnknown = "unknown";
 
-    /// <summary>2026-10-22（本机）：匿名统计说明步骤暂时隐藏；配置 ui_show_privacy_feedback=1 可恢复。</summary>
+    /// <summary>（当前设备）：匿名统计说明步骤暂时隐藏；配置 ui_show_privacy_feedback=1 可恢复。</summary>
     private static bool ShowTelemetryGuideStep => AppConfig.Get("ui_show_privacy_feedback", 0) == 1;
 
     private readonly bool _igpuOnlyStepOnly;
 
     /// <summary>
-    /// 完整引导里**跳过步骤 4**（「你的电脑有『集显模式』这一档吗?」）。
+    /// 完整引导里跳过步骤 4（「你的电脑有『集显模式』这一档吗?」）。
     /// 旧版注释（等价迁移）：宝龙达没有核显模式；硬件未知时也不问。三处联动缺一不可：
     /// ① 不建步骤 4 控件；② <see cref="PersistIgpuOnlyChoice" /> 直接 return（不写 igpu_only_ui/igpu_only_asked）；
     /// ③ 判据只对完整引导生效（单问模式在宝龙达/未知硬件下不会被调用）。
@@ -64,7 +64,7 @@ public partial class FirstRunGuideWindow : Window
     private ToggleButton? _igpuOnlyNoButton;
     private ToggleButton? _igpuOnlyUnknownButton;
 
-    // 2026-10-09（telemetryguide）：步骤 5 的勾选框。与设置页开关读写同一个 usage_telemetry 键，
+    // （telemetryguide）：步骤 5 的勾选框。与设置页开关读写同一个 usage_telemetry 键，
     // 初始值取自同一个读取点 UsageTelemetry.Enabled；只有"用户确实改过"才落盘（X/Esc/稍后都不写）。
     private CheckBox? _telemetryCheck;
     private bool _telemetryInitial;
@@ -146,7 +146,7 @@ public partial class FirstRunGuideWindow : Window
     }
 
     /// <summary>
-    /// ⚠️ 高 DPI / 小屏保护：本窗口的尺寸单位是 DIP（1/96 英寸）；1366×768@150% 时可用工作区只有约
+    ///  高 DPI / 小屏保护：本窗口的尺寸单位是 DIP（1/96 英寸）；1366×768@150% 时可用工作区只有约
     /// 512 DIP 高，若直接用 600 DIP 会超出屏幕、底部按钮看不见。这里按 <see cref="SystemParameters" />.WorkArea
     /// 先夹住（内容超出时由 <c>BodyScroll</c> 滚动兜底）；单问模式仍保持"高度贴合内容"。
     /// </summary>
@@ -261,7 +261,7 @@ public partial class FirstRunGuideWindow : Window
             Tag = choice
         };
         AutomationProperties.SetName(button, text);
-        // ⚠️ 用 Click 而不是 Checked：ToggleButton 点已选中项会先取消勾选，Click 里再由 SetIgpuOnlyChoice 统一定稿。
+        //  用 Click 而不是 Checked：ToggleButton 点已选中项会先取消勾选，Click 里再由 SetIgpuOnlyChoice 统一定稿。
         button.Click += (_, _) => SetIgpuOnlyChoice(choice);
         Grid.SetColumn(button, column);
         return button;
@@ -330,7 +330,7 @@ public partial class FirstRunGuideWindow : Window
 
     private void PersistIgpuOnlyChoice()
     {
-        // ⭐ 宝龙达/硬件未知：步骤 4 整步没建 ⇒ 这一问不存在 ⇒ **绝不落盘**
+        //  宝龙达/硬件未知：步骤 4 整步没建 ⇒ 这一问不存在 ⇒ 绝不落盘
         //   （写 igpu_only_asked=1 会让用户以后换到同方机器时永远不再被问 = 隐性数据损坏）。
         if (_skipIgpuOnlyStep)
         {

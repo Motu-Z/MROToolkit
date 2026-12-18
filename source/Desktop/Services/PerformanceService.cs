@@ -7,8 +7,8 @@ using MROToolkit.Desktop.Resources;
 namespace MROToolkit.Desktop.Services;
 
 /// <summary>
-/// ⭐ 性能模式 + 风扇强冷（两窗共享）✅
-/// <para>⭐ 解决的原问题：迷你窗原来要调宽屏窗口的 <c>WideSetMode</c>/<c>WideToggleQuickAsync("fanboost")</c>；
+///  性能模式 + 风扇强冷（两窗共享）
+/// <para> 解决的原问题：迷你窗原来要调宽屏窗口的 <c>WideSetMode</c>/<c>WideToggleQuickAsync("fanboost")</c>；
 /// 现在两窗都只依赖本接口。</para>
 /// </summary>
 internal interface IPerformanceService
@@ -31,16 +31,16 @@ internal interface IPerformanceService
     /// <summary>全部模式定义（内置 + 自定义；只读快照）。</summary>
     IReadOnlyList<PerfModeDefinition> Modes { get; }
 
-    /// <summary>本机是否有风扇强冷通道（宝龙达本机通道也计入）。</summary>
+    /// <summary>当前设备是否有风扇强冷通道（宝龙达当前设备通道也计入）。</summary>
     bool FanBoostSupported { get; }
 
     /// <summary>强冷当前是否开启。</summary>
     bool FanBoostOn { get; }
 
-    /// <summary>开/关强冷；宝龙达走本机通道（功能号 21/13 + 回读），其它走 <c>SwitchQuick</c>。</summary>
+    /// <summary>开/关强冷；宝龙达走当前设备通道（功能号 21/13 + 回读），其它走 <c>SwitchQuick</c>。</summary>
     Task<ServiceResult> SetFanBoostAsync(bool on);
 
-    /// <summary>翻转强冷（内部先读当前状态，⛔ 不猜）。</summary>
+    /// <summary>翻转强冷（内部先读当前状态，不猜）。</summary>
     Task<ServiceResult> ToggleFanBoostAsync();
 }
 
@@ -134,14 +134,14 @@ internal sealed class PerformanceService : IPerformanceService
     {
         get
         {
-            // 声明表说本机没有这条通道 ⇒ 直接不给（模具差异以表为准）。
+            // 声明表说当前设备没有这条通道 ⇒ 直接不给（模具差异以表为准）。
             if (MROToolkit.Hardware.DeclarationRuntime.FeatureBlocked("fanBoost", "ec", "gcu", "wmi-mailbox", "ip3-wmi"))
             {
                 return false;
             }
             BackendProbe? probe = _backend.Probe;
-            // ⚠️ 迁移点：BackendProbe.SupportsQuick("fanboost") 只认 GCU 能力位，宝龙达会判 false；
-            //   服务层补上 UsesBaolongda（与 WinForms 侧 2026-10-19 的修复同一判据）。
+            //  迁移点：BackendProbe.SupportsQuick("fanboost") 只认 GCU 能力位，宝龙达会判 false；
+            //   服务层补上 UsesBaolongda（与 WinForms 侧 的修复同一判据）。
             return _backend.IsBaolongda || probe?.SupportsQuick("fanboost") == true;
         }
     }

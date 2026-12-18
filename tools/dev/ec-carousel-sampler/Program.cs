@@ -5,7 +5,7 @@ using MROToolkit.Hardware;
 /// <summary>
 /// 轮播采样器：按固定间隔**只读** EC（0x78C / 0x767 / 0x769 / 0x76A / 0x76B），记录颜色变化的时间点，
 /// 用于量出「谁在驱动机器上的轮播」以及实际帧周期。
-/// <para>⛔ 全程只读，不写任何 EC 地址，不做端口 I/O。</para>
+/// <para> 全程只读，不写任何 EC 地址，不做端口 I/O。</para>
 /// <para>用法：--ms 20 --sec 30 （默认 20ms 采样、30 秒）。</para>
 /// </summary>
 internal static class Program

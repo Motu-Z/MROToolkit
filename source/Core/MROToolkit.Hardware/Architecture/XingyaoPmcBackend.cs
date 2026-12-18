@@ -44,7 +44,7 @@ internal sealed class XingyaoPmcBackend : IBackendModule
 		FeatureDeclaration refreshRate = new FeatureDeclaration(FeatureAvailability.Supported,
 			BackendChannel.Local, "Windows 显示通道", new[] { "win32:EnumDisplaySettings" });
 
-        // 显卡三项与性能档四项：能力位上报了就按上报判，没上报保持 Unknown（⛔ 不写 Unsupported）。
+        // 显卡三项与性能档四项：能力位上报了就按上报判，没上报保持 Unknown（ 不写 Unsupported）。
         FeatureDeclaration gpuMode4 = probe.GpuModeCapability
             ? new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.AcpiWmi, "能力位上报显卡模式", new[] { "registry:Capabilities.DgpuDirect" })
             : new FeatureDeclaration(FeatureAvailability.Unknown, BackendChannel.None, "能力位未上报显卡模式", new string[0]);

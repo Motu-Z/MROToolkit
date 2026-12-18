@@ -127,8 +127,8 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// ⭐ 外设电量：与旧版 <c>RefreshPeripheralsBattery</c> 同一时机（设置页可见后延迟 2.5s、后台读一次）。
-    /// <para>⛔ 不新增定时器/高频轮询；服务内部 60s 缓存，失败或没有设备时卡片保持隐藏。</para>
+    ///  外设电量：与旧版 <c>RefreshPeripheralsBattery</c> 同一时机（设置页可见后延迟 2.5s、后台读一次）。
+    /// <para> 不新增定时器/高频轮询；服务内部 60s 缓存，失败或没有设备时卡片保持隐藏。</para>
     /// </summary>
     private void SchedulePeripheralBatteryRefresh()
     {
@@ -158,7 +158,7 @@ public partial class SettingsWindow : Window
         }
         catch
         {
-            // 读取失败（无蓝牙/HID 权限、无设备等）：保持卡片隐藏，⛔ 不弹错
+            // 读取失败（无蓝牙/HID 权限、无设备等）：保持卡片隐藏，不弹错
             TryHidePeripheralCard();
         }
     }
@@ -1701,7 +1701,7 @@ public partial class SettingsWindow : Window
             }
             else
             {
-                // 记忆归硬件层（GCU/EC 各自下发成功即落盘）⇒ 界面只显示结果，⛔ 不写配置。
+                // 记忆归硬件层（GCU/EC 各自下发成功即落盘）⇒ 界面只显示结果，不写配置。
                 Status(requested ? WpfStrings.DisplayResponseOn : WpfStrings.DisplayResponseOff);
             }
         }

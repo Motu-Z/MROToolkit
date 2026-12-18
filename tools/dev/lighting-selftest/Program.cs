@@ -84,7 +84,7 @@ internal static class Program
         }
         File.WriteAllLines(keyboardCfg, legacyLines.Append("brightness_pct=87"));
 
-        // ⑩ 百分比 ⇄ 档位映射（复用 KeyboardRgb 既有映射，⛔ 不另立一套）
+        // ⑩ 百分比 ⇄ 档位映射（复用 KeyboardRgb 既有映射， 不另立一套）
         foreach ((int pct, int expect) in new[] { (0, 0), (12, 0), (13, 1), (25, 1), (50, 2), (87, 3), (100, 4) })
         {
             int level = KeyboardRgb.MapSoftwareBrightnessToHardwareLevel(pct);

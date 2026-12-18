@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.IO;
@@ -392,27 +392,30 @@ public static class IccHelper
 			{
 				return false;
 			}
-			bool applied = string.Equals(AppConfig.GetString("calib_custom_icc"), fileName, StringComparison.OrdinalIgnoreCase);
-			bool customMode = AppConfig.Get("calib_mode") == 999;
-			bool lastCustom = ListCustomIccFiles().Count <= 1;
-			if (applied || customMode)
-			{
-				// 删掉的正是当前自定义 ICC（或正处于自定义校色）：连 ICC 绑定一起清掉，
-				// 直接回到默认校色，不留 calib_mode=999 + calib_custom_on=1 的悬空状态。
-				ClearAllIcc();
-				AppConfig.Remove("calib_custom_icc");
-				AppConfig.Set("calib_enabled", 0);
-				AppConfig.Set("calib_mode", 0);
-			}
-			else if (lastCustom)
-			{
-				// 删的是最后一个未应用 ICC：清掉自定义选择，但不关闭当前原生校色。
-				AppConfig.Remove("calib_custom_icc");
-			}
-			// 删掉任意一个自定义配置后，自定义校色一律自动关闭。
-			AppConfig.Set("calib_custom_on", 0);
-			AppConfig.Flush();
-			File.Delete(path);
+            bool selected = string.Equals(AppConfig.GetString("calib_custom_icc"), fileName, StringComparison.OrdinalIgnoreCase);
+            bool active = selected && AppConfig.Get("calib_mode") == 999 && AppConfig.Is("calib_enabled");
+            string? replacement = ListCustomIccFiles().FirstOrDefault(file =>
+                !IsFactoryIcc(file) && !string.Equals(file, fileName, StringComparison.OrdinalIgnoreCase));
+            if (active && replacement != null && !ApplyIcc(Path.Combine(CustomIccDir, replacement)))
+                return false;
+            if (active && replacement == null)
+                ClearAllIcc();
+            File.Delete(path);
+            if (selected)
+            {
+                if (replacement != null)
+                    AppConfig.Set("calib_custom_icc", replacement);
+                else
+                {
+                    AppConfig.Remove("calib_custom_icc");
+                    if (AppConfig.Get("calib_mode") == 999)
+                    {
+                        AppConfig.Set("calib_mode", 1);
+                        AppConfig.Set("calib_enabled", 0);
+                    }
+                }
+                AppConfig.Flush();
+            }
 			Logger.WriteLine("自定义 ICC 已删除: " + fileName);
 			return true;
 		}

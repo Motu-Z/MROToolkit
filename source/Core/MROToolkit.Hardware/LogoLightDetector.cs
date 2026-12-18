@@ -19,7 +19,7 @@ internal enum LogoLightKind
 /// Logo 灯光形态判定，只在同方模具上做：非同方模具的灯光是固定声明，跳过这些判断。
 /// <para>判据顺序：① ITE 0xA2 能力字节里的 lettering 位；② 拿不到能力字节时按显卡代际参考
 /// （40 系及以前 = 字母形，50 系 = 图标形）；③ 都判不出来返回 <see cref="LogoLightKind.Unknown"/>，
-/// 由调用方回退到原有判据，保证探测失败时行为与改前一致。</para>
+/// 由调用方回退到原有判据，保证探测失败时行为与原实现一致。</para>
 /// </summary>
 internal static class LogoLightDetector
 {

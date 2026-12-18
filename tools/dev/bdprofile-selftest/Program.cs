@@ -1,11 +1,11 @@
-// 2026-10-17（平台声明式 · 第 1 步自检）：
-// ⭐ 验 `BaolongdaProfile` 的**事实值**与**纯函数**（身份委托 / 亮度上限 / 温度来源顺序）。
 //
-// ⭐ 为什么放在这里（本仓惯例）：`tools\dev\<name>-selftest\` 把**生产源文件 link 进来**编成 exe，
+//  验 `BaolongdaProfile` 的**事实值**与**纯函数**（身份委托 / 亮度上限 / 温度来源顺序）。
+//
+//  为什么放在这里（本仓惯例）：`tools\dev\<name>-selftest\` 把**生产源文件 link 进来**编成 exe，
 //    用断言跑自检（见 `fancurve-selftest` / `board-whitelist-probe`）。
-// ⚠️ 本自检**只验纯逻辑**：⛔ 不碰硬件、⛔ 不读注册表（BoardWhitelist.Matches 接受字符串入参）。
+//  本自检**只验纯逻辑**： 不碰硬件、 不读注册表（BoardWhitelist.Matches 接受字符串入参）。
 //
-// 跑法：dotnet run --project tools\dev\bdprofile-selftest  （退出码 0 = 全过）
+// 跑法：dotnet run --project tools\dev\bdprofile-selftest （退出码 0 = 全过）
 
 using System;
 using MROToolkit.Gpu;
@@ -22,7 +22,7 @@ internal static class Program
 
 		Console.WriteLine();
 		Console.WriteLine("-- 1. 风扇事实（百分比分母 / 手动上限 / 通道）--");
-		// 2026-10-18（本机新决定）：30 系基准 4900（本机实测 3500 压不住；原厂约 140%≈4900）
+		// 30 系基准 4900（本机实测 3500 压不住；原厂约 140%≈4900）
 		Eq("40 系百分比分母 = 6000 RPM（旧常量保留为 40 系别名）", 6000, BaolongdaProfile.FanPercentDenominatorRpm);
 		Eq("30 系百分比分母 = 4900 RPM（本机实测基准）", 4900,
 			BaolongdaProfile.FanPercentDenominatorRpmFor(DgpuGenerationKind.Gen30));
@@ -30,11 +30,11 @@ internal static class Program
 			BaolongdaProfile.FanPercentDenominatorRpmFor(DgpuGenerationKind.Gen40));
 		Eq("Unknown 代际按 40 系 = 6000 RPM", 6000,
 			BaolongdaProfile.FanPercentDenominatorRpmFor(DgpuGenerationKind.Unknown));
-		// 2026-10-18：上限按开源蛟龙 MAX_FAN_BYTE=68 放宽（提交 e23da98）⇒ 断言同步为 68
+		// 上限按开源蛟龙 MAX_FAN_BYTE=68 放宽（提交 e23da98）⇒ 断言同步为 68
 		Eq("手动转速协议上限 = 68（x100RPM · 参考 JiaolongControl MAX_FAN_BYTE）", 68, BaolongdaProfile.FanManualMaxUnits100Rpm);
 		Eq("FanType 0 = 大扇/GPU", 0, BaolongdaProfile.FanTypeLarge);
 		Eq("FanType 1 = 小扇/CPU", 1, BaolongdaProfile.FanTypeSmall);
-		// 2026-10-18：上限按 JiaolongControl MAX_FAN_BYTE 放宽到 68（e23da98）
+		// 上限按 JiaolongControl MAX_FAN_BYTE 放宽到 68（e23da98）
 		//  ⇒ 不再"等于"100% 分母，改为断言"上限 >= 分母"（允许超速档）
 		True("手动上限不低于 40 系 100% 分母（68×100=6800 >= 6000）",
 			BaolongdaProfile.FanManualMaxUnits100Rpm * 100 >= BaolongdaProfile.FanPercentDenominatorRpm);
@@ -56,8 +56,8 @@ internal static class Program
 			&& BaolongdaProfile.TccMinCelsius < BaolongdaProfile.TccMaxCelsius);
 
 		Console.WriteLine();
-		// ⭐⭐ 2026-10-19（本机实测纠正）：40 系键盘亮度**只有 0/1/2/3**（最大 3），
-		//   原"Gen40/50 = 4"会让 UI 拖到固件不支持的档位 ⇒ 「最大亮度不能用」❌
+		//  40 系键盘亮度**只有 0/1/2/3**（最大 3），
+		//   原"Gen40/50 = 4"会让 UI 拖到固件不支持的档位 ⇒ 「最大亮度不能用」
 		//   ⇒ 现在全系统一 3（若将来某机型实测有第 5 档，由运行时自校准覆盖本常量）
 		Console.WriteLine("-- 3. 键盘灯亮度上限（全系统一 3；40 系实测也只有 0~3）--");
 		Eq("Gen30 ⇒ 3", 3, BaolongdaProfile.BrightnessMax(DgpuGenerationKind.Gen30));
@@ -75,7 +75,7 @@ internal static class Program
 		True("两侧空白先裁掉", BaolongdaProfile.MatchesBoard("  MRID6  "));
 		True("MRID60 不命中（假想板号）", !BaolongdaProfile.MatchesBoard("MRID60"));
 		True("MRID6A 不命中（假想板号）", !BaolongdaProfile.MatchesBoard("MRID6A"));
-		True("GM5HG0A（同方开发机）不命中", !BaolongdaProfile.MatchesBoard("GM5HG0A"));
+		True("GM5HG0A（同方机型）不命中", !BaolongdaProfile.MatchesBoard("GM5HG0A"));
 		True("空串不命中（安全方向）", !BaolongdaProfile.MatchesBoard(""));
 		True("null 不命中（安全方向）", !BaolongdaProfile.MatchesBoard(null));
 

@@ -9,7 +9,7 @@ namespace MROToolkit.Hardware;
 /// </summary>
 internal static class EcFanRpm
 {
-	/// <summary>本机是否声明了转速字地址。</summary>
+	/// <summary>当前设备是否声明了转速字地址。</summary>
 	internal static bool InUse => !string.IsNullOrWhiteSpace(DeclarationRuntime.Param("fanRpm", "mainHigh"));
 
 	internal static int MainHigh => DeclarationRuntime.RegisterAddress("fanRpm", "mainHigh", 0x464);

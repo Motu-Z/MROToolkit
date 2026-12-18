@@ -15,7 +15,7 @@ internal static class EcChargeLimitBitPair
 	/// <summary>档位方案名（声明表 chargeLimit.params.scheme）；未声明为 null。</summary>
 	internal static string? Scheme => DeclarationRuntime.Param("chargeLimit", "scheme");
 
-	/// <summary>本机是否走位对式方案。</summary>
+	/// <summary>当前设备是否走位对式方案。</summary>
 	internal static bool InUse => string.Equals(Scheme, SchemeName, StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>档位字节（默认 0x7A6）。</summary>
@@ -62,7 +62,7 @@ internal static class EcChargeLimitBitPair
 	}
 
 	/// <summary>
-	/// 本机是否支持该功能：能力标志位置 1 为支持。
+	/// 当前设备是否支持该功能：能力标志位置 1 为支持。
 	/// <para>读不到该字节时按"无法判断、允许尝试"处理（与既有通道可用性判据一致）；读到且为 0 则判不支持。</para>
 	/// </summary>
 	internal static bool IsSupported()
@@ -109,7 +109,7 @@ internal static class EcChargeLimitBitPair
 	/// <summary>
 	/// 写档位：读-改-写单个字节，只动两位，其余位原样保留；写完回读确认两位已落盘。
 	/// <para><paramref name="appliedPercent"/> 返回实际生效的档位（不是请求值）。</para>
-	/// <para><paramref name="refusedByFirmware"/> 为真表示按能力标志判定本机不支持，主动拒绝写入。</para>
+	/// <para><paramref name="refusedByFirmware"/> 为真表示按能力标志判定当前设备不支持，主动拒绝写入。</para>
 	/// </summary>
 	internal static bool TrySet(int percent, out int appliedPercent, out bool refusedByFirmware)
 	{

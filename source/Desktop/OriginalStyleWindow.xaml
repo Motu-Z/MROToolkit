@@ -705,7 +705,10 @@
                                      BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
                         </StackPanel>
                         <TextBlock x:Name="ChargeLimitStatus" Text="{x:Static loc:WpfStrings.ChargeLimitStatus_Text}" Style="{StaticResource MutedText}" FontSize="10" TextWrapping="Wrap" />
-                        <CheckBox x:Name="ChargeSliderToggle" Content="{x:Static loc:WpfStrings.ChargeSliderToggle_Content}" Style="{StaticResource RowSwitch}" Click="ChargeSliderToggle_Click" />
+                        <WrapPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChargeSliderToggle" Content="{x:Static loc:WpfStrings.ChargeSliderToggle_Content}" Style="{StaticResource RowSwitch}" VerticalAlignment="Center" Click="ChargeSliderToggle_Click" />
+                            <ContentControl x:Name="ChargeGatePinHost" Margin="14,0,0,0" VerticalAlignment="Center" />
+                        </WrapPanel>
                         <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -714,7 +717,6 @@
                                 <Slider x:Name="BatteryLimitSlider" Minimum="40" Maximum="100" Value="100" Style="{StaticResource RoundSlider}" ValueChanged="BatteryLimitSlider_Changed" Visibility="Collapsed" />
                                 <TextBlock x:Name="BatteryLimitSliderText" Grid.Column="1" Text="100%" Style="{StaticResource StatText}" Margin="10,0,0,0" Visibility="Collapsed" />
                             </Grid>
-                        <ContentControl x:Name="ChargeGatePinHost" />
                         <Grid x:Name="XingyaoChargeRow" Margin="0,8,0,0" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -812,17 +814,22 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="70" />
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="104" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_5}" Style="{StaticResource RowLabel}" />
-                            <TextBlock x:Name="Ip3KeyboardBacklightStatus" Grid.Column="1" Grid.ColumnSpan="4"
+                            <TextBlock x:Name="Ip3KeyboardBacklightStatus" Grid.Column="1" Grid.ColumnSpan="3"
                                        Style="{StaticResource RowLabel}" Visibility="Collapsed" />
                             <CheckBox x:Name="KeyboardLightSwitch" Grid.Column="1" Style="{StaticResource HeaderSwitch}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" VerticalAlignment="Center" Click="KeyboardLightSwitch_Click" />
-                            <ComboBox x:Name="KeyboardCategoryCombo" Grid.Column="2" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" Visibility="Collapsed" SelectionChanged="KeyboardCategory_SelectionChanged" />
-                            <ComboBox x:Name="KeyboardEffectCombo" Grid.Column="3" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" SelectionChanged="KeyboardEffectCombo_SelectionChanged" />
-                            <Button x:Name="KeyboardLightEditButton" Grid.Column="4" Content="{x:Static loc:WpfStrings.LightSyncEditButton_Content}" Style="{StaticResource MiniButton}" Click="KeyboardLightEdit_Click" />
+                            <Grid Grid.Column="2" Margin="0,0,8,0" HorizontalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="KeyboardCategoryCombo" Width="96" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" Margin="0,0,8,0" Visibility="Collapsed" SelectionChanged="KeyboardCategory_SelectionChanged" />
+                                <ComboBox x:Name="KeyboardEffectCombo" Grid.Column="1" Style="{StaticResource RoundCombo}" FocusVisualStyle="{x:Null}" HorizontalAlignment="Stretch" SelectionChanged="KeyboardEffectCombo_SelectionChanged" />
+                            </Grid>
+                            <Button x:Name="KeyboardLightEditButton" Grid.Column="3" Content="{x:Static loc:WpfStrings.LightSyncEditButton_Content}" Style="{StaticResource MiniButton}" Click="KeyboardLightEdit_Click" />
                         </Grid>
                         <TextBlock x:Name="SoftwareEffectNote" Text="「固件」类别是键盘内置效果，关掉本程序后仍会亮" Margin="70,2,0,4" FontSize="12" Opacity="0.75" Visibility="Collapsed" />
                         <Grid x:Name="LightStripRow" Margin="0,4,0,0">

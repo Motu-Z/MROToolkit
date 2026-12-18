@@ -44,7 +44,7 @@ internal static class GcuPackageImport
 		{
 			return true;
 		}
-		// 明确不是 GCU 的机型不给导入入口：宝龙达（本机不装 GCU）/ 老接口（不经过 GCU）
+		// 明确不是 GCU 的机型不给导入入口：宝龙达（当前设备不装 GCU）/ 老接口（不经过 GCU）
 		if (hw.ActiveBackend == MechrevoBackendKind.Baolongda || hw.ActiveBackend == MechrevoBackendKind.LegacyMifs)
 		{
 			return false;
@@ -54,7 +54,7 @@ internal static class GcuPackageImport
 
 	/// <summary>选包 → 解出变体 payload → 调用安装脚本。</summary>
 	/// <param name="askConfirm">只在自动弹出（后端连不上 GCU）时为 true：先问一句要不要导入；
-	/// 用户自己点「导入 GCU 包」进来时为 false，不再重复问一遍。</param>
+	/// 通过「导入 GCU 包」进来时为 false，不再重复问一遍。</param>
 	private static int _busy;
 
 	internal static async Task OfferAsync(IWin32Window owner, bool askConfirm = true)
@@ -221,7 +221,7 @@ internal static class GcuPackageImport
 			string installVariant = ((stagedVariants.Length == 1) ? stagedVariants[0] : "Auto");
 			if (stagedVariants.Length == 1)
 			{
-				// 单变体：仍做一次“本机需要 vs 实际提供”的校验提示（不阻止，用户确认后按所选变体安装）
+				// 单变体：仍做一次“当前设备需要 vs 实际提供”的校验提示（不阻止，确认后按所选变体安装）
 				string expectedSingle = ExpectedVariant();
 				// 40 系优先 40；只有缺 40 时才允许用 50（不再弹“变体不匹配”）
 				if (expectedSingle == "40" && string.Equals(installVariant, "50", StringComparison.OrdinalIgnoreCase))
@@ -633,7 +633,7 @@ internal static class GcuPackageImport
 		}
 		// Install-Gcu.ps1 按变体表认归档布局：
 		//   30 -> 30\UniwillService
-		//   40   -> 40\AiStoneService   50 -> 50\AiStoneService   WJ -> WJXY\AiStoneService
+		//   40 -> 40\AiStoneService 50 -> 50\AiStoneService WJ -> WJXY\AiStoneService
 		(string innerRoot, string serviceLeaf) = variant switch
 		{
 			"30" => ("30", "UniwillService"),

@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <!-- ⭐ 直接 Link 产品源码（⛔ 不是复制一份逻辑），与 tools\dev\kblight-selftest 同一做法。 -->
+    <!--  直接 Link 产品源码（ 不是复制一份逻辑），与 tools\dev\kblight-selftest 同一做法。 -->
     <Compile Include="..\..\..\source\Core\MROToolkit.Hardware\IgpuOnlySaveModeDecision.cs" Link="IgpuOnlySaveModeDecision.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Gpu\DgpuApplication.cs" Link="DgpuApplication.cs" />
     <Compile Include="..\..\..\source\Core\MROToolkit.Gpu\DgpuApplicationSafety.cs" Link="DgpuApplicationSafety.cs" />

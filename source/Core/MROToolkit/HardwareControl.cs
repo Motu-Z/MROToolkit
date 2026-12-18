@@ -54,10 +54,10 @@ public static class HardwareControl
 		}
 	}
 
-	// ⭐⭐ 2026-10-16：⭐ "CPU 温度已切到 LHM" 只记一次（⭐ 免得 3 秒一行刷爆日志 ⚠️）
+	// "CPU 温度已切到 LHM" 只记一次（ 免得 3 秒一行刷爆日志 ）
 	private static int _lhmCpuTempLogged;
 
-	/// <summary>⭐ 2026-10-17：ACPI 热区兜底只记一次日志。</summary>
+	/// <summary>：ACPI 热区兜底只记一次日志。</summary>
 	private static int _acpiCpuTempLogged;
 
 	private static readonly ThermalZoneSampler ThermalZone = new();
@@ -66,43 +66,43 @@ public static class HardwareControl
 	internal static int ThermalZoneCelsius => Volatile.Read(ref _thermalZoneCelsius);
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（0.291.9.1 · 定性日志）：⭐ GPU 温度**三个来源都没给**是否已记过 ✅
-	/// （⭐ 0=没记过 · ⭐ 1=记过 ✅）。
-	/// <para>⚠️ 为什么要它：⭐ 本状态机每 3 秒跑一次 ⚠️ ⇒ ⭐ 若直接 <c>Logger.WriteError</c>
-	/// 就是每 3 秒刷一行 ❌；⭐ 而"⭐ 取不到 GPU 温度"⭐ 这件事**只在默认「仅错误」级别下
-	/// 用 <c>WriteError</c> 才保证可见** ⚠️（⭐ <c>WriteLine</c> 要看消息里有没有错误关键词
-	/// 才判级别 ⚠️）⇒ ⭐ 所以按**状态翻转只记一次** ✅。</para>
+	///  （0.291.9.1 · 定性日志）：GPU 温度三个来源都没给是否已记过
+	/// （ 0=没记过 · 1=记过 ）。
+	/// <para> 为什么要它：本状态机每 3 秒跑一次 ⇒ 若直接 <c>Logger.WriteError</c>
+	/// 就是每 3 秒刷一行；而" 取不到 GPU 温度" 这件事只在默认「仅错误」级别下
+	/// 用 <c>WriteError</c> 才保证可见 （ <c>WriteLine</c> 要看消息里有没有错误关键词
+	/// 才判级别 ）⇒ 所以按状态翻转只记一次。</para>
 	/// </summary>
 	private static int _gpuTempNoneLogged;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（修"GPU 温度闪「—」"· 方案 A）：⭐ **外部来源**（LHM / 加固过的 NVML ✅）
-	/// 最后一次给出**有效** GPU 温度的时刻（<see cref="Environment.TickCount64"/> ✅）。
-	/// <para>⚠️ 为什么需要它：⭐ <c>TryStep("lhm-read")</c> 那道闸门失败时
-	/// <c>RefreshLocalMonitoringCore</c> 会**直接 return** ⚠️ ⇒ <c>ApplySensorPriority</c> 根本不跑
-	/// ⇒ ⭐ 时间戳不刷新 ⇒ ⭐ 界面**闪成「—」** ❌（⭐ 明明几秒前还读到了值 ✅）。</para>
-	/// <para>⭐ 修法（⭐ 与旧版开源项目一致 ✅）：⭐ 闸门失败时**只碰托管状态**地续一下时间戳，
-	/// ⭐ **在上限之内**继续显示上一次的好值 ✅ ⇒ ⛔ 不闪「—」。</para>
-	/// <para>⚠️ <b>0 = 本次会话还没有过外部好值</b> ⇒ ⭐ **不续命** ✅
-	/// （⭐ 没有旧值可显示 ⇒ ⭐ 该显示「—」就显示「—」⇒ ⛔ 不伪造 ⚠️）。</para>
-	/// <para>⭐ <b>只由"厂商没给值、⭐ LHM/NVML 给了"那一条支路写</b> ✅
-	/// ⇒ ⭐ GCU 机型（⭐ 厂商值恒有效 ✅）**永不写它** ⇒ ⭐ <b>行为逐位不变</b> ✅。</para>
+	///  （修"GPU 温度闪「—」"· 方案 A）：外部来源（LHM / 加固过的 NVML ）
+	/// 最后一次给出有效 GPU 温度的时刻（<see cref="Environment.TickCount64"/> ）。
+	/// <para> 为什么需要它：<c>TryStep("lhm-read")</c> 那道闸门失败时
+	/// <c>RefreshLocalMonitoringCore</c> 会直接 return ⇒ <c>ApplySensorPriority</c> 根本不跑
+	/// ⇒ 时间戳不刷新 ⇒ 界面闪成「—」 （ 明明几秒前还读到了值 ）。</para>
+	/// <para> 修法（ 与旧版开源项目一致 ）：闸门失败时只碰托管状态地续一下时间戳，
+	///  在上限之内继续显示上一次的好值 ⇒ 不闪「—」。</para>
+	/// <para> <b>0 = 本次会话还没有过外部好值</b> ⇒ 不续命
+	/// （ 没有旧值可显示 ⇒ 该显示「—」就显示「—」⇒ 不伪造 ）。</para>
+	/// <para> <b>只由"厂商没给值、LHM/NVML 给了"那一条支路写</b>
+	/// ⇒ GCU 机型（ 厂商值恒有效 ）永不写它 ⇒ <b>行为逐位不变</b>。</para>
 	/// </summary>
 	private static long _gpuTempExternalGoodTick;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（同上）：⭐ **GPU 温度续命上限**（毫秒 ✅）。
-	/// <para>⚠️ 为什么必须有上限：⭐ 采样若**长期**失败（⭐ 例如 LHM 被禁用、⭐ GPU 进了低功耗态 ⚠️），
-	/// 无限期显示旧值就是**撒谎** ❌ ⇒ ⭐ 超过这个时长就**停止续命** ⇒ ⭐ 界面照旧显示「—」✅，
-	/// 并**默认级别可见地记一行**（⭐ 说明"⭐ 续命到期"⭐ ✅）。</para>
-	/// <para>⭐ 上限**会被新的好值重置** ✅（⭐ 见 <see cref="_gpuTempExternalGoodTick"/> 的写入点 ✅）。</para>
+	///  （同上）：GPU 温度续命上限（毫秒 ）。
+	/// <para> 为什么必须有上限：采样若长期失败（ 例如 LHM 被禁用、GPU 进了低功耗态 ），
+	/// 无限期显示旧值就是撒谎 ⇒ 超过这个时长就停止续命 ⇒ 界面照旧显示「—」，
+	/// 并默认级别可见地记一行（ 说明" 续命到期" ）。</para>
+	/// <para> 上限会被新的好值重置 （ 见 <see cref="_gpuTempExternalGoodTick"/> 的写入点 ）。</para>
 	/// </summary>
 	private const int GpuTempKeepAliveLimitMs = 30000;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（同上）：⭐ 续命**状态翻转位**（⭐ 0=未续命 · ⭐ 1=续命中 ✅）。
-	/// <para>⚠️ 为什么要它：⭐ 本状态机每 3 秒跑一次 ⚠️ ⇒ ⭐ 直接写日志就是刷屏 ❌；
-	/// ⭐ 而"⭐ 续命"⭐ 与"⭐ 续命到期"⭐ 这两件事**各自只该记一次** ✅ ⇒ ⭐ 按状态翻转记 ✅。</para>
+	///  （同上）：续命状态翻转位（ 0=未续命 · 1=续命中 ）。
+	/// <para> 为什么要它：本状态机每 3 秒跑一次 ⇒ 直接写日志就是刷屏；
+	///  而" 续命" 与" 续命到期" 这两件事各自只该记一次 ⇒ 按状态翻转记。</para>
 	/// </summary>
 	private static int _gpuTempKeepAliveState;
 
@@ -113,26 +113,26 @@ public static class HardwareControl
 	public static int cpuTemp;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（实测反馈「开机很久了，悬浮窗 CPU 温度还停在开机时的温度」）：
-	/// <see cref="cpuTemp"/> **最后一次被有效值真正写入**的时刻（<see cref="Environment.TickCount64"/>；0 = 本次会话还没写过）。
-	/// <para>⚠️ 为什么要单独记：⭐ 界面上「CPU 温度是否新鲜」原来只看 <c>hw.IsSensorInfoFresh(cpu: true)</c> ⚠️ ——
-	/// 而那个时间戳由**另一条路**维护（⭐ 宝龙达 3 s 定时器的功能号 22 / ⭐ GCU 推送 ✅），
-	/// 与 <see cref="cpuTemp"/> 这个**展示字段**是否真的被刷新过**不是同一件事** ⚠️
-	/// （⭐ 真机根因正是：LHM 闸门失败 ⇒ <c>ApplySensorPriority</c> 整段不跑 ⇒ 时间戳在走、值却停住 ❌）。
-	/// ⇒ ⭐ 悬浮窗判「过期」必须看**本字段** ✅（⭐ 超 <see cref="CpuTempFreshAge"/> ⇒ 显示「—」⛔ 不显示陈旧值）。</para>
+	///
+	/// <see cref="cpuTemp"/> 最后一次被有效值真正写入的时刻（<see cref="Environment.TickCount64"/>；0 = 本次会话还没写过）。
+	/// <para> 为什么要单独记：界面上「CPU 温度是否新鲜」原来只看 <c>hw.IsSensorInfoFresh(cpu: true)</c> ——
+	/// 而那个时间戳由另一条路维护（ 宝龙达 3 s 定时器的功能号 22 / GCU 推送 ），
+	/// 与 <see cref="cpuTemp"/> 这个展示字段是否真的被刷新过不是同一件事
+	/// （ 真机根因正是：LHM 闸门失败 ⇒ <c>ApplySensorPriority</c> 整段不跑 ⇒ 时间戳在走、值却停住 ）。
+	/// ⇒ 悬浮窗判「过期」必须看本字段 （ 超 <see cref="CpuTempFreshAge"/> ⇒ 显示「—」 不显示陈旧值）。</para>
 	/// </summary>
 	private static long _cpuTempUpdatedTick;
 
 	/// <summary>
-	/// ⭐ 2026-10-18：<see cref="cpuTemp"/> 的新鲜度上限（⭐ 悬浮窗用它判「过期」✅）。
-	/// <para>⚠️ 取值理由：⭐ 正常刷新频率 ≤ 2.5 s（⭐ 常驻泵 / ⭐ 悬浮窗 1 s / ⭐ 自定义页 2 s ✅），
-	/// 10 s 留足 4 倍余量给线程池抖动/系统忙，⛔ 又远短于"开机到现在"那种真正冻结 ✅。</para>
+	/// <see cref="cpuTemp"/> 的新鲜度上限（ 悬浮窗用它判「过期」）。
+	/// <para> 取值理由：正常刷新频率 ≤ 2.5 s（ 常驻泵 / 悬浮窗 1 s / 自定义页 2 s ），
+	/// 10 s 留足 4 倍余量给线程池抖动/系统忙，又远短于"开机到现在"那种真正冻结。</para>
 	/// </summary>
 	internal static readonly TimeSpan CpuTempFreshAge = TimeSpan.FromMilliseconds(10000.0);
 
 	/// <summary>
-	/// ⭐ 2026-10-18：<see cref="_cpuTempUpdatedTick"/> 的只读快照 —— **-1 = 本次会话从未写入过** ✅。
-	/// <para>⭐ 供悬浮窗打 <c>[float] cpu temp stale age=…s</c> 诊断日志 ✅。</para>
+	/// <see cref="_cpuTempUpdatedTick"/> 的只读快照 —— -1 = 本次会话从未写入过。
+	/// <para> 供悬浮窗打 <c>[float] cpu temp stale age=…s</c> 诊断日志。</para>
 	/// </summary>
 	internal static long CpuTempAgeMs
 	{
@@ -147,7 +147,7 @@ public static class HardwareControl
 		}
 	}
 
-	/// <summary>⭐ 2026-10-18：<see cref="cpuTemp"/> 是否在 <paramref name="maximumAge"/> 内被刷新过 ✅（⭐ 0 次写入 ⇒ 一律判「不新鲜」）。</summary>
+	/// <summary>：<see cref="cpuTemp"/> 是否在 <paramref name="maximumAge"/> 内被刷新过 （ 0 次写入 ⇒ 一律判「不新鲜」）。</summary>
 	internal static bool CpuTempIsFresh(TimeSpan maximumAge)
 	{
 		long tick = Interlocked.Read(in _cpuTempUpdatedTick);
@@ -159,27 +159,27 @@ public static class HardwareControl
 	}
 
 
-	/// <summary>⭐ 2026-10-18：CPU 温度「三个来源都没值」是否已按状态翻转记过一次 ✅（0=没记 · 1=记过）。</summary>
+	/// <summary>：CPU 温度「三个来源都没值」是否已按状态翻转记过一次 （0=没记 · 1=记过）。</summary>
 	private static int _cpuTempNoneLogged;
 
-	/// <summary>⭐ 2026-10-18：上一次记录过的 CPU 温度来源（"func22" / "LHM" / "ACPI" / "vendor"）—— 来源变化时立即记一行 ✅。</summary>
+	/// <summary>：上一次记录过的 CPU 温度来源（"func22" / "LHM" / "ACPI" / "vendor"）—— 来源变化时立即记一行。</summary>
 	private static string _cpuTempSourceLogged = "";
 
-	/// <summary>⭐ 2026-10-18（本机验证：调「节电」后温度必须下降）：⭐ 上一次**记过日志**的 CPU 温度值 —— 值一变就必打一行 ✅。</summary>
+	/// <summary> （当前设备验证：调「节电」后温度必须下降）：上一次记过日志的 CPU 温度值 —— 值一变就必打一行。</summary>
 	private static int _cpuTempLastLoggedValue = -1;
 
-	/// <summary>⭐ 2026-10-18：⭐ 上一次读到的厂商功能号 22 原始值（⭐ -1 = 没试/不适用 · ⭐ 0 = 可读但无效 · ⭐ &gt;0 = 有效 ✅；⭐ 诊断用）。</summary>
+	/// <summary>：上一次读到的厂商功能号 22 原始值（ -1 = 没试/不适用 · 0 = 可读但无效 · &gt;0 = 有效；诊断用）。</summary>
 	private static int _cpuTempLastFunc22Celsius = -1;
 	private static int _cpuTempVendorWatchValue = -1;
 	private static long _cpuTempVendorWatchSinceTick;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机实测：调「节电」后**真实温度降了、显示没变**）：⭐ **LHM 是否在刷新**的判定状态 ✅
-	/// <para>⚠️ 判据（⭐ 必须**先用日志证明**才能换源）：⭐ ① LHM 值连续 ≥ <see cref="CpuTempLhmWatchMinUnchangedMs" />
-	/// （3 分钟）完全不变；⭐ ② ⭐ 同一窗口内 **ACPI 热区变了 ≥ <see cref="CpuTempLhmWatchAcpiDeltaCelsius" />℃**
-	/// （= 环境/负载真的在变，而 ACPI 能反映 ⇒ ⭐ 这才有资格说"LHM 没刷新" ✅）。
-	/// ⇒ ⭐ 满足才改以 ACPI 热区为主源；⭐ LHM 值一变就自动恢复 ✅。</para>
-	/// <para>⛔ 绝不单凭"值不变"判异常 —— ⭐ 80℃ 恒定可能只是这台机的正常待机温度 ⚠️。</para>
+	///  （当前设备实测：调「节电」后真实温度降了、显示没变）：LHM 是否在刷新的判定状态
+	/// <para> 判据（ 必须先用日志证明才能换源）：① LHM 值连续 ≥ <see cref="CpuTempLhmWatchMinUnchangedMs" />
+	/// （3 分钟）完全不变；② 同一窗口内 ACPI 热区变了 ≥ <see cref="CpuTempLhmWatchAcpiDeltaCelsius" />℃
+	/// （= 环境/负载真的在变，而 ACPI 能反映 ⇒ 这才有资格说"LHM 没刷新" ）。
+	/// ⇒ 满足才改以 ACPI 热区为主源；LHM 值一变就自动恢复。</para>
+	/// <para> 绝不单凭"值不变"判异常 —— 80℃ 恒定可能只是这台机的正常待机温度。</para>
 	/// </summary>
 	private static int _cpuTempLhmWatchValue = -1;
 
@@ -189,27 +189,27 @@ public static class HardwareControl
 
 	private static int _cpuTempLhmSuspect;
 
-	/// <summary>⭐ 2026-10-18：⭐ 交叉校验用的上一帧 ACPI / LHM 值（⭐ 判断"ACPI 变了而 LHM 没变"✅）。</summary>
+	/// <summary>：交叉校验用的上一帧 ACPI / LHM 值（ 判断"ACPI 变了而 LHM 没变"）。</summary>
 	private static int _cpuTempCrossPrevAcpi = -1;
 
 	private static int _cpuTempCrossPrevLhm = -1;
 
-	/// <summary>⭐ 2026-10-18：⭐ `[cpu-temp] LHM 原始` 日志的去重键（⭐ 传感器集合/值/上次变化时刻不变 ⇒ 不重复打 ✅）。</summary>
+	/// <summary>：`[cpu-temp] LHM 原始` 日志的去重键（ 传感器集合/值/上次变化时刻不变 ⇒ 不重复打 ）。</summary>
 	private static string _cpuTempLhmRawKey = "";
 
-	/// <summary>⭐ 2026-10-18：⭐ LHM「未刷新」判定窗口（毫秒；⭐ 3 分钟 ✅）。</summary>
+	/// <summary>：LHM「未刷新」判定窗口（毫秒；3 分钟 ）。</summary>
 	internal const long CpuTempLhmWatchMinUnchangedMs = 180000L;
 
-	/// <summary>⭐ 2026-10-18：⭐ 同一窗口内 ACPI 至少变化这么多℃ 才允许判「LHM 未刷新」（⭐ 2℃ ✅）。</summary>
+	/// <summary>：同一窗口内 ACPI 至少变化这么多℃ 才允许判「LHM 未刷新」（ 2℃ ）。</summary>
 	internal const int CpuTempLhmWatchAcpiDeltaCelsius = 2;
 
-	/// <summary>⭐ 2026-10-18：⭐ 当前 CPU 温度来源标签（⭐ 诊断包「CPU 温度来源明细」用 ✅）。</summary>
+	/// <summary>：当前 CPU 温度来源标签（ 诊断包「CPU 温度来源明细」用 ）。</summary>
 	internal static string CpuTempSourceName => _cpuTempSourceLogged;
 
-	/// <summary>⭐ 2026-10-18：⭐ 当前是否已判定「LHM 未刷新 ⇒ 改以 ACPI 主源」（⭐ 诊断用 ✅）。</summary>
+	/// <summary>：当前是否已判定「LHM 未刷新 ⇒ 改以 ACPI 主源」（ 诊断用 ）。</summary>
 	internal static bool CpuTempLhmSuspect => Volatile.Read(ref _cpuTempLhmSuspect) == 1;
 
-	/// <summary>⭐ 2026-10-18：⭐ 上一次厂商功能号 22 原始值（⭐ -1=没试/不适用 · ⭐ 0=可读但无效 · ⭐ &gt;0=有效；⭐ 诊断用 ✅）。</summary>
+	/// <summary>：上一次厂商功能号 22 原始值（ -1=没试/不适用 · 0=可读但无效 · &gt;0=有效；诊断用 ）。</summary>
 	internal static int CpuTempLastFunc22Celsius => Volatile.Read(ref _cpuTempLastFunc22Celsius);
 
 	public static int? cpuUsage;
@@ -222,62 +222,62 @@ public static class HardwareControl
 
 	public static int? gpuUsage;
 
-	// ⭐⭐ 2026-10-18（本机：遥测里 CPU/GPU 后面的占用率显示不对）：⭐ **占用率的新鲜度/来源体系** ✅
-	//   ⚠️⚠️ 旧链路：`cpuUsage` / `gpuUsage` **只**由 `AttachMechrevoHw` 的 `DataChanged` 从
-	//   GCU/MQTT 字段（`hw.CpuUsage` / `hw.GpuUsage`）抄进来 ⚠️ ⇒ ⭐ 宝龙达（无 GCU）机型**根本没有来源**，
-	//   而悬浮窗又用 `GetValueOrDefault()` 把 `null` 画成 **0%** ❌ ⇒ ⭐ 本机看到"占用率 0 / 不对" ✅。
-	//   ⭐ 现在：⭐ 本地采样（CPU = 性能计数器/GetSystemTimes · GPU = NVML 核心利用率/LHM），
-	//   并把"值真正被写入"的时刻记下来 ⇒ ⭐ 界面只在**新鲜**时才显示，过期显示「—」（⛔ 不显示 0% 冒充）✅
-	/// <summary>⭐ CPU 占用率**真正被写入**的时刻（<see cref="Environment.TickCount64"/>；0 = 还没写过）✅。</summary>
+	//  （当前设备：遥测里 CPU/GPU 后面的占用率显示不对）：占用率的新鲜度/来源体系
+	//    旧链路：`cpuUsage` / `gpuUsage` 只由 `AttachMechrevoHw` 的 `DataChanged` 从
+	//   GCU/MQTT 字段（`hw.CpuUsage` / `hw.GpuUsage`）抄进来 ⇒ 宝龙达（无 GCU）机型根本没有来源，
+	//   而悬浮窗又用 `GetValueOrDefault` 把 `null` 画成 0% ⇒ 当前设备看到"占用率 0 / 不对"。
+	//    现在：本地采样（CPU = 性能计数器/GetSystemTimes · GPU = NVML 核心利用率/LHM），
+	//   并把"值真正被写入"的时刻记下来 ⇒ 界面只在新鲜时才显示，过期显示「—」（ 不显示 0% 冒充）
+	/// <summary> CPU 占用率真正被写入的时刻（<see cref="Environment.TickCount64"/>；0 = 还没写过）。</summary>
 	private static long _cpuUsageUpdatedTick;
 
-	/// <summary>⭐ GPU 占用率**真正被写入**的时刻（<see cref="Environment.TickCount64"/>；0 = 还没写过）✅。</summary>
+	/// <summary> GPU 占用率真正被写入的时刻（<see cref="Environment.TickCount64"/>；0 = 还没写过）。</summary>
 	private static long _gpuUsageUpdatedTick;
 
-	/// <summary>⭐ CPU 占用率来源（⭐ 如实标注：性能计数器 xxx / GetSystemTimes 差值 / GCU 推送 兜底 ✅）。</summary>
+	/// <summary> CPU 占用率来源（ 如实标注：性能计数器 xxx / GetSystemTimes 差值 / GCU 推送 兜底 ）。</summary>
 	private static string _cpuUsageSource = "";
 
-	/// <summary>⭐ GPU 占用率来源（⭐ 如实标注：NVML 核心利用率 / LHM 核心负载 / GCU 推送 兜底 ✅）。</summary>
+	/// <summary> GPU 占用率来源（ 如实标注：NVML 核心利用率 / LHM 核心负载 / GCU 推送 兜底 ）。</summary>
 	private static string _gpuUsageSource = "";
 
-	/// <summary>⭐ GPU 占用率对应的 engine/传感器名（⭐ 如 <c>graphics(core)</c> / <c>D3D 3D</c>）✅。</summary>
+	/// <summary> GPU 占用率对应的 engine/传感器名（ 如 <c>graphics(core)</c> / <c>D3D 3D</c>）。</summary>
 	private static string _gpuUsageEngine = "";
 
 	private static int _cpuUsageIntervalMs;
 
 	private static int _gpuUsageIntervalMs;
 
-	/// <summary>⭐ 占用率的新鲜度上限：⭐ 采样泵 2.5 s / 悬浮窗 1 s ⇒ 正常永远新鲜；10 s 留足余量 ✅。</summary>
+	/// <summary> 占用率的新鲜度上限：采样泵 2.5 s / 悬浮窗 1 s ⇒ 正常永远新鲜；10 s 留足余量。</summary>
 	internal static readonly TimeSpan UsageFreshAge = TimeSpan.FromMilliseconds(10000.0);
 
-	/// <summary>⭐ 当前 CPU 占用率来源（⭐ 诊断包「占用率来源明细」用 ✅）。</summary>
+	/// <summary> 当前 CPU 占用率来源（ 诊断包「占用率来源明细」用 ）。</summary>
 	internal static string CpuUsageSource => _cpuUsageSource;
 
-	/// <summary>⭐ 当前 GPU 占用率来源（⭐ 诊断用 ✅）。</summary>
+	/// <summary> 当前 GPU 占用率来源（ 诊断用 ）。</summary>
 	internal static string GpuUsageSource => _gpuUsageSource;
 
-	/// <summary>⭐ 当前 GPU 占用率的 engine/传感器名（⭐ 诊断用 ✅）。</summary>
+	/// <summary> 当前 GPU 占用率的 engine/传感器名（ 诊断用 ）。</summary>
 	internal static string GpuUsageEngine => _gpuUsageEngine;
 
-	/// <summary>⭐ CPU 占用率最近两次真实采样的间隔（毫秒；0 = 未知；⭐ 诊断用 ✅）。</summary>
+	/// <summary> CPU 占用率最近两次真实采样的间隔（毫秒；0 = 未知；诊断用 ）。</summary>
 	internal static int CpuUsageIntervalMs => _cpuUsageIntervalMs;
 
-	/// <summary>⭐ GPU 占用率最近两次真实采样的间隔（毫秒；0 = 未知；⭐ 诊断用 ✅）。</summary>
+	/// <summary> GPU 占用率最近两次真实采样的间隔（毫秒；0 = 未知；诊断用 ）。</summary>
 	internal static int GpuUsageIntervalMs => _gpuUsageIntervalMs;
 
-	/// <summary>⭐ CPU 占用率数据年龄（毫秒；-1 = 从未写入；⭐ 诊断用 ✅）。</summary>
+	/// <summary> CPU 占用率数据年龄（毫秒；-1 = 从未写入；诊断用 ）。</summary>
 	internal static long CpuUsageAgeMs => UsageAgeMs(Interlocked.Read(in _cpuUsageUpdatedTick));
 
-	/// <summary>⭐ GPU 占用率数据年龄（毫秒；-1 = 从未写入；⭐ 诊断用 ✅）。</summary>
+	/// <summary> GPU 占用率数据年龄（毫秒；-1 = 从未写入；诊断用 ）。</summary>
 	internal static long GpuUsageAgeMs => UsageAgeMs(Interlocked.Read(in _gpuUsageUpdatedTick));
 
-	/// <summary>⭐ CPU 占用率是否在 <paramref name="maximumAge"/> 内被刷新过 ✅（0 次写入 ⇒ 一律判「不新鲜」）。</summary>
+	/// <summary> CPU 占用率是否在 <paramref name="maximumAge"/> 内被刷新过 （0 次写入 ⇒ 一律判「不新鲜」）。</summary>
 	internal static bool CpuUsageIsFresh(TimeSpan maximumAge)
 	{
 		return UsageIsFresh(Interlocked.Read(in _cpuUsageUpdatedTick), maximumAge);
 	}
 
-	/// <summary>⭐ GPU 占用率是否在 <paramref name="maximumAge"/> 内被刷新过 ✅。</summary>
+	/// <summary> GPU 占用率是否在 <paramref name="maximumAge"/> 内被刷新过。</summary>
 	internal static bool GpuUsageIsFresh(TimeSpan maximumAge)
 	{
 		return UsageIsFresh(Interlocked.Read(in _gpuUsageUpdatedTick), maximumAge);
@@ -297,7 +297,7 @@ public static class HardwareControl
 		return Environment.TickCount64 - tick <= (long)maximumAge.TotalMilliseconds;
 	}
 
-	/// <summary>⭐ 2026-10-18：⭐ CPU 占用率当前是否在用 GetSystemTimes 兜底（⭐ 性能计数器不可用时为真；⭐ 诊断用 ✅）。</summary>
+	/// <summary>：CPU 占用率当前是否在用 GetSystemTimes 兜底（ 性能计数器不可用时为真；诊断用 ）。</summary>
 	internal static bool CpuUsageUsingSystemTimesFallback
 	{
 		get
@@ -471,15 +471,15 @@ public static class HardwareControl
 
 	private static CpuFrequencySampler? cpuFreqSampler;
 
-	/// <summary>⭐ 2026-10-18（本机：CPU 占用率显示不对）：⭐ CPU 占用率本地采样器（⭐ 性能计数器优先、GetSystemTimes 兜底 ✅）。</summary>
+	/// <summary> （当前设备：CPU 占用率显示不对）：CPU 占用率本地采样器（ 性能计数器优先、GetSystemTimes 兜底 ）。</summary>
 	private static CpuUsageSampler cpuUsageSampler;
 
-	// ================= 2026-10-09（NVML 原生崩溃修复）：本地功耗采样链健康状态机 =================
+	// ================= （NVML 原生崩溃修复）：本地功耗采样链健康状态机 =================
 	// 事故依据：.NET Runtime 事件 1026 + Application Error 1000 的堆栈为
-	//   LibreHardwareMonitor.Interop.NvidiaML.NvmlDeviceGetPowerUsage(NvmlDevice)   ← 出错模块 coreclr.dll，异常代码 0xc0000005
-	//   ← LibreHardwareMonitor.Hardware.Gpu.NvidiaGpu.Update() ← LhmMonitor.Update()
-	//   ← HardwareControl.RefreshLocalMonitoring() ← SampleLocalPower()
-	//   ← CustomModeForm.UpdatePowerWallVerdict() ← 构造函数里挂的 2s Timer（消息循环）
+	//   LibreHardwareMonitor.Interop.NvidiaML.NvmlDeviceGetPowerUsage(NvmlDevice) ← 出错模块 coreclr.dll，异常代码 0xc0000005
+	//   ← LibreHardwareMonitor.Hardware.Gpu.NvidiaGpu.Update ← LhmMonitor.Update
+	//   ← HardwareControl.RefreshLocalMonitoring ← SampleLocalPower
+	//   ← CustomModeForm.UpdatePowerWallVerdict ← 构造函数里挂的 2s Timer（消息循环）
 	// 即：崩在「自定义窗功耗墙判定 → 本地功耗采样 → LHM/NVML」这条链上，与 NVAPI/OC 无关。
 	// 本文件提供 (a) 异常防护 (b) 句柄自愈 (c) 降级不致命 (d) 生命周期 (e) 降频 的调用侧实现。
 
@@ -510,25 +510,25 @@ public static class HardwareControl
 
 	private static string _quarantineReason = "";
 
-	// ================= 2026-10-17（真机诊断包 0.291.9.9 定因）：「GPU 温度变 —」与「功耗读数不对」是同一个根因 =================
-	// 证据（本机诊断包 %TEMP%\_diag9 · 20:34~20:40）：
+	// ================= （真机诊断包 0.291.9.9 定因）：「GPU 温度变 —」与「功耗读数不对」是同一个根因 =================
+	// 证据（当前设备诊断包 %TEMP%\_diag9 · 20:34~20:40）：
 	//   20:36:25.934 最后一条「GPU 温度（非 GCU 来源）… 45℃」（NVML）
 	//   20:36:38.495 遥测行 GPU 温度第一次变成「—」
 	//   20:36:29 → 20:40:32 的每一帧遥测：CPU 功率恒 29 W、GPU 功率恒 10 W（4 分钟一位小数都没动），
 	//     而同一行的 CPU 温度（60→62）与风扇转速一直在变
-	// ⇒ 不是读数错了，是**本地采样链停了**：`RefreshLocalMonitoringCore` 以前只有两个驱动 ——
-	//   ① `CustomModeForm._powerWallTimer`（2 s · `Enabled = Visible` ⇒ **页面一关就停**）
+	// ⇒ 不是读数错了，是本地采样链停了：`RefreshLocalMonitoringCore` 以前只有两个驱动 ——
+	//   ① `CustomModeForm._powerWallTimer`（2 s · `Enabled = Visible` ⇒ 页面一关就停）
 	//   ② 悬浮窗 1 s Timer（默认不开）
-	//   主界面那个常驻 2 s 遥测定时器（`SettingsForm.RefreshSensors`）**只读不采**
+	//   主界面那个常驻 2 s 遥测定时器（`SettingsForm.RefreshSensors`）只读不采
 	// ⇒ ① `_gpuInfoReceivedAt` 不再刷新 ⇒ 6 s 后 `TelemetryTemp` 按新鲜度判据把它画成「—」；
-	//   ② `cpuPower`/`gpuPower` 是静态字段、**没有任何新鲜度闸门** ⇒ 冻结值被当实时值一直显示。
-	// 修法：① 加**与界面无关**的常驻采样泵（本组字段）；② 给功耗加**新鲜度闸门**（见 `LocalPowerIsFresh`）。
+	//   ② `cpuPower`/`gpuPower` 是静态字段、没有任何新鲜度闸门 ⇒ 冻结值被当实时值一直显示。
+	// 修法：① 加与界面无关的常驻采样泵（本组字段）；② 给功耗加新鲜度闸门（见 `LocalPowerIsFresh`）。
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-17：⭐ <b>本地监控是否处于「已启用」状态</b>（⭐ <see cref="EnableLocalMonitoring"/> 置真 ·
-	/// <see cref="DisableLocalMonitoring"/> 置假 ✅）。
-	/// <para>⚠️ 用途：⭐ 区分「LHM 正在后台重建（临时为 null）」与「监控已整体停用/进程正在退出」
-	/// —— 前者仍可由 NVML 补 GPU 温度，后者⛔ 一次原生调用都不许发 ✅。</para>
+	/// <b>本地监控是否处于「已启用」状态</b>（ <see cref="EnableLocalMonitoring"/> 置真 ·
+	/// <see cref="DisableLocalMonitoring"/> 置假 ）。
+	/// <para> 用途：区分「LHM 正在后台重建（临时为 null）」与「监控已整体停用/进程正在退出」
+	/// —— 前者仍可由 NVML 补 GPU 温度，后者 一次原生调用都不许发。</para>
 	/// </summary>
 	private static bool _localMonitoringEnabled;
 	private static bool _localTemperatureOnly;
@@ -537,52 +537,52 @@ public static class HardwareControl
 	private static int _localMonitoringRevision;
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-17：<b>与任何界面无关的常驻本地采样泵</b> ✅
-	/// （⭐ 每 <see cref="LocalSamplingPumpIntervalMs"/> 跑一次 <see cref="SampleLocalPowerCore"/> 的**核心部分** ✅）。
+	/// <b>与任何界面无关的常驻本地采样泵</b>
+	/// （ 每 <see cref="LocalSamplingPumpIntervalMs"/> 跑一次 <see cref="SampleLocalPowerCore"/> 的核心部分 ）。
 	///
-	/// <para>⚠️⚠️ <b>为什么必须有它</b>：⭐ 在它之前，采样链只由 ⭐ <c>CustomModeForm._powerWallTimer</c>
-	/// （<c>Enabled = Visible</c> ⚠️ ⇒ 页面一关就停）＋ ⭐ 悬浮窗 Timer（默认不开）驱动
-	/// ⇒ ⭐ 用户关掉自定义模式页后：⭐ GPU 温度 6 s 后变「—」❌、⭐ CPU/GPU 功耗**冻结**在关页那一刻 ❌
-	/// （⭐ 真机日志：20:36:29 起 CPU 恒 29 W / GPU 恒 10 W 长达 4 分钟 ⚠️）。</para>
+	/// <para> <b>为什么必须有它</b>：在它之前，采样链只由 <c>CustomModeForm._powerWallTimer</c>
+	/// （<c>Enabled = Visible</c> ⇒ 页面一关就停）＋ 悬浮窗 Timer（默认不开）驱动
+	/// ⇒ 用户关掉自定义模式页后：GPU 温度 6 s 后变「—」、CPU/GPU 功耗冻结在关页那一刻
+	/// （ 真机日志：20:36:29 起 CPU 恒 29 W / GPU 恒 10 W 长达 4 分钟 ）。</para>
 	///
-	/// <para>⭐ <b>为什么安全</b>：<list type="bullet">
-	/// <item>⭐ 只在 <see cref="EnableLocalMonitoring"/> 之后跑、<see cref="DisableLocalMonitoring"/> 立刻 <c>Dispose</c>
-	/// ⇒ ⭐ 退出/释放之后一次都不碰 LHM/NVML ✅；</item>
-	/// <item>⭐ 若最近 <see cref="LocalSamplingPumpIdleGuardMs"/> 内**已经有人采过**
-	/// （⭐ 自定义模式页 / ⭐ 悬浮窗 / ⭐ 手动入口 ✅）⇒ ⭐ 本轮**直接跳过** ⇒ ⛔ 不重复采样、⛔ 不与 UI 线程抢 <c>lhmLock</c> ✅；</item>
-	/// <item>⛔ 不跑「供电/电池」那几项（`includeAuxiliary:false`）—— 那些仍由主界面既有的 2 s 刷新负责 ✅；</item>
-	/// <item>⭐ 采样链自身已有 (a)(b)(c)(d) 四层防护 ⇒ ⭐ 回调里再兜一层 try/catch ✅。</item>
+	/// <para> <b>为什么安全</b>：<list type="bullet">
+	/// <item> 只在 <see cref="EnableLocalMonitoring"/> 之后跑、<see cref="DisableLocalMonitoring"/> 立刻 <c>Dispose</c>
+	/// ⇒ 退出/释放之后一次都不碰 LHM/NVML；</item>
+	/// <item> 若最近 <see cref="LocalSamplingPumpIdleGuardMs"/> 内已经有人采过
+	/// （ 自定义模式页 / 悬浮窗 / 手动入口 ）⇒ 本轮直接跳过 ⇒ 不重复采样、不与 UI 线程抢 <c>lhmLock</c>；</item>
+	/// <item> 不跑「供电/电池」那几项（`includeAuxiliary:false`）—— 那些仍由主界面既有的 2 s 刷新负责；</item>
+	/// <item> 采样链自身已有 (a)(b)(c)(d) 四层防护 ⇒ 回调里再兜一层 try/catch。</item>
 	/// </list></para>
 	/// </summary>
 	private static System.Threading.Timer _localSamplingPump;
 
-	/// <summary>⭐ 采样泵重入保护（⭐ 1 = 本轮回调在跑 ✅）。</summary>
+	/// <summary> 采样泵重入保护（ 1 = 本轮回调在跑 ）。</summary>
 	private static int _localSamplingPumpInFlight;
 
-	// 2026-10-22（JIGUANG 待机亮屏 0xc0000005）：泵回调卡在原生调用时 finally 永不执行 ⇒ 永久静默；
+	// （JIGUANG 待机亮屏 0xc0000005）：泵回调卡在原生调用时 finally 永不执行 ⇒ 永久静默；
 	// 记开始时刻，超过 15s 判卡死并强制放闸（旧线程可能仍阻塞，但至少泵能活过来并留证据）。
 	private static long _localSamplingPumpStartedTick;
 
-	// 2026-10-22（实机日志）：卡死一次后若继续重试，会不断产生新的 NVML 阻塞线程，最终仍 0xc0000005；
+	// （实机日志）：卡死一次后若继续重试，会不断产生新的 NVML 阻塞线程，最终仍 0xc0000005；
 	// 因此首次判定卡死就隔离 NVML 并停用采样泵（CPU 温度仍有 SettingsForm 的传感器定时器）。
 	private static int _localSamplingPumpQuarantined;
 
-	/// <summary>⭐ 最近一次**任何调用方**开始采样的时刻（<see cref="Environment.TickCount64"/>；0 = 还没采过）—— 采样泵据此让位。</summary>
+	/// <summary> 最近一次任何调用方开始采样的时刻（<see cref="Environment.TickCount64"/>；0 = 还没采过）—— 采样泵据此让位。</summary>
 	private static long _lastLocalSampleTick;
 
 	/// <summary>
-	/// ⭐ 功耗字段（<see cref="cpuPower"/> / <see cref="gpuPower"/>）**真正被写入**的时刻
+	///  功耗字段（<see cref="cpuPower"/> / <see cref="gpuPower"/>）真正被写入的时刻
 	/// （<see cref="Environment.TickCount64"/>；0 = 还没写过）。
-	/// <para>⚠️ 与 <see cref="_lastLocalSampleTick"/> 分开记：⭐ 那个是「有人来采过」（可能中途早退），
-	/// ⭐ 这个是「值真的被刷新过」⇒ ⭐ 界面的功耗新鲜度判据只能用后者 ✅。</para>
+	/// <para> 与 <see cref="_lastLocalSampleTick"/> 分开记：那个是「有人来采过」（可能中途早退），
+	///  这个是「值真的被刷新过」⇒ 界面的功耗新鲜度判据只能用后者。</para>
 	/// </summary>
 	private static long _lastPowerRefreshTick;
 
 
 
 	/// <summary>
-	/// ⭐ 采样泵周期（ms）。⚠️ 必须**明显短于** <see cref="MechrevoHw.FanInfoMaximumAge"/>（6 s），
-	/// 否则 GPU 温度会在两帧之间被新鲜度判据判成「—」❌。
+	///  采样泵周期（ms）。必须明显短于 <see cref="MechrevoHw.FanInfoMaximumAge"/>（6 s），
+	/// 否则 GPU 温度会在两帧之间被新鲜度判据判成「—」。
 	/// </summary>
 	private const int LocalSamplingPumpIntervalMs = 2500;
 
@@ -620,13 +620,13 @@ public static class HardwareControl
 			+ (clamped == milliseconds ? "" : "（请求 " + milliseconds + " ms，已按 " + LocalSampleIntervalMinMs + "-" + LocalSampleIntervalMaxMs + " ms 夹取）"));
 	}
 
-	/// <summary>⭐ 最近这段时间内已经有人采过 ⇒ 采样泵让位（ms）。</summary>
+	/// <summary> 最近这段时间内已经有人采过 ⇒ 采样泵让位（ms）。</summary>
 	private const int LocalSamplingPumpIdleGuardMs = 2000;
 
 	/// <summary>
-	/// ⭐ 主界面功耗读数的<b>新鲜度上限</b>：超过就不显示（⛔ 不把冻结值当实时值）。
-	/// <para>⭐ 取值理由：⭐ 采样泵 2.5 s 一次 ⇒ 正常情况年龄 ≤ 2.5 s；⭐ 留 4 倍余量给线程池抖动/系统忙，
-	/// 仍然**远小于**真机上那种「冻结 4 分钟」的时长 ✅。⭐ 纯显示判据：⛔ 不改任何 W 的换算 ✅。</para>
+	///  主界面功耗读数的<b>新鲜度上限</b>：超过就不显示（ 不把冻结值当实时值）。
+	/// <para> 取值理由：采样泵 2.5 s 一次 ⇒ 正常情况年龄 ≤ 2.5 s；留 4 倍余量给线程池抖动/系统忙，
+	/// 仍然远小于真机上那种「冻结 4 分钟」的时长。纯显示判据：不改任何 W 的换算。</para>
 	/// </summary>
 	internal static readonly TimeSpan LocalPowerFreshAge = TimeSpan.FromMilliseconds(10000.0);
 
@@ -761,7 +761,7 @@ public static class HardwareControl
 			{
 				cpuFreqSampler = new CpuFrequencySampler();
 			}
-			// ⭐ 2026-10-18（本机：CPU 占用率显示不对）：⭐ 起动本地 CPU 占用率采样器（⭐ 与 GCU 无关 ✅）
+			//  （当前设备：CPU 占用率显示不对）：起动本地 CPU 占用率采样器（ 与 GCU 无关 ）
 			if (display && cpuUsageSampler == null)
 			{
 				cpuUsageSampler = new CpuUsageSampler();
@@ -773,8 +773,8 @@ public static class HardwareControl
 			_rebuildAttempts = 0;
 			_nextRebuildAtTicks = 0L;
 			Interlocked.Exchange(ref _samplingFailures, 0);
-			// ⭐⭐ 2026-10-17：⭐ 起动**常驻采样泵**（⭐ 见 `_localSamplingPump` 的注释 ——
-			//   它就是「关掉自定义模式页后 GPU 温度变 —、功耗冻结」的根因修复 ✅）。
+			// 起动常驻采样泵（ 见 `_localSamplingPump` 的注释 ——
+			//   它就是「关掉自定义模式页后 GPU 温度变 —、功耗冻结」的根因修复 ）。
 			_localMonitoringEnabled = true;
 			StartLocalSamplingPumpLocked();
 		}
@@ -784,14 +784,14 @@ public static class HardwareControl
 	{
 		lock (lhmLock)
 		{
-			// ⭐⭐ 2026-10-17：⭐ 先停采样泵 ⇒ 之后一次都不会再碰 LHM/NVML ✅
-			//   （⭐ 与下面 `lhm = null` 同效：即便有残留回调，也会在 `lhm == null` 早退 ✅）
+			// 先停采样泵 ⇒ 之后一次都不会再碰 LHM/NVML
+			//   （ 与下面 `lhm = null` 同效：即便有残留回调，也会在 `lhm == null` 早退 ）
 			_localMonitoringEnabled = false;
 			_localMonitoringRevision++;
 			StopLocalSamplingPumpLocked();
 			ThermalZone.Dispose();
 			Volatile.Write(ref _thermalZoneCelsius, 0);
-			// (d) 生命周期：先断开引用再 Dispose；LhmMonitor.Dispose() 内部置 _disposed，
+			// (d) 生命周期：先断开引用再 Dispose；LhmMonitor.Dispose 内部置 _disposed，
 			// 之后即便还有残留的定时器 tick 落到 RefreshLocalMonitoring，也只会看到 lhm == null 直接早退，
 			// 绝不会在监控对象已释放后继续采样。
 			LhmMonitor? lhmMonitor = lhm;
@@ -801,7 +801,7 @@ public static class HardwareControl
 			cpuPowerSampler = null;
 			cpuFreqSampler?.Dispose();
 			cpuFreqSampler = null;
-			// ⭐ 2026-10-18（本机：CPU 占用率显示不对）：⭐ 停采样器（⭐ 不留后台性能计数器 ✅）
+			//  （当前设备：CPU 占用率显示不对）：停采样器（ 不留后台性能计数器 ）
 			cpuUsageSampler?.Dispose();
 			cpuUsageSampler = null;
 			_integratedGpuUsageSampler = null;
@@ -812,8 +812,8 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-17：⭐ 起动常驻采样泵（⭐ 调用方必须已持有 <c>lhmLock</c> 并已把 <see cref="_localMonitoringEnabled"/> 置真 ✅）。
-	/// <para>⚠️ 幂等：⭐ 已经在跑就什么都不做 ✅；⭐ UI 审计模式不启动（⭐ 与 `SettingsForm._sensorTimer` 同判据 ⚠️）。</para>
+	/// 起动常驻采样泵（ 调用方必须已持有 <c>lhmLock</c> 并已把 <see cref="_localMonitoringEnabled"/> 置真 ）。
+	/// <para> 幂等：已经在跑就什么都不做；UI 审计模式不启动（ 与 `SettingsForm._sensorTimer` 同判据 ）。</para>
 	/// </summary>
 	private static void StartLocalSamplingPumpLocked()
 	{
@@ -830,7 +830,7 @@ public static class HardwareControl
 		Logger.WriteLine($"[pump] 本地采样已启动 · 间隔={interval}ms · 仅 CPU 温度={_localTemperatureOnly}");
 	}
 
-	/// <summary>2026-10-22（JIGUANG 待机亮屏 0xc0000005）：显示器关闭 ⇒ 只停泵、不 Dispose LHM/NVML（保留温度源）。</summary>
+	/// <summary>（JIGUANG 待机亮屏 0xc0000005）：显示器关闭 ⇒ 只停泵、不 Dispose LHM/NVML（保留温度源）。</summary>
 	internal static void SuspendLocalSamplingForDisplayOff()
 	{
 		lock (lhmLock)
@@ -842,7 +842,7 @@ public static class HardwareControl
 		Logger.WriteLine("[pump] 显示器关闭 ⇒ 暂停本地采样泵（避免 GPU 进 D3/驱动重置期原生调用）");
 	}
 
-	/// <summary>2026-10-22：显示器打开 ⇒ 延迟 15s 再重建采样泵（给 GPU/驱动重初始化留窗口）。</summary>
+	/// <summary>：显示器打开 ⇒ 延迟 15s 再重建采样泵（给 GPU/驱动重初始化留窗口）。</summary>
 	internal static void ResumeLocalSamplingAfterDisplayOn()
 	{
 		if (Volatile.Read(in _localSamplingPumpQuarantined) != 0)
@@ -875,26 +875,26 @@ public static class HardwareControl
 		});
 	}
 
-	/// <summary>⭐ 2026-10-17：⭐ 停常驻采样泵（⭐ 调用方必须已持有 <c>lhmLock</c> ✅）。</summary>
+	/// <summary>：停常驻采样泵（ 调用方必须已持有 <c>lhmLock</c> ）。</summary>
 	private static void StopLocalSamplingPumpLocked()
 	{
 		System.Threading.Timer pump = _localSamplingPump;
 		_localSamplingPump = null;
-		// ⚠️ 只 Dispose、**不等待**正在跑的回调：这里持有 lhmLock，若等回调就可能与"回调正在等 lhmLock"互等 ❌。
-		//   回调本身在 `lhm == null` / `_localMonitoringEnabled == false` 时都会立刻早退 ✅。
+		//  只 Dispose、不等待正在跑的回调：这里持有 lhmLock，若等回调就可能与"回调正在等 lhmLock"互等。
+		//   回调本身在 `lhm == null` / `_localMonitoringEnabled == false` 时都会立刻早退。
 		pump?.Dispose();
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-17：⭐ 采样泵回调 —— ⭐ **只碰采样链，不碰任何界面/控件** ✅。
-	/// <para>⭐ 判据：⭐ 最近 <see cref="LocalSamplingPumpIdleGuardMs"/> 内已经有人采过 ⇒ ⭐ 让位（⛔ 不重复采样）✅。</para>
+	/// 采样泵回调 —— 只碰采样链，不碰任何界面/控件。
+	/// <para> 判据：最近 <see cref="LocalSamplingPumpIdleGuardMs"/> 内已经有人采过 ⇒ 让位（ 不重复采样）。</para>
 	/// </summary>
 	private static void LocalSamplingPumpTick(object state)
 	{
 		if (Interlocked.CompareExchange(ref _localSamplingPumpInFlight, 1, 0) != 0)
 		{
 			SensorPollingCounters.Increment(SensorPollingMetric.PumpBusySkips);
-			// 2026-10-22（JIGUANG 待机亮屏 0xc0000005）：回调卡在原生调用里时 finally 不会执行，
+			// （JIGUANG 待机亮屏 0xc0000005）：回调卡在原生调用里时 finally 不会执行，
 			// 原样 return 会让泵永久静默。15s 还没回来 ⇒ 判定卡死，强制放闸重试并留一行证据。
 			long stuckSince = Interlocked.Read(in _localSamplingPumpStartedTick);
 			if (stuckSince != 0L && Environment.TickCount64 - stuckSince > 15000L)
@@ -910,7 +910,7 @@ public static class HardwareControl
 				NvmlHelper.QuarantineAfterNativeHang("采样泵回调卡死（>15s 未返回）");
 				return;
 			}
-			return; // ⭐ 上一轮还没跑完 ⇒ ⭐ 本轮直接跳过（⛔ 不堆积）✅
+			return; //  上一轮还没跑完 ⇒ 本轮直接跳过（ 不堆积）
 		}
 		Interlocked.Exchange(ref _localSamplingPumpStartedTick, Environment.TickCount64);
 		try
@@ -923,19 +923,19 @@ public static class HardwareControl
 			if (lastTick != 0L && Environment.TickCount64 - lastTick < Math.Min(LocalSamplingPumpIdleGuardMs, LocalSampleIntervalMs))
 			{
 				SensorPollingCounters.Increment(SensorPollingMetric.PumpRecentSampleSkips);
-				return; // ⭐ 刚有人采过（⭐ 自定义模式页/悬浮窗/手动入口 ✅）⇒ ⭐ 让位 ✅
+				return; //  刚有人采过（ 自定义模式页/悬浮窗/手动入口 ）⇒ 让位
 			}
-			// ⭐⭐ 2026-10-18（本机：悬浮窗 CPU 温度停在开机时的温度）：⭐⭐ 泵里原来**没有 CPU 温度这一步**
-			//   ⇒ ⭐ 现在按「CPU 温度 → GPU 温度 → CPU/GPU 功耗」的顺序先刷 CPU 温度 ✅
-			//   ⭐ 来源顺序：⭐ 宝龙达 40 系功能号 22 ⇒ ⭐ LHM ⇒ ⭐ ACPI 热区（⭐ 见 RefreshCpuTempFromLocalSources ✅）
-			//   ⚠️ 三源都没值 ⇒ 保持原值且**不更新时间戳** ⇒ ⭐ 上层（悬浮窗）判「过期」显示「—」⛔ 不显示陈旧值 ✅
+			//  （当前设备：悬浮窗 CPU 温度停在开机时的温度）：泵里原来没有 CPU 温度这一步
+			//   ⇒ 现在按「CPU 温度 → GPU 温度 → CPU/GPU 功耗」的顺序先刷 CPU 温度
+			//    来源顺序：宝龙达 40 系功能号 22 ⇒ LHM ⇒ ACPI 热区（ 见 RefreshCpuTempFromLocalSources ）
+			//    三源都没值 ⇒ 保持原值且不更新时间戳 ⇒ 上层（悬浮窗）判「过期」显示「—」 不显示陈旧值
 			SensorPollingCounters.Increment(SensorPollingMetric.PumpRounds);
-			// ⭐ `includeAuxiliary:false`：⛔ 不刷供电/电池（那些仍由主界面既有的 2 s 刷新负责 ✅）
+			//  `includeAuxiliary:false`：不刷供电/电池（那些仍由主界面既有的 2 s 刷新负责 ）
 			SampleLocalPowerCore(includeAuxiliary: false, fromSamplingPump: true);
 		}
 		catch
 		{
-			// (a) 采样泵绝不允许把异常带到线程池外层（⭐ 采样链自身已兜底，这里只是最后一道 ✅）
+			// (a) 采样泵绝不允许把异常带到线程池外层（ 采样链自身已兜底，这里只是最后一道 ）
 		}
 		finally
 		{
@@ -946,8 +946,8 @@ public static class HardwareControl
 
 
 	/// <summary>
-	/// ⭐ 2026-10-17：⭐ 功耗读数是不是「⭐ 刚刚真的被刷新过」✅ —— 供界面把冻结值判成「不可用」⛔ 不冒充实时值。
-	/// <para>⚠️ 只看 <see cref="_lastPowerRefreshTick"/>（值真被写入的时刻）⇒ ⭐ 中途早退的采样不算 ✅。</para>
+	/// 功耗读数是不是「 刚刚真的被刷新过」 —— 供界面把冻结值判成「不可用」 不冒充实时值。
+	/// <para> 只看 <see cref="_lastPowerRefreshTick"/>（值真被写入的时刻）⇒ 中途早退的采样不算。</para>
 	/// </summary>
 	internal static bool LocalPowerIsFresh(TimeSpan maximumAge)
 	{
@@ -960,31 +960,31 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（实测反馈「开机很久了，悬浮窗 CPU 温度还停在开机时的温度」）：⭐ <b>常驻 CPU 温度刷新</b> ✅
-	/// —— 按 <b>厂商功能号 22 ⇒ LHM ⇒ ACPI 热区</b> 的顺序取值，⭐ **成功才写** <see cref="cpuTemp"/>
-	/// ＋ ⭐ **打** <see cref="_cpuTempUpdatedTick"/> 时间戳 ✅。
+	///  <b>常驻 CPU 温度刷新</b>
+	/// —— 按 <b>厂商功能号 22 ⇒ LHM ⇒ ACPI 热区</b> 的顺序取值，成功才写 <see cref="cpuTemp"/>
+	/// ＋ 打 <see cref="_cpuTempUpdatedTick"/> 时间戳。
 	///
-	/// <para>⚠️⚠️ <b>根因</b>：⭐ 常驻采样泵（<see cref="LocalSamplingPumpTick"/> · 2.5 s）原来只刷
-	/// <b>GPU 温度与 CPU/GPU 功耗</b> ⚠️ —— ⭐ 而 CPU 温度**唯一**会被刷的地方
-	/// <c>ApplySensorPriority</c> 排在 LHM 的两道闸门**之后** ⚠️ ⇒ ⭐ LHM 一旦不可用 / 更新失败，
-	/// 那里就**整段不跑** ❌ ⇒ ⭐ <see cref="cpuTemp"/> 永远停在启动时
-	/// （<see cref="AttachMechrevoHw"/> 的 <c>DataChanged</c>）抄进来的那个值 ❌ —— 正是本机看到的现象 ✅。
-	/// ⭐ 修法：⭐ 抽成**独立一步**、⭐ 排在 LHM 闸门**之前**（⭐ 与 GPU 那条 <c>gpu-temp-nvml-early</c> 同款 ✅）
-	/// ⇒ ⭐ 自定义模式页 / ⭐ 悬浮窗 / ⭐ 常驻泵 **任一采样入口**都会把它刷到 ✅。</para>
+	/// <para> <b>根因</b>：常驻采样泵（<see cref="LocalSamplingPumpTick"/> · 2.5 s）原来只刷
+	/// <b>GPU 温度与 CPU/GPU 功耗</b> —— 而 CPU 温度唯一会被刷的地方
+	/// <c>ApplySensorPriority</c> 排在 LHM 的两道闸门之后 ⇒ LHM 一旦不可用 / 更新失败，
+	/// 那里就整段不跑 ⇒ <see cref="cpuTemp"/> 永远停在启动时
+	/// （<see cref="AttachMechrevoHw"/> 的 <c>DataChanged</c>）抄进来的那个值 —— 正是当前设备看到的现象。
+	///  修法：抽成独立一步、排在 LHM 闸门之前（ 与 GPU 那条 <c>gpu-temp-nvml-early</c> 同款 ）
+	/// ⇒ 自定义模式页 / 悬浮窗 / 常驻泵 任一采样入口都会把它刷到。</para>
 	///
-	/// <para>⭐ <b>取值顺序</b>（⭐ 与宝龙达「温度来源顺序」声明同判据 ✅）：
+	/// <para> <b>取值顺序</b>（ 与宝龙达「温度来源顺序」声明同判据 ）：
 	/// <list type="number">
-	/// <item>⭐ <b>宝龙达 40 系</b>：⭐ 厂商 WMI <b>功能号 22</b>（<c>wmi.TryReadCpuTemperature</c> ✅）；
-	///   ⚠️ 30 系（裸板号 <c>MRID6</c>）的功能号 22 **恒返回 0** ⇒ 已由
-	///   <see cref="BaolongdaWmi.VendorTemperatureUnsupported"/> 整条关掉 ⇒ ⭐ 直接落到 LHM ✅；</item>
-	/// <item>⭐ <b>LHM</b>（<c>LhmMonitor.CpuTemperature</c> ✅ —— ⭐ 30 系 / ⭐ 22 失败 / ⭐ 非宝龙达没给值 ✅）；</item>
+	/// <item> <b>宝龙达 40 系</b>：厂商 WMI <b>功能号 22</b>（<c>wmi.TryReadCpuTemperature</c> ）；
+	///    30 系（裸板号 <c>MRID6</c>）的功能号 22 恒返回 0 ⇒ 已由
+	///   <see cref="BaolongdaWmi.VendorTemperatureUnsupported"/> 整条关掉 ⇒ 直接落到 LHM；</item>
+	/// <item> <b>LHM</b>（<c>LhmMonitor.CpuTemperature</c> —— 30 系 / 22 失败 / 非宝龙达没给值 ）；</item>
 	/// <item>ACPI 热区由 PDH 性能计数器提供，跟随本地采样周期更新。</item>
 	/// </list>
-	/// ⚠️ <b>三个来源都没值</b> ⇒ ⭐ **保持原值、⛔ 不更新时间戳** ✅ ⇒ ⭐ 上层（悬浮窗）据此判「过期」并显示「—」
-	/// （⛔ 不再把陈旧值当实时值 ❌）。</para>
+	///  <b>三个来源都没值</b> ⇒ 保持原值、不更新时间戳 ⇒ 上层（悬浮窗）据此判「过期」并显示「—」
+	/// （ 不再把陈旧值当实时值 ）。</para>
 	///
-	/// <para>⚠️ <b>安全边界</b>：⭐ 调用方只在 <c>_localMonitoringEnabled</c> 时调它（⭐ 未启用/正在退出 ⇒ 一次原生调用都不发 ✅）；
-	/// ⭐ 外层带 <c>TryStep(..., countsAsHealthFailure:false)</c> ⇒ 失败只跳过本步、⛔ 不参与 LHM/NVML 健康判定
+	/// <para> <b>安全边界</b>：调用方只在 <c>_localMonitoringEnabled</c> 时调它（ 未启用/正在退出 ⇒ 一次原生调用都不发 ）；
+	///  外层带 <c>TryStep(..., countsAsHealthFailure:false)</c> ⇒ 失败只跳过本步、不参与 LHM/NVML 健康判定
 	/// （温度读取失败不触发重建或降级）。</para>
 	/// </summary>
 	private static bool UsesLocalTongfangCpuTemperature(MechrevoHw hw) =>
@@ -1005,12 +1005,12 @@ public static class HardwareControl
 		{
 			return;
 		}
-		// ── ① LHM：⭐⭐ 先**主动 Update()**、再读值（⭐ 本机实测：调「节电」后真实温度降了、我们的显示没变 ⚠️）──
-		//   ⚠️⚠️ 本方法以前只读 `lhmMonitor.CpuTemperature` 的**缓存值**，而 LHM 的 `Update()` 排在采样链**后面**
-		//      ⇒ ⭐ 悬浮窗 1 s / 自定义页 2 s 这些入口读到的是**上一轮**（甚至更旧）的值 ⚠️；
-		//      再加上 `LhmMonitor` 里 `CpuTemperature` 原来**每轮不清空**（已修）⇒ ⭐ 值会冻结 ❌。
-		//   ⭐ 现在：⭐ 本步自己先 `Update()` 一次（⭐ LHM 内部自带 1 s 限频 ⇒ ⛔ 不会加倍原生调用 ✅），
-		//      并如实标注 `来源=Update`（本轮真更新了）/ `来源=缓存(ns前)`（⭐ 1 s 限频内，读的是上一次的 ✅）。
+		//  ① LHM：先主动 Update、再读值（ 当前设备实测：调「节电」后真实温度降了、程序的显示没变 ）
+		//    本方法以前只读 `lhmMonitor.CpuTemperature` 的缓存值，而 LHM 的 `Update` 排在采样链后面
+		//      ⇒ 悬浮窗 1 s / 自定义页 2 s 这些入口读到的是上一轮（甚至更旧）的值；
+		//      再加上 `LhmMonitor` 里 `CpuTemperature` 原来每轮不清空（已修）⇒ 值会冻结。
+		//    现在：本步自己先 `Update` 一次（ LHM 内部自带 1 s 限频 ⇒ 不会加倍原生调用 ），
+		//      并如实标注 `来源=Update`（本轮真更新了）/ `来源=缓存(ns前)`（ 1 s 限频内，读的是上一次的 ）。
 		LhmMonitor lhmMonitor = lhm;
 		LhmMonitor.CpuTemperatureTier lhmTier = LhmMonitor.CpuTemperatureTier.None;
 		int lhmCelsius = 0;
@@ -1021,8 +1021,8 @@ public static class HardwareControl
 			long beforeUpdateTicks = lhmMonitor.LastUpdateTicks;
 			if (_localMonitoringEnabled && !_localSamplingQuarantined)
 			{
-				// ⚠️ 只在**未降级**时调原生 Update（⭐ 降级期一次原生调用都不发 ✅）；
-				//    `countsAsHealthFailure:false` ⇒ ⛔ 不把这里的失败重复计入 LHM 健康判定 ✅
+				//  只在未降级时调原生 Update（ 降级期一次原生调用都不发 ）；
+				//    `countsAsHealthFailure:false` ⇒ 不把这里的失败重复计入 LHM 健康判定
 				TryStep(lhmMonitor.Update, "lhm-update-cpu-temp", countsAsHealthFailure: false);
 			}
 			bool updatedThisCall = lhmMonitor.LastUpdateTicks != beforeUpdateTicks;
@@ -1034,11 +1034,11 @@ public static class HardwareControl
 				lhmTier = lhmMonitor.CpuTemperatureSelectedTier;
 				lhmSensor = lhmMonitor.CpuTemperatureSensorName;
 			}
-			// ⭐ 原始诊断日志：⭐ 列出**本机 LHM 全部 CPU 温度传感器**（名称/值/上次变化时刻/档位）
-			//   ⭐ 值一变必打一行（⭐ 本机调节电后应能看到 80→7x）✅
+			//  原始诊断日志：列出当前设备 LHM 全部 CPU 温度传感器（名称/值/上次变化时刻/档位）
+			//    值一变必打一行（ 当前设备调节电后应能看到 80→7x）
 			LogLhmCpuTemperatureRaw(lhmMonitor, lhmUpdateKind, lhmCelsius, lhmSensor);
 		}
-		// ── ② 宝龙达 40 系：厂商功能号 22（⭐ 30 系已被 VendorTemperatureUnsupported 整条关掉）/ 非宝龙达：GCU 推送 ──
+		//  ② 宝龙达 40 系：厂商功能号 22（ 30 系已被 VendorTemperatureUnsupported 整条关掉）/ 非宝龙达：GCU 推送
 		int vendorCelsius = 0;
 		int func22Raw = -1;
 		string func22Text;
@@ -1089,12 +1089,12 @@ public static class HardwareControl
 		Interlocked.Exchange(ref _cpuTempLastFunc22Celsius, func22Raw);
 		int acpi = ThermalZone.Sample();
 		Volatile.Write(ref _thermalZoneCelsius, acpi);
-		// ── ④ 交叉校验 + 「LHM 是否在刷新」判定（⭐ 本机方向：先用日志证明、再决定换不换源 ⚠️）──
+		//  ④ 交叉校验 + 「LHM 是否在刷新」判定（ 当前设备方向：先用日志证明、再决定换不换源 ）
 		NoteCpuTempCrossCheck(lhmCelsius, acpi);
 		bool lhmSuspect = NoteCpuTempLhmRefreshWatch(lhmCelsius, acpi, lhmSensor);
-		// ── ⑤ 取源优先级：厂商(func22/GCU) ＞ LHM Tctl/Tdie ＞ LHM Package ＞ ACPI ＞ LHM 其余 ──
-		//   ⚠️ LHM 被判「未刷新」时：⭐ 改用 ACPI 主源、LHM 次源（⭐ 依据 = 上面已经用日志证明"ACPI 在变" ✅）
-		//   ⛔ 整个选择过程**不修改任何数值**（不做偏移/补偿）✅
+		//  ⑤ 取源优先级：厂商(func22/GCU) ＞ LHM Tctl/Tdie ＞ LHM Package ＞ ACPI ＞ LHM 其余
+		//    LHM 被判「未刷新」时：改用 ACPI 主源、LHM 次源（ 依据 = 上面已经用日志证明"ACPI 在变" ）
+		//    整个选择过程不修改任何数值（不做偏移/补偿）
 		int celsius = 0;
 		string source = "";
 		// NUC/UMI 的 GCU 厂商温度可能长期停在一个值（风扇却按真实温度转），
@@ -1110,7 +1110,7 @@ public static class HardwareControl
 			&& MROToolkit.Hardware.CpuVendor.IsIntel
 			&& hw.IsTongfangFamily;
 		// 厂商温度长期卡在同一个值、而 LHM 在变化 ⇒ 厂商源已失效，改跟 LHM。
-		// 本机实测：厂商恒 81℃，LHM Tctl/Tdie 在 45~85℃ 正常变化。
+		// 当前设备实测：厂商恒 81℃，LHM Tctl/Tdie 在 45~85℃ 正常变化。
 		long vendorNow = Environment.TickCount64;
 		bool vendorStuck = false;
 		if (vendorCelsius > 0 && lhmCelsius > 0)
@@ -1188,7 +1188,7 @@ public static class HardwareControl
 		}
 		if (celsius <= 0)
 		{
-			// ⭐ 三个来源都没值 ⇒ ⭐ **保持原值**、⛔ **不更新时间戳** ⇒ ⭐ 上层能判「过期」✅
+			//  三个来源都没值 ⇒ 保持原值、不更新时间戳 ⇒ 上层能判「过期」
 			if (Interlocked.Exchange(ref _cpuTempNoneLogged, 1) == 0)
 			{
 				Logger.WriteError("[cpu-temp] ⚠️ 三个来源都没值（厂商 func22 / LHM / ACPI 热区）"
@@ -1201,10 +1201,10 @@ public static class HardwareControl
 			return;
 		}
 		cpuTemp = celsius;
-		// ⭐⭐ 2026-10-18：⭐ 同时**写回门面层** ＋ 打 `_cpuInfoReceivedAt`（⭐ 复用既有
-		//   `IsSensorInfoFresh(cpu: true)` 体系 ✅ —— 主界面那行遥测读的就是 `hw.CpuTemp` ⚠️）
-		//   ⚠️ 只在**非厂商推送来源**（func22 / LHM / ACPI）时写 ⇒ ⭐ GCU 机型的「厂商值优先」语义 ⛔ 一字不改 ✅
-		//   ⚠️ 30 系宝龙达的功能号 22 是关掉的 ⇒ ⭐ 这一笔让 LHM/ACPI 兜底值也能进主界面（⛔ 不再恒「—」）✅
+		// 同时写回门面层 ＋ 打 `_cpuInfoReceivedAt`（ 复用既有
+		//   `IsSensorInfoFresh(cpu: true)` 体系 —— 主界面那行遥测读的就是 `hw.CpuTemp` ）
+		//    只在非厂商推送来源（func22 / LHM / ACPI）时写 ⇒ GCU 机型的「厂商值优先」语义 一字不改
+		//    30 系宝龙达的功能号 22 是关掉的 ⇒ 这一笔让 LHM/ACPI 兜底值也能进主界面（ 不再恒「—」）
 		if (!string.Equals(source, "vendor", StringComparison.Ordinal))
 		{
 			hw.MarkExternalCpuTemp(celsius);
@@ -1214,8 +1214,8 @@ public static class HardwareControl
 		bool recovered = Interlocked.Exchange(ref _cpuTempNoneLogged, 0) == 1;
 		double ageSeconds = ((previous == 0L) ? 0.0 : (updated - previous) / 1000.0);
 		string sensorTag = ((lhmSensor.Length > 0 && source.StartsWith("LHM", StringComparison.Ordinal)) ? ("(" + lhmSensor + ")") : "");
-		// ⭐ 2026-10-18（本机验证方式：调「节电」后温度应下降、日志应有值变化行）：
-		//   ⭐ 这一行**含 ACPI 与功能号 22 的同一 tick 读数** ⇒ ⭐ 下次诊断包可直接交叉校验"谁在变、谁没变" ✅
+		//  （当前设备验证方式：调「节电」后温度应下降、日志应有值变化行）：
+		//    这一行含 ACPI 与功能号 22 的同一 tick 读数 ⇒ 下次诊断包可直接交叉校验"谁在变、谁没变"
 		string line = $"[cpu-temp] 来源={source}{sensorTag} · 值={celsius}℃ · ACPI={acpi}℃ · {func22Text} · LHM={lhmUpdateKind} · age={ageSeconds:F1}s";
 		bool sourceChanged = !string.Equals(_cpuTempSourceLogged, source, StringComparison.Ordinal);
 		_cpuTempSourceLogged = source;
@@ -1223,30 +1223,30 @@ public static class HardwareControl
 		_cpuTempLastLoggedValue = celsius;
 		if (recovered)
 		{
-			// ⭐ 状态翻转（⭐ 之前三源都没值 ⇒ 现在有了 ✅）⇒ ⭐ 默认级别可见地记一行 ✅
+			//  状态翻转（ 之前三源都没值 ⇒ 现在有了 ）⇒ 默认级别可见地记一行
 			Logger.WriteError("[cpu-temp] ⭐ 已恢复 ✅ —— " + line);
 		}
 		else if (sourceChanged || valueChanged || previous == 0L)
 		{
-			// ⭐ 来源变化 / ⭐ **值变化（本机复现点：调节电后必须看到这一行 ✅）** / ⭐ 首次成功 ⇒ ⭐ 立即记一行 ✅
+			//  来源变化 / 值变化（当前设备复现点：调节电后必须看到这一行 ） / 首次成功 ⇒ 立即记一行
 			Logger.WriteLine(line);
 		}
 		else
 		{
-			// ⭐ 去重：来源/值都没有状态变化时 60 s 一条心跳（⭐ 含 age ⇒ 能看出刷新间隔 ✅）
+			//  去重：来源/值都没有状态变化时 60 s 一条心跳（ 含 age ⇒ 能看出刷新间隔 ）
 			Logger.WriteLineThrottled("cpu-temp", line, 60000);
 		}
 	}
 
-	/// <summary>⭐ 2026-10-18：⭐ 毫秒 → 人读"距离现在多久"（⭐ -1 ⇒ "从未"；⭐ 诊断/日志共用 ✅）。</summary>
+	/// <summary>：毫秒 → 人读"距离现在多久"（ -1 ⇒ "从未"；诊断/日志共用 ）。</summary>
 	private static string FormatAgeSeconds(long ageMs)
 	{
 		return (ageMs < 0L) ? "从未" : ((ageMs / 1000.0).ToString("F1") + "s");
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-18：⭐ <see cref="Environment.TickCount64" /> → 本地时钟 <c>HH:mm:ss</c>（⭐ 诊断里"上次变化时刻"用**绝对时刻**
-	/// ⇒ ⭐ 内容稳定、日志才能去重 ✅；⭐ 与 <see cref="DateTime.Now" /> 的误差只来自调用瞬间，诊断足够 ✅）。
+	/// <see cref="Environment.TickCount64" /> → 本地时钟 <c>HH:mm:ss</c>（ 诊断里"上次变化时刻"用绝对时刻
+	/// ⇒ 内容稳定、日志才能去重；与 <see cref="DateTime.Now" /> 的误差只来自调用瞬间，诊断足够 ）。
 	/// </summary>
 	private static string FormatTickAsClock(long tick)
 	{
@@ -1257,7 +1257,7 @@ public static class HardwareControl
 		return DateTime.Now.AddMilliseconds(-(Environment.TickCount64 - tick)).ToString("HH:mm:ss");
 	}
 
-	/// <summary>⭐ 2026-10-18：⭐ LHM CPU 温度档位 → 人读标签（⭐ 诊断行用 ✅）。</summary>
+	/// <summary>：LHM CPU 温度档位 → 人读标签（ 诊断行用 ）。</summary>
 	private static string CpuTempTierLabel(LhmMonitor.CpuTemperatureTier tier)
 	{
 		switch (tier)
@@ -1278,11 +1278,11 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：CPU 温度 80℃ 不动 · 调节电后真实温度变了显示没变）：
-	/// ⭐ <b>`[cpu-temp] LHM 原始` 诊断日志</b> ✅ —— ⭐ 列出**本机 LHM 全部 CPU 温度传感器**
-	/// （⭐ 名称 / 值 / 上次变化时刻 / 档位），⭐ 并标出"本轮是 Update 还是缓存" ✅。
-	/// <para>⭐ 去重判据：⭐ 传感器集合 / 值 / 上次变化时刻（绝对时刻）都不变 ⇒ ⭐ 不重复打（⭐ 30 s 心跳例外）；
-	/// ⭐ **任何一个值一变 ⇒ 立即打一行**（⭐ 本机调节电后应能看到 80→7x 的变化行 ✅）。</para>
+	///  （当前设备：CPU 温度 80℃ 不动 · 调节电后真实温度变了显示没变）：
+	///  <b>`[cpu-temp] LHM 原始` 诊断日志</b> —— 列出当前设备 LHM 全部 CPU 温度传感器
+	/// （ 名称 / 值 / 上次变化时刻 / 档位），并标出"本轮是 Update 还是缓存"。
+	/// <para> 去重判据：传感器集合 / 值 / 上次变化时刻（绝对时刻）都不变 ⇒ 不重复打（ 30 s 心跳例外）；
+	///  任何一个值一变 ⇒ 立即打一行（ 当前设备调节电后应能看到 80→7x 的变化行 ）。</para>
 	/// </summary>
 	private static void LogLhmCpuTemperatureRaw(LhmMonitor monitor, string updateKind, int selectedCelsius, string selectedSensor)
 	{
@@ -1318,14 +1318,14 @@ public static class HardwareControl
 		}
 		else
 		{
-			// ⭐ 完全没变化 ⇒ ⭐ 30 s 一条心跳（⛔ 不刷屏）✅
+			//  完全没变化 ⇒ 30 s 一条心跳（ 不刷屏）
 			Logger.WriteLineThrottled("cpu-temp-lhm-raw", line, 30000);
 		}
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-18（本机方向 ③：同一 tick 交叉校验）：⭐ 若 **ACPI 变了而 LHM 没变** ⇒ ⭐ 明确记一行
-	/// "本轮 LHM 缓存没更新"（⭐ 限流 30 s ⇒ ⛔ 不刷屏）；⭐ 这是"要不要换主源"的**直接证据** ✅。
+	///  （当前设备方向 ③：同一 tick 交叉校验）：若 ACPI 变了而 LHM 没变 ⇒ 明确记一行
+	/// "本轮 LHM 缓存没更新"（ 限流 30 s ⇒ 不刷屏）；这是"要不要换主源"的直接证据。
 	/// </summary>
 	private static void NoteCpuTempCrossCheck(int lhmCelsius, int acpi)
 	{
@@ -1347,13 +1347,13 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：调节电后真实温度降了、显示没变）：⭐ <b>「LHM 未刷新」判定</b> ✅
-	/// —— ⭐ 只有**两条同时成立**才判：⭐ ① LHM 值连续 ≥3 分钟完全不变；⭐ ② 同一窗口内 ACPI 变化 ≥2℃
-	/// （⭐ 证明环境/负载确实在变、而 ACPI 能反映 ✅）。⭐ 判为真后：⭐ 取源改以 ACPI 为主源；
-	/// ⭐ LHM 值一变 ⇒ 立即解除、恢复 LHM 主源 ✅。
-	/// <para>⛔ 不单凭"值不变"下结论（⭐ 80℃ 恒定可能只是正常待机温度 ⚠️）；⛔ 不修改任何数值 ✅。</para>
+	///  （当前设备：调节电后真实温度降了、显示没变）：<b>「LHM 未刷新」判定</b>
+	/// —— 只有两条同时成立才判：① LHM 值连续 ≥3 分钟完全不变；② 同一窗口内 ACPI 变化 ≥2℃
+	/// （ 证明环境/负载确实在变、而 ACPI 能反映 ）。判为真后：取源改以 ACPI 为主源；
+	///  LHM 值一变 ⇒ 立即解除、恢复 LHM 主源。
+	/// <para> 不单凭"值不变"下结论（ 80℃ 恒定可能只是正常待机温度 ）；不修改任何数值。</para>
 	/// </summary>
-	/// <returns>⭐ 当前是否处于「LHM 未刷新」状态 ✅。</returns>
+	/// <returns> 当前是否处于「LHM 未刷新」状态。</returns>
 	private static bool NoteCpuTempLhmRefreshWatch(int lhmCelsius, int acpi, string sensorName)
 	{
 		long now = Environment.TickCount64;
@@ -1388,38 +1388,39 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（0.291.9 · "接传感器"）：⭐ **传感器取值优先级** —— ⭐ **对所有机型生效** ✅
+	///  （0.291.9 · "接传感器"）：传感器取值优先级 —— 对所有机型生效
 	///
-	/// <para>⭐⭐ <b>用户定的规则</b>（2026-10-16 两次确认，⭐ 第二次明确了适用范围）：
-	/// 「⭐ 前面说的就是**所有机型**优先用 LHM 的传感器数据，⭐ 读不到的再用它们**自己接口**的」✅
-	/// ⇒ ⭐ 即：⭐ <b>LHM 第一优先</b>，⭐ LHM 读不到的部分才回退到 ⭐ **各家自己的厂商接口**
-	/// （⭐ GCU/同方 走 MQTT，⭐ 宝龙达走 WMI ✅）。</para>
+	/// <para> <b>用户定的规则</b>（ 两次确认，第二次明确了适用范围）：
+	/// 「 前面说的就是所有机型优先用 LHM 的传感器数据，读不到的再用它们自己接口的」
+	/// ⇒ 即：<b>LHM 第一优先</b>，LHM 读不到的部分才回退到 各家自己的厂商接口
+	/// （ GCU/同方 走 MQTT，宝龙达走 WMI ）。</para>
 	///
-	/// <para>⭐⭐ <b>实测得到的"LHM 能读 / 读不到"清单</b>（⭐ `--sensor-dump` · ⭐ 用户确认所有机型一致）：
+	/// <para> <b>实测得到的"LHM 能读 / 读不到"清单</b>（ `--sensor-dump` · 确认所有机型一致）：
 	/// <list type="bullet">
-	/// <item>⭐ <b>CPU 温度</b> ⇒ ⭐ **LHM 能读** ✅ ⇒ ⭐ **用 LHM** ✅</item>
-	/// <item>⭐ <b>GPU 温度</b> ⇒ ⚠️ LHM 检测到 NVIDIA 就关掉 GPU 那支（⭐ NVML 崩溃修复 ⚠️）
-	/// ⇒ ⭐ **AMD/Intel 独显或无独显机型 LHM 可读** ✅，⭐ NVIDIA 机型读不到 ⇒ ⭐ 回退（⭐ 见下 ✅）</item>
-	/// <item>⭐ <b>风扇转速</b> ⇒ ❌ ⭐ **LHM 一个都读不到**（⭐ 实测 = 0 个 ✅）
-	/// ⇒ ⭐ **必须用厂商接口**（⭐ GCU 推送 / ⭐ 宝龙达功能号 13 ✅）</item>
+	/// <item> <b>CPU 温度</b> ⇒ LHM 能读 ⇒ 用 LHM </item>
+	/// <item> <b>GPU 温度</b> ⇒ LHM 检测到 NVIDIA 就关掉 GPU 那支（ NVML 崩溃修复 ）
+	/// ⇒ AMD/Intel 独显或无独显机型 LHM 可读，NVIDIA 机型读不到 ⇒ 回退（ 见下 ）</item>
+	/// <item> <b>风扇转速</b> ⇒ LHM 一个都读不到（ 实测 = 0 个 ）
+	/// ⇒ 必须用厂商接口（ GCU 推送 / 宝龙达功能号 13 ）</item>
 	/// </list></para>
 	///
-	/// <para>⭐⭐ <b>本方法的取值顺序</b>：
+	/// <para> <b>本方法的取值顺序</b>：
 	/// <list type="number">
-	/// <item>⭐ <b>CPU 温度</b>：⭐ **LHM** ⇒ ⭐ 读不到才用 ⭐ <c>hw.CpuTemp</c>（⭐ GCU 或宝龙达已填 ✅）</item>
-	/// <item>⭐ <b>GPU 温度</b>：⭐ **LHM** ⇒ ⭐ 读不到才用 ⭐ <c>hw.GpuTemp</c>（⭐ GCU ✅）
-	/// ⇒ ⭐ 再不行才用 ⭐ **加固过的 NVML**（⭐ 补"所有机型共同的缺口" ✅）</item>
-	/// <item>⭐ <b>风扇转速</b>：⭐ 直接用 ⭐ <c>hw.CpuFanRpm</c> / ⭐ <c>hw.GpuFanRpm</c>
-	/// （⭐ 厂商接口填的 ✅）；⭐ 且 ⚠️ **只在当前为 0 时才填** —— ⭐ 免得覆盖 GCU 刚推来的值 ✅</item>
+	/// <item> <b>CPU 温度</b>：LHM ⇒ 读不到才用 <c>hw.CpuTemp</c>（ GCU 或宝龙达已填 ）</item>
+	/// <item> <b>GPU 温度</b>：LHM ⇒ 读不到才用 <c>hw.GpuTemp</c>（ GCU ）
+	/// ⇒ 再不行才用 加固过的 NVML（ 补"所有机型共同的缺口" ）</item>
+	/// <item> <b>风扇转速</b>：直接用 <c>hw.CpuFanRpm</c> / <c>hw.GpuFanRpm</c>
+	/// （ 厂商接口填的 ）；且 只在当前为 0 时才填 —— 免得覆盖 GCU 刚推来的值 </item>
 	/// </list></para>
 	///
-	/// <para>⚠️ <b>对 GCU 机型的影响</b>（⭐ 如实说明，⭐ 这是**用户明确要求的**行为改变 ⚠️）：
-	/// ⭐ 以前 GCU 机型的 CPU 温度**只**来自 GCU 推送；⭐ 现在**只要 LHM 读得到就用 LHM** ⚠️
-	/// ⇒ ⭐ 数值可能与以前略有差异（⭐ 传感器点位不同 ✅），⭐ 这是**按用户要求**改的 ✅。
-	/// ⭐ 首次生效时会 ⭐ **记一行日志**（⭐ 便于回查"显示的温度怎么换了来源" ✅）。</para>
+	/// <para> <b>对 GCU 机型的影响</b>（ 如实说明，这是要求的行为改变 ）：
+	///  以前 GCU 机型的 CPU 温度只来自 GCU 推送；现在只要 LHM 读得到就用 LHM
+	/// ⇒ 数值可能与以前略有差异（ 传感器点位不同 ），这是按要求改的。
+	///  首次生效时会 记一行日志（ 便于回查"显示的温度怎么换了来源" ）。</para>
 	/// </summary>
 	private static void ApplySensorPriority(LhmMonitor lhmMonitor, AdlPowerReader.ApuTelemetry ip3Telemetry, NvmlHelper.TelemetrySnapshot nvidia)
 	{
+		Program.hw?.RefreshWujieLnlTelemetry();
 		MechrevoHw hw;
 		try
 		{
@@ -1434,17 +1435,8 @@ public static class HardwareControl
 			return;
 		}
 		
-		// ── ① CPU 温度：⭐⭐ 2026-10-16 **回退修正** —— ⭐ **厂商优先、⭐ LHM 兜底** ✅ ──
-		//   ⚠️⚠️ 事故：⭐ 我先前写成"⭐ LHM 优先"⇒ ⭐ **用户实测 GCU 机型上 CPU/GPU 温度变成「—」** ❌
-		//      ⭐ 根因：⭐ LHM 那条路**没能给出有效值**（⭐ 或给得比 GCU 晚 ⚠️）⇒
-		//      ⭐ 而我把"⭐ 厂商值"放在了 **else** 分支里 ⇒ ⭐ 一旦 LHM 分支被进入但值无效，
-		//      ⭐ **厂商的实时值就被挡住了** ⚠️
-		//   ⇒ ⭐ ⭐ 现在改为 ⭐ **厂商值优先**（⭐ 只要它有效就照原样用 ✅），
-		//      ⭐ **只有厂商没给值时**才用 LHM ✅
-		//   ⭐ 这样 ⭐ **GCU 机型的显示与改动前【逐位一致】** ✅（⭐ 先把回归修掉 ✅），
-		//      ⭐ 而非 GCU 后端（⭐ 本来就没有厂商值 ✅）依旧能拿到 LHM 的温度 ✅
-		//   📌 待办：⭐ "⭐ 所有机型优先用 LHM"⭐ 这条 ⭐ **等 LHM 那条路被证明稳定后再恢复** ⚠️
-		//      （⭐ 要恢复时 ⭐ 把下面 if/else 顺序对调即可 ✅）
+		// CPU 温度回退顺序：优先使用有效的厂商值，厂商无值时使用 LHM。
+		// 部分 GCU 机型上 LHM 可能无效或晚于厂商值；若先判断 LHM，会在其值无效时遮蔽厂商实时值。
 		try
 		{
 			if (!UsesLocalTongfangCpuTemperature(hw)
@@ -1453,8 +1445,8 @@ public static class HardwareControl
 				int cpuFromVendor = (hw.BaolongdaCpuTemp > 0) ? hw.BaolongdaCpuTemp : hw.CpuTemp;
 				// 无界/星耀 AMD：厂商通道给的是热区/封装判据，和 HWiNFO 的 CPU Package 差很多，
 				// 这两类机型改为 LHM 优先，LHM 无值才回退厂商/ACPI。
-				// 无界/星耀 AMD APU 的厂商通道是 ACPI/热区判据（用户截图 67℃），
-				// HWiNFO 的 Tctl/Tdie 才是 CPU 真实温度（38℃）；这两种 APU 都优先 LHM。
+				// 无界/星耀 AMD APU 的厂商通道返回 ACPI 热区温度，与 CPU 结温存在差异；
+				// 这两种 APU 优先使用 LHM。
 				bool preferLhm = hw.UsesIp3Wmi || hw.SmuCustomApu || hw.WujieSmuApu;
 				float? fromLhm = lhmMonitor.CpuTemperature;
 				if (preferLhm && fromLhm.HasValue && fromLhm.Value > 0f)
@@ -1469,17 +1461,17 @@ public static class HardwareControl
 				}
 				else if (cpuFromVendor > 0)
 				{
-					// ⭐ 厂商（⭐ GCU 推送 / ⭐ 宝龙达功能号 22 ✅）给了有效值 ⇒ ⭐ 照原样用 ✅
+					//  厂商（ GCU 推送 / 宝龙达功能号 22 ）给了有效值 ⇒ 照原样用
 					cpuTemp = cpuFromVendor;
 				}
 				else
 				{
-					// ⭐ 厂商没给 ⇒ ⭐ 才用 MRT 自带的 LHM 兜底 ✅（⭐ 非 GCU 后端主要靠这一支 ✅）
+					//  厂商没给 ⇒ 才用 MRT 自带的 LHM 兜底 （ 非 GCU 后端主要靠这一支 ）
 					if (fromLhm.HasValue && fromLhm.Value > 0f)
 					{
 						cpuTemp = (int)Math.Round(fromLhm.Value);
-						// ⭐⭐ 2026-10-17（修「30 系 CPU 温度不识别」）：⭐ LHM 给出有效值时**也要盖 CPU 时间戳** ⚠️
-						//   否则 `IsSensorInfoFresh(cpu:true)` 恒 false ⇒ 界面永远显示「—」❌
+						//  （修「30 系 CPU 温度不识别」）：LHM 给出有效值时也要盖 CPU 时间戳
+						//   否则 `IsSensorInfoFresh(cpu:true)` 恒 false ⇒ 界面永远显示「—」
 						hw.MarkCpuInfoReceived();
 						if (Interlocked.Exchange(ref _lhmCpuTempLogged, 1) == 0)
 						{
@@ -1489,11 +1481,11 @@ public static class HardwareControl
 					}
 					else
 					{
-						// ⭐⭐ 2026-10-17（30 系宝龙达 CPU 温度不识别 · 第三档兜底）：
-						//   ⭐ 30 系宝龙达的 WMI 功能号 22 **返回 0**（无效）；而 LHM 读 CPU 核心温度需要
-						//      Ring0 驱动（PawnIO 读 MSR）⚠️ ⇒ 没装驱动时 LHM 也给不出值 ❌
-						//      ⇒ ⭐ 作为**最后一档**兜底：ACPI 给什么就是什么（通常是封装温度，比核心温度低几度）
-						//   ⚠️ 语义如实：⭐ 这是**热区温度**，⛔ 不是核心温度 —— 但**有胜于无**（总比「—」好）
+						//  （30 系宝龙达 CPU 温度不识别 · 第三档兜底）：
+						//    30 系宝龙达的 WMI 功能号 22 返回 0（无效）；而 LHM 读 CPU 核心温度需要
+						//      Ring0 驱动（PawnIO 读 MSR） ⇒ 没装驱动时 LHM 也给不出值
+						//      ⇒ 作为最后一档兜底：ACPI 给什么就是什么（通常是封装温度，比核心温度低几度）
+						//    语义如实：这是热区温度，不是核心温度 —— 但有胜于无（总比「—」好）
 						int acpiTemp = ThermalZoneCelsius;
 						if (acpiTemp > 0)
 						{
@@ -1511,40 +1503,40 @@ public static class HardwareControl
 		catch
 		{
 		}
-		// ── ② GPU 温度：⭐⭐ 同样 **厂商优先、⭐ LHM ⇒ ⭐ NVML 兜底** ✅ ──
+		//  ② GPU 温度：同样 厂商优先、LHM ⇒ NVML 兜底
 		try
 		{
 			bool gpuTempFilled = false;
-			// ⭐⭐ 2026-10-16（0.291.9.1）：⭐ 记录"⭐ 这个值是不是厂商给的" ✅ ——
-			//   ⭐ 只有**不是**厂商给的（⭐ = LHM/NVML 补的 ✅）才需要写回门面层 ✅
-			//   ⇒ ⭐ GCU 机型（⭐ 厂商值恒有效 ✅）走老分支 ⇒ ⭐ 行为逐位不变 ✅
+			//  （0.291.9.1）：记录" 这个值是不是厂商给的" ——
+			//    只有不是厂商给的（ = LHM/NVML 补的 ）才需要写回门面层
+			//   ⇒ GCU 机型（ 厂商值恒有效 ）走老分支 ⇒ 行为逐位不变
 			bool gpuTempFromVendor = false;
-			// ⭐⭐ 2026-10-16（nvidia-smi 早期来源）：⭐ 门面层这个值**是不是我们自己写的** ⚠️ ——
-			//   ⚠️ 必须分清，否则 `MarkExternalGpuTemp`（⭐ 外部来源 ✅）写的值在下一轮会被
-			//      误判成"⭐ 厂商值"❌ ⇒ ⭐ LHM/NVML 永远不会再被读取（⭐ 温度冻结在第一个外部值上 ⚠️）
-			//      ＋ ⭐ nvidia-smi 的"让位"永远不触发 ❌。
-			//   ⭐ 判据：⭐ "⭐ 我们记过、⭐ 且现在还是那个数"⭐ ⇒ ⭐ 是我们写的 ✅；
-			//      ⭐ 厂商写了自己的值 ⇒ ⭐ 两个数不等 ⇒ ⭐ 自动走回厂商分支 ✅。
+			//  （nvidia-smi 早期来源）：门面层这个值是不是程序自己写的 ——
+			//    必须分清，否则 `MarkExternalGpuTemp`（ 外部来源 ）写的值在下一轮会被
+			//      误判成" 厂商值" ⇒ LHM/NVML 永远不会再被读取（ 温度冻结在第一个外部值上 ）
+			//      ＋ nvidia-smi 的"让位"永远不触发。
+			//    判据：" 程序记过、且现在还是那个数" ⇒ 是程序写的；
+			//       厂商写了自己的值 ⇒ 两个数不等 ⇒ 自动走回厂商分支。
 			bool facadeIsOurs = IsGpuTempFacadeWrittenByUs(hw);
-			// ⭐⭐ 2026-10-17（真机反馈「40 系官方控制台能读显卡温度，但 LM 的 4070 读不到」）：
-			//   ⭐ 宝龙达**没有厂商 GPU 温度**（无 GCU 推送）⚠️ ⇒ 这条「厂商值」分支对它**不该成立** ❌
-			//   ⚠️ 而它是**静默的**（不进任何日志）⇒ 真机诊断包里既没有"取到"也没有"没取到"的行
-			//      ⇒ ⭐ 表现就是"读不到但查不出原因" ✅（本次就是这么被卡住的）
-			//   ⇒ ⭐ 宝龙达下**强制走 LHM/NVML 支路** ✅；并在拿到/没拿到时都留下**可诊断的日志** ✅
-			//   ⚠️ 非宝龙达（GCU 机型）⇒ `!isBaolongda` 恒 true ⇒ ⭐ 条件与改动前**逐字一致** ✅
+			//
+			//    宝龙达没有厂商 GPU 温度（无 GCU 推送） ⇒ 这条「厂商值」分支对它不该成立
+			//    而它是静默的（不进任何日志）⇒ 真机诊断包里既没有"取到"也没有"没取到"的行
+			//      ⇒ 表现就是"读不到但查不出原因" （本次就是这么被卡住的）
+			//   ⇒ 宝龙达下强制走 LHM/NVML 支路；并在拿到/没拿到时都留下可诊断的日志
+			//    非宝龙达（GCU 机型）⇒ `!isBaolongda` 恒 true ⇒ 条件与改动前逐字一致
 			bool isBaolongdaGpu = Program.hw?.UsesBaolongda ?? false;
 			if (hw.GpuTemp > 0 && !facadeIsOurs && !isBaolongdaGpu && !hw.UsesIp3Wmi && !_preferIntegratedGpu)
 			{
-				gpuTemp = hw.GpuTemp; // ⭐ 厂商（⭐ GCU ✅）优先 ⇒ ⭐ 与改动前一致 ✅
+				gpuTemp = hw.GpuTemp; //  厂商（ GCU ）优先 ⇒ 与改动前一致
 				gpuTempFilled = true;
 				gpuTempFromVendor = true;
 			}
 			else
 			{
-				// ⭐⭐ 2026-10-16（nvidia-smi 早期来源）：⭐ 本支 = "⭐ 门面层里没有【厂商】值" ✅ ——
-				//   ① ⭐ 先问**真正的本地来源**（⭐ LHM ⇒ ⭐ NVML ✅）⇒ ⭐ 它们一旦给值就让 nvidia-smi 让位 ✅
-				//   ② ⭐ 都没给、⭐ 而门面层里还有**我们自己写的**早期值 ⇒ ⭐ 沿用它 ✅
-				// ⭐ 2026-10-17：宝龙达下把"问谁 / 各自给了什么"记下来（⚠️ 限流 60s，⛔ 不刷屏）
+				//  （nvidia-smi 早期来源）：本支 = " 门面层里没有【厂商】值" ——
+				//   ① 先问真正的本地来源（ LHM ⇒ NVML ）⇒ 它们一旦给值就让 nvidia-smi 让位
+				//   ② 都没给、而门面层里还有程序自己写的早期值 ⇒ 沿用它
+				// 宝龙达下把"问谁 / 各自给了什么"记下来（ 限流 60s，不刷屏）
 				if (isBaolongdaGpu)
 				{
 					Logger.WriteLineThrottled("bd-gpu-temp-probe",
@@ -1575,56 +1567,56 @@ public static class HardwareControl
 				if (!gpuTempFilled && nvidia.Awake && facadeIsOurs && hw.GpuTemp > 0
 					&& Environment.TickCount64 - _gpuTempExternalGoodTick <= GpuTempKeepAliveLimitMs)
 				{
-					// ⭐ LHM/NVML 都还没就绪 ⚠️ ⇒ ⭐ 沿用 nvidia-smi 早期来源写的那个值 ✅
-					//   ⇒ ⭐ 冷启动那 31 秒不再显示「—」✅（⭐ 值是真的、⭐ 来源已在日志里记明 ✅）
+					//  LHM/NVML 都还没就绪 ⇒ 沿用 nvidia-smi 早期来源写的那个值
+					//   ⇒ 冷启动那 31 秒不再显示「—」（ 值是真的、来源已在日志里记明 ）
 					gpuTemp = hw.GpuTemp;
 					gpuTempFilled = true;
 				}
 			}
-			// ⭐⭐ 2026-10-16（0.291.9 · 修"宝龙达机型 GPU 温度显示为「—」"）：
-			//   ⭐ 界面那格 GPU 温度的判据是 ⭐ `IsSensorInfoFresh(cpu: false)` ⚠️
-			//      ⇒ ⭐ 它读 `_gpuInfoReceivedAt` ⚠️ —— ⭐ 而那个时间戳**只有 GCU/MQTT 推送会写** ❌
-			//      ⇒ ⭐ 宝龙达（⭐ 没有 GCU 推送 ⚠️）恒判"不新鲜" ⇒ ⭐ **显示「—」** ❌
-			//   ⚠️ 反证：⭐ `_cpuInfoReceivedAt` ⭐ **宝龙达那条路会写** ✅（⭐ `RefreshBaolongdaSensors` ✅）
-			//      ⇒ ⭐ ⭐ **所以真机上 CPU 温度正常、GPU 温度是「—」** ✅ —— ⭐ 这个不对称就是证据 ✅
-			//   ⭐ 修法：⭐ **这次真拿到 GPU 温度了** ⇒ ⭐ 才打时间戳 ✅
-			//      ⚠️ 只在 `gpuTempFilled` 为真时打 ⇒ ⭐ 没拿到就不打 ⇒ ⭐ 界面照旧显示「—」✅（⛔ 不谎报 ✅）
+			//  （0.291.9 · 修"宝龙达机型 GPU 温度显示为「—」"）：
+			//    界面那格 GPU 温度的判据是 `IsSensorInfoFresh(cpu: false)`
+			//      ⇒ 它读 `_gpuInfoReceivedAt` —— 而那个时间戳只有 GCU/MQTT 推送会写
+			//      ⇒ 宝龙达（ 没有 GCU 推送 ）恒判"不新鲜" ⇒ 显示「—」
+			//    反证：`_cpuInfoReceivedAt` 宝龙达那条路会写 （ `RefreshBaolongdaSensors` ）
+			//      ⇒ 所以真机上 CPU 温度正常、GPU 温度是「—」 —— 这个不对称就是证据
+			//    修法：这次真拿到 GPU 温度了 ⇒ 才打时间戳
+			//       只在 `gpuTempFilled` 为真时打 ⇒ 没拿到就不打 ⇒ 界面照旧显示「—」（ 不谎报 ）
 			if (gpuTempFilled)
 			{
 				if (gpuTempFromVendor)
 				{
-					// ⭐ 老路：⭐ 厂商值已经在 `hw` 里 ✅ ⇒ ⭐ 只需要时间戳（⭐ 与改动前逐字一致 ✅）
+					//  老路：厂商值已经在 `hw` 里 ⇒ 只需要时间戳（ 与改动前逐字一致 ）
 					hw.MarkGpuInfoReceived();
-					// ⭐⭐ 2026-10-16（nvidia-smi 早期来源）：⭐ 厂商接管了门面层 ⇒ ⭐ 把"⭐ 我们上次写的值"⭐ 清掉 ✅
-					//   ⇒ ⭐ 之后每一轮都会**正确地**走厂商分支 ✅（⭐ 也让 nvidia-smi 那边彻底让位 ✅）
+					//  （nvidia-smi 早期来源）：厂商接管了门面层 ⇒ 把" 程序上次写的值" 清掉
+					//   ⇒ 之后每一轮都会正确地走厂商分支 （ 也让 nvidia-smi 那边彻底让位 ）
 					Interlocked.Exchange(ref _gpuTempFacadeWritten, 0);
 				}
 				else
 				{
-					// ⭐⭐ 2026-10-16（0.291.9.1 · 真机反馈"⭐ 风扇转速好了、⭐ GPU 温度还是「—」"⚠️）：
-					//   ⚠️⚠️ **根因**：⭐ 主界面那行遥测（⭐ `SettingsForm.TelemetryParts` ✅）读的是
-					//      ⭐ ⭐ **`hw.GpuTemp`** ⚠️ —— ⭐ 而本方法原来**只写自己这个
-					//      `HardwareControl.gpuTemp` 静态字段** ❌ ⇒ ⭐ LHM/NVML 明明取到了温度、
-					//      ⭐ ⭐ **却永远送不到主界面** ⇒ ⭐ 恒显示「—」 ❌
-					//      ⚠️ 而风扇能好、⭐ 温度不好 ⚠️ —— ⭐ 因为风扇那条走的是
-					//      `hw.CpuFanRpm`（⭐ 门面层属性 ✅），⭐ 两条路**根本不是同一处** ✅
-					//   ⇒ ⭐ 修法：⭐ **把外部来源的值写回门面层** ✅（⭐ 连值带时间戳 ✅）
+					//  （0.291.9.1 · 设备反馈" 风扇转速好了、GPU 温度还是「—」"）：
+					//    根因：主界面那行遥测（ `SettingsForm.TelemetryParts` ）读的是
+					//       `hw.GpuTemp` —— 而本方法原来只写自己这个
+					//      `HardwareControl.gpuTemp` 静态字段 ⇒ LHM/NVML 明明取到了温度、
+					//       却永远送不到主界面 ⇒ 恒显示「—」
+					//       而风扇能好、温度不好 —— 因为风扇那条走的是
+					//      `hw.CpuFanRpm`（ 门面层属性 ），两条路根本不是同一处
+					//   ⇒ 修法：把外部来源的值写回门面层 （ 连值带时间戳 ）
 					hw.MarkExternalGpuTemp(gpuTemp);
-					// ⭐⭐ 2026-10-16（nvidia-smi 早期来源）：⭐ 记下"⭐ 门面层这个值是【我们】写的" ✅
-					//   ⚠️ 必须记 —— 否则下一轮 `hw.GpuTemp > 0` 会把它**误判成厂商值** ❌
-					//      ⇒ ⭐ LHM/NVML 永远不再被读取（⭐ 温度冻结在第一个外部值上 ⚠️）
-					//      ⇒ ⭐ 且 nvidia-smi 的"让位"永远不触发 ❌。
+					//  （nvidia-smi 早期来源）：记下" 门面层这个值是【程序】写的"
+					//    必须记 —— 否则下一轮 `hw.GpuTemp > 0` 会把它误判成厂商值
+					//      ⇒ LHM/NVML 永远不再被读取（ 温度冻结在第一个外部值上 ）
+					//      ⇒ 且 nvidia-smi 的"让位"永远不触发。
 					Interlocked.Exchange(ref _gpuTempFacadeWritten, gpuTemp);
-					// ⭐⭐ 2026-10-16（方案 A）：⭐ 记下"⭐ 外部来源最后一次给出有效值的时刻" ✅
-					//   ⇒ ⭐ 闸门失败时可以在此基础上**在上限之内**续命（⛔ 不闪「—」）✅
-					//   ⭐ 同时把续命状态复位 ⇒ ⭐ "⭐ 恢复过、⭐ 之后又失败"⭐ 会重新记一次
-					//      （⭐ 不刷屏：⭐ 必须真的恢复过一次才会重记 ✅）
+					//  （方案 A）：记下" 外部来源最后一次给出有效值的时刻"
+					//   ⇒ 闸门失败时可以在此基础上在上限之内续命（ 不闪「—」）
+					//    同时把续命状态复位 ⇒ " 恢复过、之后又失败" 会重新记一次
+					//      （ 不刷屏：必须真的恢复过一次才会重记 ）
 					Interlocked.Exchange(ref _gpuTempExternalGoodTick, Environment.TickCount64);
 					Interlocked.Exchange(ref _gpuTempKeepAliveState, 0);
 					Logger.WriteLineIfChanged("bd-gpu-temp-ext",
 						$"GPU 温度（⭐ 非 GCU 来源）：⭐ 厂商未提供 ⇒ ⭐ 由 LHM/NVML 取到 {gpuTemp}℃"
 						+ " ⇒ ⭐ 已写回 hw.GpuTemp ＋ ⭐ 打时间戳 ✅（⭐ 主界面那行读的就是它 ✅）");
-					// ⭐ 状态翻转（⭐ 之前三个来源都没给 ⇒ 现在有了 ✅）⇒ ⭐ 默认级别可见地记一行 ✅
+					//  状态翻转（ 之前三个来源都没给 ⇒ 现在有了 ）⇒ 默认级别可见地记一行
 					if (Interlocked.Exchange(ref _gpuTempNoneLogged, 0) == 1)
 					{
 						Logger.WriteError($"GPU 温度：⭐ 已恢复 ✅ —— 现在能取到 {gpuTemp}℃"
@@ -1634,21 +1626,21 @@ public static class HardwareControl
 			}
 			else
 			{
-				// ⭐⭐ 2026-10-16（0.291.9.1 · 定性日志）：⭐ 三个来源全没给 ⇒ ⭐ 界面会显示「—」✅
-				//   ⭐⚠️ 用 `WriteError` ⇒ ⭐ **默认「仅错误」级别下也会落盘** ✅
-				//     （⭐ 本机不用特意开 All 级 ✅；⭐ 而 `WriteLine` 要看消息里有没有错误关键词
-				//      ⭐ 才判级别 ⚠️ ⇒ ⭐ 不能保证可见 ❌）
-				//   ⭐ 用"⭐ 状态翻转"⭐ 只记一次 ⇒ ⚠️ **不会每 3 秒刷屏** ✅
+				//  （0.291.9.1 · 定性日志）：三个来源全没给 ⇒ 界面会显示「—」
+				//    用 `WriteError` ⇒ 默认「仅错误」级别下也会落盘
+				//     （ 当前设备不用特意开 All 级；而 `WriteLine` 要看消息里有没有错误关键词
+				//       才判级别 ⇒ 不能保证可见 ）
+				//    用" 状态翻转" 只记一次 ⇒ 不会每 3 秒刷屏
 				if (Interlocked.Exchange(ref _gpuTempNoneLogged, 1) == 0)
 				{
-					// ⭐⭐ 2026-10-16（修「待机时 GPU 温度只显示 —」）：⭐ 这里的关键是**把两种完全不同的
-					//   状态分开** ✅ —— ⭐ 用户已经指出原因：「⭐ 显卡没读数是因为占用低待机了」✅，
-					//   但"⭐ 待机"与"⭐ 真故障"在界面上**长得一模一样**（⭐ 都是「—」⚠️）⇒ ⭐ 观感像故障 ❌。
-					//   ⭐ 判据见 `NvmlHelper.TempUnavailableWhileDeviceAlive`：
-					//     ① ⭐ 句柄拿得到（⭐ 卡还在 ✅）＋ ⭐ 温度查询没给有效值 ⇒ ⭐ 低功耗/待机态 ✅
-					//     ② ⭐ 连句柄都拿不到、⭐ 或 NVML 已隔离 ⚠️ ⇒ ⭐ 真故障 ⇒ ⭐ 维持「—」✅
-					//   ⭐ 同时把**温度专属返回码**打出来 —— 这是"待机时 NVML 到底返回什么"的**唯一证据** ⚠️
-					//     （⭐ 既有 `_lastError` 只在四个查询全失败时更新 ⇒ ⭐ 这个组合它记不到 ❌）
+					//  （修「待机时 GPU 温度只显示 —」）：这里的关键是把两种完全不同的
+					//   状态分开 —— 用户已经指出原因：「 显卡没读数是因为占用低待机了」，
+					//   但" 待机"与" 真故障"在界面上长得一模一样（ 都是「—」）⇒ 观感像故障。
+					//    判据见 `NvmlHelper.TempUnavailableWhileDeviceAlive`：
+					//     ① 句柄拿得到（ 卡还在 ）＋ 温度查询没给有效值 ⇒ 低功耗/待机态
+					//     ② 连句柄都拿不到、或 NVML 已隔离 ⇒ 真故障 ⇒ 维持「—」
+					//    同时把温度专属返回码打出来 —— 这是"待机时 NVML 到底返回什么"的唯一证据
+					//     （ 既有 `_lastError` 只在四个查询全失败时更新 ⇒ 这个组合它记不到 ）
 					bool nvmlAliveNoTemp = NvmlHelper.TempUnavailableWhileDeviceAlive;
 					string verdict = nvmlAliveNoTemp
 						? "⇒ ⭐ 判定为**待机/低功耗态** ✅（⭐ 设备句柄有效、⭐ 只是温度这个查询没给值 ✅）"
@@ -1667,7 +1659,7 @@ public static class HardwareControl
 		catch
 		{
 		}
-		// ── ③ 风扇转速：⭐ LHM 读不到 ⇒ ⭐ 厂商接口（⭐ 且只补 0，⛔ 不覆盖已有值 ✅）──
+		//  ③ 风扇转速：LHM 读不到 ⇒ 厂商接口（ 且只补 0，不覆盖已有值 ）
 		try
 		{
 			if (cpuFanRPM <= 0)
@@ -1686,8 +1678,8 @@ public static class HardwareControl
 					gpuFanRPM = gpuFanFromHw;
 				}
 			}
-			// 2026-10-22（本机：LM 显示的 CPU 转速其实是副扇、GPU 读不到）：
-			// 无界机型**以 EC 为准**覆盖 GCU FanInfo：主扇 0x0464 = CPU、副扇 0x046C = GPU。
+			// （当前设备：LM 显示的 CPU 转速其实是副扇、GPU 读不到）：
+			// 无界机型以 EC 为准覆盖 GCU FanInfo：主扇 0x0464 = CPU、副扇 0x046C = GPU。
 			// GCU FanInfo 未上报时（例如 GCU 服务预热/尚未 ready），按官方 EC 寄存器只读兜底。
 			// 与 OpenRevo 的 EC 轮询同理：Fan RPM 直接走 EC，不依赖 GCU 是否已 ready。
 			// Fan RPM 直接轮询 EC（CPU 0x0464/0x0465，GPU 0x046C/0x046D，均大端），
@@ -1770,13 +1762,13 @@ public static class HardwareControl
 		catch
 		{
 		}
-		// ── ④ GPU 频率：⭐ LHM 优先 ⇒ ⭐ 厂商 ⇒ ⭐ 再不行 NVML ✅ ──
-		//   ⭐ 依据用户 2026-10-16：「⭐ 显卡 / cpu 频率温度 LHM 应该都能读」✅
-		//   ⚠️ 但 NVIDIA 机型上**我们主动关掉了 LHM 的 GPU 那支**（⭐ NVML 崩溃修复 ⚠️）
-		//      ⇒ ⭐ 那种情况由 ⭐ 加固过的 NVML 提供（⭐ 数据同源 ✅）
-		//   ⭐ 依据用户 2026-10-16 最新指示：「⭐ 除了风扇先尽量不依赖各家自己的接口」
-		//      ⇒ ⭐ 所以 ⭐ **LHM → NVML（我们自己的加固层）→ 厂商**⭐ 这个顺序，
-		//        ⭐ 厂商标本只当**最后兜底** ✅
+		//  ④ GPU 频率：LHM 优先 ⇒ 厂商 ⇒ 再不行 NVML
+		//    依据：「 显卡 / cpu 频率温度 LHM 应该都能读」
+		//    但 NVIDIA 机型上程序主动关掉了 LHM 的 GPU 那支（ NVML 崩溃修复 ）
+		//      ⇒ 那种情况由 加固过的 NVML 提供（ 数据同源 ）
+		//    依据 最新指示：「 除了风扇先尽量不依赖各家自己的接口」
+		//      ⇒ 所以 LHM → NVML（程序自己的加固层）→ 厂商 这个顺序，
+		//         厂商标本只当最后兜底
 		try
 		{
 			bool gpuClockFilled = false;
@@ -1802,22 +1794,22 @@ public static class HardwareControl
 			}
 			if (!gpuClockFilled && !_preferIntegratedGpu && hw.GpuCoreFreq > 0)
 			{
-				// ⭐ 最后兜底：厂商标本 ✅（⭐ 遵照"尽量不依赖各家接口"⇒ ⭐ 放最后 ✅）
+				//  最后兜底：厂商标本 （ 遵照"尽量不依赖各家接口"⇒ 放最后 ）
 				gpuCoreFreq = hw.GpuCoreFreq;
 			}
 		}
 		catch
 		{
 		}
-		// ── ⑤ CPU 频率：⭐ LHM 优先（⭐ 本方法上方已有同源采样 ✅）⇒ ⭐ 读不到才用厂商 ✅ ──
-		//   ⚠️ 厂商给的是"状态报文里的值"，不一定跟着负载走（EC 直连机型会停住）；
-		//      ⇒ ⭐ 本轮已有性能计数器实时值（任务管理器同源）时，不让厂商值盖掉它 ✅
+		//  ⑤ CPU 频率：LHM 优先（ 本方法上方已有同源采样 ）⇒ 读不到才用厂商
+		//    厂商给的是"状态报文里的值"，不一定跟着负载走（EC 直连机型会停住）；
+		//      ⇒ 本轮已有性能计数器实时值（任务管理器同源）时，不让厂商值盖掉它
 		try
 		{
 			float? lhmCpuClock = lhmMonitor.CpuClockMhz;
 			if (cpuFreqLiveThisRound)
 			{
-				// ⭐ 性能计数器（任务管理器同源）本轮已给值 ⇒ 保留它：
+				//  性能计数器（任务管理器同源）本轮已给值 ⇒ 保留它：
 				//   LHM 的 CPU 时钟在部分平台上是个不跟着负载走的固定值，盖上去就"卡住"了。
 			}
 			else if (lhmCpuClock.HasValue && lhmCpuClock.Value > 0f)
@@ -1929,7 +1921,7 @@ public static class HardwareControl
 		lock (lhmLock)
 		{
 			// (a) 本方法整体再兜一层：任何漏出的异常都不许冒泡到 UI 线程（只记日志、跳过本次采样）。
-			// 探针实测过这一层的必要性：`cpuPowerSampler.Sample()`（性能计数器 / MSR 回退）在计数器
+			// 探针实测过这一层的必要性：`cpuPowerSampler.Sample`（性能计数器 / MSR 回退）在计数器
 			// 缺失、被删除、权限不足等情况下会抛 InvalidOperationException / FileNotFoundException，
 			// 原来它不在 TryStep 里，会直接穿出本方法。
 			try
@@ -1960,26 +1952,26 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-16（修"GPU 温度闪「—」"· 方案 A）：⭐
-	/// <c>TryStep("lhm-read")</c> 闸门失败时，**只碰托管状态**地给 GPU 温度续一下时间戳 ✅。
+	///  （修"GPU 温度闪「—」"· 方案 A）：
+	/// <c>TryStep("lhm-read")</c> 闸门失败时，只碰托管状态地给 GPU 温度续一下时间戳。
 	///
-	/// <para>⚠️⚠️ <b>为什么只能碰托管状态</b>：⭐ <c>TryStep("lhm-read")</c> 那道闸门的注释写着
-	/// 「⭐ 所有可能进入原生层（LHM / NVML / EC / WMI）的采样都从这里走」⚠️ ——
-	/// ⭐ 本方法**绝不进入任何原生层** ✅（⭐ 只读一个 <c>long</c> 字段 ＋ ⭐ 调
-	/// <see cref="MechrevoHw.MarkGpuInfoReceived"/> 打时间戳 ✅）
-	/// ⇒ ⭐ 所以可以安全地放在**失败分支**里，⛔ 不需要 <c>TryStep</c> 包裹，
-	/// ⛔ 也不会削弱那道闸门的原生层 AV 防护 ✅。</para>
+	/// <para> <b>为什么只能碰托管状态</b>：<c>TryStep("lhm-read")</c> 那道闸门的注释写着
+	/// 「 所有可能进入原生层（LHM / NVML / EC / WMI）的采样都从这里走」 ——
+	///  本方法绝不进入任何原生层 （ 只读一个 <c>long</c> 字段 ＋ 调
+	/// <see cref="MechrevoHw.MarkGpuInfoReceived"/> 打时间戳 ）
+	/// ⇒ 所以可以安全地放在失败分支里，不需要 <c>TryStep</c> 包裹，
+	///  也不会削弱那道闸门的原生层 AV 防护。</para>
 	///
-	/// <para>⭐ <b>语义</b>：⭐ "⭐ 我几秒前确实读到过有效温度 ✅ ⇒ ⭐ 这一次没读到
-	/// ⭐ 不足以判定传感器没了 ⚠️ ⇒ ⭐ 先沿用上一次的好值 ✅" ——
-	/// ⭐ 与斗战者（<c>_lastGpuTemp</c> ＋ ⭐ 短 TTL ✅）／蛟龙（⭐ 沿用上次值 ✅）
-	/// 等旧版开源项目的做法一致 ✅。</para>
+	/// <para> <b>语义</b>：" 我几秒前确实读到过有效温度 ⇒ 这一次没读到
+	///  不足以判定传感器没了 ⇒ 先沿用上一次的好值 " ——
+	///  与斗战者（<c>_lastGpuTemp</c> ＋ 短 TTL ）／蛟龙（ 沿用上次值 ）
+	/// 等旧版开源项目的做法一致。</para>
 	///
-	/// <para>⚠️ <b>三条硬边界</b>：
-	/// ⭐ ① ⭐ <c>_gpuTempExternalGoodTick == 0</c>（⭐ 本次会话还没有过外部好值 ⚠️）⇒ ⭐ **不续命**
-	/// （⭐ 没有旧值可显示 ⇒ ⭐ 该显示「—」就显示「—」⇒ ⛔ 不伪造 ✅）；
-	/// ⭐ ② ⭐ 超过 <see cref="GpuTempKeepAliveLimitMs"/> ⇒ ⭐ **停止续命** ⇒ ⭐ 照旧「—」✅；
-	/// ⭐ ③ ⭐ 门面层里没有可用值（⭐ <c>hw.GpuTemp &lt;= 0</c> ⚠️）⇒ ⭐ 不续命 ✅。</para>
+	/// <para> <b>三条硬边界</b>：
+	///  ① <c>_gpuTempExternalGoodTick == 0</c>（ 本次会话还没有过外部好值 ）⇒ 不续命
+	/// （ 没有旧值可显示 ⇒ 该显示「—」就显示「—」⇒ 不伪造 ）；
+	///  ② 超过 <see cref="GpuTempKeepAliveLimitMs"/> ⇒ 停止续命 ⇒ 照旧「—」；
+	///  ③ 门面层里没有可用值（ <c>hw.GpuTemp &lt;= 0</c> ）⇒ 不续命。</para>
 	/// </summary>
 	private static void KeepAliveGpuTempOnSampleFailure()
 	{
@@ -1989,7 +1981,7 @@ public static class HardwareControl
 			long lastGoodTick = Interlocked.Read(in _gpuTempExternalGoodTick);
 			if (lastGoodTick == 0L)
 			{
-				// ⭐ 本次会话还没有过外部来源的好值 ⇒ ⛔ 没有旧值可显示 ⇒ 不续命 ✅
+				//  本次会话还没有过外部来源的好值 ⇒ 没有旧值可显示 ⇒ 不续命
 				return;
 			}
 			MechrevoHw hw;
@@ -2003,13 +1995,13 @@ public static class HardwareControl
 			}
 			if (hw == null || hw.GpuTemp <= 0)
 			{
-				// ⭐ 门面层里没有可用值 ⇒ ⛔ 不续命（⭐ 免得把「—」变成假的有效 ✅）
+				//  门面层里没有可用值 ⇒ 不续命（ 免得把「—」变成假的有效 ）
 				return;
 			}
 			long ageMs = Environment.TickCount64 - lastGoodTick;
 			if (ageMs > GpuTempKeepAliveLimitMs)
 			{
-				// ── 超过上限 ⇒ 停止续命 ⇒ 界面照旧显示「—」⇒ 只记一次（状态翻转）──
+				//  超过上限 ⇒ 停止续命 ⇒ 界面照旧显示「—」⇒ 只记一次（状态翻转）
 				if (Interlocked.Exchange(ref _gpuTempKeepAliveState, 0) == 1)
 				{
 					Logger.WriteError($"GPU 温度：⚠️ **续命已到期**（⭐ 最近一次【外部来源】的有效读数是 {ageMs / 1000} 秒前 ⚠️）"
@@ -2018,7 +2010,7 @@ public static class HardwareControl
 				}
 				return;
 			}
-			// ── 在上限之内 ⇒ 打时间戳 ⇒ 界面继续显示上一次的好值（⛔ 不闪「—」）──
+			//  在上限之内 ⇒ 打时间戳 ⇒ 界面继续显示上一次的好值（ 不闪「—」）
 			hw.MarkGpuInfoReceived();
 			if (Interlocked.Exchange(ref _gpuTempKeepAliveState, 1) == 0)
 			{
@@ -2034,19 +2026,19 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-17（修「4070 GPU 温度已取到却又变回—」）：⭐ **与 LHM 闸门解耦**的 GPU 温度读取 ✅
+	///  （修「4070 GPU 温度已取到却又变回—」）：与 LHM 闸门解耦的 GPU 温度读取
 	///
-	/// <para>⚠️⚠️ <b>为什么要提前</b>：原来唯一会写 GPU 温度的是 `ApplySensorPriority`，
-	/// 而它排在 `lhm-update` / `lhm-read` **两道闸门之后** ⚠️ ⇒ 闸门一失败就 `return`，
-	/// 门面层从此不再刷新 ⇒ 只靠 `KeepAliveGpuTempOnSampleFailure()` 续 30 s ⇒ 之后界面变「—」❌
+	/// <para> <b>为什么要提前</b>：原来唯一会写 GPU 温度的是 `ApplySensorPriority`，
+	/// 而它排在 `lhm-update` / `lhm-read` 两道闸门之后 ⇒ 闸门一失败就 `return`，
+	/// 门面层从此不再刷新 ⇒ 只靠 `KeepAliveGpuTempOnSampleFailure` 续 30 s ⇒ 之后界面变「—」
 	/// （真机诊断包 `0.291.9.8-180311` 的时间线正是这样：13~28 s 有值 → 44 s 后「—」）。</para>
 	///
-	/// <para>⭐ <b>为什么安全</b>：
+	/// <para> <b>为什么安全</b>：
 	/// <list type="bullet">
-	/// <item>只读 <see cref="NvmlHelper.GetGpuTemperature" />（⭐ 加固层自带隔离/节流 ✅）；</item>
-	/// <item>调用点排在 `_localSamplingQuarantined` **之后** ⇒ ⛔ 降级期间一次原生调用都不发 ✅；</item>
-	/// <item>包在 `TryStep(..., countsAsHealthFailure:false)` 里 ⇒ 失败只跳过本步、⛔ 不影响健康判定 ✅；</item>
-	/// <item>⭐ **厂商有值时（GCU 机型）直接返回** ⇒ ⛔ 不覆盖厂商值，行为逐位不变 ✅。</item>
+	/// <item>只读 <see cref="NvmlHelper.GetGpuTemperature" />（ 加固层自带隔离/节流 ）；</item>
+	/// <item>调用点排在 `_localSamplingQuarantined` 之后 ⇒ 降级期间一次原生调用都不发；</item>
+	/// <item>包在 `TryStep(..., countsAsHealthFailure:false)` 里 ⇒ 失败只跳过本步、不影响健康判定；</item>
+	/// <item> 厂商有值时（GCU 机型）直接返回 ⇒ 不覆盖厂商值，行为逐位不变。</item>
 	/// </list></para>
 	/// </summary>
 	private static void RefreshGpuTempFromNvmlWhenNoVendor(NvmlHelper.TelemetrySnapshot nvidia)
@@ -2064,7 +2056,7 @@ public static class HardwareControl
 		{
 			return;
 		}
-		// ⭐ 厂商给了值（GCU 机型）⇒ ⛔ 不碰；非宝龙达 + 门面值不是我们写的 ⇒ 老路 ✅
+		//  厂商给了值（GCU 机型）⇒ 不碰；非宝龙达 + 门面值不是程序写的 ⇒ 老路
 		if (hw.GpuTemp > 0 && !IsGpuTempFacadeWrittenByUs(hw) && !hw.UsesBaolongda)
 		{
 			return;
@@ -2072,24 +2064,24 @@ public static class HardwareControl
 		int? temp = nvidia.Temperature;
 		if (!temp.HasValue || temp.Value <= 0f)
 		{
-			return; // ⚠️ 待机时 NVML 常返回 0 ⇒ 不写（⛔ 不谎报）✅
+			return; //  待机时 NVML 常返回 0 ⇒ 不写（ 不谎报）
 		}
 		int celsius = temp.Value;
 		gpuTemp = celsius;
 		hw.MarkExternalGpuTemp(celsius);
-		// ⭐ 记成"我们写的" ⇒ 下一轮 `ApplySensorPriority` 不会误判成厂商值 ✅
+		//  记成"程序写的" ⇒ 下一轮 `ApplySensorPriority` 不会误判成厂商值
 		Interlocked.Exchange(ref _gpuTempFacadeWritten, celsius);
 		Interlocked.Exchange(ref _gpuTempExternalGoodTick, Environment.TickCount64);
 		Interlocked.Exchange(ref _gpuTempKeepAliveState, 0);
 	}
 
-	/// <summary>⭐⭐ 2026-10-16（修「待机时 GPU 温度只显示 —」）：⭐ GPU 温度**"在、但没值"**
-	/// = 待机/低功耗态 ✅ —— 供界面把「—」显示成「待机」，⭐ 免得看着像故障 ⚠️。
-	/// <para>⚠️ 判据来自 <see cref="NvmlHelper.TempUnavailableWhileDeviceAlive" />：
-	/// ⭐ 句柄拿得到（⭐ 卡还在 ✅）＋ ⭐ 温度查询没给出有效值 ⇒ ⭐ 低功耗/待机 ✅；
-	/// ⭐ 连句柄都拿不到 ⇒ ⭐ 真故障 ⇒ ⭐ 本属性为假 ✅（⭐ 那种情况界面该继续显示「—」✅）。</para>
-	/// <para>⛔ <b>它只回答"为什么没有数字"，绝不提供数字</b> —— 界面必须显示"无读数"语义，
-	/// ⛔ 不得据此编造温度 ✅（铁律：读不到就显示未知）。</para></summary>
+	/// <summary> （修「待机时 GPU 温度只显示 —」）：GPU 温度"在、但没值"
+	/// = 待机/低功耗态 —— 供界面把「—」显示成「待机」，免得看着像故障。
+	/// <para> 判据来自 <see cref="NvmlHelper.TempUnavailableWhileDeviceAlive" />：
+	///  句柄拿得到（ 卡还在 ）＋ 温度查询没给出有效值 ⇒ 低功耗/待机；
+	///  连句柄都拿不到 ⇒ 真故障 ⇒ 本属性为假 （ 那种情况界面该继续显示「—」）。</para>
+	/// <para> <b>它只回答"为什么没有数字"，绝不提供数字</b> —— 界面必须显示"无读数"语义，
+	///  不得据此编造温度 （铁律：读不到就显示未知）。</para></summary>
 	internal static bool GpuTempIdle => NvmlHelper.TempUnavailableWhileDeviceAlive;
 
 	private static bool IsGpuTempFacadeWrittenByUs(MechrevoHw hw)
@@ -2103,13 +2095,13 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：遥测里 CPU 占用率显示不对）：⭐ <b>CPU 占用率本地采样</b> ✅
-	/// —— ⭐ 来源：性能计数器 <c>Processor Information\_Total\% Processor Utility</c>（⭐ 任务管理器同源）
-	/// ⇒ 不可用时退 <c>% Processor Time</c> ⇒ 再退 <c>GetSystemTimes</c> 差值 ✅。
-	/// <para>⚠️ 旧链路只有 GCU/MQTT 推送（<c>hw.CpuUsage</c>）⇒ ⭐ 宝龙达（无 GCU）机型**根本没有来源** ❌。
-	/// ⭐ 现在本地采；GCU 推送只作**最后兜底**（⭐ 且仅在 GCU 已连接时）✅。</para>
-	/// <para>⚠️ 取不到 ⇒ **不更新时间戳**（⭐ 界面按 <see cref="UsageFreshAge"/> 判过期显示「—」，
-	/// ⛔ 不显示 0% 冒充"占用 0%"）✅。</para>
+	///  （当前设备：遥测里 CPU 占用率显示不对）：<b>CPU 占用率本地采样</b>
+	/// —— 来源：性能计数器 <c>Processor Information\_Total\% Processor Utility</c>（ 任务管理器同源）
+	/// ⇒ 不可用时退 <c>% Processor Time</c> ⇒ 再退 <c>GetSystemTimes</c> 差值。
+	/// <para> 旧链路只有 GCU/MQTT 推送（<c>hw.CpuUsage</c>）⇒ 宝龙达（无 GCU）机型根本没有来源。
+	///  现在本地采；GCU 推送只作最后兜底（ 且仅在 GCU 已连接时）。</para>
+	/// <para> 取不到 ⇒ 不更新时间戳（ 界面按 <see cref="UsageFreshAge"/> 判过期显示「—」，
+	///  不显示 0% 冒充"占用 0%"）。</para>
 	/// </summary>
 	private static void SampleLocalCpuUsage()
 	{
@@ -2129,7 +2121,7 @@ public static class HardwareControl
 		}
 		if (!usage.HasValue)
 		{
-			// ⭐ 兜底：GCU 推送（⭐ 只在 GCU 已连接时才有意义；⭐ 0% 也是合法值 ✅）
+			//  兜底：GCU 推送（ 只在 GCU 已连接时才有意义；0% 也是合法值 ）
 			MechrevoHw hw = TryGetHw();
 			if (hw != null && hw.IsGcuConnected)
 			{
@@ -2140,7 +2132,7 @@ public static class HardwareControl
 		}
 		if (!usage.HasValue)
 		{
-			return; // ⭐ 保持旧值、⛔ 不更新时间戳 ⇒ 上层判过期显示「—」✅
+			return; //  保持旧值、不更新时间戳 ⇒ 上层判过期显示「—」
 		}
 		cpuUsage = usage;
 		_cpuUsageSource = source;
@@ -2149,13 +2141,13 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：遥测里 GPU 占用率显示不对）：⭐ <b>GPU 占用率本地采样</b> ✅
-	/// —— ⭐ 来源优先级：⭐ <b>NVML 核心利用率</b>（<c>nvmlDeviceGetUtilizationRates().gpu</c>，0–100，graphics 判据）
-	/// ⇒ ⭐ <b>LHM GPU 核心负载</b>（⭐ 仅非 NVIDIA 机型；NVIDIA 机型 LHM GPU 那支被关 ⚠️）
-	/// ⇒ ⭐ GCU 推送（⭐ 最后兜底）✅。
-	/// <para>⚠️ **不是显存占用率**：显存占用仍由 <c>vramUsage = used/total</c> 单独提供；⛔ 两者不可混用 ✅。</para>
-	/// <para>⚠️ NVML 是原生调用 ⇒ 调用点必须排在 <c>_localSamplingQuarantined</c> **之后**（⭐ 降级期一次不发 ✅）；
-	/// ⚠️ 取不到 ⇒ **不更新时间戳** ⇒ 界面「—」（⛔ 不显示 0% 冒充）✅。</para>
+	///  （当前设备：遥测里 GPU 占用率显示不对）：<b>GPU 占用率本地采样</b>
+	/// —— 来源优先级：<b>NVML 核心利用率</b>（<c>nvmlDeviceGetUtilizationRates.gpu</c>，0–100，graphics 判据）
+	/// ⇒ <b>LHM GPU 核心负载</b>（ 仅非 NVIDIA 机型；NVIDIA 机型 LHM GPU 那支被关 ）
+	/// ⇒ GCU 推送（ 最后兜底）。
+	/// <para> 不是显存占用率：显存占用仍由 <c>vramUsage = used/total</c> 单独提供；两者不可混用。</para>
+	/// <para> NVML 是原生调用 ⇒ 调用点必须排在 <c>_localSamplingQuarantined</c> 之后（ 降级期一次不发 ）；
+	///  取不到 ⇒ 不更新时间戳 ⇒ 界面「—」（ 不显示 0% 冒充）。</para>
 	/// </summary>
 	private static void SampleLocalGpuUsage(NvmlHelper.TelemetrySnapshot nvidia, int? integratedLoad = null)
 	{
@@ -2220,7 +2212,7 @@ public static class HardwareControl
 		Interlocked.Exchange(ref _gpuUsageUpdatedTick, Environment.TickCount64);
 	}
 
-	/// <summary>⭐ 2026-10-18：⭐ 安全取 <see cref="Program.hw"/>（⭐ 启动早期可能为 null / 初始化中可能抛 ✅）。</summary>
+	/// <summary>：安全取 <see cref="Program.hw"/>（ 启动早期可能为 null / 初始化中可能抛 ）。</summary>
 	private static MechrevoHw TryGetHw()
 	{
 		try
@@ -2233,7 +2225,7 @@ public static class HardwareControl
 		}
 	}
 
-	/// <summary>⭐ 2026-10-18：⭐ 占用率日志去重用的"上次已记录"状态 ✅。</summary>
+	/// <summary>：占用率日志去重用的"上次已记录"状态。</summary>
 	private static int _usageLastLoggedCpu = -1;
 
 	private static int _usageLastLoggedGpu = -1;
@@ -2242,17 +2234,17 @@ public static class HardwareControl
 
 	private static string _usageLastLoggedGpuSource = "";
 
-	/// <summary>⭐ 2026-10-18：⭐ 采样间隔 → 人读文本（⭐ 诊断/日志共用 ✅）。</summary>
+	/// <summary>：采样间隔 → 人读文本（ 诊断/日志共用 ）。</summary>
 	private static string FormatUsageInterval(int intervalMs)
 	{
 		return (intervalMs <= 0) ? "未知" : (intervalMs + "ms");
 	}
 
 	/// <summary>
-	/// ⭐⭐ 2026-10-18（本机：CPU/GPU 占用率显示不对）：⭐ <b>`[usage]` 诊断日志</b> ✅
-	/// —— ⭐ 格式：<c>[usage] cpu=37%（来源=… · 采样间隔=1000ms）· gpu=12%（来源=… · engine=graphics(core) · 采样间隔=1500ms）</c> ✅
-	/// <para>⭐ 去重：⭐ 值变化 ≥5 个百分点 / 来源变化 / 首次 ⇒ ⭐ 立即一行；否则 60 s 一条心跳（⛔ 不刷屏）✅。</para>
-	/// <para>⚠️ 取不到新鲜值的那一项如实写 <c>—</c>（⭐ ⛔ 不写 0% 冒充 ✅）。</para>
+	///  （当前设备：CPU/GPU 占用率显示不对）：<b>`[usage]` 诊断日志</b>
+	/// —— 格式：<c>[usage] cpu=37%（来源=… · 采样间隔=1000ms）· gpu=12%（来源=… · engine=graphics(core) · 采样间隔=1500ms）</c>
+	/// <para> 去重：值变化 ≥5 个百分点 / 来源变化 / 首次 ⇒ 立即一行；否则 60 s 一条心跳（ 不刷屏）。</para>
+	/// <para> 取不到新鲜值的那一项如实写 <c>—</c>（ 不写 0% 冒充 ）。</para>
 	/// </summary>
 	private static void LogUsageIfChanged()
 	{
@@ -2299,7 +2291,7 @@ public static class HardwareControl
 		if (_localMonitoringEnabled && Program.hw is { UsesIp3Wmi: true } ip3)
 			TryStep(ip3.RefreshIp3FanSpeeds, "ip3-fan-rpm", countsAsHealthFailure: false);
 
-		// 2026-10-11：CPU 实时频率采样（性能计数器，任务管理器同源）。与 LHM/NVML 无关，
+		// CPU 实时频率采样（性能计数器，任务管理器同源）。与 LHM/NVML 无关，
 		// 放在隔离检查之前：即使本地功耗采样链降级停用，频率依然实时刷新。悬浮窗开启时
 		// 由 Overlay 的 1000ms Timer 驱动（每次 Tick 都经 ReadSensorsOverlay → SampleLocalPower）。
 		TryStep(delegate
@@ -2320,22 +2312,18 @@ public static class HardwareControl
 				}
 			}
 		}, "cpu-freq-sample");
-		// ⭐⭐ 2026-10-18（本机：CPU/GPU 占用率显示不对）：⭐ **CPU 占用率本地采样** ✅
-		//   ⚠️ 放在 `_localSamplingQuarantined` / LHM/NVML 闸门**之前**：它只碰性能计数器 / GetSystemTimes
-		//      （⭐ 不是 LHM/NVML 原生句柄 ✅）⇒ ⭐ 采样链降级时也能出值 ✅
-		//   ⚠️ `countsAsHealthFailure:false` ⇒ ⛔ 性能计数器缺失不算"采样链坏了"✅
+		//  （当前设备：CPU/GPU 占用率显示不对）：CPU 占用率本地采样
+		//    放在 `_localSamplingQuarantined` / LHM/NVML 闸门之前：它只碰性能计数器 / GetSystemTimes
+		//      （ 不是 LHM/NVML 原生句柄 ）⇒ 采样链降级时也能出值
+		//    `countsAsHealthFailure:false` ⇒ 性能计数器缺失不算"采样链坏了"
 		if (_localMonitoringEnabled)
 		{
 			TryStep(SampleLocalCpuUsage, "cpu-usage-local", countsAsHealthFailure: false);
 		}
-		// ⭐⭐ 2026-10-18（本机：悬浮窗 CPU 温度停在开机时的温度）：⭐ **CPU 温度刷新** ✅
-		//   ⚠️ 必须排在 `lhm == null` / `_localSamplingQuarantined` / LHM 两道闸门**之前** ——
-		//      原因与上面 `cpu-freq-sample`、下面 `gpu-temp-nvml-early` 完全同款：⭐ LHM 一旦不可用/更新失败，
-		//      闸门之后的 `ApplySensorPriority` 就**整段不跑** ⚠️ ⇒ ⭐ CPU 温度会永远停在启动值 ❌（本次本机现象）
-		//   ⚠️ 三个来源（宝龙达功能号 22 / LHM / ACPI）里**没有一个是 LHM/NVML 的必需句柄**（LHM 只读缓存属性 ✅）
-		//      ⇒ ⭐ 放在闸门之前**不削弱**原生层 AV 防护 ✅
-		//   ⚠️ 只在监控已启用时做（⭐ 未启用/正在退出 ⇒ 一次原生调用都不发 ✅）；
-		//      `countsAsHealthFailure:false` ⇒ ⛔ WMI/ACPI 抖一下不触发"采样链坏了 ⇒ 重建/降级"✅
+		// CPU 温度刷新必须放在 LHM 可用性闸门之前，避免 LHM 更新失败时跳过
+		// ApplySensorPriority，导致温度停留在启动值。三个温度来源都不依赖 LHM/NVML 句柄，
+		// 放在闸门之前不会削弱原生层防护。
+		// 仅在监控已启用时执行；WMI/ACPI 瞬时失败不计入采样链健康状态。
 		if (_localMonitoringEnabled)
 		{
 			TryStep(RefreshCpuTempFromLocalSources, "cpu-temp-local", countsAsHealthFailure: false);
@@ -2397,21 +2385,21 @@ public static class HardwareControl
 			num7 = lhmMonitor.GpuMemoryTotalMb;
 		}, "lhm-read"))
 		{
-			// ⭐⭐ 2026-10-16（修"GPU 温度闪「—」"· 方案 A）：⭐ 闸门失败 ⇒
-			//   ⭐ **只碰托管状态**地给 GPU 温度续一下时间戳 ✅（⛔ 本调用不进原生层 ⚠️）。
-			//   ⚠️ 以前这里**直接 return** ⇒ `ApplySensorPriority` 根本不跑 ⇒ ⭐ 时间戳不刷新
-			//      ⇒ ⭐ 界面**闪成「—」** ❌（⭐ 明明几秒前还读到了值 ✅）。
-			//   ⭐⭐ 注意：⭐ **闸门本身与它的位置【一字未动】** ✅ ——
-			//      ⛔ 没有把 `ApplySensorPriority` 提到闸门之前（⭐ 那会削弱原生层 AV 防护 ❌）。
+			//  （修"GPU 温度闪「—」"· 方案 A）：闸门失败 ⇒
+			//    只碰托管状态地给 GPU 温度续一下时间戳 （ 本调用不进原生层 ）。
+			//    以前这里直接 return ⇒ `ApplySensorPriority` 根本不跑 ⇒ 时间戳不刷新
+			//      ⇒ 界面闪成「—」 （ 明明几秒前还读到了值 ）。
+			//    注意：闸门本身与它的位置【一字未动】 ——
+			//       没有把 `ApplySensorPriority` 提到闸门之前（ 那会削弱原生层 AV 防护 ）。
 			KeepAliveGpuTempOnSampleFailure();
 			return;
 		}
-		// ⭐⭐ 2026-10-16（0.291.9 · 宝龙达适配 · "接传感器"）：⭐ 非 GCU 后端的传感器补值 ✅
-		//   ⚠️ GCU 机型的 cpuTemp/gpuTemp/风扇是 `DataChanged`（MQTT 推送）填的；
-		//      ⭐ 宝龙达**没有 GCU 推送** ⇒ ⭐ 必须由这条"3 秒本地采样"路径补上 ✅
-		//   ⭐⭐ 温度优先级（⭐ 用户 2026-10-16 原话）：
-		//      「⭐ 接 传感器如果 LM 自带的那个 dll 能读温度**优先用 LM 的传感器**，⭐ 不能的再接」
-		//      ⇒ ⭐ **先试 LHM**（⭐ 我们自带的 LibreHardwareMonitor ✅）⇒ ⭐ 读不到才用宝龙达功能号 22 ✅
+		//  （0.291.9 · 宝龙达适配 · "接传感器"）：非 GCU 后端的传感器补值
+		//    GCU 机型的 cpuTemp/gpuTemp/风扇是 `DataChanged`（MQTT 推送）填的；
+		//       宝龙达没有 GCU 推送 ⇒ 必须由这条"3 秒本地采样"路径补上
+		//    温度优先级
+		//      「 接 传感器如果 LM 自带的那个 dll 能读温度优先用 LM 的传感器，不能的再接」
+		//      ⇒ 先试 LHM（ 程序自带的 LibreHardwareMonitor ）⇒ 读不到才用宝龙达功能号 22
 		bool ip3Apu = Program.hw is { UsesIp3Wmi: true, DgpuGeneration: DgpuGenerationKind.NoDgpu }
 			&& CpuVendor.IsAmd;
 		AdlPowerReader.ApuTelemetry ip3Telemetry = default;
@@ -2486,16 +2474,16 @@ public static class HardwareControl
 			{
 			}
 		}
-		// AMD 核显（无 NVIDIA 独显）⇒ **ADL PMLog 优先于 LHM**（只读；NVIDIA 机型一律不进）
+		// AMD 核显（无 NVIDIA 独显）⇒ ADL PMLog 优先于 LHM（只读；NVIDIA 机型一律不进）
 		bool amdIgpu = CpuVendor.IsAmd && Program.hw != null && Program.hw.DgpuGeneration == DgpuGenerationKind.NoDgpu;
-		// （本机更正：LHM 在 APU 上能读到核显功耗）：ADL 改为**仅当 LHM 没给值时的兜底**
+		// （当前设备更正：LHM 在 APU 上能读到核显功耗）：ADL 改为仅当 LHM 没给值时的兜底
 		if (amdIgpu && !ip3Apu && !gpuPower.HasValue && AdlPowerReader.Available)
 		{
 			if (AdlPowerReader.TryRead(out float adlPower, out string adlSource))
 			{
 				// 上限只用来挡「明显不是功耗」的读数（如 400/975 这类原始值），不是核显功耗上限：
 				// 核显短时冲高是正常的（780M 一类可短暂到 ~65W），留足余量到 150W。
-				// ⛔ 不做单位换算猜测：按 0.1W 折算会折出 40/60/97.5W 这种伪值，宁可显示「—」。
+				//  不做单位换算猜测：按 0.1W 折算会折出 40/60/97.5W 这种伪值，宁可显示「—」。
 				bool adlDiscarded = false;
 				if (adlPower > 150f)
 				{
@@ -2518,16 +2506,16 @@ public static class HardwareControl
 			}
 			else if (AdlPowerReader.Frozen)
 			{
-				// 冻结 ⇒ 悬浮窗显示「—」，⛔ 不回落到 LHM 的恒值 ✅
+				// 冻结 ⇒ 悬浮窗显示「—」，不回落到 LHM 的恒值
 				gpuPower = null;
 			}
 		}
-		// （本机：「4070 功耗也不对」）： 只读诊断 —— 把**原始来源**打出来（同值去重，不刷屏）
+		// （当前设备：「4070 功耗也不对」）：只读诊断 —— 把原始来源打出来（同值去重，不刷屏）
 		Logger.WriteLineIfChanged("gpu-power-raw",
 			$"[gpu-power] vendor={num2:F1}W · nvml={(gpuPowerViaNvml.HasValue ? gpuPowerViaNvml.Value.ToString("F1") : "null")}W · resolved={(gpuPower.HasValue ? gpuPower.Value.ToString("F1") : "null")}W");
-		// ⭐⭐ 2026-10-17：⭐ 功耗字段**真的被刷新**了 ⇒ 打时间戳（⭐ 界面新鲜度判据只看这个 ✅）
-		//   ⚠️ 必须放在这里（写值之后），⛔ 不能放方法入口 —— 入口到这儿之间有好几道早退，
-		//      "来采过"≠"值刷新过" ⚠️（⭐ 见 `_lastPowerRefreshTick` 的注释 ✅）。
+		// 功耗字段真的被刷新了 ⇒ 打时间戳（ 界面新鲜度判据只看这个 ）
+		//    必须放在这里（写值之后），不能放方法入口 —— 入口到这儿之间有好几道早退，
+		//      "来采过"≠"值刷新过" （ 见 `_lastPowerRefreshTick` 的注释 ）。
 		Interlocked.Exchange(ref _lastPowerRefreshTick, Environment.TickCount64);
 		// 无界核显按 25.5.1 判据：只认 LHM 的 GPU Memory / Dedicated Memory，
 		// 不使用 D3D Shared Memory（那是系统内存，不是核显专用显存）。
@@ -2900,11 +2888,11 @@ public static class HardwareControl
 	}
 
 	/// <summary>
-	/// ⭐ 2026-10-17：<see cref="SampleLocalPower"/> 的实体（⭐ 界面调用方走 <c>includeAuxiliary:true</c> ·
-	/// ⭐ 常驻采样泵走 <c>false</c> ✅）。
-	/// <para>⚠️ <paramref name="includeAuxiliary"/> = false 时**只跑采样链核心**（⭐ LHM/NVML/功耗/频率/显存 ✅
-	/// ＋ ⭐ 健康判定/隔离到期重试 ✅），⛔ 不跑「功耗墙判定 / 供电方式 / 电池功率」——
-	/// 那三项仍由主界面既有的 2 s 刷新（`SettingsForm.RefreshSensors`）负责，⛔ 不重复做 ⚠️。</para>
+	/// <see cref="SampleLocalPower"/> 的实体（ 界面调用方走 <c>includeAuxiliary:true</c> ·
+	///  常驻采样泵走 <c>false</c> ）。
+	/// <para> <paramref name="includeAuxiliary"/> = false 时只跑采样链核心（ LHM/NVML/功耗/频率/显存
+	/// ＋ 健康判定/隔离到期重试 ），不跑「功耗墙判定 / 供电方式 / 电池功率」——
+	/// 那三项仍由主界面既有的 2 s 刷新（`SettingsForm.RefreshSensors`）负责，不重复做。</para>
 	/// </summary>
 	private static void SampleLocalPowerCore(bool includeAuxiliary, bool fromSamplingPump = false)
 	{
@@ -2912,17 +2900,17 @@ public static class HardwareControl
 		// 任何漏出来的异常都会穿过消息循环把进程带走）。
 		try
 		{
-			// ⭐ 2026-10-17：⭐ 先记"有人来采过"（⭐ 采样泵据此让位，⛔ 不重复采样 ✅）。
-			//   ⚠️ 与 `_lastPowerRefreshTick` 分工不同：那个在**值真的被写入**之后才打 ✅。
-			//   ⭐ 2026-11-27：泵自己不算"别人来采过" —— 否则把泵周期设到 2 s 以下时，
+			// 先记"有人来采过"（ 采样泵据此让位，不重复采样 ）。
+			//    与 `_lastPowerRefreshTick` 分工不同：那个在值真的被写入之后才打。
+			//   泵自己不算"别人来采过" —— 否则把泵周期设到 2 s 以下时，
 			//   泵每次都会看见"2 秒内刚有人采过"而跳过一次，实测被拉到 3 s（诊断包实证 2907-3031 ms）。
 			if (!fromSamplingPump)
 			{
 				Interlocked.Exchange(ref _lastLocalSampleTick, Environment.TickCount64);
 			}
 			RefreshLocalMonitoring();
-			// ⭐⭐ 2026-10-18（本机：CPU/GPU 占用率显示不对）：⭐ 占用率诊断日志
-			//   （⭐ 值变化 ≥5 个百分点 / 来源变化 / 首次 ⇒ 立即一行；否则 60 s 心跳 ✅）
+			//  （当前设备：CPU/GPU 占用率显示不对）：占用率诊断日志
+			//   （ 值变化 ≥5 个百分点 / 来源变化 / 首次 ⇒ 立即一行；否则 60 s 心跳 ）
 			TryStep(LogUsageIfChanged, "usage-log", countsAsHealthFailure: false);
 			if (includeAuxiliary)
 			{

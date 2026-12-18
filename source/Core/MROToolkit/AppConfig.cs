@@ -381,7 +381,7 @@ public static class AppConfig
 	{
 		config = new Dictionary<string, object>();
 		config["performance_mode"] = 0;
-		// 2026-10-13 logdefault-error：出厂默认日志级别 = 仅错误（"error"）。诊断包是**事后**导出的，
+		//  logdefault-error：出厂默认日志级别 = 仅错误（"error"）。诊断包是事后导出的，
 		// off 时包里只剩内存环形缓冲那几十行；all 又太吵。仅错误兼顾「有历史可查」与「不刷屏」。
 		config["log_level"] = "error";
 		string contents = JsonSerializer.Serialize(config);
@@ -389,14 +389,14 @@ public static class AppConfig
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix2（实测现象「改log」）：把**已有安装**的默认日志级别从 off 提到 all（见 <see cref="Init" />）。
-	/// 只改 Init() 救不了老用户 —— 他们的 config.json 里早就写着 "off"，那是历史默认值、不是本机的选择。
-	/// 一次性迁移：没有迁移标记、且当前值仍是 off/缺失时才改成 all 并**立刻落盘**；
-	/// 本机之后在「设置 → 日志级别」手动选回「关闭」不会被再覆盖（标记已持久化）。
+	///  把已有安装的默认日志级别从 off 提到 all（见 <see cref="Init" />）。
+	/// 只改 Init 救不了老用户 —— 他们的 config.json 里早就写着 "off"，那是历史默认值、不是当前设备的选择。
+	/// 一次性迁移：没有迁移标记、且当前值仍是 off/缺失时才改成 all 并立刻落盘；
+	/// 当前设备之后在「设置 → 日志级别」手动选回「关闭」不会被再覆盖（标记已持久化）。
 	/// 任何失败只记 log.txt，绝不抛 —— 配置这边出问题也不能挡住启动。
-	/// 2026-10-13 logdefault-error：出厂默认改成「仅错误」后，**本条迁移特意保持原样**（不做 v2 回滚）：
-	/// 配置里无法区分「被 v1 迁到 all」与「本机自己选了 all」—— 两者都是 log_level=all + 标记已存在，
-	/// 强行回退会覆盖本机的真实选择，所以已迁到 all 的安装保持 all。
+	///  logdefault-error：出厂默认改成「仅错误」后，本条迁移特意保持原样（不做 v2 回滚）：
+	/// 配置里无法区分「被 v1 迁到 all」与「当前设备自己选了 all」—— 两者都是 log_level=all + 标记已存在，
+	/// 强行回退会覆盖当前设备的真实选择，所以已迁到 all 的安装保持 all。
 	/// </summary>
 	private static void MigrateLogLevelDefault()
 	{

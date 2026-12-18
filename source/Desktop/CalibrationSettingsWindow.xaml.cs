@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,10 +46,9 @@ public partial class CalibrationSettingsWindow : Window
             IccHelper.EnsureFactoryIccBound();
             RefreshIccList();
             bool hasCustom = _localIccProfiles.Count > 0;
-            bool customOn = hasCustom && AppConfig.Is("calib_custom_on");
-            if (!hasCustom && (AppConfig.Is("calib_custom_on") || AppConfig.Get("calib_mode") == 999))
+            bool customOn = AppConfig.Is("calib_custom_on");
+            if (!hasCustom && AppConfig.Get("calib_mode") == 999)
             {
-                AppConfig.Set("calib_custom_on", 0);
                 AppConfig.Set("calib_mode", 0);
                 AppConfig.Remove("calib_custom_icc");
                 AppConfig.Flush();
@@ -196,7 +195,7 @@ public partial class CalibrationSettingsWindow : Window
             MessageBox.Show(this, "删除失败：" + file, "校色", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         LoadState();
-        // 删除后两个窗口的档位与开关要立刻跟上（自定义校色已在删除流程里自动关闭）。
+        // 删除后同步两个窗口的配置列表与选中项。
         (Owner as OriginalStyleWindow)?.NotifyCustomCalibrationChanged();
     }
 
@@ -218,6 +217,18 @@ public partial class CalibrationSettingsWindow : Window
         }
         bool on = CustomSwitch.IsChecked == true;
         AppConfig.Set("calib_custom_on", on ? 1 : 0);
+        if (on)
+        {
+            _syncing = true;
+            try
+            {
+                RefreshIccList();
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
         // 开关必须绑定当前下拉选中的 ICC，否则只改开关不会关联文件。
         if (on && IccCombo.SelectedItem is string selected
             && _iccLabelToFile.TryGetValue(selected, out string? selectedFile))
@@ -321,6 +332,7 @@ public partial class CalibrationSettingsWindow : Window
         AppConfig.Set("calib_custom_on", 1);
         AppConfig.Set("calib_mode", 999);
         AppConfig.Flush();
+        (Owner as OriginalStyleWindow)?.NotifyCustomCalibrationChanged();
     }
 
     private async void CloudButton_Click(object sender, RoutedEventArgs e)
@@ -345,7 +357,7 @@ public partial class CalibrationSettingsWindow : Window
             IccCombo.IsEnabled = false;
             ImportButton.IsEnabled = false;
             RefreshIccList();
-            // 本机复用和云端下载要分开说，否则标题写着“云端获取”、正文列一堆本机文件名，看着像云端塞了一堆文件。
+            // 当前设备复用和云端下载要分开说，否则标题写着“云端获取”、正文列一堆当前设备文件名，看着像云端塞了一堆文件。
             string importedList;
             if (result.FromLocal)
             {

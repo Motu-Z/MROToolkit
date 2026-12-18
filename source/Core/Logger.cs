@@ -40,17 +40,17 @@ public static class Logger
 
 	internal const long MaxLogBytes = 10485760L;
 
-	// 2026-10-12 logfix: 每代上限 MaxLogBytes，超限就整代改名成 log.N.txt 往下顺延，最多留
+	//  每代上限 MaxLogBytes，超限就整代改名成 log.N.txt 往下顺延，最多留
 	// RetainedLogGenerations 代（log.1/2/3.txt），最老的一代直接删除 —— 日志总量有界、且永远能继续写。
 	internal const int RetainedLogGenerations = 3;
 
-	// 2026-10-12 logfix2（实测现象「改log」）：内存环形缓冲 64 KB 在真机上只够 ~80 秒
+	//  内存环形缓冲 64 KB 在真机上只够 ~80 秒
 	// （0.291.6 耀世诊断包：日志\内存日志缓冲.txt 224 行、覆盖 80 s）—— 事情一发生就已经滚出去了。
 	// 提到 4 MiB：按实测速率（~0.44 MB/h、~292 B/行）约 9 小时；Write 里是无条件 Ring.Append，
 	// 所以内存/CPU 成本与日志级别无关，磁盘占用 0（只在导出诊断包/崩溃时才落盘）。
 	internal const int CrashRingBufferBytes = 4194304;
 
-	// 2026-10-12 logfix2（「改log」）：崩溃时最多往 crash.txt 追加 1 MiB（尾部、按整行对齐）。
+	//  （「改log」）：崩溃时最多往 crash.txt 追加 1 MiB（尾部、按整行对齐）。
 	// crash.txt 不轮转，缓冲涨到 4 MiB 之后不能让一次崩溃就灌 4 MiB —— 崩溃循环会把磁盘撑爆。
 	internal const int CrashRingFlushBytes = 1048576;
 
@@ -80,7 +80,7 @@ public static class Logger
 
 	public static int ErrorCount => Volatile.Read(ref _errorCount);
 
-	// 2026-10-05 uifix: 本进程有没有落过崩溃现场（FlushCrashBuffer）。
+	//  本进程有没有落过崩溃现场（FlushCrashBuffer）。
 	// CpuCoAutoApplyGuard 用它决定"正常退出标记"到底能不能写 —— 已经崩过一次就宁可不写。
 	internal static bool CrashFlushed => Volatile.Read(ref _crashFlushed) != 0;
 
@@ -345,11 +345,11 @@ public static class Logger
 			}
 			try
 			{
-				// 2026-10-12 logfix: 每个批次写完就关掉句柄（不再长期持有），
+				//  每个批次写完就关掉句柄（不再长期持有），
 				// 且追加流绝不 SetLength（追加模式下截断必然抛 IOException）——
 				// 超限只做"整代改名"，失败则退化截断，绝不静默停止记录。
-				// ⚠️ 顺序要紧：必须先把 log.txt 的句柄关掉、再改名、最后重新打开写"已轮转"标记；
-				// 否则改名后我们手里的句柄指向的是 log.1.txt，标记会写进上一代。
+				//  顺序要紧：必须先把 log.txt 的句柄关掉、再改名、最后重新打开写"已轮转"标记；
+				// 否则改名后程序手里的句柄指向的是 log.1.txt，标记会写进上一代。
 				string text;
 				using (StreamWriter streamWriter = OpenLogWriter())
 				{
@@ -398,13 +398,13 @@ public static class Logger
 	private static StreamWriter OpenLogWriter()
 	{
 		Directory.CreateDirectory(appPath);
-		// FileShare.ReadWrite | Delete：别的进程要改名/轮转我们这个 log.txt 时不会被句柄挡住。
+		// FileShare.ReadWrite | Delete：别的进程要改名/轮转程序这个 log.txt 时不会被句柄挡住。
 		FileStream fileStream = new FileStream(logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 65536);
 		StreamWriter item = new StreamWriter(fileStream, Utf8NoBom, 65536)
 		{
 			AutoFlush = false
 		};
-		// 2026-10-12 logfix: 不能信 FileStream.Length —— 追加模式下 truncate 之后它可能停在旧的
+		//  不能信 FileStream.Length —— 追加模式下 truncate 之后它可能停在旧的
 		// 追加起点（旧值 10 MiB+），于是每次 flush 都误判"超限"并反复截断。只认磁盘上的真实长度。
 		return item;
 	}
@@ -422,7 +422,7 @@ public static class Logger
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix: 超限 → 整代改名轮转（log.txt → log.1.txt → log.2.txt …，只留
+	///  超限 → 整代改名轮转（log.txt → log.1.txt → log.2.txt …，只留
 	/// <see cref="RetainedLogGenerations" /> 代）。返回被轮转出去的那一代文件名（如 "log.1.txt"），
 	/// 没超限时返回空串；改名成功后由调用方写一条"已轮转"标记。
 	/// 失败（文件被占用 / 无权限）返回空串，并在内部退化截断，绝不静默停止记录。
@@ -487,7 +487,7 @@ public static class Logger
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix: <c>File.Move(..., overwrite: true)</c> 在"目标已存在"时是先删目标再改名；
+	///  <c>File.Move(..., overwrite: true)</c> 在"目标已存在"时是先删目标再改名；
 	/// 内部那一步失败会被它吞掉，最后只留一个语义模糊的 IOException。这里改名后复核一次目标是否
 	/// 真的存在，不存在就重新抛一个带 errno 的异常（不外发，只进 crash.txt）。
 	/// </summary>
@@ -502,7 +502,7 @@ public static class Logger
 
 	/// <summary>
 	/// 轮转失败时的退化路径：就地截断，只保留尾巴（保留量取 min(maxBytes, 1 MiB)，且对齐到行首）。
-	/// ⛔ 不能用"追加"句柄做这件事 —— FileMode.Append 下 SetLength / 向后 Seek 必抛 IOException
+	///  不能用"追加"句柄做这件事 —— FileMode.Append 下 SetLength / 向后 Seek 必抛 IOException
 	/// 「无法截断以追加模式打开的文件中的原有数据」，这正是本 bug 的根因。
 	/// 这里用普通 ReadWrite 句柄：把尾巴写到文件开头覆盖，再 SetLength 把后面截掉。
 	/// </summary>
@@ -578,7 +578,7 @@ public static class Logger
 	}
 
 	/// <summary>
-	/// 2026-10-12 logfix: 日志自己的故障必须留痕（⛔ 不允许静默）。写进 crash.txt —— 那条路径
+	///  日志自己的故障必须留痕（ 不允许静默）。写进 crash.txt —— 那条路径
 	/// 一次只 AppendAllText 几十字节、文件不设上限也没有"超限轮转"，不会自我递归。
 	/// </summary>
 	private static void MarkWriteFailure(string note)

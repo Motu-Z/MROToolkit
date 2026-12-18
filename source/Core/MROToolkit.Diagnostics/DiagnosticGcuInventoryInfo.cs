@@ -8,22 +8,22 @@ using System.Text.RegularExpressions;
 namespace MROToolkit.Diagnostics;
 
 /// <summary>
-/// 2026-10-09（诊断补采·第二批）：在第一轮（<see cref="DiagnosticGcuEvidenceInfo"/>，47:00 批）已补的
-/// 「装后自检 / 关键文件大小哈希 / 就绪键 / 底座日志尾部」之外，再补四样此前**包里完全没有**的东西：
-///   (a) [GCU 用户档案清单（UserPofiles）] —— 只列文件名 / 大小 / 修改时间（⚠️ **绝不读取或复制档案内容**：
-///       那是 GCU 运行期用户档案，属本机个人数据），并对照「应含 MainOption + Mode1..3_Profile1..5（共 16 个）」
-///       逐个报缺失、把不在期望清单里的项也列出来（本机机器上这 16 项齐不齐只有他机器上能确认）；
+/// （诊断补采·第二批）：在第一轮（<see cref="DiagnosticGcuEvidenceInfo"/>，47:00 批）已补的
+/// 「装后自检 / 关键文件大小哈希 / 就绪键 / 底座日志尾部」之外，再补四样此前包里完全没有的东西：
+///   (a) [GCU 用户档案清单（UserPofiles）] —— 只列文件名 / 大小 / 修改时间（ 绝不读取或复制档案内容：
+///       那是 GCU 运行期用户档案，属当前设备个人数据），并对照「应含 MainOption + Mode1..3_Profile1..5（共 16 个）」
+///       逐个报缺失、把不在期望清单里的项也列出来（当前设备机器上这 16 项齐不齐只有他机器上能确认）；
 ///   (b) [GCU 侧日志]（在 DiagnosticGcuEvidenceInfo 的既有小节里就地扩写，不新开重复小节）——
 ///       C:\ProgramData\ControlCenter\*.log（含 installLog）与 C:\MyControlCenter.log 的清单 + 尾部
 ///       （每文件 ≤64 KB、小节合计 ≤512 KB）+ 关键行抽取；
 ///   (c) [GCU 安装日志与装后自检状态] —— %ProgramData%\MROToolkit\ 与 %ProgramData%\MROToolkit\logs\
 ///       两处的 gcu-install-*.log 清单 + 尾部（每文件 ≤64 KB、小节合计 ≤256 KB）；gcu-install-status.json
-///       的**原文全文**在既有「[GCU 装后自检]」节（同一份，此处不重复贴）；两处都没有安装日志时明确写「不存在」
+///       的原文全文在既有「[GCU 装后自检]」节（同一份，此处不重复贴）；两处都没有安装日志时明确写「不存在」
 ///       —— 这正是「旧安装器」的证据（旧安装器根本不写安装日志）；
 ///   (d) [GCU 底座目录清单] —— 底座根（注册表 GcuServiceExe 推导，兼容两种布局）下的目录树（≤3 层、≤400 项、
 ///       单目录 ≤40 项）+ 关键文件名 / 大小 / 时间戳，以及安装根目录的 1 层清单（看清 payload\ 有没有）。
 ///
-/// ⚠️ 全程只读：不写任何文件（不写 GCU 目录、不写 ProgramData、不写注册表）、不改 GCU 配置、不连 13688、
+///  全程只读：不写任何文件（不写 GCU 目录、不写 ProgramData、不写注册表）、不改 GCU 配置、不连 13688、
 ///    不新增任何 MQTT 订阅/GET、不启停服务；每项独立 try/catch，失败只写「该项读取失败（原因）」，
 ///    单点失败绝不影响诊断包导出。
 /// </summary>
@@ -65,7 +65,7 @@ internal static class DiagnosticGcuInventoryInfo
 
 	private const string MyControlCenterLogPath = @"C:\MyControlCenter.log";
 
-	/// <summary>关键行命中规则（⚠️ 命中就贴原文行，不只给计数；不区分大小写）。</summary>
+	/// <summary>关键行命中规则（ 命中就贴原文行，不只给计数；不区分大小写）。</summary>
 	private const string KeyRuleText = "LM_Manager / LM_Init / RGBKB / solution / UNKNOWN / Keyboard / Subscribe / SUBACK / Mqtt / Error / Exception";
 
 	private static readonly Regex KeyLinePattern = new Regex(
@@ -254,7 +254,7 @@ internal static class DiagnosticGcuInventoryInfo
 	/// 复用 <see cref="DiagnosticGcuEvidenceInfo.ResolveGcuRoot"/> 的注册表推导，兼容两种布局：
 	///   A) &lt;root&gt;\AiStoneService\MyControlCenter\UserPofiles\
 	///   B) &lt;root&gt;\MyControlCenter\UserPofiles\
-	/// （⚠️ 实测踩过：一开始把 MyControlCenter 本身当成了 UserPofiles，导致 30 个 DLL 被当成「档案」、
+	/// （ 实测踩过：一开始把 MyControlCenter 本身当成了 UserPofiles，导致 30 个 DLL 被当成「档案」、
 	///   16 项全报缺失 —— 路径必须拼到 UserPofiles 这一层。）
 	/// </summary>
 	internal static string ResolveUserPofilesDir(out string root, out string reason)
@@ -409,7 +409,7 @@ internal static class DiagnosticGcuInventoryInfo
 
 	/// <summary>
 	/// 目录日志清单 + 尾部（[GCU 侧日志] 与 [GCU 安装日志] 共用同一实现，保证判据只有一份）。
-	/// 返回匹配到的文件数；目录不存在 / 没有匹配文件时**明确写「不存在」**，绝不静默略过。
+	/// 返回匹配到的文件数；目录不存在 / 没有匹配文件时明确写「不存在」，绝不静默略过。
 	/// 每个文件独立 try/catch，尾部字节从 <paramref name="budget"/> 里扣减，用尽后逐个写明「已跳过」。
 	/// </summary>
 	internal static int AppendDirectoryLogs(StringBuilder sb, string directory, string pattern, bool recursive, ref int budget)
@@ -524,7 +524,7 @@ internal static class DiagnosticGcuInventoryInfo
 
 	/// <summary>
 	/// 关键行抽取：在「文件末尾 min(文件大小, 512 KiB)」窗口内按 <see cref="KeyRuleText"/> 找行，
-	/// ⚠️ 命中就贴**原文行**（已打码），不只给计数；单文件最多贴 40 行并写明总数。
+	///  命中就贴原文行（已打码），不只给计数；单文件最多贴 40 行并写明总数。
 	/// </summary>
 	private static void AppendKeyLines(StringBuilder sb, string path, long fileLength)
 	{
@@ -636,20 +636,20 @@ internal static class DiagnosticGcuInventoryInfo
 }
 
 /// <summary>
-/// 2026-10-09（诊断补采·第二批，75:00 扩写）：诊断包的**隐私打码零命中自检**，判据与 <c>tools\GCU抓包.ps1</c>
+/// （诊断补采·第二批，75:00 扩写）：诊断包的隐私打码零命中自检，判据与 <c>tools\GCU协议记录.ps1</c>
 /// 的「打码自检」一致 —— 真实用户名（%USERNAME%）、真实主机名（%COMPUTERNAME%）、C:\Users 下的用户目录名、
-/// 系统序列号（Win32_ComputerSystemProduct.IdentifyingNumber）这些「裸值」，在产物里必须**零命中**。
+/// 系统序列号（Win32_ComputerSystemProduct.IdentifyingNumber）这些「裸值」，在产物里必须零命中。
 /// <para>
 /// 75:00 两处修正（真机实测报「未通过（6 处疑似漏打码）」的根因与修法）：
-///   ① 受检集与打码用的裸值是**同一份** <see cref="DiagnosticGcuEvidenceInfo.SensitiveValues"/> 快照 ——
+///   ① 受检集与打码用的裸值是同一份 <see cref="DiagnosticGcuEvidenceInfo.SensitiveValues"/> 快照 ——
 ///      以前自检自己重建一份、Mask 却不知道有这些值，于是「自检报漏、Mask 也没盖」；
 ///      现在 <c>Mask</c> 会按这份快照逐个兜底（主机名 / 用户名 / 系统序列号 / 显示器 EDID 序列号）。
-///   ② 新增**显示器 EDID 序列号**（真机 ICC 文件名 `&lt;PnP&gt;_&lt;序列号&gt;.icm` 里那一处）与
-///      **文件名内序列号**规则的自检行。
+///   ② 新增显示器 EDID 序列号（真机 ICC 文件名 `&lt;PnP&gt;_&lt;序列号&gt;.icm` 里那一处）与
+///      文件名内序列号规则的自检行。
 /// </para>
-/// ⚠️ 机型名（SystemProductName）按既有判据**不算**泄露值（要保留可判断性），故不参与自检。
-/// ⚠️ 命中时只写「第几行 + 打码后的片段」，绝不把原值再抄一遍进包；只在本机生成时执行，不联网、不上传。
-/// ⚠️ 本自检的覆盖范围是「系统信息.txt」全文（新采集的 GCU 侧日志/清单都在这份文本里）。
+///  机型名（SystemProductName）按既有判据不算泄露值（要保留可判断性），故不参与自检。
+///  命中时只写「第几行 + 打码后的片段」，绝不把原值再抄一遍进包；只在当前设备生成时执行，不联网、不上传。
+///  本自检的覆盖范围是「系统信息.txt」全文（新采集的 GCU 侧日志/清单都在这份文本里）。
 /// </summary>
 internal static class DiagnosticPrivacySelfCheck
 {
@@ -720,9 +720,9 @@ internal static class DiagnosticPrivacySelfCheck
 			catch
 			{
 			}
-			// 2026-10-09（75:00）：受检集**就是** Mask 用来兜底的那个快照（SensitiveValues）——
+			// （75:00）：受检集就是 Mask 用来兜底的那个快照（SensitiveValues）——
 			// 显示器 EDID 序列号由 DiagnosticDisplayInfo 在采集时登记进来（真机 ICC 文件名里那一处漏的就是它）。
-			// 2026-10-09（批次3 #3）：**面板号**（`BOE0B40` 这类，见 PanelIdentifiers）已在登记处被挡掉
+			// （批次3 #3）：面板号（`BOE0B40` 这类，见 PanelIdentifiers）已在登记处被挡掉
 			// ⇒ 它不再出现在受检集里；这里再加一道同判据的护栏，保证「自检报什么、Mask 盖什么」依然同源。
 			List<KeyValuePair<string, string>> list = DiagnosticGcuEvidenceInfo.SensitiveValues.Snapshot();
 			List<string> list2 = new List<string>();
@@ -738,7 +738,7 @@ internal static class DiagnosticPrivacySelfCheck
 					}
 					if (DiagnosticGcuEvidenceInfo.SensitiveValues.IsUsableToken(item3.Key) && Regex.IsMatch(text4, "(?i)(?<![0-9A-Za-z])" + Regex.Escape(item3.Key) + "(?![0-9A-Za-z])", RegexOptions.CultureInvariant))
 					{
-						// ⚠️ 先 Mask 再截断（绝不能把没打码的片段截进包里）。
+						//  先 Mask 再截断（绝不能把没打码的片段截进包里）。
 						list2.Add($"    第 {i + 1} 行 ← " + item3.Value + " ⇒ " + Truncate(DiagnosticGcuEvidenceInfo.Mask(text4.Trim()), 160));
 						break;
 					}
@@ -757,7 +757,7 @@ internal static class DiagnosticPrivacySelfCheck
 					sb.AppendLine(item4);
 				}
 			}
-			// 2026-10-09（75:00）：文件名里夹序列号（ICC `.icm`/`.icc`）的形态也顺带自检一次 ——
+			// （75:00）：文件名里夹序列号（ICC `.icm`/`.icc`）的形态也顺带自检一次 ——
 			// 它属于「打码规则是否生效」而不是「裸值是否零命中」，命中说明有文件名没被盖住。
 			int num2 = 0;
 			foreach (string item5 in array)
@@ -768,8 +768,8 @@ internal static class DiagnosticPrivacySelfCheck
 				}
 			}
 			sb.AppendLine($"  文件名序列号自检: 全文 {array.Length} 行里有 {num2} 行含「ICC 文件名（.icm/.icc）内序列号」形态（这些行已由规则打成 &lt;文件名内序列号已打码&gt;，不再外泄）。");
-			// 2026-10-09（批次3 #3「打码放宽」）：面板号豁免的**可核对**计数 —— 本机看到 ICC 文件名时能对上账：
-			// `<面板号>_<后缀>.icm` 里的面板号（BOE=面板厂 + 型号）**不算**序列号裸值、也**不打码**，
+			// （批次3 #3「打码放宽」）：面板号豁免的可核对计数 —— 当前设备看到 ICC 文件名时能对上账：
+			// `<面板号>_<后缀>.icm` 里的面板号（BOE=面板厂 + 型号）不算序列号裸值、也不打码，
 			// 因此它既不会出现在上面的「疑似漏打码」里，也不会被写成 &lt;文件名内序列号已打码&gt;。
 			int num3 = 0;
 			foreach (string item6 in array)

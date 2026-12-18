@@ -36,8 +36,8 @@ internal sealed class BaolongdaWmiBackend : IBackendModule
         // 自定义校色不需要任何厂商命令 ⇒ 声明为本地通道，界面不封死。
         FeatureDeclaration colorCalibration = new FeatureDeclaration(FeatureAvailability.Supported,
             BackendChannel.Local, "本地 ICC 校色（Windows 颜色管理）", new[] { "win32:icm" });
-        // T14 模具的实际灯光配置（本机实机）：单色白光键盘、无 Logo 灯、无灯带、无铰链灯、无同步灯。
-        // ⛔ 不按能力位猜：能力位是出厂默认值，在这支模具上并不可信。
+        // T14 模具的实际灯光配置（当前设备实机）：单色白光键盘、无 Logo 灯、无灯带、无铰链灯、无同步灯。
+        //  不按能力位猜：能力位是出厂默认值，在这支模具上并不可信。
         bool t14Mold = MROToolkit.Hardware.T14Mold.IsMold(out string _);
         if (t14Mold)
         {
@@ -64,7 +64,7 @@ internal sealed class BaolongdaWmiBackend : IBackendModule
 		FeatureDeclaration controlModeSwitch = new FeatureDeclaration(FeatureAvailability.Unsupported,
 			BackendChannel.None, "宝龙达模具没有 GCU 服务", new[] { "wmi:Baolongda.NoGcu" });
 
-        // 显卡三项与性能档四项：能力位上报了就按上报判，没上报保持 Unknown（⛔ 不写 Unsupported）。
+        // 显卡三项与性能档四项：能力位上报了就按上报判，没上报保持 Unknown（ 不写 Unsupported）。
         FeatureDeclaration gpuMode4 = probe.GpuModeCapability
             ? new FeatureDeclaration(FeatureAvailability.Supported, BackendChannel.WmiMailbox, "能力位上报显卡模式", new[] { "registry:Capabilities.DgpuDirect" })
             : new FeatureDeclaration(FeatureAvailability.Unknown, BackendChannel.None, "能力位未上报显卡模式", new string[0]);

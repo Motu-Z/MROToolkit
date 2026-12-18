@@ -1,4 +1,4 @@
-// task-41：机型分流只读探针
+// 机型分流只读探针
 // 用法：route-probe.exe [MROToolkit.Core.dll 路径]
 //   · 不传路径时查找 Core 的 Release 输出。
 //   · 反射加载 Core 程序集（Core 的机型事实/路由类型是 internal，但探针不引用 Core 源码，避免把调试桩带进生产）。
@@ -299,7 +299,7 @@ internal static class Program
     /// <summary>
     /// 规则表热重载实测（同一进程内 A→B→C→D）：
     /// A 1 条合法规则 ⇒ file；B 改成 2 条 ⇒ 进程内真的重载；C 写坏 ⇒ 整份回退内置且留错误；D 删文件 ⇒ 回落内置。
-    /// ⛔ 只读路由，不探测硬件、不写任何设备。
+    ///  只读路由，不探测硬件、不写任何设备。
     /// </summary>
     private static int RunHotReload(Assembly core)
     {

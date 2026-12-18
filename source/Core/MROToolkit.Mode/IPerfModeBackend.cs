@@ -7,7 +7,7 @@ public interface IPerfModeBackend
 {
 	Task<bool> SwitchBuiltInAsync(PerfModeKind kind, CancellationToken ct);
 
-	/// <summary>2026-10-21：无界目标功耗 > 60W 时，先把固件切到狂暴模式（已在狂暴不重复发）。</summary>
+	/// <summary>：无界目标功耗 > 60W 时，先把固件切到狂暴模式（已在狂暴不重复发）。</summary>
 	Task<bool> EnsureWujieHighPowerModeAsync(CancellationToken ct);
 
 	Task<bool> SwitchTurboSubModeAsync(bool silent, CancellationToken ct);
@@ -20,7 +20,7 @@ public interface IPerfModeBackend
 
 	Task<bool> ApplyGpuOverclockAsync(bool on, int core, int memory, CancellationToken ct);
 
-	/// <summary>⭐ 2026-10-19：⭐ 显卡功耗上限（W）—— 本机 NVML 实现；不支持的后端返回 false ✅</summary>
+	/// <summary>：显卡功耗上限（W）—— 当前设备 NVML 实现；不支持的后端返回 false </summary>
 	Task<bool> ApplyGpuPowerLimitAsync(int watts, CancellationToken ct);
 
 	Task<bool> ApplyLinkedGpuPowerAsync(int? gpuWatts, int? dbWatts, bool dbOn, CancellationToken ct)

@@ -6,7 +6,7 @@ using System.IO;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// 固件自定义逐键画面（1051）：键位表、512B 帧构造/还原、本机存档（custom-frame.json）、最近本地帧快照。
+/// 固件自定义逐键画面（1051）：键位表、512B 帧构造/还原、当前设备存档（custom-frame.json）、最近本地帧快照。
 /// <para>1051 是一次性画面：不进 kbHidMode / 通道存档 / 固件存档，重启回落由调用方决定。</para>
 /// </summary>
 public partial class KeyboardRgb
@@ -80,7 +80,7 @@ public partial class KeyboardRgb
 		return colors;
 	}
 
-	/// <summary>本机是否存过可用的自定义画面（文件存在且结构有效）。</summary>
+	/// <summary>当前设备是否存过可用的自定义画面（文件存在且结构有效）。</summary>
 	public bool HasSavedCustomFrame
 	{
 		get
@@ -90,7 +90,7 @@ public partial class KeyboardRgb
 		}
 	}
 
-	/// <summary>读取本机存档画面 → 按键颜色数组（Keymap 顺序）；没存过或损坏返回 null。</summary>
+	/// <summary>读取当前设备存档画面 → 按键颜色数组（Keymap 顺序）；没存过或损坏返回 null。</summary>
 	public Color[]? LoadSavedCustomFrame(out string error)
 	{
 		CustomFrameStore.LoadResult result = CustomFrameStore.Load(CustomFramePath);
@@ -106,7 +106,7 @@ public partial class KeyboardRgb
 		return colors;
 	}
 
-	/// <summary>保存按键颜色到本机 custom-frame.json（只写非黑键）。</summary>
+	/// <summary>保存按键颜色到当前设备 custom-frame.json（只写非黑键）。</summary>
 	public bool SaveCustomFrame(IReadOnlyList<Color> colors, out string error)
 	{
 		if (colors == null || colors.Count < Keymap.Length)

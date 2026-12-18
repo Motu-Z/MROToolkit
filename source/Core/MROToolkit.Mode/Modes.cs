@@ -10,7 +10,7 @@ internal class Modes
 		{ "mode_base", "_" },
 		{ "mode_name", "_" },
 		{ "powermode", "string" },
-		// 2026-10-09（修 B2）：PowerNative.SetPowerMode 一直按「该档的 scheme_N」读方案，但这个键从未进过
+		// （修 B2）：PowerNative.SetPowerMode 一直按「该档的 scheme_N」读方案，但这个键从未进过
 		// schema、也没有任何写入来源 ⇒ GetModeString("scheme") 恒为 null ⇒ 每次切档都落进「null 切平衡」兜底。
 		// 这里把它注册成按档字符串键（scheme_0 / scheme_1 / …），既是那句代码的真正来源，也让用户能显式指定。
 		// 不写默认值：键不存在 ⇒ GetModeString 返回 null ⇒ 不碰系统电源方案。

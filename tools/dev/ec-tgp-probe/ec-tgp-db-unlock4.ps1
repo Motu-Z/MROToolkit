@@ -1,6 +1,6 @@
 ﻿# DB 解锁 v4：SetULong 单独写无效 ⇒ 试「两步协议」与 FireULong 的 Hack 参数。
-#   已知签名：GetULong(Data:UInt32) / SetULong(Data:UInt32) / FireULong(Hack:UInt32)
-#            GetSetULong(Data:UInt64,Return:UInt32) / GetButton(Data:UInt64,Return:UInt32)
+# 已知签名：GetULong(Data:UInt32) / SetULong(Data:UInt32) / FireULong(Hack:UInt32)
+# GetSetULong(Data:UInt64,Return:UInt32) / GetButton(Data:UInt64,Return:UInt32)
 # 只针对 0x743，每次写完回读；成功即停。日志：%TEMP%\ec-db-log4.txt
 # 用法（管理员）：powershell -NoProfile -ExecutionPolicy Bypass -File ec-tgp-db-unlock4.ps1
 
@@ -56,7 +56,7 @@ try {
 
     $ok = $false
 
-    # ── 方案 A：两步协议 —— GetULong(addr) 设地址，再 SetULong(value) 写值 ──
+    # 方案 A：两步协议 —— GetULong(addr) 设地址，再 SetULong(value) 写值
     Log "=== 方案 A：GetULong(addr) → SetULong(value) ==="
     Call 'GetULong' 'Data' ([uint32]$Addr) | Out-Null
     Call 'SetULong' 'Data' ([uint32]$TargetValue) | Out-Null
@@ -64,7 +64,7 @@ try {
     $v = Show "A/after"
     if ([int]($v -band 0xFF) -eq $TargetValue) { $ok = $true; Log "✅ 方案 A 成功" }
 
-    # ── 方案 B：FireULong(Hack=addr) 再 SetULong(value) ──
+    # 方案 B：FireULong(Hack=addr) 再 SetULong(value)
     if (-not $ok) {
         Log "=== 方案 B：FireULong(Hack=addr) → SetULong(value) ==="
         Call 'FireULong' 'Hack' ([uint32]$Addr) | Out-Null
@@ -74,7 +74,7 @@ try {
         if ([int]($v -band 0xFF) -eq $TargetValue) { $ok = $true; Log "✅ 方案 B 成功" }
     }
 
-    # ── 方案 C：FireULong(Hack = 地址+值 组合) ──
+    # 方案 C：FireULong(Hack = 地址+值 组合)
     if (-not $ok) {
         foreach ($enc in @(
             @{ v = [uint32](($TargetValue -shl 16) -bor $Addr); n = 'value<<16|addr' },
@@ -90,7 +90,7 @@ try {
         }
     }
 
-    # ── GPU 监视 8 秒 ──
+    # GPU 监视 8 秒
     $smi = 'C:\Windows\System32\nvidia-smi.exe'
     Log "=== 监视 8 秒 ==="
     $prev = ""

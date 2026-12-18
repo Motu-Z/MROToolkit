@@ -4,8 +4,8 @@
 //   PawnIOWrapper.Connect() → LoadModule(LpcACPIEC) → 端口 I/O → EC mailbox 读
 // 这条链在**本机**是否工作。
 //
-// ⚠️ 只读：只发 0x92（读）命令，⛔ 绝不发 0x93（写）、⛔ 不改任何寄存器。
-// ⚠️ 它 link 的是**生产源文件本体**（EcPortIo.cs / PawnIOWrapper.cs），不是副本 ⇒ 验证的就是真代码。
+//  只读：只发 0x92（读）命令， 绝不发 0x93（写）、 不改任何寄存器。
+//  它 link 的是**生产源文件本体**（EcPortIo.cs / PawnIOWrapper.cs），不是副本 ⇒ 验证的就是真代码。
 //
 // 用法：dotnet run --project tools\dev\ecport-probe
 
@@ -31,9 +31,9 @@ internal static class Program
 
 		Console.WriteLine("PawnIO 驱动   = " + EcPortIo.DescribePawnInstalled());
 
-		// ⭐ 2026-10-16 修正：**先读交叉校验、再读版本号** —— 与 ②d 的诊断判据一致。
+		//  修正：**先读交叉校验、再读版本号** —— 与 ②d 的诊断判据一致。
 		//   理由：版本号可能是任意数据，而 SOC 必须 0~100、模式必须 0/2/0x48；
-		//   这两个才是「地址映射对不对」的判据 ⇒ ⭐ 最有价值、必须最先拿到 ✅
+		//   这两个才是「地址映射对不对」的判据 ⇒ 最有价值、必须最先拿到
 		Console.WriteLine();
 		Console.WriteLine("交叉校验（先读 · 判断是不是真的在跟一颗 IT5570 对话）：");
 		int soc;

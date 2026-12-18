@@ -10,7 +10,7 @@ namespace MROToolkit
     /// <summary>
     /// 旧 WinForms 入口 <c>Program</c> 的 Core 兼容门面。
     /// 只保留业务程序集实际引用的静态状态/安全动作；UI 动作一律 no-op（由未来 UI 层实现）。
-    /// ⚠️ 该类同时解决 Probe.dll 全局 internal Program 造成的 CS0122 绑定歧义。
+    ///  该类同时解决 Probe.dll 全局 internal Program 造成的 CS0122 绑定歧义。
     /// </summary>
     internal static class Program
     {
@@ -62,7 +62,7 @@ namespace MROToolkit
             }
         }
 
-        // ── 以下均为旧 UI 入口动作：Core 里安全 no-op（未来由 UI 层注册实现）──
+        //  以下均为旧 UI 入口动作：Core 里安全 no-op（未来由 UI 层注册实现）
         internal static void StopVendorLightingIdleMonitorForBaolongda() { }
         internal static void ScheduleGpuOcShutdownGuard() { }
         internal static void ScheduleIdleBackendWarmup() { }
@@ -214,7 +214,7 @@ namespace MROToolkit
     namespace Mode
     {
         /// <summary>
-        /// 旧 ModeControl 的 Core shim：仅保留业务实际调用的**纯逻辑**（SMU 单例、模式键同步）；
+        /// 旧 ModeControl 的 Core shim：仅保留业务实际调用的纯逻辑（SMU 单例、模式键同步）；
         /// UI 相关（SetModeLabel/设置窗协调）不进入 Core。
         /// </summary>
         internal class ModeControl

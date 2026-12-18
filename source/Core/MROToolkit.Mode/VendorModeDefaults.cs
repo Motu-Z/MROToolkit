@@ -125,12 +125,12 @@ internal static class VendorModeDefaults
 	}
 
 	/// <summary>
-	/// 2026-10-04: build PerfModeSettings for a *specific* firmware profile
+	/// build PerfModeSettings for a *specific* firmware profile
 	/// (Mode{N}_Profile{index+1}.json) instead of the one MainOption.json binds.
 	/// Used by the 30-series "config edit" editor.
 	/// </summary>
 	/// <summary>
-	/// 2026-10-05: user-facing name of a specific firmware profile, i.e. the
+	/// user-facing name of a specific firmware profile, i.e. the
 	/// "CustomizeName" field the official console edits (falls back to null).
 	/// </summary>
 	internal static string? ReadProfileCustomizeName(PerfModeKind kind, int profileIndex)
@@ -356,7 +356,7 @@ internal static class VendorModeDefaults
 			if (num.HasValue)
 			{
 				int valueOrDefault = num.GetValueOrDefault();
-				// 2026-10-04: the official console keeps five profiles per mode
+				// the official console keeps five profiles per mode
 				// (Mode{N}_Profile1..5.json). Clamping to 0..1 silently mapped profile
 				// 3/4/5 back onto 1/2 and returned the wrong seed defaults.
 				result = Math.Clamp(valueOrDefault, 0, MaxProfileCount - 1);

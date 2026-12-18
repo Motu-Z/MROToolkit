@@ -1,8 +1,8 @@
 ﻿# 键盘灯 EC 探测：窗口扫描（只读）与单字节写入测试（需显式确认）。
 # 安全：只用 0x700-0x7FF 窗口通道；不做 EC 端口 I/O。
 # 用法（管理员）：
-#   powershell -NoProfile -ExecutionPolicy Bypass -File kbd-ec-probe.ps1 -Mode window [-Seconds 60] [-IntervalMs 200]
-#   powershell -NoProfile -ExecutionPolicy Bypass -File kbd-ec-probe.ps1 -Mode write -Addr 0x78C -Value 0x50 -IUnderstandWrite
+# powershell -NoProfile -ExecutionPolicy Bypass -File kbd-ec-probe.ps1 -Mode window [-Seconds 60] [-IntervalMs 200]
+# powershell -NoProfile -ExecutionPolicy Bypass -File kbd-ec-probe.ps1 -Mode write -Addr 0x78C -Value 0x50 -IUnderstandWrite
 
 param(
     [ValidateSet("window", "write")]

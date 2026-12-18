@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -57,7 +57,6 @@ public partial class MainWindow : Window
     private string _calibrationOptionSignature = "";
     private bool _syncingCalibrationOptions;
     private readonly List<ToggleButton> _effectOptionButtons = new();
-    private readonly List<ToggleButton> _lightingIdleButtons = new();
     private readonly Dictionary<string, Slider> _effectSliders = new();
     private Border? _liquidCard;
     private Button? _liquidStatusButton;
@@ -117,7 +116,7 @@ public partial class MainWindow : Window
     private readonly List<(string Key, Button Button, TextBlock State, string Label)> _quickTileButtons = new();
     private readonly Dictionary<string, bool> _quickTilePending = new();
     private readonly Dictionary<string, long> _quickTilePendingTick = new();
-    /// <summary>⭐ task-26：每张灯光卡的 150 ms 合并计时器；重建卡片时统一 Stop（避免对已拆掉的卡补发旧值）✅。</summary>
+    /// <summary>：每张灯光卡的 150 ms 合并计时器；重建卡片时统一 Stop（避免对已拆掉的卡补发旧值）。</summary>
     private readonly List<DispatcherTimer> _lightCardApplyTimers = new();
     private Window? _inlineLightEditorWindow;
     private readonly List<LightEditorWindow> _inlineLightEditors = new();
@@ -369,8 +368,8 @@ public partial class MainWindow : Window
             return;
         }
         using IDisposable trace = MROToolkit.Desktop.Services.UiTrace.Phase("wide-tick");
-        // ⭐ P0-3：宽屏也直接消费共享 ISensorService 快照（⛔ 不再经 WideSensors 读静态字段）；
-        //   未连接/异常 ⇒ Empty ⇒ 0，占位显示与原来的 ParseNumber("--") 一致 ✅
+        // 宽屏也直接消费共享 ISensorService 快照（ 不再经 WideSensors 读静态字段）；
+        //   未连接/异常 ⇒ Empty ⇒ 0，占位显示与原来的 ParseNumber("--") 一致
         SensorSnapshot snapshot;
         using (MROToolkit.Desktop.Services.UiTrace.Phase("wide-snapshot"))
         {
@@ -379,7 +378,7 @@ public partial class MainWindow : Window
 
         RefreshPerfCard(snapshot);
         if (_activePage == "fan") _fanView?.UpdateSensors(snapshot);
-        // ⭐ task-26：连接状态可能后变（GCU 服务重连/掉线）⇒ 每次传感器 tick 顺带校正一次屏幕页门控（有缓存，只在变化时改 UI）
+        // 连接状态可能后变（GCU 服务重连/掉线）⇒ 每次传感器 tick 顺带校正一次屏幕页门控（有缓存，只在变化时改 UI）
         using (MROToolkit.Desktop.Services.UiTrace.Phase("wide-gating"))
         {
             UpdateScreenBackendGating();
@@ -427,7 +426,7 @@ public partial class MainWindow : Window
         bool ip3Fan = _probe?.IsIp3Mold == true;
         // 后端不给"转速→百分比"的分母时（如 EC-only 机型）：环形按占空比填充，中心仍显示真实转速。
         // 环形跟随"占空比"（EC/后端给的百分比才是界面文字显示的那个值）；
-        // ⚠️ 只有占空比未知时才退回"转速 / 转速上限"，否则会出现"文字 100% 但环形不满"。
+        //  只有占空比未知时才退回"转速 / 转速上限"，否则会出现"文字 100% 但环形不满"。
         double? cpuFanFraction = ip3Fan ? null : WpfBackend.FanRingFractionFromDuty(snapshot.CpuFanDutyPercent);
         double? gpuFanFraction = ip3Fan ? null : WpfBackend.FanRingFractionFromDuty(snapshot.GpuFanDutyPercent);
         SetMetric(_cpuMetrics, 0, snapshot.CpuTempC, "℃");
@@ -504,7 +503,7 @@ public partial class MainWindow : Window
             MROToolkit.Gpu.GpuAdapter? adapter = adapters.FirstOrDefault(a => a.IsNvidia && Physical(a))
                 ?? adapters.FirstOrDefault(a => Physical(a) && a.Name.Contains("Radeon", StringComparison.OrdinalIgnoreCase))
                 ?? adapters.FirstOrDefault(a => Physical(a) && a.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase))
-                // 最后只接受有 PCI VendorId 的物理适配器，⛔ 不把虚拟屏/串流屏当 GPU。
+                // 最后只接受有 PCI VendorId 的物理适配器，不把虚拟屏/串流屏当 GPU。
                 ?? adapters.FirstOrDefault(a => Physical(a) && !string.IsNullOrWhiteSpace(a.VendorId));
             string adapterName = adapter?.Name?.Trim() ?? "";
             return adapterName.Length == 0 ? "GPU" : adapterName;
@@ -881,9 +880,9 @@ public partial class MainWindow : Window
             if (_screenView != null) BuildScreenFeatures();
             UpdateScreenBackendGating();
             ApplyHomeCapabilities();
-            // ⭐ 2026-10-26（task-18）：宽屏若在“后端就绪前”打开，充电阈值卡片（含实验行）
-            //   当时因能力位读不到而**未建**；后端就绪后补建一次（不支持机型 Visible=false，不会建）。
-            //   ⚠️ 只在“卡片还没建且现在支持”时补建，避免每次重连都重建整张电池卡。
+            // 宽屏若在“后端就绪前”打开，充电阈值卡片（含实验行）
+            //   当时因能力位读不到而未建；后端就绪后补建一次（不支持机型 Visible=false，不会建）。
+            //    只在“卡片还没建且现在支持”时补建，避免每次重连都重建整张电池卡。
             if (_owner != null
                 && ((_chargeLimitText == null && _owner.WideChargeLimitVisible)
                     || (_chargeSlider == null && _owner.WideChargeExperimentSupported)
@@ -1126,7 +1125,7 @@ public partial class MainWindow : Window
             EnsureSwitchesView();
             RefreshMoreSwitches();
         }
-        // ⭐ task-26：切到屏幕页时立即按连接状态门控一次（页面按需创建时 BuildScreenControls 也会做）
+        // 切到屏幕页时立即按连接状态门控一次（页面按需创建时 BuildScreenControls 也会做）
         if (page == "screen") UpdateScreenBackendGating();
         if (page is "custom" or "fan") RefreshCustomModeEditor();
         if (page == "custom") RefreshCustomPageModeSelection();
@@ -1282,7 +1281,7 @@ public partial class MainWindow : Window
         if (sender is Button button && button.Tag is string key)
         {
             bool ok = _owner != null && await _owner.DashboardCommands.ToggleQuickAsync(key);
-            // task-33：状态串走资源；key 的显示名也按当前语言取（英文模式不再拼中文 name）。
+            // 状态串走资源；key 的显示名也按当前语言取（英文模式不再拼中文 name）。
             string label = QuickSwitchService.Label(key);
             StatusText.Text = (ok ? WpfStrings.QuickTileToggled : WpfStrings.QuickTileToggleFailed) + label;
         }
@@ -1330,7 +1329,7 @@ public partial class MainWindow : Window
         _quickTileButtons.Clear();
         foreach ((string key, string label, string glyph, bool on) in _owner.WideQuickTiles())
         {
-            // task-33：迷你窗目录 label 是硬编码中文；按 key 取当前语言显示名（en-US 下为英文）。
+            // 迷你窗目录 label 是硬编码中文；按 key 取当前语言显示名（en-US 下为英文）。
             string displayLabel = QuickSwitchService.Label(key, label);
             FrameworkElement icon = CreateWideQuickIcon(key, glyph);
             TextBlock state = new()
@@ -1339,7 +1338,7 @@ public partial class MainWindow : Window
                 FontSize = 9,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
-                // task-33：英文标签更长（如 Turn off display · Off）⇒ 允许两行，避免底部磁贴被裁字。
+                // 英文标签更长（如 Turn off display · Off）⇒ 允许两行，避免底部磁贴被裁字。
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
                 Style = (Style)FindResource("MutedText")
@@ -1434,7 +1433,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        // ⚠️ 只取一次全量状态：这里每一项都要读系统/硬件通道，逐项取会变成 n×n 次
+        //  只取一次全量状态：这里每一项都要读系统/硬件通道，逐项取会变成 n×n 次
         //    （宽屏曾因此每 3 秒卡 ~0.8 秒）。
         (string Key, string Label, string Glyph, bool On)[] tiles;
         using (MROToolkit.Desktop.Services.UiTrace.Phase("quick-tiles-fetch"))
@@ -1487,7 +1486,7 @@ public partial class MainWindow : Window
         battery.Children.Add(new TextBlock { Text = WpfStrings.MainWindow_xaml_Text_10, Style = (Style)FindResource("CardTitle") });
         _batteryInfoText = new TextBlock { Text = info, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 8) };
         battery.Children.Add(_batteryInfoText);
-        // ⭐ task-18：本方法可能在后端就绪后**补建**一次（见 OnBackendReady）⇒ 先清空档位按钮引用，
+        // 本方法可能在后端就绪后补建一次（见 OnBackendReady）⇒ 先清空档位按钮引用，
         //   避免旧的按钮对象留在列表里（RefreshHomeExtras 会按列表回填 IsChecked）。
         _batteryModeButtons.Clear();
         StackPanel modes = new() { Orientation = Orientation.Horizontal };
@@ -1540,13 +1539,13 @@ public partial class MainWindow : Window
             _chargeStatus = new TextBlock { Text = limitStatus, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
             battery.Children.Add(_chargeStatus);
 
-            // ⭐⭐ 2026-10-26（task-18 · 电池实验行能力位门控）：旧实现放在 `if (_owner.WideChargeLimitVisible)`
-            //   **之外** ⇒ 不支持的机型（非宝龙达白名单 / 10/16/20/30 系 / 无界非 8040 / Gen30）
-            //   也会出现「可点但无下发」的控件 ❌ ⇒ 现在按能力位**创建**：不支持就一个控件都不建。
+            //  （ · 电池实验行能力位门控）：旧实现放在 `if (_owner.WideChargeLimitVisible)`
+            //   之外 ⇒ 不支持的机型（非宝龙达白名单 / 10/16/20/30 系 / 无界非 8040 / Gen30）
+            //   也会出现「可点但无下发」的控件 ⇒ 现在按能力位创建：不支持就一个控件都不建。
             bool experimentSupported = _owner.WideChargeExperimentSupported;
             if (experimentSupported)
             {
-                StackPanel extraLimitRow = new() { Orientation = Orientation.Horizontal };
+                WrapPanel extraLimitRow = new() { Orientation = Orientation.Horizontal };
                 CheckBox experimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = experiment, Margin = new Thickness(0, 8, 16, 0) };
                 experimentBox.Click += (_, _) =>
                 {
@@ -1555,10 +1554,12 @@ public partial class MainWindow : Window
                 };
                 _chargeExperiment = experimentBox;
                 extraLimitRow.Children.Add(experimentBox);
+                (bool sliderOn, _) = _owner.WideBatteryLimitSlider();
+                extraLimitRow.Children.Add(CreateChargeGatePinRow(sliderOn));
                 battery.Children.Add(extraLimitRow);
             }
 
-            // ⭐ task-18：「无极限充」滑块只在该能力支持时创建（旧 WinForms 不支持时 RowCount=3、不建滑块行）。
+            // 「无极限充」滑块只在该能力支持时创建（旧 WinForms 不支持时 RowCount=3、不建滑块行）。
             if (experimentSupported)
             {
                 (bool sliderOn, int sliderValue) = _owner.WideBatteryLimitSlider();
@@ -1597,7 +1598,6 @@ public partial class MainWindow : Window
                 sliderRow.Children.Add(_chargeSlider);
                 sliderRow.Children.Add(_chargeSliderText);
                 battery.Children.Add(sliderRow);
-                battery.Children.Add(CreateChargeGatePinRow(sliderOn));
             }
         }
         // GCU 没有宝龙达阈值面板，但「无极限充」属于 EC 传输，必须单独显示。
@@ -1606,7 +1606,7 @@ public partial class MainWindow : Window
             bool gcuExperiment = _owner.WideChargeExperimentSupported;
             if (gcuExperiment)
             {
-                StackPanel gcuExtraRow = new() { Orientation = Orientation.Horizontal };
+                WrapPanel gcuExtraRow = new() { Orientation = Orientation.Horizontal };
                 CheckBox gcuExperimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = _owner.WideBatteryLimitSlider().Toggle, Margin = new Thickness(0, 8, 16, 0) };
                 gcuExperimentBox.Click += (_, _) =>
                 {
@@ -1615,6 +1615,8 @@ public partial class MainWindow : Window
                 };
                 _chargeExperiment = gcuExperimentBox;
                 gcuExtraRow.Children.Add(gcuExperimentBox);
+                (bool gcuSliderOn, _) = _owner.WideBatteryLimitSlider();
+                gcuExtraRow.Children.Add(CreateChargeGatePinRow(gcuSliderOn));
                 battery.Children.Add(gcuExtraRow);
             }
             if (gcuExperiment)
@@ -1638,7 +1640,6 @@ public partial class MainWindow : Window
                 gcuSliderRow.Children.Add(_chargeSlider);
                 gcuSliderRow.Children.Add(_chargeSliderText);
                 battery.Children.Add(gcuSliderRow);
-                battery.Children.Add(CreateChargeGatePinRow(gcuSliderOn));
             }
         }
 
@@ -1925,7 +1926,7 @@ public partial class MainWindow : Window
         }
         if (_igpuSavingState != null)
         {
-            // task-33：动态状态串（开/关/自动/未知）走资源，中文保持原文。
+            // 动态状态串（开/关/自动/未知）走资源，中文保持原文。
             _igpuSavingState.Text = supported
                 ? mode switch
                 {
@@ -1959,7 +1960,7 @@ public partial class MainWindow : Window
             await CommitEffectProfileAsync();
         };
         BuildEffectEditor();
-        // ⭐ task-26：屏幕页创建后立即按当前后端连接状态做一次门控（未连接 ⇒ 编辑/开关禁用并提示）
+        // 屏幕页创建后立即按当前后端连接状态做一次门控（未连接 ⇒ 编辑/开关禁用并提示）
         UpdateScreenBackendGating();
     }
 
@@ -2272,6 +2273,7 @@ public partial class MainWindow : Window
         {
             return;
         }
+        LoadCalibrationSettings();
         BuildCalibrationOptions();
         (bool calibEnabled, _, _) = _owner.WideCalibration();
         ScreenCalibrationToggle.IsChecked = calibEnabled;
@@ -2404,8 +2406,9 @@ public partial class MainWindow : Window
 
     private void RefreshIccList()
     {
+        CalibrationIccCombo.IsEnabled = AppConfig.Is("calib_custom_on");
         CalibrationIccCombo.Items.Clear();
-        foreach (string name in IccHelper.ListCustomIccFiles())
+        foreach (string name in IccHelper.ListCustomIccFiles().Where(file => !IccHelper.IsFactoryIcc(file)))
         {
             CalibrationIccCombo.Items.Add(name);
         }
@@ -2431,7 +2434,7 @@ public partial class MainWindow : Window
                 BuildCalibrationOptions();
                 return;
             }
-            // task-26：未连接时点了也不下发（开关已禁用，这里是键盘/并发路径的兜底）
+            // 未连接时点了也不下发（开关已禁用，这里是键盘/并发路径的兜底）
             ScreenCalibrationToggle.IsChecked = !(ScreenCalibrationToggle.IsChecked == true);
             StatusText.Text = WpfStrings.StatusCalibrationNeedsBackend;
             return;
@@ -2459,24 +2462,35 @@ public partial class MainWindow : Window
         AppConfig.Flush();
     }
 
-    private void CalibrationCustomSwitch_Click(object sender, RoutedEventArgs e)
+    private async void CalibrationCustomSwitch_Click(object sender, RoutedEventArgs e)
     {
         if (_syncingCalibrationUi) return;
         bool on = CalibrationCustomSwitch.IsChecked == true;
         AppConfig.Set("calib_custom_on", on ? 1 : 0);
         AppConfig.Flush();
+        if (on)
+        {
+            _syncingCalibrationUi = true;
+            try
+            {
+                RefreshIccList();
+            }
+            finally
+            {
+                _syncingCalibrationUi = false;
+            }
+        }
         CalibrationIccCombo.IsEnabled = on;
         if (!on)
         {
-            _ = Task.Run(() => IccHelper.ClearAllIcc());
+            await Task.Run(IccHelper.ClearAllIcc);
             if (AppConfig.Get("calib_mode") == 999)
             {
                 AppConfig.Set("calib_mode", 1);
                 AppConfig.Flush();
             }
         }
-        if (_owner != null) _owner.WideSyncCustomCalibrationTiers();
-        BuildCalibrationOptions();
+        _owner?.NotifyCustomCalibrationChanged();
     }
 
     private async void CalibrationIccCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2484,6 +2498,7 @@ public partial class MainWindow : Window
         if (_syncingCalibrationUi || CalibrationIccCombo.SelectedItem is not string name) return;
         AppConfig.Set("calib_custom_icc", name);
         AppConfig.Flush();
+        _owner?.NotifyCustomCalibrationChanged();
         if (!IsWideBackendConnected && ScreenCalibrationToggle?.IsChecked == true && _owner != null)
         {
             if (!await _owner.SetLocalCalibrationEnabledAsync(true))
@@ -2669,15 +2684,15 @@ public partial class MainWindow : Window
         for (int i = 0; i < _effectOptionButtons.Count; i++) _effectOptionButtons[i].IsChecked = i == effectSelected;
     }
 
-    /// <summary>⭐ task-26：宽屏后端是否已连接（BackendProbe 或迷你窗当前后端，任一在线即视为已连接）✅。</summary>
+    /// <summary>：宽屏后端是否已连接（BackendProbe 或迷你窗当前后端，任一在线即视为已连接）。</summary>
     private bool IsWideBackendConnected =>
         _probe?.Connected == true || _owner?.CurrentBackend?.Connected == true;
 
     /// <summary>
-    /// ⭐ task-26（P2 真机前收口）：屏幕页「后端未连接门控」——
-    /// 需要后端的编辑/开关/特性在未连接时**禁用 + tooltip/状态栏提示**，避免"可点但无任何效果"；
-    /// ⚠️ 校色「设置」里含**本地 ICC**（导入/选中/开机应用，与 GCU 无关）⇒ 不整体禁用，只提示需要后端的部分。
-    /// ⭐ 只改 IsEnabled/可见性/提示文本，⛔ 不改任何能力位、⛔ 不伪造可用性。
+    ///  （P2 真机前收口）：屏幕页「后端未连接门控」——
+    /// 需要后端的编辑/开关/特性在未连接时禁用 + tooltip/状态栏提示，避免"可点但无任何效果"；
+    ///  校色「设置」里含本地 ICC（导入/选中/开机应用，与 GCU 无关）⇒ 不整体禁用，只提示需要后端的部分。
+    ///  只改 IsEnabled/可见性/提示文本，不改任何能力位、不伪造可用性。
     /// </summary>
     private void UpdateScreenBackendGating()
     {
@@ -2817,6 +2832,7 @@ public partial class MainWindow : Window
         PerfCurrentText.Text = _owner.WidePerformanceText;
         GpuCurrentText.Text = _owner.WideGpuModeText;
         bool silentTurboVisible = !WpfBackend.Tongfang30Preview && _owner.WideSilentTurboVisible;
+        HomePerf静音.Visibility = WpfBackend.Tongfang30Preview || _owner.WideSilentModeVisible ? Visibility.Visible : Visibility.Collapsed;
         HomePerf狂暴.Visibility = WpfBackend.Tongfang30Preview || _owner.WideTurboModeVisible ? Visibility.Visible : Visibility.Collapsed;
         EnsureWideSilentTurboButton(silentTurboVisible);
         EnsureWideExtremeButton(!WpfBackend.Tongfang30Preview && _owner.WideExtremeModeVisible);
@@ -2864,10 +2880,9 @@ public partial class MainWindow : Window
         }
         if (_chargeLimitText != null)
         {
-            string chargeText = _owner.WideBattery().Charge;
-            _chargeLimitText.Text = chargeText;
-            _chargeLimitText.Visibility = !string.IsNullOrWhiteSpace(chargeText)
-                && !string.Equals(chargeText, _chargeStatus?.Text, StringComparison.Ordinal)
+            _chargeLimitText.Text = batteryCharge;
+            _chargeLimitText.Visibility = !string.IsNullOrWhiteSpace(batteryCharge)
+                && !string.Equals(batteryCharge, _chargeStatus?.Text, StringComparison.Ordinal)
                 ? Visibility.Visible : Visibility.Collapsed;
         }
         (string info, int currentHz, int maxHz, bool auto, int brightness) = MROToolkit.Desktop.Services.UiTrace.Measure("home-display", () => _owner.WideDisplay());
@@ -3242,9 +3257,9 @@ public partial class MainWindow : Window
         _liquidLightColorButton = new Button
         {
             Content = WpfStrings.L("颜色", "Color"),
-            // ⚠️ task-26 收口：宽屏根资源里没有 "MiniButton"（各子窗口有自己的局部同名样式）⇒
+            //  收口：宽屏根资源里没有 "MiniButton"（各子窗口有自己的局部同名样式）⇒
             //   原来直接 FindResource 会在宽窗构造时抛 ResourceReferenceKeyNotFoundException（启动崩溃）。
-            //   ⭐ 有就用，没有回退到既有 FlatButton（⛔ 不新增/不伪造样式资源；等 MainWindow.xaml 补定义后自动恢复）。
+            //    有就用，没有回退到既有 FlatButton（ 不新增/不伪造样式资源；等 MainWindow.xaml 补定义后自动恢复）。
             Style = TryFindResource("MiniButton") as Style ?? (Style)FindResource("FlatButton"),
             MinWidth = 52,
             Margin = new Thickness(0, 0, 8, 0)
@@ -3631,8 +3646,8 @@ public partial class MainWindow : Window
         {
             return;
         }
-        // ⭐ task-17：重建前先清空（OnBackendReady 会再次调用本方法；原来不清空导致灯光卡整组重复 ❌）
-        // ⭐ task-26：先把旧卡的合并计时器停掉再拆 UI，避免旧卡 pending 的 slider 值在重建后补发 ✅
+        // 重建前先清空（OnBackendReady 会再次调用本方法；原来不清空导致灯光卡整组重复 ）
+        // 先把旧卡的合并计时器停掉再拆 UI，避免旧卡 pending 的 slider 值在重建后补发
         ReleaseLightingEditors();
         LightingCardsGrid.Children.Clear();
         BuildLightingGlobalControls();
@@ -3644,8 +3659,8 @@ public partial class MainWindow : Window
             LightingCardsGrid.Children.Add(_ip3BacklightStatus);
             RefreshIp3BacklightStatus();
         }
-        // ⭐⭐ task-17/task-26（宽屏 HID / 白色背光入口）：能力判定与迷你窗同判据；
-        //    判定异常/无设备一律按「不支持」处理 ⇒ 不建对应入口、⛔ 不伪造能力 ✅
+        //  （宽屏 HID / 白色背光入口）：能力判定与迷你窗同判据；
+        //    判定异常/无设备一律按「不支持」处理 ⇒ 不建对应入口、不伪造能力
         bool hidKeyboard = false;
         bool whiteKeyboard = false;
         try
@@ -3670,8 +3685,8 @@ public partial class MainWindow : Window
         }
         if (MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda == true && keyboardEffects.Length > 0)
         {
-            // ⭐ task-17：与迷你窗 EffectsForCurrentBackend 同判据（宝龙达固件只支持 单色/彩虹；
-            //    能力位驱动、⛔ 不硬编码机型）⇒ 宽屏内联卡与完整编辑器都不再露出无效效果 ✅
+            // 与迷你窗 EffectsForCurrentBackend 同判据（宝龙达固件只支持 单色/彩虹；
+            //    能力位驱动、不硬编码机型）⇒ 宽屏内联卡与完整编辑器都不再露出无效效果
             keyboardEffects = new[]
             {
                 ("Single", MROToolkit.Properties.Strings.EffectSingle),
@@ -3742,8 +3757,6 @@ public partial class MainWindow : Window
     private void BuildLightingGlobalControls()
     {
         if (_owner == null || _lightingView == null) return;
-        LightingIdlePanel.Children.Clear();
-        _lightingIdleButtons.Clear();
         LightingOffBatteryToggle.IsChecked = _owner.WideLightOffOnBattery;
         bool? alwaysOn = _owner.Ip3BacklightAlwaysState;
         _lightingView.LightingIdleControls.Visibility = _owner.UsesIp3Lighting ? Visibility.Collapsed : Visibility.Visible;
@@ -3752,25 +3765,33 @@ public partial class MainWindow : Window
             _lightingView.Ip3BacklightAlwaysSwitch.IsChecked = alwaysOn == true;
         if (_owner.UsesIp3Lighting) return;
 
+        ComboBox combo = new() { Style = (Style)FindResource("RoundCombo"), Width = 180, Height = 34,
+            HorizontalAlignment = HorizontalAlignment.Left };
         int current = _owner.WideLightIdleSeconds();
         foreach ((string label, int seconds) in _owner.WideLightIdleOptions())
         {
-            int target = seconds;
-            ToggleButton button = new()
-            {
-                Content = label,
-                Style = (Style)FindResource("SegmentButton"),
-                IsChecked = seconds == current,
-                Margin = new Thickness(0, 0, 8, 8)
-            };
-            button.Click += (_, _) =>
-            {
-                _owner.WideSetLightIdleSeconds(target);
-                foreach (ToggleButton item in _lightingIdleButtons) item.IsChecked = ReferenceEquals(item, button);
-            };
-            _lightingIdleButtons.Add(button);
-            LightingIdlePanel.Children.Add(button);
+            ComboBoxItem item = new() { Content = label, Tag = seconds };
+            combo.Items.Add(item);
+            if (seconds == current) combo.SelectedItem = item;
         }
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedItem is ComboBoxItem { Tag: int seconds })
+                _owner.WideSetLightIdleSeconds(seconds);
+        };
+        LightingIdlePanel.Children.Clear();
+        LightingIdlePanel.Children.Add(combo);
+    }
+
+    private async void CalibrationDeleteIcc_Click(object sender, RoutedEventArgs e)
+    {
+        if (CalibrationIccCombo.SelectedItem is not string file) return;
+        if (MessageBox.Show(this, WpfStrings.DeleteButton_Content + " " + file + "？",
+            WpfStrings.CalibrationSettingsWindow_Text_3, MessageBoxButton.YesNo,
+            MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        bool deleted = await Task.Run(() => IccHelper.DeleteIcc(file));
+        if (!deleted) StatusText.Text = WpfStrings.DisplayCalibrationFailed;
+        _owner?.NotifyCustomCalibrationChanged();
     }
 
     private async void LightingIp3BacklightAlwaysSwitch_Click(object sender, RoutedEventArgs e)
@@ -3853,7 +3874,7 @@ public partial class MainWindow : Window
         LightChannelSettings settings = MROToolkit.Desktop.Services.WpfBackend.LoadLightChannelSettings(topic, effects[0].Effect);
         bool keyboardChannel = string.Equals(topic, "Keyboard/Ctrl", StringComparison.Ordinal);
         bool gradeLightChannel = IsGradeLightChannel(topic);
-        // ⭐ 2026-11-19（本机）：HID 单键键盘亮度是连续的 0..100 ⇒ 主界面卡也按百分比给；
+        //  （当前设备）：HID 单键键盘亮度是连续的 0..100 ⇒ 主界面卡也按百分比给；
         //   EC / 白色背光 / 宝龙达仍按各自档位（4 档 / 2 档 / 校准上限）。
         bool hidContinuous = keyboardChannel && MROToolkit.Desktop.Services.WpfBackend.IsHidKeyboardNow();
         int maxLight = whiteKeyboard ? 2 : (hidContinuous ? 100 : (keyboardChannel || gradeLightChannel ? 4 : 100));
@@ -4248,7 +4269,7 @@ public partial class MainWindow : Window
         speedRow.Children.Add(speedText);
         left.Children.Add(speedRow);
         left.Children.Add(brightness);
-        // 速度滑块：拖动过程中只改数字（⛔ 不重启灯效：轮播每次重启都从第一个颜色开始），松手后再下发。
+        // 速度滑块：拖动过程中只改数字（ 不重启灯效：轮播每次重启都从第一个颜色开始），松手后再下发。
         bool speedDragging = false;
         speed.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent,
             new System.Windows.Controls.Primitives.DragStartedEventHandler((_, _) =>
@@ -4398,7 +4419,7 @@ public partial class MainWindow : Window
         updateEffectUi(selectedEffect);
         if (whiteKeyboard)
         {
-            // task-17：白色背光键盘按能力只保留「电源 + 2 档亮度」，⛔ 不显示不支持的 RGB 效果/颜色/速度
+            // 白色背光键盘按能力只保留「电源 + 2 档亮度」，不显示不支持的 RGB 效果/颜色/速度
             hint.Text = WpfStrings.LightWhiteKeyboardHint;
             effectRow.Visibility = Visibility.Collapsed;
             colorSection.Visibility = Visibility.Collapsed;
@@ -4411,7 +4432,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// ⭐⭐ task-17（宽屏 HID / 完整灯光编辑器入口）：与迷你窗 <c>KeyboardLightEdit_Click</c> 同判据 —
+    ///  （宽屏 HID / 完整灯光编辑器入口）：与迷你窗 <c>KeyboardLightEdit_Click</c> 同判据 —
     /// HID 可达（<see cref="KeyboardLightPathPolicy" />）⇒ HID 编辑器；非 HID 固件键盘 ⇒ 完整 <see cref="LightEditorWindow" />。
     /// </summary>
     private static bool WideIsHidKeyboard()
@@ -4421,9 +4442,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// ⭐⭐ task-17：白色背光键盘判据（能力位驱动，不硬编码机型）：
+    /// 白色背光键盘判据（能力位驱动，不硬编码机型）：
     /// 非 HID、非宝龙达；无界 APU 白键盘，或固件效果表为空（<see cref="KeyboardFirmwareEffects.Visible" />）。
-    /// 这类键盘只有「电源 + 4 档亮度」，⛔ 没有 RGB 效果/颜色 ✅。
+    /// 这类键盘只有「电源 + 4 档亮度」，没有 RGB 效果/颜色。
     /// </summary>
     private static bool WideIsWhiteBacklightKeyboard()
     {
@@ -4452,14 +4473,14 @@ public partial class MainWindow : Window
         }
         catch
         {
-            // task-26：能力读取异常 ⇒ 按「非白色背光」处理（⛔ 不伪造能力；不隐藏入口，页面不崩）
+            // 能力读取异常 ⇒ 按「非白色背光」处理（ 不伪造能力；不隐藏入口，页面不崩）
             return false;
         }
     }
 
     /// <summary>
-    /// ⭐⭐ task-26：补齐键盘能力位判定日志，供验收/真机从日志确认「HID/白色背光入口为什么出现或不出现」。
-    /// ⚠️ 只写日志（WriteLineIfChanged 去重），⛔ 不改任何可见性/能力值 ✅。
+    /// 补齐键盘能力位判定日志，供验收/真机从日志确认「HID/白色背光入口为什么出现或不出现」。
+    ///  只写日志（WriteLineIfChanged 去重），不改任何可见性/能力值。
     /// </summary>
     private void LogKeyboardCapabilityDecision(bool hidKeyboard, bool whiteKeyboard)
     {
@@ -4512,7 +4533,7 @@ public partial class MainWindow : Window
             : Task.FromResult(false);
     }
 
-    /// <summary>⭐ task-17：打开与迷你窗等价的完整灯光编辑器（颜色/亮度/速度/电源/七色/单分区四色全部保留）✅。</summary>
+    /// <summary>：打开与迷你窗等价的完整灯光编辑器（颜色/亮度/速度/电源/七色/单分区四色全部保留）。</summary>
     private void OpenWideLightEditor(string topic, string title, (string Effect, string Name)[] effects, bool whiteBacklightOnly = false)
     {
         try
@@ -4608,7 +4629,7 @@ public partial class MainWindow : Window
 
     private void RebuildLightingCards()
     {
-        // BuildLightingCards 内部会先清空，重复调用安全 ✅
+        // BuildLightingCards 内部会先清空，重复调用安全
         BuildLightingCards();
     }
 
@@ -4706,7 +4727,7 @@ public partial class MainWindow : Window
             LightChannelSettings settings = current with
             {
                 Effect = effect,
-                // ⭐ HID 连续机型：存精确百分比 + 折算档位（EC 回落用）；其它通道保持原档位语义。
+                //  HID 连续机型：存精确百分比 + 折算档位（EC 回落用）；其它通道保持原档位语义。
                 Light = hidContinuous ? MROToolkit.Desktop.Services.WpfBackend.MapPercentToLevel(light) : light,
                 BrightnessPct = hidContinuous ? light : current.BrightnessPct,
                 Speed = speedValue,

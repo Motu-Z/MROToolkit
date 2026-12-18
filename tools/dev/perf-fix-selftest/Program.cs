@@ -17,18 +17,18 @@ internal static class Program
 		CheckNoChangeWhenValid();
 		CheckUnknownIgnored();
 		CheckCustomPl4Headroom();
-		// ⭐⭐ 2026-10-19（本机：「是持续功耗时间（STAPM time）」）：
+		//  」）：
 		//   C1 = 显示/下发**同一判据**：宝龙达 && 30 系 && SMU 可用；
 		//   C2 = 规划器只在判据为真时生成 `SmuStapmTimeSeconds`（未设置/不可用 ⇒ 不生成，旧行为）。
 		CheckSmuPowerRoutePredicate();
-		// ⭐⭐ 2026-10-19（本机拍板：无界 APU 直接开放 SMU 自定义 · 90W）：判据断言。
+		//  判据断言。
 		CheckWujieApuSmuPredicate();
-		// ⭐⭐ 2026-10-19（本机：无界 APU 应用自定义时不要再发 GCU 性能模式命令）：
+		//
 		//   WJ = 规划器对 Wujie 纯本机路径：不含 GCU 模式/固件档/GCU 风扇曲线步骤，只含本机 SMU(PL) 步骤。
 		CheckWujiePlannerSkipsGcuModeSteps();
 		CheckPlannerEmitsStapmTimeWindowOnlyWhenSmuUsable();
 		CheckEcDirectSystemSettingsPlan();
-		// ⭐⭐ 2026-10-19（本机 UI 顺序 + FPPT 结论）：
+		//
 		//   C3a = 步骤顺序与 UI 行顺序一致：PL1 → PL2 → SmuStapmTimeSeconds → CpuTccOffset；
 		//   C3b = **没有**独立 FPPT 字段（fast limit 就是 fPPT，PL2 已在写它）⇒ 不重复加行。
 		CheckSmuPowerRowOrderAndNoIndependentFppt();
@@ -37,15 +37,15 @@ internal static class Program
 		CheckSharedProfileUsesBuiltInMode();
 		CheckTongfang1020LocalProfilePlan();
 		CheckLinkedGpuPower();
-		// ⭐⭐ 2026-11-13（本机：「宝龙达声明支持，强冷走自己路」）：
+		//
 		//   F = 强冷步骤只看声明出来的能力位（不再有 `|| UsesBaolongda` 兜底）：
 		//       声明支持 + 档里配了值 ⇒ 生成；声明不支持 ⇒ 不生成。
 		CheckPlannerFanBoostFollowsDeclaration();
-		// ⭐⭐ 2026-11-13（耀世本机：「自动关灯关闭，键盘灯还是自己熄灭」）：
+		//
 		//   H = HID 键盘设备选择：灯带/Logo/铰链（0x7000~0x7002）永远不是键盘候选，
 		//       单键键盘 0x6000~0x600B 加权 ⇒ 键盘帧不会再发到灯带上。
 		CheckHidDeviceScore();
-		// ⭐⭐ 2026-10-19（本机：「显卡超频设置了但频率没变化」· 根因②）：
+		//
 		//   D = "应用"是否走硬件下发的纯判据：宝龙达自定义档**不是当前激活档也要下发**；
 		//       非宝龙达保持旧判据（只有当前激活档才下发）⇒ GCU 行为逐位不变。
 		CheckLocalApplyGateForBaolongdaCustom();
@@ -313,7 +313,7 @@ internal static class Program
 		Expect("WJ1 no GCU mode switch step", steps.All((PerfApplyStep s) => s.Kind != PerfApplyStepKind.SwitchBuiltIn && s.Kind != PerfApplyStepKind.SwitchFirmwareSlot && s.Kind != PerfApplyStepKind.SwitchTurboSubMode));
 		Expect("WJ2 has PL1/PL2 local SMU steps", steps.Any((PerfApplyStep s) => s.Kind == PerfApplyStepKind.WriteFirmwareField && s.WireKey == "PL1") && steps.Any((PerfApplyStep s) => s.Kind == PerfApplyStepKind.WriteFirmwareField && s.WireKey == "PL2"));
 		Expect("WJ3 no GCU fan-curve steps", steps.All((PerfApplyStep s) => s.Kind != PerfApplyStepKind.WriteFanCurve));
-		// WJ4：即使路由被当成本内置档（routeOverride=BuiltIn，例如选档路径误传），Wujie 也**不生成** GCU 模式步 ✅
+		// WJ4：即使路由被当成本内置档（routeOverride=BuiltIn，例如选档路径误传），Wujie 也**不生成** GCU 模式步
 		IReadOnlyList<PerfApplyStep> builtInSteps = PerfModeApplyPlanner.Build(mode, null, caps, includeSwitch: true, PerfModeRoute.BuiltIn);
 		Expect("WJ4 software custom omits hardware mode switch", builtInSteps.All(s => s.Kind != PerfApplyStepKind.SwitchBuiltIn && s.Kind != PerfApplyStepKind.SwitchTurboSubMode));
 
@@ -332,7 +332,7 @@ internal static class Program
 	}
 	private static void CheckSmuPowerRoutePredicate()
 	{
-		// ⭐⭐ 2026-10-19（本机：显示条件 =「当前自定义档实际走 SMU 下发」，不是"机型是 Gen30"）：
+		//
 		//   唯一下发/显示判据 = `PerfModeCapabilities.UsesSmuForCustomPower`。
 		//   C1a：宝龙达 + 30 系 + SMU 可用 ⇒ true（UI 建「功耗时间窗（STAPM，秒）」、下发走 SMU）。
 		bool ready = PerfModeCapabilities.UsesSmuForCustomPower(usesBaolongda: true, isBaolongda30Series: true, smuReady: true);
@@ -347,7 +347,7 @@ internal static class Program
 
 	private static void CheckPlannerEmitsStapmTimeWindowOnlyWhenSmuUsable()
 	{
-		// ⭐⭐ 2026-10-19（本机：「功耗持续（时间）实际能不能放进去」）：
+		//  实际能不能放进去」）：
 		//   判据为真 + 已设置 StapmTimeSeconds ⇒ 生成 `SmuStapmTimeSeconds`（MP1 0x18）这一步；
 		//   判据为假 ⇒ **不生成**（旧行为：步骤列表不变、不写时间窗）。
 		PerfModeSettings settings = new PerfModeSettings
@@ -391,7 +391,7 @@ internal static class Program
 
 	private static void CheckSmuPowerRowOrderAndNoIndependentFppt()
 	{
-		// ⭐⭐ 2026-10-19（本机 UI 调整）：行顺序 = PL1 → PL2 → 功耗时间窗（STAPM，秒）→ 温度墙；
+		//  行顺序 = PL1 → PL2 → 功耗时间窗（STAPM，秒）→ 温度墙；
 		//   规划器步骤顺序与 UI 行顺序保持一致（日志可逐行对照）。
 		PerfModeSettings settings = new PerfModeSettings
 		{
@@ -415,12 +415,12 @@ internal static class Program
 		Expect("C3a order: PL1 before PL2", iPl1 >= 0 && iPl2 > iPl1, $"{iPl1},{iPl2}");
 		Expect("C3a order: PL2 before STAPM time", iPl2 >= 0 && iTime > iPl2, $"{iPl2},{iTime}");
 		Expect("C3a order: STAPM time before temp wall", iTime >= 0 && iTcc > iTime, $"{iTime},{iTcc}");
-		// ⭐⭐ C3b：**FPPT 不是独立字段** —— SMU 的 `fast limit`（MP1 0x15）就是 fPPT，PL2 已经写它
+		//  C3b：**FPPT 不是独立字段** —— SMU 的 `fast limit`（MP1 0x15）就是 fPPT，PL2 已经写它
 		//   ⇒ 要求的"若 FPPT 独立存在才加行"不成立，**不新增 FpptLimitW**（防将来重复加行）。
 		bool hasFpptField = typeof(PerfModeSettings).GetProperty("FpptLimitW") != null
 			|| typeof(PerfModeSettings).GetProperty("FpptLimit") != null;
 		Expect("C3b no independent FPPT field (PL2 is fPPT)", !hasFpptField);
-		// 缺省 = 未设置（⛔ 不编默认值）
+		// 缺省 = 未设置（ 不编默认值）
 		Expect("C3b StapmTimeSeconds default null", new PerfModeSettings().StapmTimeSeconds == null);
 		Console.WriteLine("  C3 steps: " + string.Join("  ", steps.Select((PerfApplyStep s) => s.ToString())));
 	}
@@ -439,7 +439,7 @@ internal static class Program
 
 	private static void CheckHidDeviceScore()
 	{
-		// H：HID 键盘设备打分（耀世本机「自动关灯关闭，键盘灯还是自己熄灭」）：
+		// H：验证 HID 键盘设备打分与自动关灯行为。
 		//   H1 = 灯带/Logo/铰链（0x7000~0x7002）永远不是键盘候选（打分 0）；
 		//   H2 = 单键键盘（0x6000~0x600B）在任何报告长度组合下都压过灯带设备（不靠枚举顺序）；
 		//   H3 = 判据判据：只有 0xFF03 / 接口 1 这类控制接口才算候选。

@@ -120,7 +120,7 @@ public partial class FanCurveWindow : Window
         {
             GpuSection.Visibility = Visibility.Collapsed;
         }
-        // 声明表说本机只有一路 PWM（fanCurve.params.gpuCurve=0）时同样不展示 GPU 曲线：
+        // 声明表说当前设备只有一路 PWM（fanCurve.params.gpuCurve=0）时同样不展示 GPU 曲线：
         // 那种机型第二个风扇由同一个 PWM 表驱动，编辑 GPU 表既无通道也不会有任何效果。
         if (!FanCurveTarget.ShowGpuCurve)
         {
@@ -589,7 +589,7 @@ public partial class FanCurveWindow : Window
     {
         if (!FanCurveTarget.Available) return;
         // EC 直连/无界：只把编辑器换成内置默认曲线，不擅自改写 EC 表；下发由「应用」执行。
-        // 无界与同方同一套 16 点表，默认曲线同样是本机的表，交还固件等于丢掉曲线。
+        // 无界与同方同一套 16 点表，默认曲线同样是当前设备的表，交还固件等于丢掉曲线。
         if (_profileOnly || Mold == FanCurveMold.Ec || Mold == FanCurveMold.NucUmi || Mold == FanCurveMold.Wujie)
         {
             // 无界的默认轴从 45℃ 起（控制器 45℃ 以下是交还区间），其余后端用同一套 16 点表。

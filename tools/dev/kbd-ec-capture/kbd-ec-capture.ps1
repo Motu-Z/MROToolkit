@@ -2,7 +2,7 @@
 # 用途：本机按 Fn 亮度键、或点原厂控制台的键盘背光开关/亮度，抓出固件真正写了哪些字节。
 # 安全：只读，只用 0x700-0x7FF 窗口通道；不做 EC 端口 I/O，不写任何寄存器。
 # 用法（管理员）：powershell -NoProfile -ExecutionPolicy Bypass -File kbd-ec-capture.ps1 [-Seconds 0] [-IntervalMs 150]
-#   -Seconds 0 = 一直抓到 Ctrl+C；-Regs 可换地址表（十六进制，逗号分隔）
+# -Seconds 0 = 一直抓到 Ctrl+C；-Regs 可换地址表（十六进制，逗号分隔）
 
 param(
     [int]$Seconds = 0,
@@ -62,7 +62,6 @@ public static class KbdEcIo
 }
 "@
 
-# 0x78C 的位含义（与真机抓包一致）：bit1=关灯位 · bit5=档1 · bit6=档2 · bit4=提交位（部分机型才有）
 function Describe([int]$addr, [int]$v) {
     if ($v -lt 0) { return "读不到" }
     if ($addr -eq 0x78C) {

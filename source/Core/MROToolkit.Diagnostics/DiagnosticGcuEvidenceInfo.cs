@@ -11,25 +11,25 @@ using Microsoft.Win32;
 namespace MROToolkit.Diagnostics;
 
 /// <summary>
-/// 2026-10-09（诊断补采）：把「装完不工作」定性最缺的四块证据一次性落进诊断包。
-/// 背景（极光Pro23「GCU 连不上」那次，三样关键证据包里都没有，只能单独找本机要）：
+/// （诊断补采）：把「装完不工作」定性最缺的四块证据一次性落进诊断包。
+/// 背景（极光Pro23「GCU 连不上」那次，三样关键证据包里都没有，只能单独找当前设备要）：
 ///   ① GCU 装后自检结果 —— 安装脚本现在写 %ProgramData%\MROToolkit\gcu-install-status.json；
 ///   ② 安装日志（本类只补底座日志尾部，见下）；
-///   ③ GCU 关键文件的大小/哈希/版本 —— 判断「补全的 40A 载荷（payload\40 覆盖层，2026-10-09 精简为 5 文件）到底装上没有」
-///      （实测本机曾长期是旧的 3 文件混搭，而包里当时根本没有可比对的字段）。
-/// 本类只做三件事，全部 **只读**：
+///   ③ GCU 关键文件的大小/哈希/版本 —— 判断「补全的 40A 载荷（payload\40 覆盖层，精简为 5 文件）到底装上没有」
+///      （实测当前设备曾长期是旧的 3 文件混搭，而包里当时根本没有可比对的字段）。
+/// 本类只做三件事，全部 只读：
 ///   [GCU 装后自检] —— 读 gcu-install-status.json（不存在就明说"未执行过装后自检或旧版本安装"；存在则给出解析字段 + 原文全文）；
 ///   [GCU 关键文件] —— 逐个列大小 + SHA256 前 16 位 + FileVersion，并给「40A 是否落地」的结论式提示；
-///   [GCU 侧日志（ControlCenter / MyControlCenter）] —— 2026-10-09 第二批补采后：先列清单（含 installLog），
+///   [GCU 侧日志（ControlCenter / MyControlCenter）] —— 第二批补采后：先列清单（含 installLog），
 ///     再取尾部（每文件 ≤64 KB、小节合计 ≤512 KB、每文件 ≤400 行），并对 LM_Manager/LM_Init/RGBKB/solution/
-///     UNKNOWN/Keyboard/Subscribe/SUBACK/Mqtt/Error/Exception 做**关键行抽取**（命中就贴原文行），全程打码。
-///     ⚠️ gcu-install-*.log 已移交 DiagnosticGcuInventoryInfo，不在本节重复采集。
-/// ⚠️ 不新增任何 MQTT 订阅/GET、不连 13688、不启停服务、**不写任何文件**（不写 GCU 目录、不写 ProgramData）；
+///     UNKNOWN/Keyboard/Subscribe/SUBACK/Mqtt/Error/Exception 做关键行抽取（命中就贴原文行），全程打码。
+///      gcu-install-*.log 已移交 DiagnosticGcuInventoryInfo，不在本节重复采集。
+///  不新增任何 MQTT 订阅/GET、不连 13688、不启停服务、不写任何文件（不写 GCU 目录、不写 ProgramData）；
 ///    每项独立 try/catch，失败只写"该项读取失败（原因）"，单点失败绝不影响诊断包导出。
 /// </summary>
 internal static class DiagnosticGcuEvidenceInfo
 {
-	// 2026-10-09（第二批补采）：原来这里的「每文件 ≤200 行 / ≤32 KB」三个上限已搬到
+	// （第二批补采）：原来这里的「每文件 ≤200 行 / ≤32 KB」三个上限已搬到
 	// DiagnosticGcuInventoryInfo（与安装日志共用同一份尾部渲染实现，判据只有一份）：
 	// 现在是「每文件 ≤64 KB、[GCU 侧日志] 小节合计 ≤512 KB、每文件 ≤400 行」，并新增关键行抽取。
 
@@ -51,18 +51,18 @@ internal static class DiagnosticGcuEvidenceInfo
 	private const long ExpectedBridgeOldBase = 682208L;
 
 	/// <summary>
-	/// 2026-10-09（75:00）：按变体选择的落地基线（原「40A 尺寸表硬编码 ⇒ 30 系机上必然误报」的修法）。
+	/// （75:00）：按变体选择的落地基线（原「40A 尺寸表硬编码 ⇒ 30 系机上必然误报」的修法）。
 	/// <para>
-	/// 基线来源 = 仓库里**真正的载荷树** `installer-src\files\GCU\payload\&lt;变体&gt;`（只读，逐文件 relpath+字节数），
-	/// 由 `diagnostics\gcu-baseline-20261009\gen-gcu-payload-baseline.ps1` 生成到内嵌资源 <c>MROToolkit.gcu-payload-baseline.txt</c>；
+	/// 基线来源 = 仓库里真正的载荷树 `installer-src\files\GCU\payload\&lt;变体&gt;`（只读，逐文件 relpath+字节数），
+	/// 由构建工具生成到内嵌资源 <c>MROToolkit.gcu-payload-baseline.txt</c>；
 	/// 只取 `AiStoneService\` 子树（安装脚本 robocopy 的就是这一层，根目录的 .bat/.txt 不进目标），排除 readme/notice/license。
 	/// 装机侧的实际落盘集合 = robocopy(base `payload\GCU\AiStoneService`) 之后再 robocopy(所选 overlay) ——
-	/// overlay 覆盖同名 base（见 Install-Gcu.ps1 的 Merge-GcuPayloadManifest 注释），所以本类按**同名 overlay 胜出**合并后再比对。
+	/// overlay 覆盖同名 base（见 Install-Gcu.ps1 的 Merge-GcuPayloadManifest 注释），所以本类按同名 overlay 胜出合并后再比对。
 	/// </para>
 	/// <para>
-	/// ⚠️ 变体没有基线（例如没登记过 GcuVariant、或将来新增了基线未收录的变体）时**明确写「该变体无落地基线，跳过判定」**，
+	///  变体没有基线（例如没登记过 GcuVariant、或将来新增了基线未收录的变体）时明确写「该变体无落地基线，跳过判定」，
 	/// 绝不再拿 40A 的表去比 ⇒ 不再误报。
-	/// ⚠️ 40A = 40 系覆盖层（payload\40，5 文件；2026-10-09 精简后重生成基线）、40B = payload\40B（10 文件：桥 + ACPIDriverDll + GPUInfoDLL 等）、
+	///  40A = 40 系覆盖层（payload\40，5 文件；精简后重生成基线）、40B = payload\40B（10 文件：桥 + ACPIDriverDll + GPUInfoDLL 等）、
 	///    30 = payload\30（163 文件）、50 = payload\50（4 文件）；这些数字全部由基线文件本身给出，不在代码里写死。
 	/// </para>
 	/// </summary>
@@ -140,9 +140,9 @@ internal static class DiagnosticGcuEvidenceInfo
 	/// <summary>
 	/// 按变体解析「这台机器应该有哪些文件、各多大」：base(`payload\GCU`) 打底，所选 overlay 同名覆盖。
 	/// 返回 null = 该变体没有基线（调用方必须写「无落地基线，跳过判定」，不许回落 40A）。
-	/// <para>⛔ <b>故意不并 40 / 40B 家族</b>（2026-10-09「40B≡40」那批）：40 与 40B 是**不同的载荷字节集**
+	/// <para> <b>故意不并 40 / 40B 家族</b>（「40B≡40」那批）：40 与 40B 是不同的载荷字节集
 	/// （payload\40 = 5 文件、payload\40B = 10 文件），行为判断等价（键盘灯走 40 系协议，见
-	/// <c>MROToolkit.Hardware.GcuVariantFamily</c>）**不等于**载荷身份等价 —— 这里必须按注册表原值精确取表：
+	/// <c>MROToolkit.Hardware.GcuVariantFamily</c>）不等于载荷身份等价 —— 这里必须按注册表原值精确取表：
 	/// <c>GcuVariant=40B</c> 用 40B 的基线，绝不回落到 40 的表，反之亦然。</para>
 	/// </summary>
 	private static Dictionary<string, long>? BaselineForVariant(string variant, out string reason)
@@ -192,14 +192,14 @@ internal static class DiagnosticGcuEvidenceInfo
 	private static readonly Regex UsersPath = new Regex("(?i)([A-Za-z]:\\\\Users\\\\)([^\\\\\\s\"']+)", RegexOptions.CultureInvariant);
 
 	/// <summary>
-	/// 2026-10-09（75:00）新修：**文件名里夹的序列号**。
+	/// （75:00）新修：文件名里夹的序列号。
 	/// 真机实测形态：ICC 文件名 `&lt;PnP 设备 id&gt;_&lt;显示器 EDID 序列号&gt;.icm`（例如 `…_M24M4B0000010.icm`），
-	/// 我们的自检恰好报了这一处「疑似漏打码」（因为裸序列号是从文件名里长出来的，不在已有规则覆盖内）。
-	/// 规则只动**扩展名紧邻的那一段**（`_`/`-`/`.` 之后到 `.icm`/`.icc` 之前，含字母且不含路径分隔符），
+	/// 程序的自检恰好报了这一处「疑似漏打码」（因为裸序列号是从文件名里长出来的，不在已有规则覆盖内）。
+	/// 规则只动扩展名紧邻的那一段（`_`/`-`/`.` 之后到 `.icm`/`.icc` 之前，含字母且不含路径分隔符），
 	/// 纯数字的 PnP 段（例如 `DIS_1234` 里的 `1234`）因为「必须含字母」不会被吞；
 	/// 路径主干与机型名一律不碰 —— 宁可少打，也不能把证据路径打烂。
-	/// 2026-10-09（批次3 #3「打码放宽」）：扩展名紧邻那一段若是**面板号**（`BOE0B40` 这类，判据见
-	/// <see cref="PanelIdentifiers"/>）则**不打码** —— 实测确认 `BOE0B40_*.icm` 里的 `BOE0B40` 是面板型号，
+	/// （批次3 #3「打码放宽」）：扩展名紧邻那一段若是面板号（`BOE0B40` 这类，判据见
+	/// <see cref="PanelIdentifiers"/>）则不打码 —— 实测确认 `BOE0B40_*.icm` 里的 `BOE0B40` 是面板型号，
 	/// 不是序列号（详见 <see cref="MaskSerialsInFilenames"/> 的替换委托）。
 	/// </summary>
 	private static readonly Regex SerialTailInFilename = new Regex(
@@ -208,20 +208,20 @@ internal static class DiagnosticGcuEvidenceInfo
 
 
 	/// <summary>
-	/// 「机器名\用户名」形态（安装日志的 ACL 行就会写这个）：整体打码，别把本机名带出包。
-	/// ⚠️ 这条规则极难写对（实测踩过两种误伤：把 "Files\L-Mechrevo"、"ProgramData\MROToolkit" 当域名吞掉）。
+	/// 「机器名\用户名」形态（安装日志的 ACL 行就会写这个）：整体打码，别把当前设备名带出包。
+	///  这条规则极难写对（实测踩过两种误伤：把 "Files\L-Mechrevo"、"ProgramData\MROToolkit" 当域名吞掉）。
 	/// 现做法：先把已知的系统路径分量用哨兵 &#92;u0001 包起来 → 再按否定字符类排除盘符/路径形态 → 最后还原哨兵。
-	/// 2026-10-09（第二批补采实测再修两处误伤）：
-	///   ① 否定字符类里追加反斜杠 —— 否则**系统路径里的普通两级目录**会被当域名吞掉，例如
+	/// （第二批补采实测再修两处误伤）：
+	///   ① 否定字符类里追加反斜杠 —— 否则系统路径里的普通两级目录会被当域名吞掉，例如
 	///      `…\ControlCenter\installLog\install.log`、`…\GCU\AiStoneService`、`…\MyControlCenter\UserPofiles`
 	///      （这些正是本次要列出的证据路径）；
-	///   ② 否定字符类由 `A-Za-z0-9` 改成 `\p{L}\p{N}` —— 原来只排除 ASCII，中文机器名会被从**中间**咬断：
+	///   ② 否定字符类由 `A-Za-z0-9` 改成 `\p{L}\p{N}` —— 原来只排除 ASCII，中文机器名会被从中间咬断：
 	///      实测 `…\OEM\机械革命控制中心\AiStoneService\…` 被打成 `…\OEM\机<机器名\用户名已打码>\…`
 	///      （前缀多出一个「机」，路径证据再也读不通）。
 	/// 真机日志里的 ACL 形态 `机器名\用户名` 前面是空格或冒号，两项修改都不影响它（实测仍打码）。
-	/// 2026-10-09（75:00 再修）：本机实测**这一形态仍漏**（真实主机名没被打掉）。原因 = 机名判定太窄：
-	/// 原判据「含字母且不含 '-'」会把 `DESKTOP-A1B2C3`（带连字符）、`WINDOWS-8K3L9` 这类**标准 Windows 机名**
-	/// 直接放过。现判据：① 名字在**本机已知标识表**里（见 SensitiveValues）就一定要打；
+	/// （75:00 再修）：当前设备实测这一形态仍漏（真实主机名没被打掉）。原因 = 机名判定太窄：
+	/// 原判据「含字母且不含 '-'」会把 `DESKTOP-A1B2C3`（带连字符）、`WINDOWS-8K3L9` 这类标准 Windows 机名
+	/// 直接放过。现判据：① 名字在当前设备已知标识表里（见 SensitiveValues）就一定要打；
 	/// ② 否则退回原形状判据；用户名一侧仍要求「不含 '-'、不含数字」，宁少勿滥伤路径。
 	/// </summary>
 	private static readonly Regex MachineUser = new Regex(
@@ -302,8 +302,8 @@ internal static class DiagnosticGcuEvidenceInfo
 				}
 				sb.AppendLine("  --->8---");
 			}
-			// 2026-10-09（第二批补采）：用户要求「存在就全文」—— 该文件很小（实测 1.5 KB），
-			// 解析器万一漏字段也能人工判读；⚠️ 只在这里贴一次，DiagnosticGcuInventoryInfo 那节只做指引、不重复。
+			// （第二批补采）：要求「存在就全文」—— 该文件很小（实测 1.5 KB），
+			// 解析器万一漏字段也能人工判读；只在这里贴一次，DiagnosticGcuInventoryInfo 那节只做指引、不重复。
 			sb.AppendLine($"  原文全文（{text.Length} 字符，已打码）：");
 			sb.AppendLine("  ---8<--- 全文开始");
 			int lineNo = 0;
@@ -396,13 +396,13 @@ internal static class DiagnosticGcuEvidenceInfo
 		}
 		sb.AppendLine("  底座目录: " + Mask(root) + "（" + Or(rootReason) + "）");
 		sb.AppendLine("  注册表登记: GcuVariant / GcuServiceDir / GcuServiceExe 见「配置与注册表」一节第 ③ 小节（此处不重复）。");
-		// ⚠️ 两种实际布局都要认（本机实测是 B）：
+		//  两种实际布局都要认（当前设备实测是 B）：
 		//   A) <root>\AiStoneService\GCUBridge.exe + <root>\AiStoneService\MyControlCenter\…
-		//   B) <root>\GCUBridge.exe          + <root>\MyControlCenter\…（注册表 GcuServiceExe 指到的就是 AiStoneService 这一层）
+		//   B) <root>\GCUBridge.exe + <root>\MyControlCenter\…（注册表 GcuServiceExe 指到的就是 AiStoneService 这一层）
 		bool nested = File.Exists(Path.Combine(root, "AiStoneService\\GCUBridge.exe")) || !File.Exists(Path.Combine(root, "GCUBridge.exe"));
 		string prefix = (nested ? "AiStoneService\\" : "");
 		sb.AppendLine("  布局判定: " + (nested ? "A（<root>\\AiStoneService\\…）" : "B（GCUBridge.exe 与 MyControlCenter 直接位于 <root>）"));
-		// 2026-10-09（75:00）：基线按变体选（原来无论什么机型都拿 40A 的表去比 ⇒ 30/50 系机上必然报「疑似未装」）。
+		// （75:00）：基线按变体选（原来无论什么机型都拿 40A 的表去比 ⇒ 30/50 系机上必然报「疑似未装」）。
 		ReadRegistryStrings(out string _, out string variant, out string variantError);
 		if (!string.IsNullOrWhiteSpace(variantError))
 		{
@@ -418,7 +418,7 @@ internal static class DiagnosticGcuEvidenceInfo
 		}
 		else
 		{
-			// ⚠️ 没有基线就**只列现状、不下结论**：绝不再拿 40A 的尺寸表硬套（这就是原来的误报来源）。
+			//  没有基线就只列现状、不下结论：绝不再拿 40A 的尺寸表硬套（这就是原来的误报来源）。
 			sb.AppendLine("  落地基线: 该变体无落地基线，跳过判定（" + (string.IsNullOrWhiteSpace(variant) ? "注册表没有 GcuVariant" : "GcuVariant=" + Mask(variant)) + "）");
 			if (!string.IsNullOrWhiteSpace(baselineReason))
 			{
@@ -456,7 +456,7 @@ internal static class DiagnosticGcuEvidenceInfo
 				{
 					if (flag)
 					{
-						// 运行期会被 GCU 改写的文件（用户档案 / 风扇表 / 液冷标识）：只报现值，**不参与判定**，
+						// 运行期会被 GCU 改写的文件（用户档案 / 风扇表 / 液冷标识）：只报现值，不参与判定，
 						// 否则「装完正常用几天」的机器必然报一堆「大小不符」= 新的误报。
 						mutable++;
 						sb.AppendLine($"    （运行期可变，不计入落地判定）现值 {info.Length} 字节 / 出厂 {expectedSize} 字节");
@@ -502,8 +502,8 @@ internal static class DiagnosticGcuEvidenceInfo
 	}
 
 	/// <summary>
-	/// 这些相对路径在 GCU 装完之后的**运行期会被改写**（不是安装问题），必须从「载荷是否落地」的大小比对里排除，
-	/// 否则会误报「大小不符」。真机实测（本机 GcuVariant=40）：`UserFanTables\M3T1.json` 3017→3006、
+	/// 这些相对路径在 GCU 装完之后的运行期会被改写（不是安装问题），必须从「载荷是否落地」的大小比对里排除，
+	/// 否则会误报「大小不符」。真机实测（当前设备 GcuVariant=40）：`UserFanTables\M3T1.json` 3017→3006、
 	/// `UserPofiles\Mode1_Profile1.json` 1551→1634、`LiquidHWOC\LiquidHWOC.json` 151→155（液冷设备标识），
 	/// 共 14 处「大小不符」全部落在这三类里，二进制一个都没错。
 	/// </summary>
@@ -515,7 +515,7 @@ internal static class DiagnosticGcuEvidenceInfo
 	}
 
 	/// <summary>
-	/// 没有基线时给人工看的「常见键文件」清单：内嵌 base 载荷表里，这台机器**实际存在**的那些（最多 20 个）；
+	/// 没有基线时给人工看的「常见键文件」清单：内嵌 base 载荷表里，这台机器实际存在的那些（最多 20 个）；
 	/// 一个都没有就回落到最基础的 5 个桥/服务文件（全部会显示「缺失」，不会下结论）。
 	/// </summary>
 	private static string[] KeyLeavesForDisplay(string root, string prefix)
@@ -548,7 +548,7 @@ internal static class DiagnosticGcuEvidenceInfo
 		return list.ToArray();
 	}
 
-	/// <summary>把「载荷是否落地」压成一句结论式文案（2026-10-09 75:00：改为按变体基线）。</summary>
+	/// <summary>把「载荷是否落地」压成一句结论式文案（ 75:00：改为按变体基线）。</summary>
 	private static void AppendLandedVerdict(StringBuilder sb, string root, string variant, Dictionary<string, long>? baseline, int matched, int missing, int sizeMismatch, int total)
 	{
 		try
@@ -677,10 +677,10 @@ internal static class DiagnosticGcuEvidenceInfo
 	/// <summary>
 	/// 推导 GCU 底座根目录（即「AiStoneService / MyControlCenter / …」的父目录）。
 	/// 注册表 GcuServiceExe 指向 …\AiStoneService\GCUBridge.exe，GcuServiceDir 可能是绝对路径、
-	/// 也可能只是子目录名（本机实测就是 "AiStoneService"）；两者都只是**线索**，
+	/// 也可能只是子目录名（当前设备实测就是 "AiStoneService"）；两者都只是线索，
 	/// 真正的判据是「该候选下 AiStoneService\GCUBridge.exe 或 MyControlCenter\GCUService.exe 存在」，
 	/// 逐个候选实测后再采用，避免像早期版本那样把父目录猜错、整节全报"缺失"。
-	/// ⚠️ internal：DiagnosticGcuInventoryInfo（UserPofiles 清单 / 底座目录树）复用同一份推导，绝不各写一套。
+	///  internal：DiagnosticGcuInventoryInfo（UserPofiles 清单 / 底座目录树）复用同一份推导，绝不各写一套。
 	/// </summary>
 	internal static string ResolveGcuRoot(out string reason)
 	{
@@ -779,15 +779,15 @@ internal static class DiagnosticGcuEvidenceInfo
 	}
 
 	/// <summary>
-	/// 2026-10-09（75:00）：已知的「敏感裸值」登记处 —— 打码与打码自检**共用同一份**，
+	/// （75:00）：已知的「敏感裸值」登记处 —— 打码与打码自检共用同一份，
 	/// 保证「自检查什么，Mask 就盖什么」，不会再出现「自检报漏打码、而 Mask 根本不知道有这个值」。
 	/// <para>
 	/// 现状：① 真实主机名 / 用户名（<see cref="DiagnosticGcuInventoryInfo"/> 的隐私自检登记）；
 	/// ② 显示器 EDID 序列号（<see cref="DiagnosticDisplayInfo"/> 采集到的 WmiMonitorID SerialNumberID ——
-	/// 真机实测它就出现在 ICC 文件名 `&lt;PnP&gt;_&lt;序列号&gt;.icm` 里，而 2026-10-09 的真机包里自检报了这一处漏打码）；
+	/// 真机实测它就出现在 ICC 文件名 `&lt;PnP&gt;_&lt;序列号&gt;.icm` 里，而 的真机包里自检报了这一处漏打码）；
 	/// ③ 系统序列号。
 	/// </para>
-	/// <para>⚠️ 只在本机导出诊断包时按当前机器的值登记，不落盘、不联网、不上传。</para>
+	/// <para> 只在当前设备导出诊断包时按当前机器的值登记，不落盘、不联网、不上传。</para>
 	/// </summary>
 	internal static class SensitiveValues
 	{
@@ -807,7 +807,7 @@ internal static class DiagnosticGcuEvidenceInfo
 			{
 				return;
 			}
-			// 2026-10-09（批次3 #3「打码放宽」）：**面板号**（`BOE0B40` 这类 —— 面板厂 3 字母 + 型号 3~5 位十六进制）
+			// （批次3 #3「打码放宽」）：面板号（`BOE0B40` 这类 —— 面板厂 3 字母 + 型号 3~5 位十六进制）
 			// 是【面板信息】而不是标识：不登记 ⇒ 既不打码、也不进「序列号裸值」自检。
 			// 实测确认真机上 ICC 文件名 `BOE0B40_*.icm` 里那一段就是面板型号（BOE=面板厂、0B40=面板型号），
 			// 旧判据把它当 EDID 序列号登记 ⇒ 自检误报「疑似漏打码」。判据见 <see cref="PanelIdentifiers"/>。
@@ -838,11 +838,10 @@ internal static class DiagnosticGcuEvidenceInfo
 
 		/// <summary>
 		/// 这个裸值适不适合当成「标识」拿去全文兜底打码（<see cref="MaskKnownValues"/>）与自检：
-		/// **必须同时含字母和数字**，或**大小写混排**（≥2 个大写 + 有字母）。
-		/// 阈值刻意保守 —— 真机实测踩过的坑：`xiaohan` 这种纯小写用户名会把 `Corporation` 里的 `orporation`
-		/// 当成命中（`x` 在 `N` 之后），一路把 `NVIDIA Corporation` 打成 `NVIDIA &lt;用户名已打码&gt;`，
-		/// 既毁证据又没真打掉什么。主机名（`DESKTOP-A1B2C3` / `LAPTOP-1A2B`）、设备序列号、EDID 序列号
-		/// 这类**真标识**都同时满足「含数字」或「大小写混排」，一个都不会漏。
+		/// 必须同时含字母和数字，或大小写混排（≥2 个大写 + 有字母）。
+		/// 阈值刻意保守：过于宽松的大小写规则会把 `Corporation` 中的 `orporation` 误判为命中，
+		/// 从而把 `NVIDIA Corporation` 错误打码，既破坏证据又无法保护真实标识。
+		/// 主机名、设备序列号和 EDID 序列号通常同时满足含数字或大小写混排，不会被规则遗漏。
 		/// </summary>
 		internal static bool IsUsableToken(string value)
 		{
@@ -883,23 +882,23 @@ internal static class DiagnosticGcuEvidenceInfo
 	}
 
 	/// <summary>
-	/// 2026-10-09（批次3 #3「打码放宽」）：**面板号**识别 —— 面板号**不是序列号**。
+	/// （批次3 #3「打码放宽」）：面板号识别 —— 面板号不是序列号。
 	/// <para>
-	/// 背景（本机已确认）：诊断包里的隐私自检把屏幕 ICC 文件名误报成「序列号裸值」，例如 `BOE0B40_*.icm`；
-	/// 其中 `BOE` = 面板厂、`0B40` = 面板型号，**是【面板信息】不是序列号**。旧判据把它当 EDID 序列号登记、
+	/// 背景（当前设备已确认）：诊断包里的隐私自检把屏幕 ICC 文件名误报成「序列号裸值」，例如 `BOE0B40_*.icm`；
+	/// 其中 `BOE` = 面板厂、`0B40` = 面板型号，是【面板信息】不是序列号。旧判据把它当 EDID 序列号登记、
 	/// 打码、自检 ⇒ 误报「疑似漏打码」，让这个自检不可信。
 	/// </para>
 	/// <para>
-	/// ⭐ 判据（**形状 + 面板厂白名单**，白名单就是用户确认的那 10 个厂，不猜、不乱加）：
-	/// <c>^&lt;3 字母面板厂&gt;&lt;4 位十六进制型号&gt;$</c>，总长**恰好 7**，例如
+	///  判据（形状 + 面板厂白名单，白名单就是固定的那 10 个厂，不猜、不乱加）：
+	/// <c>^&lt;3 字母面板厂&gt;&lt;4 位十六进制型号&gt;$</c>，总长恰好 7，例如
 	/// <c>BOE0B40</c> / <c>BOE0CBE</c> / <c>AUO1234</c> / <c>LGD05E0</c>。
 	/// 面板厂白名单：BOE / AUO / CSO / LGD / SDC / INX / IVO / TMX / EDP / SHP。
-	/// ⚠️ 「厂 3 字母 + 产品 4 位」这个形状不是我编的：本仓库 <c>MROToolkit.Hardware\DisplayColorGamut.cs</c>
+	///  「厂 3 字母 + 产品 4 位」这个形状不是我编的：本仓库 <c>MROToolkit.Hardware\DisplayColorGamut.cs</c>
 	/// 的 <c>EnumerateDisplayPrefixes</c> 注释与判据（<c>name.Length &gt;= 7</c> + 不含 <c>&amp;</c>）就是
 	/// Windows 的 <c>DISPLAY\&lt;厂3&gt;&lt;型号4&gt;</c> 设备实例命名，ICC 文件名用的正是同一个 PnP id。
 	/// </para>
 	/// <para>
-	/// ⚠️ **保守**：只有**同时**满足「厂在白名单内」且「型号段恰好 4 位十六进制」才算面板号。于是
+	///  保守：只有同时满足「厂在白名单内」且「型号段恰好 4 位十六进制」才算面板号。于是
 	/// 任何长度 ≠7 或型号段含非十六进制字符的串（典型主机序列号 / EDID 序列号，例如 `B025AA78094A`、
 	/// `M24M4B0000010`、`BOE0B400`）天然落不进这一类 —— 它们仍然照旧被打码、也仍然会被自检抓出
 	/// （放宽没有削掉能力）。拿不准的一律按旧判据处理。
@@ -910,7 +909,7 @@ internal static class DiagnosticGcuEvidenceInfo
 		/// <summary>面板号总长：3 字母厂 + 4 位十六进制型号（Windows `DISPLAY\&lt;厂&gt;&lt;型号&gt;` 的同一个 PnP id）。</summary>
 		private const int PanelNumberLength = 7;
 
-		/// <summary>面板厂白名单（用户确认的清单，逐字）。判据只认这 10 个厂，不扩充、不猜。</summary>
+		/// <summary>面板厂白名单（固定的清单，逐字）。判据只认这 10 个厂，不扩充、不猜。</summary>
 		private static readonly string[] KnownVendors = new string[10] { "BOE", "AUO", "CSO", "LGD", "SDC", "INX", "IVO", "TMX", "EDP", "SHP" };
 
 		/// <summary>行内面板号 token（恰好 7 位：3 字母厂 + 4 位十六进制；前后不得紧邻字母/数字 ⇒ 不会切长串）。</summary>
@@ -970,7 +969,7 @@ internal static class DiagnosticGcuEvidenceInfo
 			return string.IsNullOrEmpty(line) ? 0 : PanelNumberToken.Matches(line).Count;
 		}
 
-		/// <summary>该行是否含「ICC 文件名里的面板号」形态（`&lt;面板号&gt;…​.icm/.icc`）。</summary>
+		/// <summary>该行是否含「ICC 文件名里的面板号」形态（`&lt;面板号&gt;….icm/.icc`）。</summary>
 		internal static bool ContainsIccPanelIdentity(string line)
 		{
 			return !string.IsNullOrEmpty(line) && IccPanelIdentityInLine.IsMatch(line);
@@ -1091,12 +1090,12 @@ internal static class DiagnosticGcuEvidenceInfo
 	// ================================================================ ④ GCU 侧日志（ControlCenter / MyControlCenter）
 
 	/// <summary>
-	/// 2026-10-09（第二批补采）：本节由原来的「只取 2 个最新文件、每文件 ≤200 行/≤32 KB 的尾部」
-	/// 扩写为「**先列清单**（目录/文件是否存在都写明，不存在就明确标注）+ 每个文件尾部 ≤64 KB
-	/// （本小节合计 ≤512 KB，超出写明截断/丢弃了多少）+ **关键行抽取**（命中就贴原文行）」。
-	/// ⚠️ gcu-install-*.log 的清单+尾部已移交 DiagnosticGcuInventoryInfo 的「[GCU 安装日志与装后自检状态]」小节，
+	/// （第二批补采）：本节由原来的「只取 2 个最新文件、每文件 ≤200 行/≤32 KB 的尾部」
+	/// 扩写为「先列清单（目录/文件是否存在都写明，不存在就明确标注）+ 每个文件尾部 ≤64 KB
+	/// （本小节合计 ≤512 KB，超出写明截断/丢弃了多少）+ 关键行抽取（命中就贴原文行）」。
+	///  gcu-install-*.log 的清单+尾部已移交 DiagnosticGcuInventoryInfo 的「[GCU 安装日志与装后自检状态]」小节，
 	///    以免同一批文件被两节重复采集。
-	/// ⚠️ 尾部读取与渲染复用 DiagnosticGcuInventoryInfo 的同一份实现（判据只有一份）。
+	///  尾部读取与渲染复用 DiagnosticGcuInventoryInfo 的同一份实现（判据只有一份）。
 	/// </summary>
 	private static void AppendBaseLogTail(StringBuilder sb)
 	{
@@ -1132,11 +1131,11 @@ internal static class DiagnosticGcuEvidenceInfo
 		{
 			sb.AppendLine("    · 文件: C:\\MyControlCenter.log —— 该项读取失败（" + ex3.Message + "）");
 		}
-		// 2026-10-09（75:00）：上面 3 条是**优先命中**（存在就照上面那样读内容 + 抽关键行）。
-		// 30 系实测：底座目录树 40 个目录全量枚举里**没有任何 log 目录**，而 ProgramData\ControlCenter 只有一个
-		// 200 字节的 Application_Startup 日志 ⇒ 真日志既不在这 3 条路径、也不在安装根下，属于**采集缺口**。
+		// （75:00）：上面 3 条是优先命中（存在就照上面那样读内容 + 抽关键行）。
+		// 30 系实测：底座目录树 40 个目录全量枚举里没有任何 log 目录，而 ProgramData\ControlCenter 只有一个
+		// 200 字节的 Application_Startup 日志 ⇒ 真日志既不在这 3 条路径、也不在安装根下，属于采集缺口。
 		// 所以下面再按「可发现」的方式扫一遍：底座根 + 安装根 + %ProgramData%，递归找近 24 小时的 *.log。
-		// ⚠️ 第一版**只列路径 / 大小 / mtime，不读内容**（避免成本失控），并写明各项上限。
+		//  第一版只列路径 / 大小 / mtime，不读内容（避免成本失控），并写明各项上限。
 		AppendLogPathDiscovery(sb, ref budget);
 		if (num == 0)
 		{
@@ -1151,7 +1150,7 @@ internal static class DiagnosticGcuEvidenceInfo
 		sb.AppendLine();
 	}
 
-	// ================================================================ ④-b GCU 日志路径发现（2026-10-09 75:00 新增）
+	// ================================================================ ④-b GCU 日志路径发现（ 75:00 新增）
 
 	/// <summary>路径发现：最大递归深度（根算第 0 层）。</summary>
 	private const int DiscoverMaxDepth = 6;
@@ -1172,13 +1171,13 @@ internal static class DiagnosticGcuEvidenceInfo
 	private const int DiscoverMaxLineChars = 300;
 
 	/// <summary>
-	/// 2026-10-09（75:00）：「GCU 侧日志」原来只试 3 条硬编码路径 —— 30 系实测这 3 条全不中（ProgramData\ControlCenter
-	/// 只有一个 200 字节的启动日志；底座目录树 40 个目录里没有任何 log 目录），真日志到底在哪**包看不到**，这是采集缺口。
-	/// 本节按「可发现」的方式补：在 **底座根 + 安装根（底座根的上级）+ GCU 服务目录 + %ProgramData%** 下递归找 *.log，
+	/// （75:00）：「GCU 侧日志」原来只试 3 条硬编码路径 —— 30 系实测这 3 条全不中（ProgramData\ControlCenter
+	/// 只有一个 200 字节的启动日志；底座目录树 40 个目录里没有任何 log 目录），真日志到底在哪包看不到，这是采集缺口。
+	/// 本节按「可发现」的方式补：在 底座根 + 安装根（底座根的上级）+ GCU 服务目录 + %ProgramData% 下递归找 *.log，
 	/// 列出「相对路径 / 大小 / mtime」，并写明「命中 N 个、近 24 小时 M 个、取尾部 K 个」。
 	/// <para>
-	/// ⚠️ 第一版**只列路径与大小/mtime，绝不读内容**（内容采集仍是上面 3 条优先路径的活，判据不变）。
-	/// ⚠️ 边界：深度 ≤ <see cref="DiscoverMaxDepth"/>、目录 ≤ <see cref="DiscoverMaxDirs"/>、文件 ≤ <see cref="DiscoverMaxFiles"/>、
+	///  第一版只列路径与大小/mtime，绝不读内容（内容采集仍是上面 3 条优先路径的活，判据不变）。
+	///  边界：深度 ≤ <see cref="DiscoverMaxDepth"/>、目录 ≤ <see cref="DiscoverMaxDirs"/>、文件 ≤ <see cref="DiscoverMaxFiles"/>、
 	///    清单 ≤ <see cref="DiscoverListCap"/> 条（其中近 24h 的优先、≤ <see cref="DiscoverRecentCap"/> 条）；
 	///    因超限跳过的目录/文件都明确写在输出里（「因超限而跳过」），绝不静默。
 	/// </para>
@@ -1293,19 +1292,19 @@ internal static class DiagnosticGcuEvidenceInfo
 		}
 	}
 
-	// ================================================================ ⑤ KeyboardManager 两文件（2026-10-09 75:00 新增）
+	// ================================================================ ⑤ KeyboardManager 两文件（ 75:00 新增）
 
 	/// <summary>KeyboardManager 两文件：单个文件最多贴多少字符的原文（它们很小，全文贴足够）。</summary>
 	private const int KeyManagerFileMaxChars = 4096;
 
 	/// <summary>
-	/// 2026-10-09（75:00）补采两个高价值小文件（灯效解的强候选）：
-	///   · <c>…\MyControlCenter\AppSettings\KeyboardManager.json</c>（真机 32 B；⭐ mtime 晚于安装时间 ⇒ 被 GCU **运行期改写**）
+	/// （75:00）补采两个高价值小文件（灯效解的强候选）：
+	///   · <c>…\MyControlCenter\AppSettings\KeyboardManager.json</c>（真机 32 B；mtime 晚于安装时间 ⇒ 被 GCU 运行期改写）
 	///   · <c>…\MyControlCenter\KeyboardManager\settings.json</c>（真机 145 B）
 	/// <para>
-	/// ⚠️ **全文贴**（有 <see cref="KeyManagerFileMaxChars"/> 上限，超出写明截断），并按实际布局兼容两种情况：
+	///  全文贴（有 <see cref="KeyManagerFileMaxChars"/> 上限，超出写明截断），并按实际布局兼容两种情况：
 	/// 底座根下直接是 <c>MyControlCenter\…</c>（布局 B）或先有 <c>AiStoneService\</c>（布局 A）——两条路径都试。
-	/// ⚠️ 不存在就**明确写「不存在」**，并附 mtime（存在时）用于判断是否被运行期改写；只读，不写任何文件。
+	///  不存在就明确写「不存在」，并附 mtime（存在时）用于判断是否被运行期改写；只读，不写任何文件。
 	/// </para>
 	/// </summary>
 	private static void AppendKeyboardManagerFiles(StringBuilder sb)
@@ -1498,7 +1497,7 @@ internal static class DiagnosticGcuEvidenceInfo
 
 	/// <summary>
 	/// 打码：用户名、序列号/SN、MAC、长十六进制串（哈希/设备 ID）等一律替换，避免随包外泄。
-	/// ⚠️ internal：DiagnosticGcuInventoryInfo 复用**同一份**实现（打码判据只有一份，绝不各写一套）。
+	///  internal：DiagnosticGcuInventoryInfo 复用同一份实现（打码判据只有一份，绝不各写一套）。
 	/// </summary>
 	internal static string Mask(string text)
 	{
@@ -1512,13 +1511,13 @@ internal static class DiagnosticGcuEvidenceInfo
 			result = MaskMachineUsers(result);
 			result = result.Replace(MaskSentinel.ToString(), "");
 			result = MaskUserProfilePaths(result);
-			// 2026-10-09（75:00）：先把「文件名里夹的序列号」打掉，再做下面的通用规则 —— 顺序保证
+			// （75:00）：先把「文件名里夹的序列号」打掉，再做下面的通用规则 —— 顺序保证
 			// 序列号不会先被 LongHexLike/GuidLike 改成别的形态而漏掉 .icm/.icc 的上下文。
 			result = MaskSerialsInFilenames(result);
-			// 2026-10-09（75:00）：再按**本机已知的敏感裸值**（主机名 / 用户名 / 显示器 EDID 序列号 / 系统序列号）兜一遍，
+			// （75:00）：再按当前设备已知的敏感裸值（主机名 / 用户名 / 显示器 EDID 序列号 / 系统序列号）兜一遍，
 			// 规则同「打码自检」用的那份（SensitiveValues）—— 自检报什么，这里就盖什么。
 			result = MaskKnownValues(result);
-			// 2026-10-09（批次3 #3「打码放宽」）：`Serial=BOE0B40` 这种「标签 + 面板号」也要放行 ——
+			// （批次3 #3「打码放宽」）：`Serial=BOE0B40` 这种「标签 + 面板号」也要放行 ——
 			// 面板号是面板信息（上面 SerialTailInFilename / MaskKnownValues 已同判据放行），
 			// 这里若仍按「Serial 后面跟 ≥6 位字母数字」打码，就会把面板信息盖掉、与自检判据自相矛盾。
 			// 判据仍只有一条：<see cref="PanelIdentifiers.IsPanelNumber"/>（恰好 7 位：厂 3 字母 + 型号 4 位十六进制）。
@@ -1537,10 +1536,10 @@ internal static class DiagnosticGcuEvidenceInfo
 
 	/// <summary>
 	/// 文件名里夹的序列号（ICC `.icm`/`.icc`）—— 只替换扩展名紧邻的那一段。
-	/// 2026-10-09（批次3 #3「打码放宽」）：那一段若本身是**面板号**（`BOE0B40` / `BOE0CBE` 这类，见
-	/// <see cref="PanelIdentifiers"/>）就**原样保留**（它是面板信息、不是序列号；
+	/// （批次3 #3「打码放宽」）：那一段若本身是面板号（`BOE0B40` / `BOE0CBE` 这类，见
+	/// <see cref="PanelIdentifiers"/>）就原样保留（它是面板信息、不是序列号；
 	/// 例如 `X_BOE0CBE.icm` 不再被误打成 `X_&lt;文件名内序列号已打码&gt;.icm`）；
-	/// 其余任何 ≥6 位含字母的长串（真序列号，例如 `_B025AA78094A.icm`）**照旧打码**。
+	/// 其余任何 ≥6 位含字母的长串（真序列号，例如 `_B025AA78094A.icm`）照旧打码。
 	/// 返回替换处数，供日志/人工核对（DiagnosticGcuInventoryInfo 复用同一份实现）。
 	/// </summary>
 	internal static string MaskSerialsInFilenames(string text)
@@ -1554,7 +1553,7 @@ internal static class DiagnosticGcuEvidenceInfo
 
 	/// <summary>
 	/// `Serial=`/`SN:`/`序列号:` 后面那一格的打码（原样保留标签与分隔符，只换值）。
-	/// 2026-10-09（批次3 #3）：值是**面板号**时**原样保留**（面板信息，见 <see cref="PanelIdentifiers"/>）；
+	/// （批次3 #3）：值是面板号时原样保留（面板信息，见 <see cref="PanelIdentifiers"/>）；
 	/// 其余一律照旧替换成 <c>&lt;序列号已打码&gt;</c>（真序列号的能力一点没少）。
 	/// </summary>
 	private static string MaskSerialLikeMatch(Match match)
@@ -1567,7 +1566,7 @@ internal static class DiagnosticGcuEvidenceInfo
 	}
 
 	/// <summary>
-	/// 按本机已知敏感裸值逐个打码（主机名 / 用户名 / 用户目录名 / 显示器 EDID 序列号 / 系统序列号）。
+	/// 按当前设备已知敏感裸值逐个打码（主机名 / 用户名 / 用户目录名 / 显示器 EDID 序列号 / 系统序列号）。
 	/// 判定与「打码自检」完全同一份 <see cref="SensitiveValues"/> 快照。
 	/// </summary>
 	internal static string MaskKnownValues(string text)
@@ -1578,7 +1577,7 @@ internal static class DiagnosticGcuEvidenceInfo
 		}
 		foreach (KeyValuePair<string, string> item in SensitiveValues.Snapshot())
 		{
-			// 2026-10-09（批次3 #3「打码放宽」）：面板号是【面板信息】，即便被别处登记过也一律不打码。
+			// （批次3 #3「打码放宽」）：面板号是【面板信息】，即便被别处登记过也一律不打码。
 			if (PanelIdentifiers.IsPanelNumber(item.Key))
 			{
 				continue;
@@ -1629,9 +1628,9 @@ internal static class DiagnosticGcuEvidenceInfo
 		{
 			string machine = match.Groups[1].Value;
 			string user = match.Groups[2].Value;
-			// 2026-10-09（75:00）：机名若在**本机已知标识表**里（含数字 / 大小写混排的标准机名，例如
+			// （75:00）：机名若在当前设备已知标识表里（含数字 / 大小写混排的标准机名，例如
 			// DESKTOP-A1B2C3）就一定要打 —— 原形状判据「含字母且不含 '-'」会把这类标准 Windows 机名整条放过，
-			// 这正是本机实测「真实主机名没被打掉」的那一处。其余仍走原判据（`gcu-install-2026…\foo` 不被误吞）。
+			// 这正是当前设备实测「真实主机名没被打掉」的那一处。其余仍走原判据（`gcu-install-2026…\foo` 不被误吞）。
 			bool machineLooksLikeName = SensitiveValues.IsUsableToken(machine) || (machine.Any(char.IsLetter) && !machine.Contains('-'));
 			bool userLooksLikeName = !user.Contains('-') && !user.Any(char.IsDigit);
 			if (!machineLooksLikeName || !userLooksLikeName)

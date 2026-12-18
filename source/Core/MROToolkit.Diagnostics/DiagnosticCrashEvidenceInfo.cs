@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace MROToolkit.Diagnostics;
 
 /// <summary>
-/// 2026-10-22（本机：0xc0000005 这种原生崩溃来不及写 crash.txt）：只读采集 Windows 侧崩溃证据 ——
+/// （当前设备：0xc0000005 这种原生崩溃来不及写 crash.txt）：只读采集 Windows 侧崩溃证据 ——
 /// Application Error 1000 / .NET Runtime 1026、WER LocalDumps 配置与转储文件清单、WER ReportArchive 目录。
 /// 不读取转储内容、不修改任何注册表/文件。
 /// </summary>

@@ -38,6 +38,57 @@ internal static class DisplayNative
 		DISPLAYCONFIG_OUTPUT_TECHNOLOGY_FORCE_UINT32 = DISPLAYCONFIG_OUTPUT_TECHNOLOGY_OTHER
 	}
 
+	internal static bool IsActiveExternalOutput(DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY technology) =>
+		technology != DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL
+		&& technology != DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS
+		&& technology != DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+		&& technology != DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED
+		&& technology != DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_VIRTUAL;
+
+	internal static bool TryHasActiveExternalDisplay(out bool hasExternal, out string reason)
+	{
+		hasExternal = false;
+		reason = "";
+		QUERY_DEVICE_CONFIG_FLAGS flags = QUERY_DEVICE_CONFIG_FLAGS.QDC_ONLY_ACTIVE_PATHS;
+		int error = GetDisplayConfigBufferSizes(flags, out uint pathCount, out uint modeCount);
+		if (error != 0)
+		{
+			reason = "无法读取活动显示路径（错误 " + error + "）";
+			return false;
+		}
+
+		for (int attempt = 0; attempt < 2; attempt++)
+		{
+			uint pathsLength = pathCount;
+			uint modesLength = modeCount;
+			var paths = new DISPLAYCONFIG_PATH_INFO[Math.Max(1u, pathsLength)];
+			var modes = new DISPLAYCONFIG_MODE_INFO[Math.Max(1u, modesLength)];
+			error = QueryDisplayConfig(flags, ref pathsLength, paths, ref modesLength, modes, 0);
+			if (error == 122 && attempt == 0)
+			{
+				error = GetDisplayConfigBufferSizes(flags, out pathCount, out modeCount);
+				if (error == 0) continue;
+			}
+			if (error != 0)
+			{
+				reason = "无法枚举活动显示路径（错误 " + error + "）";
+				return false;
+			}
+			for (int index = 0; index < pathsLength; index++)
+			{
+				if (!paths[index].targetInfo.targetAvailable) continue;
+				if (IsActiveExternalOutput(paths[index].targetInfo.outputTechnology))
+				{
+					hasExternal = true;
+					return true;
+				}
+			}
+			return true;
+		}
+		reason = "活动显示路径在枚举时持续变化";
+		return false;
+	}
+
 	public enum DISPLAYCONFIG_SCANLINE_ORDERING : uint
 	{
 		DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED = 0u,

@@ -1,4 +1,4 @@
-<UserControl xmlns:loc="clr-namespace:MROToolkit.Desktop.Resources" x:Class="MROToolkit.Desktop.Pages.ScreenPageView"
+﻿<UserControl xmlns:loc="clr-namespace:MROToolkit.Desktop.Resources" x:Class="MROToolkit.Desktop.Pages.ScreenPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FontFamily="{DynamicResource AppFontFamily}">
@@ -41,29 +41,33 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="24" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,12,0">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                            <TextBlock Text="{x:Static loc:WpfStrings.CalibrationSettingsWindow_Text_3}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
-                                            <CheckBox x:Name="ScreenCalibrationToggle" Style="{StaticResource HeaderSwitch}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                                      AutomationProperties.Name="{x:Static loc:WpfStrings.ScreenCalibrationToggle_Content}" />
-                                        </StackPanel>
-                                        <TextBlock Text="{x:Static loc:WpfStrings.ScreenPageView_Text_4}" Style="{StaticResource MutedText}" Margin="0,4,0,12" />
-                                        <ComboBox x:Name="ScreenCalibrationOptionsCombo" Style="{StaticResource RoundCombo}" Height="34" />
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="{x:Static loc:WpfStrings.CalibrationSettingsWindow_Text_3}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                                        <CheckBox x:Name="ScreenCalibrationToggle" Style="{StaticResource HeaderSwitch}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{x:Static loc:WpfStrings.ScreenCalibrationToggle_Content}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                                        <CheckBox x:Name="CalibrationStartupSwitch" Content="{x:Static loc:WpfStrings.StartupSwitch_Content}" Style="{StaticResource HeaderSwitch}" />
-                                        <CheckBox x:Name="CalibrationCustomSwitch" Content="{x:Static loc:WpfStrings.CalibrationCustomSwitch_Content}" Style="{StaticResource HeaderSwitch}" Margin="0,8,0,0" />
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox x:Name="CalibrationIccCombo" Style="{StaticResource RoundCombo}" Height="30" />
-                                            <Button Grid.Column="1" Content="{x:Static loc:WpfStrings.ScreenPageView_Content}" Style="{StaticResource FlatButton}" Margin="8,0,0,0" x:Name="ScreenPageEventControl1"/>
-                                        </Grid>
-                                    </StackPanel>
+                                    <CheckBox x:Name="CalibrationStartupSwitch" Grid.Column="2" Content="{x:Static loc:WpfStrings.StartupSwitch_Content}" Style="{StaticResource HeaderSwitch}" Margin="0,0,0,8" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="1" Text="{x:Static loc:WpfStrings.ScreenPageView_Text_4}" Style="{StaticResource MutedText}" Margin="0,0,0,8" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CalibrationCustomSwitch" Grid.Column="2" Grid.Row="1" Content="{x:Static loc:WpfStrings.CalibrationCustomSwitch_Content}" Style="{StaticResource HeaderSwitch}" Margin="0,0,0,8" />
+                                    <ComboBox x:Name="ScreenCalibrationOptionsCombo" Grid.Row="2" Style="{StaticResource RoundCombo}" Height="34" />
+                                    <Grid Grid.Column="2" Grid.Row="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="CalibrationIccCombo" Style="{StaticResource RoundCombo}" Height="34" />
+                                        <Button Grid.Column="1" Content="{x:Static loc:WpfStrings.ScreenPageView_Content}" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Height="34" x:Name="ScreenPageEventControl1" />
+                                        <Button Grid.Column="2" Content="{x:Static loc:WpfStrings.DeleteButton_Content}" Style="{StaticResource FlatButton}" Margin="8,0,0,0" Height="34" x:Name="CalibrationDeleteIccButton" />
+                                    </Grid>
                                 </Grid>
                             </Border>
                             <Border x:Name="ScreenFeaturesCard" Style="{StaticResource Card}">

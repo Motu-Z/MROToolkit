@@ -51,10 +51,10 @@ public sealed class MechrevoDeviceCapabilities
 	public bool LogoLight { get; init; }
 
 	/// <summary>
-	/// 2026-10-09（lightmerge）：注册表里存在 **logo 专属布局**（<c>Lightbar_logo_PowerSwitch / ACLight / DCLight</c>
-	/// 之类的值，或名字里同时含 lightbar+lighbar 与 logo 的子键）。**纯诊断透出**。
-	/// ⚠️ 本项**不参与** <see cref="LogoLight"/> 判定（见下面 2026-10-06 的修回归注记：GCU 给所有机型
-	/// 都写这套默认值，恒真不可信）；2026-10-09（用户裁定）它也**不再**参与「灯光额外汇是否自动合并」的
+	/// （lightmerge）：注册表里存在 logo 专属布局（<c>Lightbar_logo_PowerSwitch / ACLight / DCLight</c>
+	/// 之类的值，或名字里同时含 lightbar+lighbar 与 logo 的子键）。纯诊断透出。
+	///  本项不参与 <see cref="LogoLight"/> 判定（见下面 的修回归注记：GCU 给所有机型
+	/// 都写这套默认值，恒真不可信）；（用户裁定）它也不再参与「灯光额外汇是否自动合并」的
 	/// 排除判定 —— 同一条"恒真"理由会把 auto 写死成 no-op，那一条排除项已删除。
 	/// </summary>
 	public bool LogoLightingRegistryLayout { get; init; }
@@ -218,7 +218,7 @@ public sealed class MechrevoDeviceCapabilities
 			dictionary["BIOS_PROJECT_ID"] = modelOverride;
 			dictionary2["SystemProductName"] = modelOverride;
 		}
-		// 2026-10-06（修回归）：注：logoRegistry 只打印、不参与 LogoLight（GCU 给所有机型写 Lightbar_logo_* 默认值，恒真不可信）。
+		// （修回归）：注：logoRegistry 只打印、不参与 LogoLight（GCU 给所有机型写 Lightbar_logo_* 默认值，恒真不可信）。
 		bool logoRegistry = DetectLogoLightingRegistry();
 		MechrevoDeviceCapabilities mechrevoDeviceCapabilities = FromValues(dictionary, dictionary2, logoRegistry);
 		Logger.WriteLine("Device capabilities: " + mechrevoDeviceCapabilities.IdentitySummary + $", officialProfile={mechrevoDeviceCapabilities.ProfileAvailable}, logo={mechrevoDeviceCapabilities.LogoLight}, logoRegistry={logoRegistry}");
@@ -298,15 +298,15 @@ public sealed class MechrevoDeviceCapabilities
 			Keyboard = (Flag(new string[5] { "KeyboardSupport", "RGBKeyboardSupport", "SingleColorKeyboardSupport", "KeyboardLightSupport", "KeyboardBacklightSupport" }) || num > 0),
 			Lightbar = Flag(new string[5] { "LightbarSupport", "LightBarSupport", "HidLightbarSupport", "IsLightbarSupport", "Lightbar_Support" }),
 			RgbLightbar = Flag(new string[3] { "RGBLightbarSupport", "RgbLightbarSupport", "IsRGBLightbarSupport" }),
-			// 2026-10-06（修回归）：**不再**把 DetectLogoLightingRegistry() 的结果 OR 进来。
-			// 实测（翼龙15Pro GM5HG0A，物理无 Logo 灯）：GCU 会在 HKLM\SOFTWARE\OEM\GamingCenter2\RGBKeyboard
-			// 给**所有机型**写上通用默认值 Lightbar_logo_PowerSwitch/ACLight/DCLight，于是该注册表判据恒为真，
+			// （修回归）：不再把 DetectLogoLightingRegistry 的结果 OR 进来。
+			// 部分物理无 Logo 灯的机型，GCU 仍会在 HKLM\SOFTWARE\OEM\GamingCenter2\RGBKeyboard
+			// 给所有机型写上通用默认值 Lightbar_logo_PowerSwitch/ACLight/DCLight，于是该注册表判据恒为真，
 			// 灯区凭空多出「Logo 灯」通道（1 通道 -> 2 通道）。该注册表布局只能说明"GCU 支持 Logo 概念"，
-			// 不能说明"本机装了 Logo 灯"，故降级为纯诊断日志，不参与 LogoLight 判定。
+			// 不能说明"当前设备装了 Logo 灯"，故降级为纯诊断日志，不参与 LogoLight 判定。
 			// 现有两个判据仍保留且够用：ItemSupport 的 logo* 别名（下列 Flag）、
 			// HidLightbar_Logo/Status 实测字段（MechrevoHw.LogoLightStatusSeen，见 HasLogoLightEvidence）。
 			LogoLight = Flag(new string[10] { "LogoLightSupport", "LogoLightbarSupport", "LightbarLogoSupport", "HidLightbarLogoSupport", "RGBLogoLightSupport", "LogoSupport", "MBLogoSupport", "MBlogoSupport", "NewlogoSupport", "NewLogoSupport" }),
-			// 2026-10-09（lightmerge）：只把注册表布局透出来给"额外汇是否自动合并"当保守排除项，不参与 LogoLight。
+			// （lightmerge）：只把注册表布局透出来给"额外汇是否自动合并"当保守排除项，不参与 LogoLight。
 			LogoLightingRegistryLayout = logoRegistryDetected,
 			DisplayRefresh = (num2 > 0),
 			ColorCalibration = (num3 > 0),
@@ -329,7 +329,7 @@ public sealed class MechrevoDeviceCapabilities
 			SmartBalance = Flag(new string[1] { "IsSmartBalanceSupport" }),
 			RamFan15 = Flag(new string[1] { "RamFan1p5Support" }),
 			NvidiaGpu = nvidiaGpu,
-			// 2026-10-03（更正）：热切换（免重启切集显）是 50 系专属能力，与核显省电同一命令（IGPU_ONLY_CONNECT_RB_ON/OFF），
+			// （更正）：热切换（免重启切集显）是 50 系专属能力，与核显省电同一命令（IGPU_ONLY_CONNECT_RB_ON/OFF），
 			// 判断只认 50 系 GCU 上报的 IGpuOnlyConnectionSwitch_Support=Enable；40 系三模（iGPUModeOnlySupport）为冷切换（重启生效），不计入热切换
 			GpuHotSwap = Flag(new string[1] { "IGpuOnlyConnectionSwitch_Support" }),
 			AmdPlatform = Flag(new string[2] { "IsAMDPlatform", "IsAmdPlatform" }),

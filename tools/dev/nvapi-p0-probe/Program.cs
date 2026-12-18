@@ -15,15 +15,15 @@ namespace NvApiP0Probe;
 
 /// <summary>
 /// 独立 NVAPI P-States 20 探针（宝龙达 GPU 核心/显存偏移验证用）。
-/// <para>⚠️ 默认【只读】：只调 <c>NvAPI_GPU_GetPstates20</c>（经 NvAPIWrapper），不写任何偏移。</para>
-/// <para>⭐ <c>--write</c> 流程（硬约束 ±100 MHz）：+50 → 回读 → 一致才 +100 → 回读 →
+/// <para> 默认【只读】：只调 <c>NvAPI_GPU_GetPstates20</c>（经 NvAPIWrapper），不写任何偏移。</para>
+/// <para> <c>--write</c> 流程（硬约束 ±100 MHz）：+50 → 回读 → 一致才 +100 → 回读 →
 /// <b>finally 里强制归零 0/0 → 回读确认</b>（归零失败会再写一次）⇒ 退出码反映结果。</para>
-/// <para>⭐ <c>--interop</c> / <c>--interop-write</c>：链接主工程的 <c>NvapiPStates.cs</c> 原文件，
+/// <para> <c>--interop</c> / <c>--interop-write</c>：链接主工程的 <c>NvapiPStates.cs</c> 原文件，
 /// 实测「手写 NVAPI 类 + NvAPIWrapper 同一进程」的互操作（本机曾复现 Unload 导致 wrapper
 /// <c>EnumPhysicalGPUs</c> 0xC0000005；修正后 10/10 一致）。</para>
-/// <para>⭐ <c>--reset</c> 只归零；<c>--apply N</c> 应用 +N/+N 并**故意不归零**（人工验证用，验证后手动 --reset）；
+/// <para> <c>--reset</c> 只归零；<c>--apply N</c> 应用 +N/+N 并**故意不归零**（人工验证用，验证后手动 --reset）；
 /// <c>--log PATH</c> 指定输出文件（提权时无法重定向 stdout，必须靠它）。</para>
-/// <para>⚠️ 普通读/写模式用 NvAPIWrapper（与主工程同一 DLL）；interop 模式才用主工程手写结构体类。</para>
+/// <para> 普通读/写模式用 NvAPIWrapper（与主工程同一 DLL）；interop 模式才用主工程手写结构体类。</para>
 /// </summary>
 internal static class Program
 {
@@ -147,12 +147,11 @@ internal static class Program
 	}
 
 	/// <summary>
-	/// ⭐ 互操作实测（主工程风险点，已复现过一次 0xC0000005）：`NvapiPStates`（手写结构体）与
+	///  互操作实测（主工程风险点，已复现过一次 0xC0000005）：`NvapiPStates`（手写结构体）与
 	/// `NvAPIWrapper`（LM 里 NvidiaGpuControl 用、缓存函数指针、从不 Initialize）在**同一进程**
 	/// 共用一份 nvapi64 状态。
-	/// <para>2026-10-18 旧版「每次 Initialize/Unload」在本探针里稳定复现：
-	/// raw Close(Unload) 后 wrapper 下次 `EnumPhysicalGPUs()` 直接 0xC0000005。
-	/// 修正 = raw 类只 Initialize 一次、永不 Unload；本模式就是回归测试。</para>
+	/// <para>raw Close(Unload) 后，wrapper 下次调用 `EnumPhysicalGPUs()` 可能发生访问冲突。
+	/// raw 类只初始化一次且不调用 Unload；本模式用于回归验证。</para>
 	/// <para>只读：wrapper 读 → raw 读 → 交替 10 轮；写入（--interop-write，需管理员）：
 	/// raw Set(+50/+50) → wrapper 读 → raw 读 → finally raw Set(0/0) → wrapper 读。</para>
 	/// <para>退出码：0 = 全部一致且不崩；10 = 只读互操作不一致；8 = raw 写后 wrapper 读不到；
@@ -389,9 +388,9 @@ internal static class Program
 	}
 
 	/// <summary>
-	/// ⭐ 人工验证模式：写入 core/mem = +N / +N MHz 并回读确认，**故意不自动归零**
+	///  人工验证模式：写入 core/mem = +N / +N MHz 并回读确认，**故意不自动归零**
 	/// （保持偏移供本机用外部工具/体感验证）。验证完请运行 <c>--reset</c>。
-	/// <para>⚠️ 若写入未被回读确认，仍会立即归零兜底：不把未知状态留给本机。</para>
+	/// <para> 若写入未被回读确认，仍会立即归零兜底：不把未知状态留给本机。</para>
 	/// <para>退出码：0=已应用并回读一致；9=未确认（已归零兜底）；6=需要管理员；5=读不到 P0。</para>
 	/// </summary>
 	private static int RunApply(int mhz)
@@ -525,9 +524,9 @@ internal static class Program
 		{
 			new PerformanceStates20InfoV1.PerformanceState20(PerformanceStateId.P0_3DPerformance, clocks, Array.Empty<PerformanceStates20BaseVoltageEntryV1>())
 		};
-		// ⚠️ 关键：第二个参数是"时钟项个数"，必须等于 clocks.Length（2）。
+		//  关键：第二个参数是"时钟项个数"，必须等于 clocks.Length（2）。
 		//   原来写死 1u + 载荷 2 项 ⇒ 驱动只处理第 1 项（Graphics），Memory 被静默丢弃
-		//   （本机实测：core +50 生效、mem 恒 0）。见 2026-10-18 探针日志。
+		//   当时 core +50 生效而 mem 未更新，说明时钟项个数必须与实际项数一致。
 		GPUApi.SetPerformanceStates20(performanceStates20Info: new PerformanceStates20InfoV1(pstates, (uint)clocks.Length, 0u), physicalGPUHandle: handle);
 	}
 

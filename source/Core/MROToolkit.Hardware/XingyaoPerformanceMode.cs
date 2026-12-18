@@ -18,6 +18,24 @@ internal static class XingyaoPerformanceMode
     private static ManagementClass? _class;
     private static ManagementObject? _instance;
 
+    internal static bool UsesTwoModes => CpuVendor.IsAmd && XingyaoPmc2.IsXingyaoPlatform();
+
+    internal static int ToFirmwareMode(int visualMode, bool twoModes) => (visualMode, twoModes) switch
+    {
+        (0, true) or (2, false) => 1,
+        (1, true) or (0, false) => 2,
+        (1, false) => 3,
+        _ => -1
+    };
+
+    internal static int FromFirmwareMode(int code, bool twoModes) => (code, twoModes) switch
+    {
+        (1, true) or (2, false) => 0,
+        (2, true) or (3, false) => 1,
+        (1, false) => 2,
+        _ => -1
+    };
+
     internal static bool IsApplicable(MechrevoHw? hw)
     {
         // OpenRevo 的 Xingyao 14 manifest 同时覆盖 P916F-STX(AMD) 和 P916F-PTL(Intel)。
@@ -48,13 +66,7 @@ internal static class XingyaoPerformanceMode
                 return false;
             }
             int code = output[1];
-            visualMode = code switch
-            {
-                1 => 2, // office -> 静音
-                2 => 0, // balance -> 平衡
-                3 => 1, // turbo -> 狂暴
-                _ => -1
-            };
+            visualMode = FromFirmwareMode(code, UsesTwoModes);
             detail = $"读取性能档 code={code} visual={(visualMode >= 0 ? visualMode.ToString() : "未知")} status={output[0]} raw={Hex(output, 8)}";
             return visualMode >= 0;
         }
@@ -69,13 +81,12 @@ internal static class XingyaoPerformanceMode
     internal static bool TryApplyVisualMode(int visualMode, out string detail)
     {
         detail = "";
-        int code = visualMode switch
+        if (Helpers.OfficialConsoleIsolation.EcReadOnly)
         {
-            2 => 1, // 静音 -> office
-            0 => 2, // 平衡 -> balance
-            1 => 3, // 狂暴 -> turbo
-            _ => -1
-        };
+            detail = "官方控制台未接管，当前只读";
+            return false;
+        }
+        int code = ToFirmwareMode(visualMode, UsesTwoModes);
         if (code < 0)
         {
             detail = "不支持的视觉档：" + visualMode;

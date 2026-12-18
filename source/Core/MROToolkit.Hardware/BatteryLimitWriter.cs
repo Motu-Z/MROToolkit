@@ -187,7 +187,7 @@ internal static class BatteryLimitWriter
 			}
 
 			// 同一套配置且已稳定 ⇒ 复用，不重置迟滞
-			// 2026-10-21：高电量 + 允许初始放电 ⇒ 必须重新触发一次 enable（固件才会放电到阈值）；
+			// 高电量 + 允许初始放电 ⇒ 必须重新触发一次 enable（固件才会放电到阈值）；
 			// 复用分支会跳过触发 —— 表现就是 100% 开着限充却一直不放电。
 			int socNow = Math.Max(snapshot.Soc,
 				(int)Math.Round(System.Windows.Forms.SystemInformation.PowerStatus.BatteryLifePercent * 100.0));
@@ -242,8 +242,8 @@ internal static class BatteryLimitWriter
 				detail = log.ToString();
 				return false;
 			}
-			// 2026-10-22（宝龙达 MRID6：改阈值后弹回）：0x8153/0x8154 只写 mailbox 参数，
-			// 常驻 0x83A1/0x83A2 由固件在**触发启用后**才更新 ⇒ 不能在触发前拿它做回读校验，
+			// （宝龙达 MRID6：改阈值后弹回）：0x8153/0x8154 只写 mailbox 参数，
+			// 常驻 0x83A1/0x83A2 由固件在触发启用后才更新 ⇒ 不能在触发前拿它做回读校验，
 			// 否则改任何数值都会「参数回读不一致 ⇒ 不触发」，UI 看起来就是弹回原值。
 			// 此处只依赖 WriteParam 的 mailbox 回读；常驻阈值在触发后统一校验。
 			log.AppendLine("参数已写入 mailbox（0x83A1/0x83A2 由触发后固件更新，不在此处校验）");
@@ -546,7 +546,7 @@ internal static class BatteryLimitWriter
 
 	private static bool TriggerAndWait(int expectedMode, StringBuilder log)
 	{
-		// 2026-10-21：触发前 mailbox 校验应针对“当前模式”，不是“目标模式”——
+		// 触发前 mailbox 校验应针对“当前模式”，不是“目标模式”——
 		// 目标模式要等触发执行完才会变（关闭时当前 0x48、目标 0x00）；拿目标去校验会永远判“不发命令”。
 		if (!ReadPawnIoEc(ModeRegister, out int currentMode))
 		{
@@ -630,7 +630,7 @@ internal static class BatteryLimitWriter
 		return EcPortIo.TryWriteBatteryTriggerPulse(out readBack);
 	}
 
-	/// <summary>2026-10-22：触发后等待 0x83A1/0x83A2 落到目标值（固件异步更新），最多 timeoutMs。</summary>
+	/// <summary>：触发后等待 0x83A1/0x83A2 落到目标值（固件异步更新），最多 timeoutMs。</summary>
 	private static Snapshot WaitForParams(int high, int low, int timeoutMs)
 	{
 		long start = Environment.TickCount64;
