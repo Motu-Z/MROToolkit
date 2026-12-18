@@ -5357,6 +5357,12 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 			{
 				return false;
 			}
+			// TopLapRGB 宿主接管键盘期间跳过旧固件下发；返回 true 让上层静默视为成功。
+			if (LegacyLightingGate.DisableLegacyKeyboardRendering
+				&& topic.StartsWith(MqttTopics.KeyboardPrefix, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
 			//  （宝龙达 · 灯光效果）：把颜色 ／ 亮度 ／ 效果这条也分派给非 GCU 后端
 			//     三个调用点（ SettingsForm ／ Program ／ LightForm ）都直接调本方法
 			//    ⇒ 它原来直发 MQTT ⇒ 宝龙达上换颜色 ／ 调亮度发不出去

@@ -40,7 +40,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Core\MROToolkit.Core.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Core\TopLapRgb.Core.csproj" />
-    <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Drivers.Tongfang\TopLapRgb.Drivers.Tongfang.csproj" />
+    <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Drivers\Tongfang\TopLapRgb.Drivers.Tongfang.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Platform.Windows\TopLapRgb.Platform.Windows.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Host\TopLapRgb.Host.csproj" />
   </ItemGroup>
