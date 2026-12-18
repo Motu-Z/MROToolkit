@@ -25,7 +25,7 @@ internal static class DeclarationRuntime
 
 	/// <summary>
 	/// 保守模式：机型没进声明表、也不属于任何已知家族 ⇒ 写入类功能默认当作没有。
-	/// <para>已知家族（同方族 / 星耀 / 无界 / 宝龙达 T14 / MIFS）本来就在支持范围内，不受影响。</para>
+	/// <para>已知家族（同方族 / 星耀 / 无界 / 宝龙达 T14 / NUC·UMI / MIFS）本来就在支持范围内，不受影响。</para>
 	/// </summary>
 	internal static bool ConservativeMode
 	{
@@ -71,6 +71,8 @@ internal static class DeclarationRuntime
 			|| identity.Xingyao15Family
 			|| identity.WujieLnlFamily
 			|| identity.BaolongdaT14Family
+			|| identity.IsIntelNuc
+			|| identity.IsUmi
 			|| identity.WujieBoard != WujieBoardKind.None
 			|| identity.MifsClassPresent;
 	}

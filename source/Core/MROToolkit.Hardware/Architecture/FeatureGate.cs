@@ -143,13 +143,16 @@ internal static class FeatureGate
 		bool nucLightbar = feature == FeatureId.Lightbar && backend == BackendKind.NucUmiLocal
 			&& string.Equals(DeclarationRuntime.ChannelOf(declaredKey), "umi-hdram", StringComparison.OrdinalIgnoreCase);
 		bool xingyaoCharge = feature == FeatureId.ChargeLimit && backend == BackendKind.XingyaoPmc;
-		if (declaredKey.Length > 0
-			&& !nucLightbar
-			&& (xingyaoCharge ? DeclarationRuntime.FeatureBlocked(declaredKey, "pmc2")
-				: DeclarationRuntime.FeatureBlocked(declaredKey, "ec", "gcu", "wmi-mailbox", "wmi-white", "local", "ip3-wmi", "emdoor-wmi")))
+		if (declaredKey.Length > 0 && !nucLightbar)
 		{
-			return new FeatureDecision(feature, FeatureAvailability.Unsupported, backend,
-				BackendChannel.None, "声明表：本机无此通道", new[] { "manifest:" + declaredKey });
+			bool declaredBlocked = xingyaoCharge
+				? DeclarationRuntime.Decide(declaredKey, "pmc2").Blocks
+				: DeclarationRuntime.Decide(declaredKey, "ec", "gcu", "wmi-mailbox", "wmi-white", "local", "ip3-wmi", "emdoor-wmi").Blocks;
+			if (declaredBlocked)
+			{
+				return new FeatureDecision(feature, FeatureAvailability.Unsupported, backend,
+					BackendChannel.None, "声明表：本机无此通道", new[] { "manifest:" + declaredKey });
+			}
 		}
 		if (backend == BackendKind.None)
 		{
