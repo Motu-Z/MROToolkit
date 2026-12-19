@@ -172,6 +172,7 @@ public partial class MechrevoHw : IDisposable
 	//    每个都会多出一条 CS8632 警告（本文件已有 170+ 条同类）。运行时语义完全相同。
 	private LegacyMifsWmi _legacyMifs;
 	private Ip3Wmi _ip3Wmi;
+	private Wujie16ProWmi _wujie16ProWmi;
 
 	//  （0.291.9 beta22.9 · 宝龙达适配）：宝龙达模具后端（ 蛟龙16Pro 等）。
 	//      它协议上与 LegacyMifsWmi 同族（ 同一个 root\WMI:MICommonInterface / 250-251 / 功能号 8 ），
@@ -2286,9 +2287,14 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// <para> <see cref="UsesLegacyMifs" /> 的语义保持原样（ 不扩宽）⇒ 已有引用点行为逐位不变；
 	/// 需要"两者都算"的地方显式改读本属性（ 当前只有 <c>MechrevoService.SwitchMode</c> 一处 ）。</para>
 	/// </summary>
-	internal bool UsesBuiltInModes => _legacyMifs != null || _baolongda != null || UsesIp3Wmi;
+	internal bool UsesBuiltInModes => _legacyMifs != null || _baolongda != null || UsesIp3Wmi || UsesWujie16ProWmi;
 
     internal bool UsesIp3Wmi => _ip3Wmi != null;
+    private volatile bool _wujie16ProSoftwareCustomActive;
+    internal bool Wujie16ProSoftwareCustomActive => UsesWujie16ProWmi && _wujie16ProSoftwareCustomActive;
+    internal void SetWujie16ProSoftwareCustomActive(bool active) => _wujie16ProSoftwareCustomActive = active;
+    internal bool UsesWujie16ProWmi => _wujie16ProWmi != null;
+    internal bool Wujie16ProCanSetMode => _wujie16ProWmi?.CanSetMode == true;
     internal bool IsIp3Mold => UsesIp3Wmi || BackendRouter.LastDecision?.Identity.WujieIp3 == true
         || WujieBoardProbe.IsIp3Board(Capabilities?.BaseboardProduct);
     internal bool Ip3WmiAvailable => _ip3Wmi?.IsAvailable == true;
@@ -2307,7 +2313,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
     internal void SetIp3SoftwareCustomActive(bool active) => _ip3SoftwareCustomActive = active;
     internal bool Ip3SmuCandidate => IsIp3Mold
         && WujieSmuGate.IsIp3SmuCandidate(BackendRouter.CurrentIdentity, CpuVendor.IsAmd);
-    internal void RefreshIp3FanSpeeds()
+    internal void RefreshBackendFanSpeeds()
     {
         if (FanChannel.TryReadSpeeds(this, out int main, out int secondary))
         {
@@ -2325,6 +2331,11 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
     {
         main = secondary = -1;
         return _ip3Wmi?.TryReadFanSpeeds(out main, out secondary) == true;
+    }
+
+    internal bool TryReadWujie16ProFanSpeeds(out int main, out int secondary)
+    {
+        return Wujie16ProFan.TryReadSpeeds(out main, out secondary);
     }
     internal static bool IsIp3KeyboardSwitch(string key) => key is "fnkey" or "backlightalways";
 
@@ -2384,6 +2395,28 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
         };
         await RefreshLegacyModeAsync().ConfigureAwait(false);
         backend.StartFanControl(this);
+        RaiseIsolated(CapabilitiesChanged, "CapabilitiesChanged");
+        NotifyConnectionReady();
+    }
+
+    private async Task ApplyWujie16ProBackendAsync(Wujie16ProWmi backend)
+    {
+        _wujie16ProWmi = backend;
+        CpuFanRpm = GpuFanRpm = -1;
+        _wujie16ProSoftwareCustomActive = false;
+        _activeBackend = MechrevoBackendKind.Wujie16ProWmi;
+        MachineIdentity identity = BackendRouter.CurrentIdentity;
+        Capabilities = new MechrevoDeviceCapabilities
+        {
+            ProjectId = "WUJIE16PRO",
+            Model = identity.Model,
+            BaseboardProduct = identity.Board,
+            BiosVersion = identity.Bios,
+            TurboMode = backend.CanSetMode
+        };
+        Logger.WriteLine("[backend] 无界 16 Pro：OEM WMI 性能档（SetOemPowerSwitch）");
+        RefreshIntelMsrTemperatureState();
+        await RefreshLegacyModeAsync().ConfigureAwait(false);
         RaiseIsolated(CapabilitiesChanged, "CapabilitiesChanged");
         NotifyConnectionReady();
     }
@@ -2457,6 +2490,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		{
 			if (UsesIp3Wmi) return BackendRoute.Ip3Wmi;
 			if (UsesEmdoorEwmi) return BackendRoute.EmdoorEwmi;
+			if (UsesWujie16ProWmi) return BackendRoute.Wujie16ProWmi;
 			if (_activeBackend == MechrevoBackendKind.TongfangEc) return BackendRoute.AcpiEc;
 			if (IsGcuConnected)
 			{
@@ -2525,6 +2559,9 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			case BackendRoute.Ip3Wmi:
 				return (feature == BackendFeature.PerfModeSwitch && Ip3CanSetMode) || (feature == BackendFeature.KeyboardLighting && Ip3BacklightAvailable)
 					|| ((feature is BackendFeature.FanCurveRead or BackendFeature.FanCurveWrite) && Ip3FanControlAvailable)
+					? FeatureSupport.Supported : FeatureSupport.NotSupportedByThisBackend;
+			case BackendRoute.Wujie16ProWmi:
+				return feature == BackendFeature.PerfModeSwitch && Wujie16ProCanSetMode
 					? FeatureSupport.Supported : FeatureSupport.NotSupportedByThisBackend;
 			default:
 				//  后端尚未就绪 ⇒ Unknown（ 不是 NotSupportedByThisBackend）——
@@ -3657,9 +3694,21 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		{
 			return false;
 		}
+		bool wasWujie16ProCustom = UsesWujie16ProWmi && _wujie16ProSoftwareCustomActive;
 		bool confirmed = await SwitchBuiltInModeAsync(operatingMode, ct).ConfigureAwait(continueOnCapturedContext: false);
 		if (UsesIp3Wmi && confirmed) _ip3SoftwareCustomActive = false;
+		if (UsesWujie16ProWmi && confirmed) _wujie16ProSoftwareCustomActive = false;
 		bool readback = await RefreshLegacyModeAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		if (UsesWujie16ProWmi && confirmed && wasWujie16ProCustom)
+		{
+			string modeId = PerfModeDefinition.BuiltInId(
+				PerfModeMapping.FromFirmware(operatingMode, silentTurbo: false));
+			if (PerfModeService.Instance is { } perf)
+			{
+				perf.RememberIntent(modeId);
+				perf.NotifyExternalSwitch(modeId);
+			}
+		}
 		return confirmed && (!UsesIp3Wmi || readback) && OperatingMode == operatingMode;
 	}
 
@@ -3679,6 +3728,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	private LegacyMifsSnapshot? ReadBuiltInMode()
 	{
 		if (_ip3Wmi is Ip3Wmi ip3) return ip3.ReadMode();
+		if (_wujie16ProWmi is Wujie16ProWmi wujie16Pro) return wujie16Pro.ReadMode();
 		BaolongdaWmi baolongda = _baolongda?.Wmi;
 		if (baolongda != null)
 		{
@@ -3696,6 +3746,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	private Task<bool> SwitchBuiltInModeAsync(int operatingMode, CancellationToken ct)
 	{
 		if (_ip3Wmi is Ip3Wmi ip3) return ip3.SetModeAsync(operatingMode, ct);
+		if (_wujie16ProWmi is Wujie16ProWmi wujie16Pro) return wujie16Pro.SetModeAsync(operatingMode, ct);
 		BaolongdaWmi baolongda = _baolongda?.Wmi;
 		if (baolongda != null)
 		{
@@ -5943,7 +5994,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// </summary>
 	internal bool CustomModeIsLocalOnly =>
 		IsEmdoorEwmiMachine || IsIp3Mold || UsesBaolongda || SmuCustomApu || UsesWjGcuPayload || XingyaoLocalReady
-		|| IsTongfang1020EcLocal;
+		|| IsTongfang1020EcLocal || UsesWujie16ProWmi;
 
 	/// <summary>同方 GCU 体系：无界、星耀，以及已连接 GCU 的同方机型（不含 NUC/UMI/宝龙达）。</summary>
 	internal bool IsTongfangGcuMachine =>
@@ -5958,6 +6009,131 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	internal static bool FanBoostActive => _fanBoostActive && !FanBoostReleasePending;
 
 	internal static bool FanBoostReleasePending => _fanBoostReleasePending || Volatile.Read(ref _fanBoostStopRequested) != 0;
+
+	private const string IntelTccOriginalOffsetKey = "intel_tcc_original_offset";
+	private const string IntelTccOriginalBootKey = "intel_tcc_original_boot";
+	private int _intelTccOriginalOffset = -1;
+
+	/// <summary>
+	/// 读取 Intel MSR 0x1A2，初始化温度墙范围与当前状态。
+	/// </summary>
+	internal void RefreshIntelMsrTemperatureState()
+	{
+		if (!PawnIO.IntelMsrTemperatureLimit.TryRead(out int tjMax, out int offset, out bool locked, out string detail))
+		{
+			Logger.WriteLine("[intel-msr] 温度墙状态读取失败：" + detail);
+			return;
+		}
+		TjMax = tjMax;
+		TccStatusSeen = true;
+		SetIntelTccRange(tjMax);
+		int original = ResolveIntelTccOriginalOffset(offset);
+		TccOffset = offset;
+		TccTarget = Math.Clamp(tjMax - offset, TccMinimum, TccMaximum);
+		TccSwitch = offset != original;
+		Logger.WriteLine("[intel-msr] 温度墙状态：" + detail + " · 原始 offset=" + original
+			+ " · 当前目标=" + TccTarget + "℃ · 开关=" + TccSwitch);
+	}
+
+	private void SetIntelTccRange(int tjMax)
+	{
+		int maximum = Math.Min(100, tjMax);
+		int minimum = Math.Max(75, tjMax - 30);
+		if (maximum <= minimum)
+		{
+			minimum = 75;
+			maximum = 100;
+		}
+		TccMinimum = minimum;
+		TccMaximum = maximum;
+	}
+
+	private int ResolveIntelTccOriginalOffset(int currentOffset)
+	{
+		if (_intelTccOriginalOffset >= 0)
+		{
+			return _intelTccOriginalOffset;
+		}
+		try
+		{
+			string boot = CpuCoAutoApplyGuard.BootIdentity(DateTime.UtcNow, Environment.TickCount64);
+			int storedOffset = AppConfig.Get(IntelTccOriginalOffsetKey, -1);
+			string? storedBoot = AppConfig.GetString(IntelTccOriginalBootKey);
+			if (storedOffset >= 0 && storedOffset <= 63
+				&& string.Equals(storedBoot, boot, StringComparison.Ordinal))
+			{
+				_intelTccOriginalOffset = storedOffset;
+				return storedOffset;
+			}
+			AppConfig.Set(IntelTccOriginalOffsetKey, currentOffset);
+			AppConfig.Set(IntelTccOriginalBootKey, boot);
+			AppConfig.Flush();
+			_intelTccOriginalOffset = currentOffset;
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine("[intel-msr] 记录温度墙原始 offset 失败：" + ex.Message);
+			_intelTccOriginalOffset = currentOffset;
+		}
+		return _intelTccOriginalOffset;
+	}
+
+	private bool TryApplyIntelMsrTemperatureLimit(int targetCelsius, out bool confirmed)
+	{
+		confirmed = false;
+		if (TccMinimum < 0 || TccMaximum <= TccMinimum || TjMax <= 0)
+		{
+			RefreshIntelMsrTemperatureState();
+		}
+		int target = TccMaximum > TccMinimum
+			? Math.Clamp(targetCelsius, TccMinimum, TccMaximum)
+			: targetCelsius;
+		if (!PawnIO.IntelMsrTemperatureLimit.TryApplyTarget(target, out int tjMax, out int offset,
+			out bool locked, out string detail))
+		{
+			Logger.WriteError("[intel-msr] 温度墙写入失败 → " + detail);
+			return false;
+		}
+		TjMax = tjMax;
+		TccStatusSeen = true;
+		SetIntelTccRange(tjMax);
+		TccOffset = offset;
+		TccTarget = Math.Clamp(tjMax - offset, TccMinimum, TccMaximum);
+		TccSwitch = true;
+		confirmed = true;
+		Logger.WriteError("[intel-msr] 温度墙已写入 " + target + "℃（TjMax=" + tjMax
+			+ "℃ offset=" + offset + " lock=" + locked + "）→ " + detail);
+		return true;
+	}
+
+	internal bool TryRestoreIntelMsrTemperatureLimit(out bool confirmed)
+	{
+		confirmed = false;
+		if (!PawnIO.IntelMsrTemperatureLimit.TryRead(out int tjMax, out int currentOffset,
+			out _, out string readDetail))
+		{
+			Logger.WriteError("[intel-msr] 恢复温度墙前读取失败 → " + readDetail);
+			return false;
+		}
+		SetIntelTccRange(tjMax);
+		int original = ResolveIntelTccOriginalOffset(currentOffset);
+		if (!PawnIO.IntelMsrTemperatureLimit.TryApplyOffset(original, out int readTjMax, out int readOffset,
+			out bool locked, out string detail))
+		{
+			Logger.WriteError("[intel-msr] 恢复温度墙失败 → " + detail);
+			return false;
+		}
+		TjMax = readTjMax;
+		TccStatusSeen = true;
+		TccOffset = readOffset;
+		TccTarget = Math.Clamp(readTjMax - readOffset, TccMinimum, TccMaximum);
+		TccSwitch = false;
+		confirmed = true;
+		Logger.WriteError("[intel-msr] 温度墙已恢复原始 offset=" + original
+			+ "（当前目标=" + TccTarget + "℃ lock=" + locked + "）→ " + detail);
+		return true;
+	}
+
 	// ③ 读功能号 13 回读确认转速真的上去了（ 给风扇起转时间，多次采样）④ 关闭时恢复强冷前的曲线并重启闭环
 	private bool TryApplyIntelMsrPowerLimit(bool enable, int pl1Watts, int pl2Watts, int tempWallC, out bool confirmed)
 	{
@@ -5966,19 +6142,36 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		{
 			return true;
 		}
-		if (tempWallC > 0)
+		bool hasPower = pl1Watts > 0 || pl2Watts > 0;
+		bool hasTempWall = tempWallC > 0;
+		bool powerOk = true;
+		bool tempWallOk = true;
+		bool locked = false;
+		string powerDetail = "PL1/PL2 都未设置";
+		if (hasPower)
 		{
-			Logger.WriteError("[intel-msr] 温度墙暂不通过 MSR 写入，本次跳过");
+			powerOk = PawnIO.IntelMsrPowerLimit.TryApply(pl1Watts, pl2Watts, out locked, out powerDetail);
 		}
-		bool ok = PawnIO.IntelMsrPowerLimit.TryApply(pl1Watts, pl2Watts, out bool locked, out string detail);
-		confirmed = ok;
-		if (ok)
+		if (hasPower && powerOk)
 		{
 			int maxWatts = MROToolkit.Hardware.XingyaoPmc2.IsXingyaoPlatform() ? 100 : 200;
 			if (pl1Watts > 0) Pl1 = Math.Clamp(pl1Watts, 5, maxWatts);
 			if (pl2Watts > 0) Pl2 = Math.Clamp(pl2Watts, 5, maxWatts);
 		}
-		Logger.WriteError("[intel-msr] 自定义功耗 PL1=" + pl1Watts + "W PL2=" + pl2Watts + "W lock=" + locked + " ⇒ " + detail);
+		if (hasTempWall)
+		{
+			tempWallOk = TryApplyIntelMsrTemperatureLimit(tempWallC, out _);
+		}
+		confirmed = (!hasPower || powerOk) && (!hasTempWall || tempWallOk);
+		if (hasPower)
+		{
+			Logger.WriteError("[intel-msr] 自定义功耗 PL1=" + pl1Watts + "W PL2=" + pl2Watts
+				+ "W lock=" + locked + " ⇒ " + powerDetail);
+		}
+		if (!hasPower && !hasTempWall)
+		{
+			Logger.WriteError("[intel-msr] 未提供可写入的 PL1/PL2/温度墙值");
+		}
 		return true;
 	}
 
@@ -6570,6 +6763,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	{
 		cpuRpm = -1;
 		gpuRpm = -1;
+		int previousCpuDuty = CpuFanDuty;
+		int previousGpuDuty = GpuFanDuty;
 		// 无 GCU 服务的同方机型也要能读 EC；只排除确实不走这套地址的机型。
 		if (UsesBaolongda || WujieSmuApu || IsNucUmiFamily)
 		{
@@ -6583,6 +6778,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			}
 			bool rpmRead = EcFanRpm.TryRead(out cpuRpm, out gpuRpm);
 			bool dutyRead = TryReadGcuEcFanDuties();
+			KeepGcuEcDutyWhenFanSpinning(previousCpuDuty, previousGpuDuty, cpuRpm, gpuRpm);
 			return rpmRead || dutyRead;
 		}
 		if (BackendRouter.CurrentIdentity.Tongfang1020Family
@@ -6591,6 +6787,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			cpuRpm = legacyCpu;
 			gpuRpm = legacyGpu;
 			TryReadGcuEcFanDuties();
+			KeepGcuEcDutyWhenFanSpinning(previousCpuDuty, previousGpuDuty, cpuRpm, gpuRpm);
 			return true;
 		}
 		// 先读占空比：0xFFFF 在风扇停转时也可能是“全 1/停转”标志，
@@ -6618,10 +6815,34 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 				&& IsPlausibleFanRpm(fallbackGpu);
 			if (gpuOk) gpuRpm = fallbackGpu;
 		}
+		KeepGcuEcDutyWhenFanSpinning(previousCpuDuty, previousGpuDuty, cpuRpm, gpuRpm);
 
 		// GCU 的 FanInfo 也是从 EC 0x75B/0x75C 读占空比后 /2；
 		// FanInfo 缺失时用同一对只读寄存器补百分比，避免只剩 RPM、没有百分比。
 		return acpiOk || cpuOk || gpuOk || dutyOk;
+	}
+
+	/// <summary>风扇在转但 EC 占空比读到 0% 时，保留上一次有效值，避免界面显示异常 0%。</summary>
+	private void KeepGcuEcDutyWhenFanSpinning(int previousCpuDuty, int previousGpuDuty, int cpuRpm, int gpuRpm)
+	{
+		const int spinningRpmThreshold = 500;
+		bool cpuConflict = CpuFanDuty == 0 && cpuRpm > spinningRpmThreshold;
+		bool gpuConflict = GpuFanDuty == 0 && gpuRpm > spinningRpmThreshold;
+		if (!cpuConflict && !gpuConflict)
+		{
+			return;
+		}
+		if (cpuConflict && previousCpuDuty > 0)
+		{
+			CpuFanDuty = previousCpuDuty;
+		}
+		if (gpuConflict && previousGpuDuty > 0)
+		{
+			GpuFanDuty = previousGpuDuty;
+		}
+		Logger.WriteLineIfChanged("gcu-ec-duty-zero-guard",
+			"[fan] EC 占空比 0% 与转速矛盾 ⇒ 不采用本次 0%（CPU=" + cpuRpm + "rpm → "
+			+ CpuFanDuty + "% · GPU=" + gpuRpm + "rpm → " + GpuFanDuty + "%）");
 	}
 
 	// 255（0xFF）是脏值/未映射，不能当有效转速。
@@ -8608,6 +8829,11 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 					_activeBackend = MechrevoBackendKind.None;
 					return false;
 				}
+				if (kind == MechrevoBackendKind.Wujie16ProWmi && created is Wujie16ProWmi wujie16Pro)
+				{
+					await ApplyWujie16ProBackendAsync(wujie16Pro).ConfigureAwait(false);
+					return true;
+				}
 				// 声明后端探测失败 ⇒ 不换后端；NUC/UMI 本地通道另行处理。
 				if (kind == MechrevoBackendKind.None
 					&& BackendRouter.LastDecision?.Identity.WujieLnlFamily == true)
@@ -8616,6 +8842,13 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 					Logger.WriteError(BackendRouter.LastDecision.Identity.EmdoorEwmiFamily
 						? "[backend] 无界 LNL EWMI 协议握手失败，通道未就绪"
 						: "[backend] 无界 LNL 未匹配到可用后端");
+					return false;
+				}
+				if (kind == MechrevoBackendKind.None
+					&& BackendRouter.LastDecision?.Identity.Wujie16ProFamily == true)
+				{
+					_activeBackend = MechrevoBackendKind.None;
+					Logger.WriteError("[backend] 无界 16 Pro：SetOemPowerSwitch WMI 通道未就绪");
 					return false;
 				}
 				if (kind != MechrevoBackendKind.Gcu)
@@ -12734,6 +12967,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		_legacyMifs = null;
 		_ip3Wmi?.Dispose();
 		_ip3Wmi = null;
+		_wujie16ProWmi?.Dispose();
+		_wujie16ProWmi = null;
 		if (UsesEmdoorEwmi) EmdoorEwmi.Disconnect();
 		// 宝龙达后端同样要放（ 它持有 WMI 实例 ）
 		//    而且在放之前 必须先把风扇交回固件

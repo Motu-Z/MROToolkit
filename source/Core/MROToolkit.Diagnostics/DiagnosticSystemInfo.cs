@@ -87,7 +87,9 @@ internal static class DiagnosticSystemInfo
 				// 无界 LNL 的亿道 WMI 探测已在上方接口可用性段输出。
 			}
 			else if (hw?.IsIp3Mold == true || identity.WujieIp3)
-				AppendIp3FanSpeeds(stringBuilder, hw);
+				AppendLpcFanSpeeds(stringBuilder, hw, "[IP3 风扇转速（PawnIO LPC）]");
+			else if (identity.Wujie16ProFamily)
+				AppendLpcFanSpeeds(stringBuilder, hw, "[无界 16 Pro 风扇转速（PawnIO LPC）]");
 			else
 				stringBuilder.Append(DiagnosticBaolongdaInfo.Build());
 		}
@@ -140,9 +142,9 @@ internal static class DiagnosticSystemInfo
 		return stringBuilder.ToString();
 	}
 
-	private static void AppendIp3FanSpeeds(StringBuilder sb, MechrevoHw hw)
+	private static void AppendLpcFanSpeeds(StringBuilder sb, MechrevoHw hw, string title)
 	{
-		sb.AppendLine("[IP3 风扇转速（PawnIO LPC）]");
+		sb.AppendLine(title);
 		FanChannel.TryReadSpeeds(hw, out int mainRpm, out int secondaryRpm);
 		sb.AppendLine("主扇 = " + (mainRpm >= 0 ? $"{mainRpm} RPM" : "读取不到"));
 		sb.AppendLine("副扇 = " + (secondaryRpm >= 0 ? $"{secondaryRpm} RPM" : "读取不到"));

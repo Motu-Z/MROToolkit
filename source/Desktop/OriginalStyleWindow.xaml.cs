@@ -200,6 +200,7 @@ public partial class OriginalStyleWindow : Window
     }
     private static bool LocalOnlyCustomMachine =>
         MROToolkit.Desktop.Services.WpfBackend.MachineCustomModeIsLocalOnly
+        || MROToolkit.Desktop.Services.WpfBackend.MachineIsWujie16Pro
         || (MROToolkit.Desktop.Services.WpfBackend.IsIntelCpu()
             && !MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily
             && MROToolkit.Desktop.Services.WpfBackend.IsXingyaoPlatform)
@@ -824,6 +825,7 @@ public partial class OriginalStyleWindow : Window
         var hw = MROToolkit.Desktop.Services.WpfBackend.HwOrProgram;
         if (UiQaShowAll.Enabled) return true;
         if (MROToolkit.Desktop.Services.WpfBackend.MachineIsEmdoorEwmi) return true;
+        if (MROToolkit.Desktop.Services.WpfBackend.MachineIsWujie16Pro) return true;
         if (MROToolkit.Desktop.Services.WpfBackend.GcuActive
             && hw != null
             && !MROToolkit.Desktop.Services.WpfBackend.MachineIsWujieSmuApu
@@ -1007,8 +1009,10 @@ public partial class OriginalStyleWindow : Window
         {
             bool nucMini = fromMini && WpfBackend.MachineIsNucUmiFamily;
             bool emdoorSoftwareCustom = WpfBackend.MachineIsEmdoorEwmi;
+            bool wujie16ProSoftwareCustom = WpfBackend.MachineIsWujie16Pro;
+            bool softwareCustom = emdoorSoftwareCustom || wujie16ProSoftwareCustom;
             // 亿道 EWMI 的自定义档只作用于 Windows 参数，没有可切换的固件自定义槽。
-            if (fromMini && !nucMini && !ip3 && !emdoorSoftwareCustom)
+            if (fromMini && !nucMini && !ip3 && !softwareCustom)
             {
                 // 迷你窗先切固件档位，再应用自定义配置。
                 modeRequest = _modeRequestId + 1;
@@ -1035,9 +1039,10 @@ public partial class OriginalStyleWindow : Window
                     Logger.WriteLine("[perfmode] 切换自定义档失败：" + ex.Message);
                 }
             }
-            if (emdoorSoftwareCustom)
+            if (softwareCustom)
             {
-                Logger.WriteError("[perfmode] 亿道 EWMI 自定义档激活未完成（目标=" + id + "）");
+                string label = wujie16ProSoftwareCustom ? "无界 16 Pro" : "亿道 EWMI";
+                Logger.WriteError("[perfmode] " + label + " 自定义档激活未完成（目标=" + id + "）");
                 return;
             }
             if (!fromMini && !ip3 && modeRequest == _modeRequestId && !_appClosing)
@@ -4486,7 +4491,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
         string id = mode switch
         {
             2 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Silent),
-            1 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Turbo),
+            1 => ResolveTurboModeId(),
             0 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Balanced),
             3 or 4 => ResolveCustomModeId(),
             _ => ""
@@ -4665,6 +4670,7 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
                     && (MROToolkit.Desktop.Services.WpfBackend.MachineIsWujieSmuApu
                         || MROToolkit.Desktop.Services.WpfBackend.MachineIsSmuCustomApu
                         || MROToolkit.Desktop.Services.WpfBackend.MachineIsEmdoorEwmi
+                        || WpfBackend.MachineIsWujie16Pro
                         || HasNoFirmwareCustomSlot());
                 if (smuLocalCustomMode)
                 {
@@ -5563,9 +5569,10 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             }
             _pendingEcOnlyVisual = -1;
             _lastEcOnlyVisual = ecVisual;
+            string? active = MROToolkit.Mode.ModeSettings.ActiveModeId;
             string? id = ecVisual switch
             {
-                1 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Turbo),
+                1 => ResolveTurboModeId(active),
                 2 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Silent),
                 0 => MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.Balanced),
                 _ => null
@@ -5574,7 +5581,6 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             {
                 return;
             }
-            string? active = MROToolkit.Mode.ModeSettings.ActiveModeId;
             if (string.Equals(active, id, StringComparison.Ordinal))
             {
                 return;
@@ -5588,12 +5594,32 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             MROToolkit.Mode.PerfModeService.Instance?.NotifyExternalSwitch(id);
             MROToolkit.Mode.PerfModeService.Instance?.ApplyWindowsPowerOverlayForActiveMode();
             // 按键由固件自己处理时也要给反馈：档位一变化就弹 OSD。
-            OsdService.Show(string.Empty, WpfStrings.OsdPerformance, ModeOsdName(ecVisual));
+            string osdMode = string.Equals(id,
+                MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.SilentTurbo),
+                StringComparison.Ordinal)
+                ? WpfStrings.SilentTurbo
+                : ModeOsdName(ecVisual);
+            OsdService.Show(string.Empty, WpfStrings.OsdPerformance, osdMode);
         }
         catch (Exception ex)
         {
             Logger.WriteLine("[ec-only] 外部档位同步失败：" + ex.Message);
         }
+    }
+
+    private string ResolveTurboModeId(string? active = null)
+    {
+        bool? silent = WpfBackend.ReadSilentTurboState(_backendProbe)
+            ?? WpfBackend.ReadTurboSubModePreference(_backendProbe);
+        if (!silent.HasValue)
+        {
+            string? activeId = active ?? MROToolkit.Mode.ModeSettings.ActiveModeId;
+            silent = string.Equals(activeId,
+                MROToolkit.Mode.PerfModeDefinition.BuiltInId(MROToolkit.Mode.PerfModeKind.SilentTurbo),
+                StringComparison.Ordinal);
+        }
+        return MROToolkit.Mode.PerfModeDefinition.BuiltInId(
+            silent == true ? MROToolkit.Mode.PerfModeKind.SilentTurbo : MROToolkit.Mode.PerfModeKind.Turbo);
     }
 
     /// <summary>显示用档位：先按各分支取原始回读，再用档位记忆压掉「自定义门控残留锁存」。</summary>
@@ -5640,6 +5666,16 @@ internal (bool Enabled, (string Label, object? Tag)[] Options, int Selected) Wid
             return probe.Hw?.Ip3SoftwareCustomActive == true ? 3 : observedMode ?? probe.CurrentMode;
         if (probe.Hw?.IsEmdoorEwmiMachine == true)
             return probe.Hw.EmdoorSoftwareCustomActive ? 3 : observedMode ?? probe.CurrentMode;
+        if (probe.Hw is { UsesWujie16ProWmi: true })
+        {
+            if (probe.Hw.Wujie16ProSoftwareCustomActive)
+                return 3;
+            int wujieMode = observedMode ?? probe.CurrentMode;
+            if (wujieMode >= 0)
+                return wujieMode;
+            return VisualModeForId(MROToolkit.Mode.PerfModeService.Instance?.DisplayedModeId
+                ?? MROToolkit.Mode.ModeSettings.ActiveModeId);
+        }
 
         // EC 通道且 GCU 已让出控制权时，直接读 EC，不依赖 GCU 状态包。
         // 这里判断 EC 模式，不是 EC 本地路由：GCU 未连接时优先读 EC。

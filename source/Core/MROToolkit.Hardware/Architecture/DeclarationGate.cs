@@ -20,7 +20,7 @@ internal static class DeclarationGate
 		(FeatureId.FanBoost, "fanBoost", new[] { "ec", "gcu", "ip3-wmi" }),
 		(FeatureId.LogoLight, "logoLight", new[] { "ec", "hid", "mqtt" }),
 		(FeatureId.Lightbar, "lightbar", new[] { "umi-hdram", "hid", "ec" }),
-		(FeatureId.PerformanceMode, "performanceMode", new[] { "wujie-smu", "wmi-umi", "ec", "gcu", "ip3-wmi", "emdoor-wmi" }),
+		(FeatureId.PerformanceMode, "performanceMode", new[] { "wujie-smu", "wmi-umi", "ec", "gcu", "ip3-wmi", "emdoor-wmi", "wujie16pro-wmi" }),
 		// 以下功能档案里还没有对应键：声明表不写就一直是 NotDeclared（行为不变）；
 		// 要按机型关掉时写成 "none"，自带实现写成对象形式。
 		(FeatureId.HingeLight, "hingeLight", new[] { "ec", "hid", "local" }),
@@ -34,7 +34,7 @@ internal static class DeclarationGate
 		(FeatureId.GpuHotSwap, "gpuHotSwap", new[] { "local", "wmi", "ec" }),
 		(FeatureId.IgpuOnly, "igpuOnly", new[] { "local", "wmi", "ec" }),
 		(FeatureId.PerformanceProfile, "performanceProfile", new[] { "local", "ec", "gcu" }),
-		(FeatureId.TurboMode, "turboMode", new[] { "local", "ec", "gcu", "emdoor-wmi" }),
+		(FeatureId.TurboMode, "turboMode", new[] { "local", "ec", "gcu", "emdoor-wmi", "wujie16pro-wmi" }),
 		(FeatureId.SilentTurbo, "silentTurbo", new[] { "local", "ec", "gcu" }),
 		(FeatureId.PerfTuning, "perfTuning", new[] { "local", "ec", "gcu" })
 	};

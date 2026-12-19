@@ -61,8 +61,9 @@ internal static class GcuEcExperimental
 
     /// <summary>显式选择 EC 时直接进入 EC-only，不等待 GCU 连接。</summary>
     internal static bool DirectMode =>
-        string.Equals(Environment.GetEnvironmentVariable("LM_GCU_EC_DIRECT"), "1", StringComparison.Ordinal)
-        || AppConfig.Get("gcu_ec_direct", 0) != 0;
+        GcuEcMode.IsDirectConfigured
+        || (GcuEcMode.IsTongfangEcModeScope(BackendRouter.CurrentIdentity)
+            && string.Equals(Environment.GetEnvironmentVariable("LM_GCU_EC_DIRECT"), "1", StringComparison.Ordinal));
 
     internal static void LogCurrentState(string reason)
     {

@@ -14,7 +14,8 @@ internal static class BackendModuleRegistry
 		new NucUmiLocalBackend(),
 		new XingyaoPmcBackend(),
 		new Ip3WmiBackend(),
-		new EmdoorEwmiBackend()
+		new EmdoorEwmiBackend(),
+		new Wujie16ProBackend()
 	};
 
 	internal static IBackendModule? Resolve(BackendKind kind)

@@ -158,7 +158,7 @@
                 <Border x:Name="CpuPowerCard" Style="{StaticResource Card}" Margin="0,0,0,8">
                     <StackPanel>
                         <TextBlock Text="CPU" Style="{StaticResource CardTitle}" />
-                        <Grid Margin="0,6,0,0">
+                        <Grid x:Name="TccRow" Margin="0,6,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /></Grid.ColumnDefinitions>
                             <TextBlock x:Name="TccLabel" Text="{x:Static loc:WpfStrings.TccLabel_Text}" VerticalAlignment="Center" />
                             <CheckBox x:Name="TccSwitch" Grid.Column="1" Style="{DynamicResource HeaderSwitch}" VerticalAlignment="Center" Margin="0,0,10,0" Checked="TccSwitch_Changed" Unchecked="TccSwitch_Changed" />

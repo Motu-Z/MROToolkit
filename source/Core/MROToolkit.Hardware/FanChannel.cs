@@ -34,7 +34,8 @@ namespace MROToolkit.Hardware
             NucUmiLocal,
             BaolongdaLocal,
             Ip3,
-            Emdoor
+            Emdoor,
+            Wujie16Pro
         }
 
         internal static Family FamilyOf(MechrevoHw hw)
@@ -45,6 +46,10 @@ namespace MROToolkit.Hardware
             }
             if (hw.IsIp3Mold) return Family.Ip3;
             if (hw.IsEmdoorEwmiMachine) return Family.Emdoor;
+            if (hw.UsesWujie16ProWmi || BackendRouter.CurrentIdentity.Wujie16ProFamily)
+            {
+                return Family.Wujie16Pro;
+            }
             if (hw.UsesBaolongda)
             {
                 return Family.BaolongdaLocal;
@@ -70,6 +75,7 @@ namespace MROToolkit.Hardware
                 Family.TongfangEc => "同方 EC",
                 Family.Ip3 => "IP3 LPC",
                 Family.Emdoor => "Emdoor EWMI",
+                Family.Wujie16Pro => "无界 16 Pro LPC",
                 _ => "同方 GCU"
             };
         }
@@ -113,6 +119,8 @@ namespace MROToolkit.Hardware
                         return hw.TryReadWujieEcFanSpeeds(out mainRpm, out secondaryRpm);
                     case Family.NucUmiLocal:
                         return UmiFanReader.TryReadFanRpm(out mainRpm, out secondaryRpm);
+                    case Family.Wujie16Pro:
+                        return hw.TryReadWujie16ProFanSpeeds(out mainRpm, out secondaryRpm);
                     default:
                         return hw.TryReadGcuEcFanSpeeds(out mainRpm, out secondaryRpm);
                 }

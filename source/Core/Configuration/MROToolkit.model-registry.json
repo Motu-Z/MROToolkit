@@ -192,6 +192,43 @@
         },
         "customMode": { "channel": "smu" }
       }
+    },
+    {
+      "id": "wujie16pro",
+      "match": { "modelKeywords": ["WUJIE16 Pro", "WUJIE 16 Pro"], "biosPrefixes": ["Q3ANWJ"] },
+      "channels": {
+        "performanceMode": "wujie16pro-wmi",
+        "turboMode": "wujie16pro-wmi",
+        "customMode": "local",
+        "performanceProfile": "local",
+        "perfTuning": "local",
+        "plCustom": "none",
+        "fanRpm": "ip3-lpc",
+        "fanCurve": "none",
+        "fanBoost": "none",
+        "chargeLimit": "none",
+        "controlMode": "none",
+        "keyboardBacklight": "none",
+        "logoLight": "none",
+        "lightbar": "none",
+        "hingeLight": "none",
+        "syncLight": "none",
+        "gpuModeSwitch": "none",
+        "gpuHotSwap": "none",
+        "igpuOnly": "none",
+        "hotkey": "none",
+        "quickSwitch": "none",
+        "usbCharge": "none",
+        "acRecovery": "none",
+        "tcc": "none",
+        "fnkey": "none",
+        "backlightAlways": "none",
+        "copilot": "none",
+        "modeSpy": "none",
+        "officePreset": "none",
+        "fanTelemetry": "none",
+        "fanTier": "none"
+      }
     }
   ],
   "platformCodes": [

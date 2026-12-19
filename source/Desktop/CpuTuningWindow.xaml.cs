@@ -65,7 +65,7 @@ public partial class CpuTuningWindow : Window
     private TextBox? _fmaxBox;
     private Slider? _allCoreCoSlider;
     private bool _syncingPerCore;
-    private readonly List<TextBox> _perCoreInputs = new();
+    private TextBox[] _perCoreInputs = Array.Empty<TextBox>();
 
     public CpuTuningWindow() : this(intelPreview: false)
     {
@@ -150,7 +150,7 @@ public partial class CpuTuningWindow : Window
             StatusText.Text = "";
             OptionsPanel.Children.Clear();
             _rows.Clear();
-            _perCoreInputs.Clear();
+            _perCoreInputs = Array.Empty<TextBox>();
             _fmaxBox = null;
             if (probe.Options.Count == 0)
             {
@@ -286,7 +286,9 @@ public partial class CpuTuningWindow : Window
             Margin = new Thickness(0, 0, 0, 6)
         });
         IReadOnlyList<int?> saved = CpuTuningService.LoadSavedPerCore(coreCount);
-        List<TextBox> boxes = _perCoreInputs;
+        // 两列布局按行创建控件，控件顺序是 0,8,1,9…；按核号存放，保存与下发都保持 0..N-1 顺序。
+        TextBox[] boxes = new TextBox[coreCount];
+        _perCoreInputs = boxes;
         Grid grid = new();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
@@ -328,7 +330,7 @@ public partial class CpuTuningWindow : Window
                         finally { _syncingPerCore = false; }
                     }
                 };
-                boxes.Add(box);
+                boxes[core] = box;
                 Grid.SetRow(label, rowIndex);
                 Grid.SetColumn(label, side == 0 ? 0 : 3);
                 Grid.SetRow(box, rowIndex);
@@ -528,7 +530,7 @@ public partial class CpuTuningWindow : Window
         }
         try
         {
-            if (_perCoreInputs.Count > 0)
+            if (_perCoreInputs.Length > 0)
             {
                 int[] values = _perCoreInputs.Select(b => int.TryParse(b.Text, out int v) ? v : 0).ToArray();
                 int allCore = CpuTuningService.LoadSavedAllCore() ?? values.FirstOrDefault();

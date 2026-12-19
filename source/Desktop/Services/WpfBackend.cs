@@ -405,6 +405,9 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         }
     }
     internal static bool MachineEmdoorSoftwareCustomActive => Hw?.EmdoorSoftwareCustomActive == true;
+    internal static bool MachineIsWujie16Pro =>
+        Hw?.UsesWujie16ProWmi == true || BackendRouter.CurrentIdentity.Wujie16ProFamily;
+    internal static bool MachineWujie16ProSoftwareCustomActive => Hw?.Wujie16ProSoftwareCustomActive == true;
     internal static bool UsesTwoPerformanceModes => PerfModeCapabilities.UsesTwoPerformanceModes(Hw ?? HwOrProgram);
 
     /// <summary>

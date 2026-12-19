@@ -203,7 +203,12 @@ public static class PerfModeApplyPlanner
 					list.Add(Field("SmuFastTimeSeconds", settings.SmuFastTimeSeconds.Value));
 				}
 			}
-			if (caps.SupportsTcc && settings.TccTarget.HasValue)
+			if (caps.SupportsTccSwitch && caps.SupportsTcc && settings.TccOn == false)
+			{
+				list.Add(Field("CpuTccOffsetSwitch", 0));
+			}
+			if (caps.SupportsTcc && settings.TccTarget.HasValue
+				&& (!caps.SupportsTccSwitch || settings.TccOn != false))
 			{
 				list.Add(Field("CpuTccOffset", settings.TccTarget.Value));
 			}

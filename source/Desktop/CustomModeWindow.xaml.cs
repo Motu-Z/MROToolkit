@@ -496,7 +496,9 @@ public partial class CustomModeWindow : Window
                 RouteHintText.Text = WpfStrings.L("自定义档仅应用 Windows 电源设置", "Custom mode applies Windows power settings only");
                 return;
             }
-            if (MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda == true || MROToolkit.Desktop.Services.WpfBackend.MachineIsSmuCustomApu == true)
+            if (WpfBackend.MachineIsWujie16Pro
+                || MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda == true
+                || MROToolkit.Desktop.Services.WpfBackend.MachineIsSmuCustomApu == true)
             {
                 RouteHintText.Text = MROToolkit.Properties.Strings.PerfModeHintLocalApply;
                 return;
@@ -674,6 +676,8 @@ public partial class CustomModeWindow : Window
     {
         if (_firmwareMode || !_modes.Any(mode => string.Equals(mode.Id, id, StringComparison.Ordinal))) return false;
         if (string.Equals(SelectedModeId, id, StringComparison.Ordinal)) return true;
+        MROToolkit.Mode.PerfModeDefinition? targetMode = _modes.FirstOrDefault(mode => string.Equals(mode.Id, id, StringComparison.Ordinal));
+        if (targetMode?.IsCustom == true && !ConfirmIntelMsrApplyConflict()) return false;
         if (!ConfirmDiscardUnsavedForModeSwitch()) return false;
 
         long seq = ++_modeSwitchSeq;
@@ -1144,6 +1148,17 @@ public partial class CustomModeWindow : Window
         SmuSlowLimitRow.Visibility = (smuPowerRows && !wujieApu && PawnIO.CpuInfo.IsAMD) ? Visibility.Visible : Visibility.Collapsed;
         SmuSlowTimeRow.Visibility = smuPowerRows && !wujieApu ? Visibility.Visible : Visibility.Collapsed;
         SmuFastTimeRow.Visibility = Visibility.Collapsed;
+        if (hwForRows?.UsesWujie16ProWmi == true)
+        {
+            CpuPowerCard.Visibility = Visibility.Visible;
+            TccRow.Visibility = Visibility.Visible;
+            Pl4Row.Visibility = Visibility.Collapsed;
+            DbRow.Visibility = Visibility.Collapsed;
+            TempGpuCard.Visibility = Visibility.Collapsed;
+            GpuTgpRow.Visibility = Visibility.Collapsed;
+            FanCard.Visibility = Visibility.Collapsed;
+            FanCurveButton.Visibility = Visibility.Collapsed;
+        }
         LoadLinkedGpuPower(s);
         UpdateDbSliderState();
         _cleanUiSignature = BuildUiSignature();
@@ -1411,6 +1426,16 @@ public partial class CustomModeWindow : Window
             DbSlider.Value = Math.Clamp(DbSlider.Value, 0, gpuCaps.DbMaxWatts);
         }
         SetSliderRange(FanDelaySlider, MROToolkit.Desktop.Services.WpfBackend.FanSwitchSpeedMinimum, Math.Min(MROToolkit.Desktop.Services.WpfBackend.FanSwitchSpeedMaximum, 12700));
+        if (WpfBackend.MachineIsWujie16Pro)
+        {
+            SetSliderRange(Pl1Slider, 5, 100);
+            SetSliderRange(Pl2Slider, 5, 100);
+            if (MROToolkit.Desktop.Services.WpfBackend.TccMinimum < 0
+                || MROToolkit.Desktop.Services.WpfBackend.TccMaximum <= MROToolkit.Desktop.Services.WpfBackend.TccMinimum)
+            {
+                SetSliderRange(TccSlider, 75, 100);
+            }
+        }
         bool nucDirectUi = (MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily)
             && !MROToolkit.Desktop.Services.WpfBackend.LocalPowerConfig();
         bool intelXingyaoMsr = MROToolkit.Desktop.Services.WpfBackend.IsIntelCpu()
@@ -2283,15 +2308,21 @@ public partial class CustomModeWindow : Window
         {
             return;
         }
+        if (current.IsCustom && !ConfirmIntelMsrApplyConflict())
+        {
+            return;
+        }
         // 这些机器的自定义功耗都不走 EC 功耗墙：
         //   · 无界 APU / 星耀 APU —— 当前设备 SMU
         //   · Intel 星耀 —— 当前设备 MSR
+        //   · 无界 16 Pro —— 当前设备 MSR
         //   · 宝龙达（含 30 系蛟龙）—— WMI 功能号 23
         bool vendorPowerChannel = MROToolkit.Desktop.Services.WpfBackend.HwOrProgram != null
             && (MROToolkit.Desktop.Services.WpfBackend.MachineIsWujieSmuApu
                 || MROToolkit.Desktop.Services.WpfBackend.MachineIsSmuCustomApu
                 || MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda
                 || MROToolkit.Desktop.Services.WpfBackend.MachineIsEmdoorEwmi
+                || WpfBackend.MachineIsWujie16Pro
                 || (MROToolkit.Desktop.Services.WpfBackend.IsIntelCpu()
                     && !MROToolkit.Desktop.Services.WpfBackend.MachineIsNucUmiFamily
                     && MROToolkit.Desktop.Services.WpfBackend.IsXingyaoPlatform));
@@ -2383,6 +2414,28 @@ public partial class CustomModeWindow : Window
                     CpuBoost = edited.CpuBoost,
                     ProcessorMaxFreqAc = edited.ProcessorMaxFreqAc,
                     ProcessorMaxFreqDc = edited.ProcessorMaxFreqDc,
+                };
+            }
+            if (WpfBackend.MachineIsWujie16Pro)
+            {
+                // 无界 16 Pro：自定义档只保留本机可用的 PL1/PL2/温度墙与 Windows 系统参数。
+                edited = edited with
+                {
+                    Pl4 = null,
+                    GpuTgp = null,
+                    GpuDynamicBoostOn = null,
+                    GpuDynamicBoost = null,
+                    GpuPowerLimitW = null,
+                    CpuFanDuty = null,
+                    GpuFanDuty = null,
+                    CpuCurveTemps = null,
+                    GpuCurveTemps = null,
+                    FanCurveOn = null,
+                    FanSwitchSpeedOn = null,
+                    FanSwitchSpeedMs = null,
+                    GpuOverclockOn = null,
+                    GpuCoreOffset = null,
+                    GpuMemoryOffset = null
                 };
             }
             if (_sharedVisualMode is int sharedMode)
@@ -2581,7 +2634,8 @@ public partial class CustomModeWindow : Window
             bool gcuMachine = MROToolkit.Desktop.Services.WpfBackend.HwOrProgram != null
                 && !MROToolkit.Desktop.Services.WpfBackend.MachineIsBaolongda
                 && !MROToolkit.Desktop.Services.WpfBackend.MachineIsSmuCustomApu
-                && !MROToolkit.Desktop.Services.WpfBackend.MachineIsEmdoorEwmi;
+                && !MROToolkit.Desktop.Services.WpfBackend.MachineIsEmdoorEwmi
+                && !WpfBackend.MachineIsWujie16Pro;
             if (_sharedVisualMode is int visualMode && perf != null)
             {
                 ModeSettings.Save(mode.Id, perf.GetSharedBuiltInDefaults(visualMode));
@@ -2610,7 +2664,7 @@ public partial class CustomModeWindow : Window
             }
             LoadModes(mode.Id);
             StatusText.Text = WpfStrings.CustomModeWindow_xaml_Text_17 + ModeName(mode);
-            if (perf != null && !EditingSharedProfile)
+            if (perf != null && !EditingSharedProfile && ConfirmIntelMsrApplyConflict())
             {
                 await perf.ActivateAsync(mode.Id, "wpf-editor-new", forceParameters: true);
             }
@@ -2639,6 +2693,22 @@ public partial class CustomModeWindow : Window
             }
         }
         return null;
+    }
+
+    private bool ConfirmIntelMsrApplyConflict()
+    {
+        if (!CpuTuningService.UsesIntelMsrCustomPower())
+        {
+            return true;
+        }
+        if (!CpuTuningService.HasIntelMsrConflict(out string detail))
+        {
+            return true;
+        }
+        Logger.WriteError("[msr-conflict] 检测到 CPU 调节软件冲突：" + detail);
+        bool proceed = MsrConflictDialog.ConfirmContinue(DialogOwner());
+        Logger.WriteError("[msr-conflict] 用户选择：" + (proceed ? "确定继续" : "取消"));
+        return proceed;
     }
 
     private MessageBoxResult ShowDialogMessage(string text, MessageBoxButton buttons, MessageBoxImage image)

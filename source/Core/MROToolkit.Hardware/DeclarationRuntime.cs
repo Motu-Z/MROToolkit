@@ -70,6 +70,7 @@ internal static class DeclarationRuntime
 			|| identity.Xingyao14Family
 			|| identity.Xingyao15Family
 			|| identity.WujieLnlFamily
+			|| identity.Wujie16ProFamily
 			|| identity.BaolongdaT14Family
 			|| identity.IsIntelNuc
 			|| identity.IsUmi

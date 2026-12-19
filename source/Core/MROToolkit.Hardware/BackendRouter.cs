@@ -53,6 +53,7 @@ internal static class BackendRouter
 		WujieIp3,
 		WujieLnlFamily,
 		EmdoorEwmiFamily,
+		Wujie16ProFamily,
 		Tongfang1020Family,
 		Tongfang1020EcReady,
 		EcLocalAvailable
@@ -92,6 +93,8 @@ internal static class BackendRouter
 	/// <summary>内置规则表（顺序 = 优先级；首条命中即选中）。</summary>
 	private static readonly RuleSpec[] BuiltInRules =
 	{
+		new RuleSpec(14, "Wujie 16 Pro (OEM WMI) -> Wujie16ProWmi", MechrevoBackendKind.Wujie16ProWmi,
+			new[] { new RuleCondition(RouteFact.Wujie16ProFamily) }),
 		new RuleSpec(13, "Wujie LNL Emdoor EWMI -> EmdoorEwmi", MechrevoBackendKind.EmdoorEwmi,
 			new[] { new RuleCondition(RouteFact.WujieLnlFamily), new RuleCondition(RouteFact.EmdoorEwmiFamily) }),
         new RuleSpec(10, "ARN39 family -> Ip3Wmi", MechrevoBackendKind.Ip3Wmi,
@@ -194,6 +197,10 @@ internal static class BackendRouter
 			new[] { "wujieLnlFamily", "emdoorEwmiFamily" },
 			identity => identity.WujieLnlFamily && identity.EmdoorEwmiFamily,
 			"无界 Lunar Lake 亿道 EWMI 本地 WMI 控制"),
+		new BackendDeclaration(MechrevoBackendKind.Wujie16ProWmi, "Wujie16ProWmi",
+			new[] { "wujie16ProFamily" },
+			identity => identity.Wujie16ProFamily,
+			"无界 16 Pro：OEM WMI 三档性能模式（SetOemPowerSwitch），不走同方 GCU/EC"),
 		new BackendDeclaration(MechrevoBackendKind.Baolongda, "宝龙达（MRID6 / T14 系列）",
 			new[] { "board(product)", "boardWhitelist", "baolongdaT14Family" },
 			identity => identity.BaolongdaWhitelisted || identity.BaolongdaT14Family,
@@ -373,6 +380,7 @@ internal static class BackendRouter
 			RouteFact.WujieIp3 => identity.WujieIp3,
 			RouteFact.WujieLnlFamily => identity.WujieLnlFamily,
 			RouteFact.EmdoorEwmiFamily => identity.EmdoorEwmiFamily,
+			RouteFact.Wujie16ProFamily => identity.Wujie16ProFamily,
 			RouteFact.Tongfang1020Family => identity.Tongfang1020Family,
 			RouteFact.Tongfang1020EcReady => identity.Tongfang1020EcReady,
 			RouteFact.EcLocalAvailable => av.EcLocalAvailable,
@@ -490,6 +498,7 @@ internal static class BackendRouter
 			MechrevoBackendKind.TongfangEc => BackendRoute.AcpiEc,
 			MechrevoBackendKind.Ip3Wmi => BackendRoute.Ip3Wmi,
 			MechrevoBackendKind.EmdoorEwmi => BackendRoute.EmdoorEwmi,
+			MechrevoBackendKind.Wujie16ProWmi => BackendRoute.Wujie16ProWmi,
 			_ => BackendRoute.None
 		};
 	}
@@ -518,6 +527,9 @@ internal static class BackendRouter
 		// ② 星耀家族（板号 P916F）⇒ 星耀后端，装了 GCU 也不抢
 		Check("星耀家族 ⇒ XingyaoPmc（GCU 不参与）", MechrevoBackendKind.XingyaoPmc, 2,
 			MachineIdentity.ForTest(board: "P916F", generation: "Gen50", gcuInstalled: true) with { Xingyao14Family = true }, pass, fail);
+		// 无界 16 Pro：独立 OEM WMI 性能档，不属于同方家族
+		Check("无界 16 Pro ⇒ Wujie16ProWmi（不走同方）", MechrevoBackendKind.Wujie16ProWmi, 14,
+			MachineIdentity.ForTest(board: "WUJIE16 Pro", model: "WUJIE16 Pro", gcuInstalled: true, mifsClass: true), pass, fail);
 		// ②b 宝龙达 T14 模具：板号不在 MRID6 白名单，但同一套 WMI 邮箱在 ⇒ 按宝龙达通道控制（规则 9）
 		Check("T14 模具 + WMI 邮箱 ⇒ Baolongda", MechrevoBackendKind.Baolongda, 9,
 			MachineIdentity.ForTest(board: "WUJIE14 Series-PHX", model: "WUJIE14 PRO", generation: "NoDgpu", gcuInstalled: true, mifsClass: true) with { BaolongdaT14Family = true }, pass, fail);

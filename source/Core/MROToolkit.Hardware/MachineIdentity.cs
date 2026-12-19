@@ -76,6 +76,14 @@ internal sealed record MachineIdentity(
 
 	internal string EmdoorEwmiSource { get; init; } = "";
 
+	/// <summary>
+	/// 无界 16 Pro：独立 OEM WMI 性能档通道（<c>SetOemPowerSwitch</c>），
+	/// 不属于同方家族，不参与 GCU / 同方 EC 路由。
+	/// </summary>
+	internal bool Wujie16ProFamily { get; init; }
+
+	internal string Wujie16ProSource { get; init; } = "";
+
 	/// <summary>无界办公本的板号分支（X 系 / IP3 / BLD）；未命中为 None。只用于身份识别，不改后端与写入。</summary>
 	internal WujieBoardKind WujieBoard { get; init; }
 
@@ -295,8 +303,9 @@ internal sealed record MachineIdentity(
         bool baolongdaT14Family = wujieBoard != WujieBoardKind.Ip3 && IsBaolongdaT14(board, model);
         CpuVendorKind processorVendor = CpuVendor.Kind;
         bool nucUmiFamily = MatchesIntelNuc(processorVendor, board, model);
+        bool wujie16Pro = Wujie16ProMold.IsMold(board, model, bios, out string wujie16ProSource);
         bool knownNonGcuBackend = whitelisted || baolongdaT14Family || xingyao14Family || nucUmiFamily
-            || wujieBoard == WujieBoardKind.Ip3;
+            || wujieBoard == WujieBoardKind.Ip3 || wujie16Pro;
         string tongfangSource = wujieBoard == WujieBoardKind.Ip3
             ? Ip3IdentitySource(board)
             : knownNonGcuBackend ? "dedicated-local-backend" : "unknown";
@@ -364,6 +373,8 @@ internal sealed record MachineIdentity(
 			EmdoorEwmiFamily = emdoorPlatform,
 			EmdoorEwmiAvailable = emdoorWmiAvailable,
 			EmdoorEwmiSource = emdoorSource,
+			Wujie16ProFamily = wujie16Pro,
+			Wujie16ProSource = wujie16ProSource,
             GcuPayloadPresent = gcuPayloadPresent,
             GcuPayloadSource = gcuPayloadSource,
 			TongfangEcProjectId = tongfangEcProjectId,
@@ -381,6 +392,7 @@ internal sealed record MachineIdentity(
 				+ " 无界LNL=" + wujieLnl
 				+ " · EmdoorEWMI=" + emdoorPlatform
 				+ (emdoorWmiAvailable ? "(WMI可用)" : "")
+				+ " · 无界16Pro=" + wujie16Pro
 		};
 	}
 
@@ -432,6 +444,7 @@ internal sealed record MachineIdentity(
 		bool xingyao15 = !xingyaoBoard && (xingyaoModel.Contains("星耀", StringComparison.OrdinalIgnoreCase)
 			|| xingyaoModel.Contains("XINGYAO", StringComparison.OrdinalIgnoreCase));
 		WujieBoardKind wujieBoard = WujieBoardProbe.Classify(boardText, modelText, hasIp3AcpiDevices);
+		bool wujie16Pro = Wujie16ProMold.IsMold(boardText, modelText, "", out string wujie16ProSource);
 		bool tongfangFamily = ProbeTongfangFamily(boardText, modelText, processorVendor, whitelisted,
 			hasTongfangNvram: false, hasUwacpiService: false, hasFunctionalMulong: false, hasEcEvidence: false,
 			out string tongfangSource);
@@ -447,7 +460,8 @@ internal sealed record MachineIdentity(
 			wujieApu, "test", string.Empty)
 		{
 			TongfangFamily = wujieBoard != WujieBoardKind.Ip3 && (tongfangFamily || IsTongfang1020ProjectId(ecProjectId)) && !xingyaoBoard
-				&& !IsBaolongdaT14(boardText, modelText) && !MatchesIntelNuc(processorVendor, boardText, modelText),
+				&& !IsBaolongdaT14(boardText, modelText) && !MatchesIntelNuc(processorVendor, boardText, modelText)
+				&& !wujie16Pro,
 			ProcessorVendor = processorVendor,
 			Xingyao14Family = xingyaoBoard,
 			Xingyao15Family = xingyao15,
@@ -455,6 +469,8 @@ internal sealed record MachineIdentity(
 			TongfangEcProjectId = ecProjectId,
 			BaolongdaT14Family = wujieBoard != WujieBoardKind.Ip3 && IsBaolongdaT14(boardText, modelText),
 			WujieBoard = wujieBoard,
+			Wujie16ProFamily = wujie16Pro,
+			Wujie16ProSource = wujie16ProSource,
 			TongfangFamilySource = wujieBoard == WujieBoardKind.Ip3 ? Ip3IdentitySource(boardText) : tongfangSource,
 			Summary = BuildSummary(boardText, boardSource, whitelisted, generationText, gcuInstalled,
 				modelText, modelSource, mifsText, projectIdText,

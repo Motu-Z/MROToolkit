@@ -106,6 +106,7 @@ public static class FeatureVisibility
 		{
 			if (CustomModeRoute.DeclaredNone) return false;
 			if (hw.IsEmdoorEwmiMachine) return true;
+			if (hw.UsesWujie16ProWmi) return true;
 			if (gcuConnected && hw.CustomProfileIndex >= 0) return true;
 
 			if (hw.IsIp3Mold)
@@ -282,7 +283,8 @@ public static class FeatureVisibility
 	{
 		try
 		{
-			return hw != null && !hw.IsNucUmiFamily && CpuVendor.IsIntel && XingyaoPmc2.IsXingyaoPlatform();
+			return hw != null && !hw.IsNucUmiFamily
+				&& (hw.UsesWujie16ProWmi || (CpuVendor.IsIntel && XingyaoPmc2.IsXingyaoPlatform()));
 		}
 		catch
 		{

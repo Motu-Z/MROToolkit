@@ -316,7 +316,8 @@ internal sealed class PerfModeService
 				}
 			}
 			// 但 PL1/PL2/温度墙会走 WMI 23 真下发 ⇒ 标记 LocalApply，让 ModeSwitched 按"字段全成功"判定
-			if (_hw != null && (_hw.UsesBaolongda || _hw.SmuCustomApu || _hw.IsTongfang1020EcLocal || _hw.IsEmdoorEwmiMachine))
+			if (_hw != null && (_hw.UsesBaolongda || _hw.SmuCustomApu || _hw.IsTongfang1020EcLocal
+				|| _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi))
 			{
 				perfApplyOutcome = perfApplyOutcome with { LocalApply = true };
 			}
@@ -439,6 +440,7 @@ internal sealed class PerfModeService
 		ArgumentNullException.ThrowIfNull(service, "service");
 		ArgumentNullException.ThrowIfNull(hw, "hw");
 		PerfModeStore.MigrateLegacy();
+		EnsureWujie16ProFirstInstallDefault(hw);
 		PerfModeService perfModeService = new PerfModeService(hw, new PerfModeBackend(service, hw));
 		Instance = perfModeService;
 		// 上次异常退出可能把 NVAPI P0 偏移留在驱动里；启动时清一次，失败保留标志供下次重试。
@@ -450,6 +452,30 @@ internal sealed class PerfModeService
 		// 自定义档（与 NotifyTrayCustomProfile 同一判据），只下发该档已保存的方案 / 睿频，只读不写。
 		WinPowerPlan.ApplyProfileOverride = ApplySlotPowerProfile;
 		return perfModeService;
+	}
+
+	/// <summary>
+	/// 无界 16 Pro 没有固件档位回读，首次安装先落一份软件默认档位（平衡）；
+	/// 启动重放随后按这份记忆向 OEM WMI 下发。
+	/// </summary>
+	private static void EnsureWujie16ProFirstInstallDefault(MechrevoHw hw)
+	{
+		if (!hw.UsesWujie16ProWmi || PerfModeStore.HasStoredActive)
+		{
+			return;
+		}
+		string balanced = PerfModeDefinition.BuiltInId(PerfModeKind.Balanced);
+		string? bootIntent = PerfModeStore.BootIntentId;
+		bool hasValidIntent = !string.IsNullOrEmpty(bootIntent)
+			&& PerfModeStore.Load().Any(mode => string.Equals(mode.Id, bootIntent, StringComparison.Ordinal));
+		string initial = hasValidIntent ? bootIntent! : balanced;
+		PerfModeStore.ActiveModeId = initial;
+		PerfModeStore.SetActiveFor(PowerSourceKey(), initial);
+		if (!hasValidIntent)
+		{
+			PerfModeStore.BootIntentId = initial;
+		}
+		Logger.WriteLine("[perfmode] 无界 16 Pro 首次安装默认档位=" + initial + "（已记录，等待启动下发）");
 	}
 
 	/// <summary>（修 B1）：按固件槽位归属把「该自定义档已保存的 Windows 电源设置」同步到系统。
@@ -1204,7 +1230,8 @@ internal sealed class PerfModeService
 		}
 		IReadOnlyList<FirmwareSlotState> slots = PerfModeStore.LoadSlots(SlotCount);
 		FirmwareSlotPlan plan = null;
-		bool localSoftwareProfile = mode.IsCustom && (hw.IsTongfang1020EcLocal || hw.IsEmdoorEwmiMachine);
+		bool localSoftwareProfile = mode.IsCustom && (hw.IsTongfang1020EcLocal || hw.IsEmdoorEwmiMachine
+			|| hw.UsesWujie16ProWmi);
 		// 内置档默认走内置档；只有 30 系「模式 × 配置」重放仍按固件槽下发（显式覆盖）。
 		bool firmwareSlotRoute = mode.Route == PerfModeRoute.FirmwareSlot;
 		if (firmwareSlotRoute && !ecLocalOnly)
@@ -1403,6 +1430,8 @@ internal sealed class PerfModeService
 				hw.SetIp3SoftwareCustomActive(mode.IsCustom);
 			if (hw.IsEmdoorEwmiMachine)
 				hw.SetEmdoorSoftwareCustomActive(mode.IsCustom);
+			if (hw.UsesWujie16ProWmi)
+				hw.SetWujie16ProSoftwareCustomActive(mode.IsCustom);
 			PerfModeStore.ActiveModeId = mode.Id;
 			if (modeMemoryFollow)
 			{
@@ -1516,7 +1545,10 @@ internal sealed class PerfModeService
 			Check("PL1", expected.Pl1, live.Pl1);
 			Check("PL2", expected.Pl2, live.Pl2);
 			Check("PL4", expected.Pl4, live.Pl4);
-			Check("CpuTccOffset", expected.TccTarget, live.TccTarget);
+			if (!(hw.UsesWujie16ProWmi && expected.TccOn == false))
+			{
+				Check("CpuTccOffset", expected.TccTarget, live.TccTarget);
+			}
 			// 超频单字段也可能重置显卡功耗，联动配置统一由组合下发流程处理。
 			if (!EcGpuPower.UsesLinkedPower(hw))
 			{
@@ -2117,6 +2149,14 @@ internal sealed class PerfModeService
 
 	private string? ResolveCurrentModeId(MechrevoHw hw)
 	{
+		if (hw.UsesWujie16ProWmi && hw.Wujie16ProSoftwareCustomActive)
+		{
+			PerfModeDefinition active = Find(ActiveModeId);
+			if ((object)active != null && active.IsCustom)
+			{
+				return active.Id;
+			}
+		}
 		if (hw.IsEmdoorEwmiMachine && hw.EmdoorSoftwareCustomActive)
 		{
 			PerfModeDefinition active = Find(ActiveModeId);
@@ -2817,13 +2857,15 @@ internal sealed class PerfModeService
 			// 无界 APU 的当前设备自定义档优先于固件回读（无固件档语义）——
 			bool softwareCustomActive = hw.IsIp3Mold ? hw.Ip3SoftwareCustomActive
 				: hw.IsEmdoorEwmiMachine ? hw.EmdoorSoftwareCustomActive
+				: hw.UsesWujie16ProWmi ? hw.Wujie16ProSoftwareCustomActive
 				: hw.SmuCustomApu;
 			if (softwareCustomActive || hw.UsesBaolongda)
 			{
 				PerfModeDefinition persisted = Find(ActiveModeId);
 				if ((object)persisted != null && persisted.IsCustom)
 				{
-					string backendName = hw.IsEmdoorEwmiMachine ? "亿道 EWMI"
+					string backendName = hw.UsesWujie16ProWmi ? "无界 16 Pro"
+						: hw.IsEmdoorEwmiMachine ? "亿道 EWMI"
 						: hw.SmuCustomApu ? (hw.WujieSmuApu ? "无界 APU" : "星耀 AMD")
 						: (hw.UsesBaolongda ? "宝龙达" : "同方 GCU");
 					string keepMsg = "[perfmode] " + backendName + "：固件模式回读 ⇒ 保持本机自定义档（ActiveModeId=" + persisted.Id + "，⛔ 不覆盖）";
@@ -2887,6 +2929,10 @@ internal sealed class PerfModeService
 				if (hw.IsEmdoorEwmiMachine)
 				{
 					hw.SetEmdoorSoftwareCustomActive(perfModeDefinition.IsCustom);
+				}
+				if (hw.UsesWujie16ProWmi)
+				{
+					hw.SetWujie16ProSoftwareCustomActive(perfModeDefinition.IsCustom);
 				}
 				RaiseActiveChanged();
 				await ApplyAppSideLockedAsync(perfModeDefinition, "follow").ConfigureAwait(continueOnCapturedContext: false);
@@ -2981,11 +3027,13 @@ internal sealed class PerfModeService
 		if (powerSourceChanged)
 		{
 			target = Find(PerfModeStore.ActiveFor(powerKey));
-			// 软件自定义机型（无界 APU / 亿道 EWMI）：插拔电源不自动跳到「按电源来源记住的自定义档」，保持当前档
-			if (_hw != null && (_hw.SmuCustomApu || _hw.IsEmdoorEwmiMachine) && (object)target != null && target.IsCustom
+			// 软件自定义机型（无界 APU / 亿道 EWMI / 无界 16 Pro）：插拔电源不自动跳到「按电源来源记住的自定义档」，保持当前档
+			if (_hw != null && (_hw.SmuCustomApu || _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi)
+				&& (object)target != null && target.IsCustom
 				&& !string.Equals(target.Id, ActiveModeId, StringComparison.Ordinal))
 			{
-				string customBackend = _hw.IsEmdoorEwmiMachine ? "亿道 EWMI" : "无界 APU";
+				string customBackend = _hw.UsesWujie16ProWmi ? "无界 16 Pro"
+					: (_hw.IsEmdoorEwmiMachine ? "亿道 EWMI" : "无界 APU");
 				Logger.WriteLine("[perfmode] " + customBackend + "：电源变化 ⇒ 保持当前档，不自动跳自定义（" + target.Id + "）");
 				target = null;
 			}

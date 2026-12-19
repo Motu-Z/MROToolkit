@@ -12,6 +12,9 @@ public sealed record PerfModeCapabilities
 
 	public bool SupportsTcc { get; init; } = true;
 
+	/// <summary>自定义档的温度墙开关需要独立下发关闭步骤（用于恢复原始 TCC offset）。</summary>
+	internal bool SupportsTccSwitch { get; init; }
+
 	public bool SupportsTgp { get; init; } = true;
 
 	public bool SupportsDynamicBoost { get; init; } = true;
@@ -114,4 +117,32 @@ return (usesBaolongda && (isBaolongda30Series || declaredSmu) && smuReady) || (w
 	};
 
 	public static readonly PerfModeCapabilities All = new PerfModeCapabilities();
+
+	/// <summary>无界 16 Pro：三档 OEM WMI 性能模式；自定义档通过本机 MSR 调节 PL1 / PL2 / 温度墙。</summary>
+	public static readonly PerfModeCapabilities Wujie16ProOnly = new PerfModeCapabilities
+	{
+		UsesAmdPowerFields = false,
+		SupportsPl1 = true,
+		SupportsPl2 = true,
+		SupportsPl4 = false,
+		SupportsTcc = true,
+		SupportsTccSwitch = true,
+		SupportsTgp = false,
+		SupportsDynamicBoost = false,
+		UsesLinkedGpuPower = false,
+		SupportsGpuOverclock = false,
+		SupportsFanCurve = false,
+		SupportsFanBoost = false,
+		SupportsFanSwitchSpeed = false,
+		SupportsTurboSubMode = false,
+		SupportsFirmwareSlot = false,
+		SupportsWmiPowerFields = true,
+		SupportsLocalEcPowerLimits = false,
+		SupportsFivePointFanCurve = false,
+		SupportsSmuPowerControls = false,
+		SupportsDirectGpuOverclock = false,
+		WujieSmuLocalOnly = false,
+		KeepBuiltInModeSwitch = true,
+		SoftwareCustomOnly = false
+	};
 }
