@@ -211,6 +211,14 @@ internal static class TopLapRgbHostService
                         RawInput = rawInput,
                         AcpiKeyEvents = AcpiKeys,
                         Hotkeys = hotkeys,
+                        HotkeysChanged = updated =>
+                        {
+                            HotkeyConfig applied = updated.Normalize();
+                            lock (LifecycleGate)
+                            {
+                                if (generation == _lifecycleGeneration) _hotkeys = applied;
+                            }
+                        },
                         StatePersistAsync = PersistStateAsync,
                         Log = message => Logger.WriteLine(message),
                     });
@@ -746,12 +754,16 @@ internal static class TopLapRgbHostService
             string statePath;
             string layoutId;
             HotkeyConfig? hotkeys;
+            TopLapRgbServer? server;
             lock (LifecycleGate)
             {
                 statePath = _statePath;
                 layoutId = _layoutId;
+                server = _server;
                 hotkeys = _hotkeys;
             }
+            // 以运行时当前热键配置为准，避免状态持久化用旧副本覆盖 /api/hotkeys 的修改。
+            hotkeys = server?.Runtime.GetHotkeys() ?? hotkeys;
             await SaveGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
