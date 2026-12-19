@@ -841,6 +841,14 @@
                         </Grid>
                         <StackPanel x:Name="LightingBody">
                         <CheckBox x:Name="LightOffOnBatteryCheck" Content="{x:Static loc:WpfStrings.LightOffOnBatteryCheck_Content}" Style="{StaticResource RowSwitch}" Click="LightOffOnBattery_Click" />
+                        <Grid x:Name="KeyboardLightingSourceRow" Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="KeyboardLightingSourceText" Style="{StaticResource MutedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="KeyboardLightingSourceSwitchButton" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="KeyboardLightingSourceSwitch_Click" />
+                        </Grid>
                         <Grid x:Name="KeyboardLightRow" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="70" />

@@ -1042,7 +1042,8 @@ public static class WpfStrings
     public static string KeyboardLightingSourceTopLapRgb => L("键盘灯效来源：TopLapRGB", "Keyboard lighting source: TopLapRGB");
     public static string KeyboardLightingSwitchToTopLapRgb => L("切换到 TopLapRGB", "Switch to TopLapRGB");
     public static string KeyboardLightingSwitchToNative => L("切回 MRT 原生", "Switch to MRT native");
-    public static string KeyboardLightingNativeLockedHint => L("当前由 TopLapRGB 接管键盘灯效，切回 MRT 原生后可编辑。", "Keyboard lighting is controlled by TopLapRGB. Switch to MRT native to edit.");
+    public static string KeyboardLightingNativeLockedHint => L("当前由 TopLapRGB 接管键盘灯效，点『打开控制台』调节；切回 MRT 原生后可在此编辑。", "Keyboard lighting is controlled by TopLapRGB. Use \"Open console\" to adjust; switch back to MRT native to edit here.");
+    public static string KeyboardLightingOpenConsole => L("打开控制台", "Open console");
     public static string KeyboardLightingSwitching => L("正在切换…", "Switching...");
     public static string KeyboardLightingSwitchToTopLapRgbFailed => L("切换到 TopLapRGB 失败，已回退 MRT 原生。", "Failed to switch to TopLapRGB; reverted to MRT native.");
     public static string KeyboardLightingSwitchToNativeFailed => L("切回 MRT 原生失败，请重试。", "Failed to switch to MRT native; please try again.");

@@ -177,6 +177,7 @@ public partial class OriginalStyleWindow : Window
     private bool? _pendingKeyboardPower;
     private long _pendingKeyboardPowerTick;
     private long _keyboardLightUiLockUntil;
+    private bool _keyboardSourceSwitching;
     private int _pendingMode = -1;
     private int _lastNucEcMode = -2;
     private int _lastObservedGcuMode = -2;
@@ -9623,6 +9624,7 @@ hasKeyboard = false;
                 || Ip3BacklightAlwaysState.HasValue) ? Visibility.Visible : Visibility.Collapsed;
             ApplyIp3KeyboardReadOnly(ip3BacklightStatus);
             KeyboardLightRow.Visibility = hasKeyboard || ip3BacklightStatus != null ? Visibility.Visible : Visibility.Collapsed;
+            KeyboardLightingSourceRow.Visibility = ip3BacklightStatus != null ? Visibility.Collapsed : KeyboardLightRow.Visibility;
             LogoLightRow.Visibility = hasLogo ? Visibility.Visible : Visibility.Collapsed;
             LightHingeRow.Visibility = hasHinge ? Visibility.Visible : Visibility.Collapsed;
             LightSyncRow.Visibility = hasSync ? Visibility.Visible : Visibility.Collapsed;
@@ -9773,6 +9775,7 @@ hasKeyboard = false;
         string? ip3BacklightStatus = WpfBackend.ReadIp3BacklightReadOnlyStatus(_backendProbe);
         ApplyIp3KeyboardReadOnly(ip3BacklightStatus);
         KeyboardLightRow.Visibility = keyboard || ip3BacklightStatus != null ? Visibility.Visible : Visibility.Collapsed;
+        KeyboardLightingSourceRow.Visibility = ip3BacklightStatus != null ? Visibility.Collapsed : KeyboardLightRow.Visibility;
         LightStripRow.Visibility = ResolveRowVisibility(AppConfig.GetString("light_strip_ui") ?? "auto", hasStrip);
         LogoLightRow.Visibility = ResolveRowVisibility(AppConfig.GetString("light_logo_ui") ?? "auto", hasLogo);
 
@@ -11756,12 +11759,76 @@ hasKeyboard = false;
 
     private void ApplyIp3KeyboardReadOnly(string? status)
     {
+        ApplyKeyboardLightingSourceState();
         bool readOnly = status != null;
         if (!readOnly && Ip3KeyboardBacklightStatus.Visibility != Visibility.Visible) return;
         Ip3KeyboardBacklightStatus.Visibility = readOnly ? Visibility.Visible : Visibility.Collapsed;
         KeyboardLightSwitch.Visibility = KeyboardEffectCombo.Visibility = KeyboardLightEditButton.Visibility =
             readOnly ? Visibility.Collapsed : Visibility.Visible;
         if (status != null) Ip3KeyboardBacklightStatus.Text = status;
+    }
+
+    internal void RefreshKeyboardLightingSourceUi() => ApplyKeyboardLightingSourceState();
+
+    /// <summary>键盘灯效来源：接管态入口改为打开控制台，原生键盘控件禁用灰显。</summary>
+    private void ApplyKeyboardLightingSourceState()
+    {
+        bool topLapRgb = MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        bool busy = _keyboardSourceSwitching;
+        bool locked = topLapRgb || busy;
+        double opacity = locked ? 0.45 : 1.0;
+        string? tip = topLapRgb ? WpfStrings.KeyboardLightingNativeLockedHint : null;
+        KeyboardLightingSourceText.Text = topLapRgb ? WpfStrings.KeyboardLightingSourceTopLapRgb : WpfStrings.KeyboardLightingSourceNative;
+        KeyboardLightingSourceSwitchButton.Content = busy
+            ? WpfStrings.KeyboardLightingSwitching
+            : topLapRgb ? WpfStrings.KeyboardLightingSwitchToNative : WpfStrings.KeyboardLightingSwitchToTopLapRgb;
+        KeyboardLightingSourceSwitchButton.IsEnabled = !busy;
+        KeyboardLightEditButton.Content = topLapRgb ? WpfStrings.KeyboardLightingOpenConsole : WpfStrings.LightSyncEditButton_Content;
+        KeyboardLightEditButton.ToolTip = tip;
+        KeyboardLightEditButton.IsEnabled = !busy;
+        KeyboardLightEditButton.Opacity = busy ? 0.45 : 1.0;
+        KeyboardLightSwitch.IsEnabled = KeyboardEffectCombo.IsEnabled = KeyboardCategoryCombo.IsEnabled = !locked;
+        KeyboardLightSwitch.Opacity = KeyboardEffectCombo.Opacity = KeyboardCategoryCombo.Opacity = opacity;
+        KeyboardLightSwitch.ToolTip = KeyboardEffectCombo.ToolTip = KeyboardCategoryCombo.ToolTip = tip;
+        ToolTipService.SetShowOnDisabled(KeyboardLightSwitch, topLapRgb);
+        ToolTipService.SetShowOnDisabled(KeyboardEffectCombo, topLapRgb);
+        ToolTipService.SetShowOnDisabled(KeyboardCategoryCombo, topLapRgb);
+    }
+
+    private async void KeyboardLightingSourceSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_keyboardSourceSwitching) return;
+        bool toTopLapRgb = !MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        _keyboardSourceSwitching = true;
+        ApplyKeyboardLightingSourceState();
+        bool ok;
+        try
+        {
+            ok = toTopLapRgb
+                ? await Task.Run(() => MROToolkit.Desktop.Services.TopLapRgbHostService.SwitchToTopLapRgbAsync())
+                : await Task.Run(() => MROToolkit.Desktop.Services.TopLapRgbHostService.SwitchToLegacyAsync());
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteError("[toplaprgb] 键盘灯效来源切换异常：" + ex.GetType().Name + " " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            _keyboardSourceSwitching = false;
+        }
+        if (!IsLoaded) return;
+        ApplyKeyboardLightingSourceState();
+        _wideWindow?.RefreshKeyboardLightingSourceUi();
+        if (!ok)
+        {
+            string message = toTopLapRgb
+                ? WpfStrings.KeyboardLightingSwitchToTopLapRgbFailed
+                : WpfStrings.KeyboardLightingSwitchToNativeFailed;
+            if (toTopLapRgb && !string.IsNullOrEmpty(MROToolkit.Desktop.Services.TopLapRgbHostService.StatusMessage))
+                message += " " + MROToolkit.Desktop.Services.TopLapRgbHostService.StatusMessage;
+            MessageBox.Show(_wideWindow?.IsVisible == true ? _wideWindow : this, message, "MROToolkit", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void RenderLightingSwitches(BackendProbe.LightingSwitchSnapshot? snapshot)
@@ -11857,6 +11924,7 @@ hasKeyboard = false;
         LightHingeSwitch.IsChecked = LoadChannelPower("HidLightbar_Hinge/Ctrl", LightingCatalog.HingeEffects[0].Effect);
         LightSyncSwitch.IsChecked = LoadChannelPower("HidLightbar_Sync/Ctrl", LightingCatalog.SyncEffects[0].Effect);
         FillLightIdleOptions();
+        ApplyKeyboardLightingSourceState();
     }
 
     private void FillLightIdleOptions()
@@ -11974,6 +12042,7 @@ return;
 
     private void KeyboardLightEdit_Click(object sender, RoutedEventArgs e)
     {
+        ApplyKeyboardLightingSourceState();
         if (EcTakeoverInteraction.PromptIfReadOnly(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (MROToolkit.Desktop.Services.TopLapRgbHostService.TryOpenConsoleFromLightingEntry(_wideWindow?.IsVisible == true ? _wideWindow : this)) return;
         if (_backendProbe == null)
@@ -13116,7 +13185,7 @@ return;
         }
         finally
         {
-            KeyboardLightSwitch.IsEnabled = true;
+            ApplyKeyboardLightingSourceState();
         }
         if (!ok)
         {

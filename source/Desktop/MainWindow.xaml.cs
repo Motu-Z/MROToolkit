@@ -125,6 +125,7 @@ public partial class MainWindow : Window
     private Window? _inlineLightEditorWindow;
     private readonly List<LightEditorWindow> _inlineLightEditors = new();
     private FrameworkElement? _keyboardCardEditableBody;
+    private Button? _keyboardConsoleButton;
     private bool _keyboardSourceSwitching;
 
     internal MainWindow(OriginalStyleWindow? owner = null, BackendProbe? probe = null)
@@ -3770,6 +3771,7 @@ public partial class MainWindow : Window
         ReleaseLightingEditors();
         LightingCardsGrid.Children.Clear();
         _keyboardCardEditableBody = null;
+        _keyboardConsoleButton = null;
         BuildLightingGlobalControls();
         var hw = WpfBackend.HwOrProgram;
         _ip3BacklightStatus = null;
@@ -4593,6 +4595,21 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("MutedText"),
             VerticalAlignment = VerticalAlignment.Center
         });
+        if (topLapRgb)
+        {
+            Button console = new()
+            {
+                Content = WpfStrings.KeyboardLightingOpenConsole,
+                Style = (Style)FindResource("GhostButton"),
+                Padding = new Thickness(8, 4, 8, 4),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                IsEnabled = !_keyboardSourceSwitching
+            };
+            console.Click += (_, _) => MROToolkit.Desktop.Services.TopLapRgbHostService.TryOpenConsoleFromLightingEntry(this);
+            _keyboardConsoleButton = console;
+            panel.Children.Add(console);
+        }
         Button toggle = new()
         {
             Content = _keyboardSourceSwitching
@@ -4619,6 +4636,7 @@ public partial class MainWindow : Window
             button.Content = WpfStrings.KeyboardLightingSwitching;
             button.IsEnabled = false;
         }
+        if (_keyboardConsoleButton != null) _keyboardConsoleButton.IsEnabled = false;
         if (_keyboardCardEditableBody != null)
         {
             _keyboardCardEditableBody.IsEnabled = false;
@@ -4642,6 +4660,7 @@ public partial class MainWindow : Window
         }
         if (!IsLoaded) return;
         RebuildLightingCards();
+        _owner?.RefreshKeyboardLightingSourceUi();
         if (!ok)
         {
             string message = toTopLapRgb
@@ -4853,6 +4872,11 @@ public partial class MainWindow : Window
     {
         // BuildLightingCards 内部会先清空，重复调用安全
         BuildLightingCards();
+    }
+
+    internal void RefreshKeyboardLightingSourceUi()
+    {
+        if (_lightingView != null) RebuildLightingCards();
     }
 
     private static bool IsGradeLightChannel(string topic)
