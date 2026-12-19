@@ -116,6 +116,8 @@ internal sealed class QuickSwitchService : IQuickSwitchService
         return FlatCatalog
             .Where(static item => !item.Key.StartsWith("sleep", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(item.Key, "deepsleep", StringComparison.OrdinalIgnoreCase))
+            .Where(static item => !string.Equals(item.Key, "copilot", StringComparison.OrdinalIgnoreCase)
+                || MROToolkit.Hardware.TongfangCopilotKey.IsSupported())
             .ToArray();
     }
 
@@ -249,12 +251,11 @@ internal sealed class QuickSwitchService : IQuickSwitchService
             return IsGcuMachine();
         }
         // Copilot 键锁在部分 GCU 固件里不回 Status 字段，但命令仍可下发；
-        // 只要 GCU 机型存在就保留入口，星耀本地通道也单独放行。
+        // 仅适用的同方机型保留入口。
         if (string.Equals(key, "copilot", StringComparison.OrdinalIgnoreCase))
         {
-            return probe.SupportsQuick(key)
-                || IsGcuMachine()
-                || MROToolkit.Hardware.XingyaoQuickSwitch.IsApplicable(_backend.Hw);
+            return MROToolkit.Hardware.TongfangCopilotKey.IsSupported()
+                && (probe.SupportsQuick(key) || IsGcuMachine());
         }
         return probe.SupportsQuick(key) || IsBaolongdaFanBoost(key);
     }

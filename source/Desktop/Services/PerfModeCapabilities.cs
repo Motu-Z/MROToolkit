@@ -17,6 +17,10 @@ internal static class PerfModeCapabilities
         {
             return true;
         }
+        if (IsEmdoorTwoMode(hw))
+        {
+            return mode.Kind is PerfModeKind.Balanced or PerfModeKind.Turbo or PerfModeKind.Custom;
+        }
         if (IsGen40Plus(hw) && mode.Kind != PerfModeKind.Custom)
         {
             return false;
@@ -29,6 +33,21 @@ internal static class PerfModeCapabilities
             _ => true
         };
     }
+
+    /// <summary>无界 LNL 亿道 EWMI：仅平衡/狂暴两档，静音/静音狂暴不提供。</summary>
+    internal static bool IsEmdoorTwoMode(MechrevoHw? hw)
+    {
+        if (hw?.IsEmdoorEwmiMachine == true || hw?.UsesEmdoorEwmi == true)
+        {
+            return true;
+        }
+        MachineIdentity identity = BackendRouter.CurrentIdentity;
+        return identity.WujieLnlFamily && identity.EmdoorEwmiFamily;
+    }
+
+    /// <summary>两档机型判据（星耀 AMD 两档 + 亿道 EWMI 两档）。</summary>
+    internal static bool UsesTwoPerformanceModes(MechrevoHw? hw) =>
+        MROToolkit.Mode.PerfModeCapabilities.UsesTwoVisualModes(hw) || IsEmdoorTwoMode(hw);
 
     internal static bool IsGen40Plus(MechrevoHw? hw)
     {

@@ -92,7 +92,7 @@ internal static class EcTriggerByte
 		}
 		lock (Gate)
 		{
-			if (!AcpiDriverEc.TryReadByte(Address, out byte current))
+			if (!TongfangEcAccess.TryReadByte(Address, out byte current))
 			{
 				return false;
 			}
@@ -101,10 +101,10 @@ internal static class EcTriggerByte
 			{
 				return true;
 			}
-			return AcpiDriverEc.TryWriteByte(Address, next);
+			return TongfangEcAccess.TryWriteByte(Address, next);
 		}
 	}
 
 	/// <summary>当前值（诊断用）。</summary>
-	internal static bool TryRead(out byte value) => AcpiDriverEc.TryReadByte(Address, out value);
+	internal static bool TryRead(out byte value) => TongfangEcAccess.TryReadByte(Address, out value);
 }

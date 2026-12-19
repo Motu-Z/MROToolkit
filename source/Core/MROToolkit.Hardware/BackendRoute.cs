@@ -29,6 +29,10 @@ internal enum BackendRoute
 	/// </summary>
 	AcpiEc,
 	Ip3Wmi,
+	EmdoorEwmi,
+
+	/// <summary>无界 16 Pro：OEM WMI（<c>SetOemPowerSwitch</c>）三档性能模式，不走同方 GCU/EC。</summary>
+	Wujie16ProWmi,
 }
 
 /// <summary>

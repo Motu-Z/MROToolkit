@@ -109,6 +109,8 @@ LocalHid
 				[FeatureId.FanBoost] = fanBoost,
 				[FeatureId.ChargeLimit] = chargeLimit,
 				[FeatureId.PerformanceMode] = performanceMode,
+				[FeatureId.ControlModeSwitch] = new FeatureDeclaration(FeatureAvailability.Unsupported,
+					BackendChannel.None, "NUC/UMI 仅使用本地 EC 控制", new[] { "identity:NucUmiLocal" }),
 				[FeatureId.RefreshRate] = refreshRate,
         [FeatureId.GpuModeSwitch] = gpuMode4,
         [FeatureId.GpuHotSwap] = gpuHotSwap4,

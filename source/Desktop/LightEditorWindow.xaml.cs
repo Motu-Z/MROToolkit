@@ -1136,7 +1136,8 @@ public partial class LightEditorWindow : Window
             {
                 if (applied)
                 {
-                    if (powerEdited || powerChanged || ((_nucSingleZone || _whiteBacklightOnly) && !fromAuto))
+                    if (powerEdited || powerChanged || ((_nucSingleZone || _whiteBacklightOnly) && !fromAuto)
+                        || (_topic == LightingTopics.Logo && !saved.PowerExplicit))
                     {
                         WpfBackend.SaveLightChannelPower(_topic, power, "灯光编辑器");
                         _settings = _settings with { PowerOn = power, PowerExplicit = true };

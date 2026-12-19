@@ -8,6 +8,7 @@
     <RootNamespace>MROToolkit.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <UseWindowsForms>true</UseWindowsForms>
+    <_MSTestEnableParentProcessQuery>false</_MSTestEnableParentProcessQuery>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\source\Core\MROToolkit.Core.csproj" />
+    <ProjectReference Include="..\source\Core\MROToolkit.Core.csproj" />
   </ItemGroup>
 
 </Project>

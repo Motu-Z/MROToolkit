@@ -717,6 +717,7 @@
                                 <Slider x:Name="BatteryLimitSlider" Minimum="40" Maximum="100" Value="100" Style="{StaticResource RoundSlider}" ValueChanged="BatteryLimitSlider_Changed" Visibility="Collapsed" />
                                 <TextBlock x:Name="BatteryLimitSliderText" Grid.Column="1" Text="100%" Style="{StaticResource StatText}" Margin="10,0,0,0" Visibility="Collapsed" />
                             </Grid>
+                        <TextBlock x:Name="BluetoothBatteryText" Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
                         <Grid x:Name="XingyaoChargeRow" Margin="0,8,0,0" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -737,6 +738,36 @@
                             <TextBox x:Name="XingyaoChargeHighBox" Width="56" Height="26" VerticalContentAlignment="Center" Text="100" Background="{DynamicResource InputBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
                         </StackPanel>
                         <TextBlock x:Name="XingyaoChargeStatus" Text="" Style="{StaticResource MutedText}" FontSize="10" TextWrapping="Wrap" Visibility="Collapsed" />
+                      </StackPanel>
+                    </Border>
+
+                    <Border x:Name="BatterySummarySection" Style="{StaticResource MiniSectionCard}" Visibility="Collapsed">
+                      <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE83F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_13}" Style="{StaticResource SectionHeader}" Margin="0" />
+                                </StackPanel>
+                                <TextBlock x:Name="BatterySummaryText" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
+                            </StackPanel>
+                            <TextBlock x:Name="BatterySummaryPercent" Grid.Column="1" Text="—" FontWeight="SemiBold" FontSize="32" VerticalAlignment="Center" />
+                        </Grid>
+                        <ProgressBar x:Name="BatterySummaryLevel" Height="6" Margin="0,8,0,0" Maximum="100" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed">
+                            <ProgressBar.Template>
+                                <ControlTemplate TargetType="ProgressBar">
+                                    <Grid x:Name="PART_Track">
+                                        <Border Background="{DynamicResource TrackBrush}" CornerRadius="3" />
+                                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3" />
+                                    </Grid>
+                                </ControlTemplate>
+                            </ProgressBar.Template>
+                        </ProgressBar>
+                        <TextBlock x:Name="BatterySummaryBluetoothText" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
                       </StackPanel>
                     </Border>
 

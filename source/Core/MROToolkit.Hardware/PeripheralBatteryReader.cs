@@ -20,6 +20,9 @@ internal sealed record PeripheralBatterySample(string Name, PeripheralBatterySou
 /// <summary>读取蓝牙与 HID 外设的电量，缓存最近一次扫描结果。</summary>
 internal sealed class PeripheralBatteryReader
 {
+    private readonly bool _includeHid;
+
+    internal PeripheralBatteryReader(bool includeHid = true) => _includeHid = includeHid;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan BluetoothTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan HidTimeout = TimeSpan.FromSeconds(5);
@@ -62,7 +65,7 @@ internal sealed class PeripheralBatteryReader
         return _hasCache && Environment.TickCount64 - _cacheTick < (long)CacheTtl.TotalMilliseconds;
     }
 
-    private static async Task<IReadOnlyList<PeripheralBatterySample>> ScanAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<PeripheralBatterySample>> ScanAsync(CancellationToken cancellationToken)
     {
         List<PeripheralBatterySample> items = new();
 
@@ -70,7 +73,7 @@ internal sealed class PeripheralBatteryReader
         try
         {
             IReadOnlyList<PeripheralBatterySample> bluetooth = await RunWithTimeoutAsync(
-                ScanBluetoothAsync(cancellationToken), BluetoothTimeout, cancellationToken).ConfigureAwait(false);
+                ReadBluetoothWithDeadlineAsync(cancellationToken), BluetoothTimeout, cancellationToken).ConfigureAwait(false);
             if (bluetooth != null)
             {
                 items.AddRange(bluetooth);
@@ -82,7 +85,7 @@ internal sealed class PeripheralBatteryReader
         }
 
         // ② HID 键鼠（HID Feature Report 的 Battery Strength，usage page 0x06 / usage 0x20）
-        if (!cancellationToken.IsCancellationRequested)
+        if (_includeHid && !cancellationToken.IsCancellationRequested)
         {
             try
             {
@@ -120,6 +123,13 @@ internal sealed class PeripheralBatteryReader
     private static readonly Guid BatteryServiceUuid = new("0000180f-0000-1000-8000-00805f9b34fb");
     private static readonly Guid BatteryLevelUuid = new("00002a19-0000-1000-8000-00805f9b34fb");
 
+    private static async Task<IReadOnlyList<PeripheralBatterySample>> ReadBluetoothWithDeadlineAsync(CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(BluetoothTimeout);
+        return await ScanBluetoothAsync(deadline.Token).ConfigureAwait(false);
+    }
+
     private static async Task<IReadOnlyList<PeripheralBatterySample>> ScanBluetoothAsync(CancellationToken cancellationToken)
     {
         List<PeripheralBatterySample> result = new();
@@ -147,7 +157,7 @@ internal sealed class PeripheralBatteryReader
 
                 string name = string.IsNullOrWhiteSpace(deviceInfo.Name) ? device.Name : deviceInfo.Name;
 
-                GattDeviceServicesResult services = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached)
+                GattDeviceServicesResult services = await device.GetGattServicesForUuidAsync(BatteryServiceUuid, BluetoothCacheMode.Cached)
                     .AsTask(cancellationToken).ConfigureAwait(false);
                 if (services.Status != GattCommunicationStatus.Success)
                 {
@@ -160,7 +170,7 @@ internal sealed class PeripheralBatteryReader
                     continue;
                 }
 
-                GattCharacteristicsResult characteristics = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached)
+                GattCharacteristicsResult characteristics = await service.GetCharacteristicsForUuidAsync(BatteryLevelUuid, BluetoothCacheMode.Cached)
                     .AsTask(cancellationToken).ConfigureAwait(false);
                 if (characteristics.Status != GattCommunicationStatus.Success)
                 {

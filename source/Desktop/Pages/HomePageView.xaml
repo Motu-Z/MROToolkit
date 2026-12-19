@@ -175,6 +175,7 @@
                                             </ProgressBar.Template>
                                         </ProgressBar>
                                         <TextBlock x:Name="BatteryDetails" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                        <TextBlock x:Name="BatterySummaryBluetooth" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
                                     </StackPanel>
                                 </Border>
                             </Grid>

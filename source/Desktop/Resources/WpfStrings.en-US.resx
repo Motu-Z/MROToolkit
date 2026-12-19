@@ -750,6 +750,9 @@
   <data name="ReinstallPawnButton_Content" xml:space="preserve">
     <value>Reinstall</value>
   </data>
+  <data name="PawnWebsiteButton_Content" xml:space="preserve">
+    <value>Open website</value>
+  </data>
   <data name="SettingsWindow_Text_18" xml:space="preserve">
     <value>PawnIO driver</value>
   </data>

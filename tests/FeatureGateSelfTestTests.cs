@@ -10,7 +10,7 @@ public class FeatureGateSelfTestTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void WujieLnlUsesReadOnlyTongfangEc(bool gcuInstalled)
+    public void WujieLnlUsesReadOnlyTongfangEcWhenNotEmdoor(bool gcuInstalled)
     {
         MachineIdentity identity = MachineIdentity.ForTest(board: "WJ", gcuInstalled: gcuInstalled) with
         {
@@ -27,7 +27,7 @@ public class FeatureGateSelfTestTests
         var manifest = registry.MatchManifest(identity, out _);
         Assert.NotNull(manifest);
         Assert.Equal("wujie-lnl", manifest.Id);
-        Assert.Equal(ChannelDecisionKind.Supported, manifest.Decide("fanRpm", "ec").Kind);
+        Assert.Equal(ChannelDecisionKind.Absent, manifest.Decide("fanRpm", "ec").Kind);
         Assert.Equal(ChannelDecisionKind.Absent, manifest.Decide("fanCurve", "ec").Kind);
         Assert.NotEqual("wujie-lnl", registry.MatchManifest(identity with { WujieLnlFamily = false }, out _)?.Id);
 
@@ -38,6 +38,25 @@ public class FeatureGateSelfTestTests
         {
             Assert.False(FeatureGate.Resolve(FeatureGate.Get(feature, facts, probe), legacySupport: true));
         }
+    }
+
+    [Fact]
+    public void EmdoorWujieLnlDoesNotRouteToTongfangEc()
+    {
+        MachineIdentity identity = MachineIdentity.ForTest(
+            board: "WUJIE Series-Lark4-LNL",
+            model: "WUJIE Series",
+            gcuInstalled: true) with
+        {
+            TongfangFamily = false,
+            WujieLnlFamily = true,
+            EmdoorEwmiFamily = true,
+            EmdoorEwmiAvailable = true,
+            EmdoorEwmiSource = "board:Lark4-LNL"
+        };
+
+        BackendRouteDecision route = BackendRouter.Decide(identity);
+        Assert.Equal(MechrevoBackendKind.EmdoorEwmi, route.Backend);
     }
 
     [Fact]

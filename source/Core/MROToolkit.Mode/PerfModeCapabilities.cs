@@ -12,6 +12,9 @@ public sealed record PerfModeCapabilities
 
 	public bool SupportsTcc { get; init; } = true;
 
+	/// <summary>自定义档的温度墙开关需要独立下发关闭步骤（用于恢复原始 TCC offset）。</summary>
+	internal bool SupportsTccSwitch { get; init; }
+
 	public bool SupportsTgp { get; init; } = true;
 
 	public bool SupportsDynamicBoost { get; init; } = true;
@@ -77,6 +80,69 @@ return (usesBaolongda && (isBaolongda30Series || declaredSmu) && smuReady) || (w
 	public bool SupportsDirectGpuOverclock { get; init; }
 	// 只下发当前设备 SMU 步骤（PL1/PL2/温度墙/STAPM）与后端无关的 Windows 侧步骤。
 	public bool WujieSmuLocalOnly { get; init; }
+	/// <summary>本后端没有已验证的硬件功耗/温度/风扇调节通道，自定义档只应用 Windows 系统参数。</summary>
+	public bool SoftwareCustomOnly { get; init; }
 	internal bool KeepBuiltInModeSwitch { get; init; }
+
+	/// <summary>本机只提供平衡/狂暴两档视觉模式（静音不可用）。</summary>
+	internal static bool UsesTwoVisualModes(MROToolkit.Hardware.MechrevoHw? hw) =>
+		MROToolkit.Hardware.XingyaoPerformanceMode.UsesTwoModes
+		|| hw?.IsEmdoorEwmiMachine == true;
+
+	/// <summary>无界 LNL 亿道 EWMI：两档固件性能模式 + 仅 Windows 系统参数的软件自定义。</summary>
+	internal static readonly PerfModeCapabilities EmdoorEwmiOnly = new PerfModeCapabilities
+	{
+		UsesAmdPowerFields = false,
+		SupportsPl1 = false,
+		SupportsPl2 = false,
+		SupportsPl4 = false,
+		SupportsTcc = false,
+		SupportsTgp = false,
+		SupportsDynamicBoost = false,
+		UsesLinkedGpuPower = false,
+		SupportsGpuOverclock = false,
+		SupportsFanCurve = false,
+		SupportsFanBoost = false,
+		SupportsFanSwitchSpeed = false,
+		SupportsTurboSubMode = false,
+		SupportsFirmwareSlot = false,
+		SupportsWmiPowerFields = false,
+		SupportsLocalEcPowerLimits = false,
+		SupportsFivePointFanCurve = false,
+		SupportsSmuPowerControls = false,
+		SupportsDirectGpuOverclock = false,
+		WujieSmuLocalOnly = false,
+		KeepBuiltInModeSwitch = false,
+		SoftwareCustomOnly = true
+	};
+
 	public static readonly PerfModeCapabilities All = new PerfModeCapabilities();
+
+	/// <summary>无界 16 Pro：三档 OEM WMI 性能模式；自定义档通过本机 MSR 调节 PL1 / PL2 / 温度墙。</summary>
+	public static readonly PerfModeCapabilities Wujie16ProOnly = new PerfModeCapabilities
+	{
+		UsesAmdPowerFields = false,
+		SupportsPl1 = true,
+		SupportsPl2 = true,
+		SupportsPl4 = false,
+		SupportsTcc = true,
+		SupportsTccSwitch = true,
+		SupportsTgp = false,
+		SupportsDynamicBoost = false,
+		UsesLinkedGpuPower = false,
+		SupportsGpuOverclock = false,
+		SupportsFanCurve = false,
+		SupportsFanBoost = false,
+		SupportsFanSwitchSpeed = false,
+		SupportsTurboSubMode = false,
+		SupportsFirmwareSlot = false,
+		SupportsWmiPowerFields = true,
+		SupportsLocalEcPowerLimits = false,
+		SupportsFivePointFanCurve = false,
+		SupportsSmuPowerControls = false,
+		SupportsDirectGpuOverclock = false,
+		WujieSmuLocalOnly = false,
+		KeepBuiltInModeSwitch = true,
+		SoftwareCustomOnly = false
+	};
 }

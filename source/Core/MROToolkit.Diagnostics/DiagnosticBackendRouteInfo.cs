@@ -23,10 +23,10 @@ internal static class DiagnosticBackendRouteInfo
 	/// </summary>
 	private static string DescribeEcLogoProbe()
 	{
-		bool okProject = AcpiDriverEc.TryReadByte(ProjectIdAddress, out byte project);
-		bool okSupport = AcpiDriverEc.TryReadByte(KeyboardSupportAddress, out byte support);
-		bool okWhite = AcpiDriverEc.TryReadByte(BacklightWhiteAddress, out byte white);
-		bool okMode = AcpiDriverEc.TryReadByte(ModeIndexAddress, out byte mode);
+		bool okProject = TongfangEcAccess.TryReadByte(ProjectIdAddress, out byte project);
+		bool okSupport = TongfangEcAccess.TryReadByte(KeyboardSupportAddress, out byte support);
+		bool okWhite = TongfangEcAccess.TryReadByte(BacklightWhiteAddress, out byte white);
+		bool okMode = TongfangEcAccess.TryReadByte(ModeIndexAddress, out byte mode);
 		if (!okProject && !okSupport && !okWhite && !okMode)
 		{
 			return "读取失败（EC 通道不可用）";

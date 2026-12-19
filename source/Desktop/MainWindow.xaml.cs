@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     private string _lastStatusTip = string.Empty;
     private readonly DispatcherTimer _sensorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _interactionTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    // 左下角操作提示：停留几秒后恢复版本号显示。
+    private readonly DispatcherTimer _statusResetTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private string _statusResetText = string.Empty;
     // 性能卡片独立节奏：不跟 2 s 的整页 tick；250 ms 问一次共享快照，只有"快照真的变了"才重画。
     private readonly DispatcherTimer _perfTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
     private SensorSnapshot _lastPerfSnapshot = SensorSnapshot.Empty;
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
     private ChargeGatePinRow? _chargeGatePin;
     private Slider? _chargeSlider;
     private TextBlock? _chargeSliderText;
+    private Grid? _chargeSliderRow;
     private readonly List<ToggleButton> _igpuSavingButtons = new();
     private TextBlock? _igpuSavingState;
     private bool _syncingChargeSlider;
@@ -200,6 +204,7 @@ public partial class MainWindow : Window
             _sensorTimer.Stop();
             _perfTimer.Stop();
             _pageEvictionTimer.Stop();
+            _statusResetTimer.Stop();
             if (_owner != null) _owner.BackendReady -= OnBackendReady;
             ReleasePageView("fan");
             ReleasePageView("custom");
@@ -229,6 +234,29 @@ public partial class MainWindow : Window
             ? release.Substring(betaMark + 1)
             : release;
         StatusText.Text = "MROToolkit " + displayVersion;
+        _statusResetText = StatusText.Text;
+        _statusResetTimer.Tick += (_, _) =>
+        {
+            _statusResetTimer.Stop();
+            StatusText.Text = _statusResetText;
+        };
+        System.ComponentModel.DependencyPropertyDescriptor? statusTextDescriptor =
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock));
+        statusTextDescriptor?.AddValueChanged(StatusText, (_, _) => ScheduleStatusReset());
+        Loaded += (_, _) => ScheduleStatusReset();
+    }
+
+    private void ScheduleStatusReset()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+        _statusResetTimer.Stop();
+        if (!string.Equals(StatusText.Text, _statusResetText, StringComparison.Ordinal))
+        {
+            _statusResetTimer.Start();
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -1476,6 +1504,34 @@ public partial class MainWindow : Window
         }
     }
 
+    private TextBlock? _bluetoothBatteryText;
+
+    internal void RefreshBluetoothBattery(string text)
+    {
+        if (_bluetoothBatteryText != null)
+        {
+            _bluetoothBatteryText.Text = text;
+            _bluetoothBatteryText.ToolTip = text;
+            _bluetoothBatteryText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        _homeView?.SetBluetoothBattery(text);
+    }
+
+    private static bool ForceBatterySummaryPreview
+    {
+        get
+        {
+#if BATTERY_SUMMARY_PREVIEW
+            return true;
+#else
+            return string.Equals(
+                Environment.GetEnvironmentVariable("MROTOOLKIT_FORCE_BATTERY_SUMMARY"),
+                "1",
+                StringComparison.OrdinalIgnoreCase);
+#endif
+        }
+    }
+
     private void BuildHomeExtras()
     {
         using var trace = MROToolkit.Desktop.Services.UiTrace.Phase("build-home-extras");
@@ -1485,13 +1541,26 @@ public partial class MainWindow : Window
         }
         (string info, int mode, string charge) = _owner.WideBattery();
         StackPanel battery = new();
-        battery.Children.Add(new TextBlock { Text = WpfStrings.MainWindow_xaml_Text_10, Style = (Style)FindResource("CardTitle") });
-        _batteryInfoText = new TextBlock { Text = info, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 8) };
-        battery.Children.Add(_batteryInfoText);
+        Grid batteryHeader = new();
+        batteryHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        batteryHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        batteryHeader.Children.Add(new TextBlock { Text = WpfStrings.MainWindow_xaml_Text_10, Style = (Style)FindResource("CardTitle") });
+        _batteryInfoText = new TextBlock
+        {
+            Text = info,
+            Style = (Style)FindResource("MutedText"),
+            Margin = new Thickness(16, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = info
+        };
+        Grid.SetColumn(_batteryInfoText, 1);
+        batteryHeader.Children.Add(_batteryInfoText);
+        battery.Children.Add(batteryHeader);
         // 本方法可能在后端就绪后补建一次（见 OnBackendReady）⇒ 先清空档位按钮引用，
         //   避免旧的按钮对象留在列表里（RefreshHomeExtras 会按列表回填 IsChecked）。
         _batteryModeButtons.Clear();
-        StackPanel modes = new() { Orientation = Orientation.Horizontal };
+        StackPanel modes = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
         string[] labels = { WpfStrings.BatteryLong, WpfStrings.BatteryBalanced, WpfStrings.BatteryWorkstation };
         for (int i = 0; i < labels.Length; i++)
         {
@@ -1520,7 +1589,7 @@ public partial class MainWindow : Window
         battery.Children.Add(modes);
         if (_owner.WideChargeLimitVisible)
         {
-            _chargeLimitText = new TextBlock { Text = charge, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
+            _chargeLimitText = new TextBlock { Text = charge, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 7, 0, 0), TextWrapping = TextWrapping.Wrap };
             battery.Children.Add(_chargeLimitText);
 
             (bool limitEnabled, string lowText, string highText, string limitStatus, bool experiment) = _owner.WideChargeLimit();
@@ -1538,7 +1607,7 @@ public partial class MainWindow : Window
             limitRow.Children.Add(_chargeHigh);
             limitRow.Children.Add(applyLimit);
             battery.Children.Add(limitRow);
-            _chargeStatus = new TextBlock { Text = limitStatus, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            _chargeStatus = new TextBlock { Text = limitStatus, Style = (Style)FindResource("MutedText"), Margin = new Thickness(0, 7, 0, 0), TextWrapping = TextWrapping.Wrap };
             battery.Children.Add(_chargeStatus);
 
             //  （ · 电池实验行能力位门控）：旧实现放在 `if (_owner.WideChargeLimitVisible)`
@@ -1548,7 +1617,7 @@ public partial class MainWindow : Window
             if (experimentSupported)
             {
                 WrapPanel extraLimitRow = new() { Orientation = Orientation.Horizontal };
-                CheckBox experimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = experiment, Margin = new Thickness(0, 8, 16, 0) };
+                CheckBox experimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = experiment, Margin = new Thickness(0, 9, 16, 0) };
                 experimentBox.Click += (_, _) =>
                 {
                     _owner.WideSetChargeExperiment(experimentBox.IsChecked == true);
@@ -1593,7 +1662,8 @@ public partial class MainWindow : Window
                     VerticalAlignment = VerticalAlignment.Center,
                     Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed
                 };
-                Grid sliderRow = new() { Margin = new Thickness(0, 8, 0, 0) };
+                Grid sliderRow = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed };
+                _chargeSliderRow = sliderRow;
                 sliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 sliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 Grid.SetColumn(_chargeSliderText, 1);
@@ -1609,7 +1679,7 @@ public partial class MainWindow : Window
             if (gcuExperiment)
             {
                 WrapPanel gcuExtraRow = new() { Orientation = Orientation.Horizontal };
-                CheckBox gcuExperimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = _owner.WideBatteryLimitSlider().Toggle, Margin = new Thickness(0, 8, 16, 0) };
+                CheckBox gcuExperimentBox = new() { Content = WpfStrings.MainWindow_xaml_Content_3, Style = (Style)FindResource("HeaderSwitch"), IsChecked = _owner.WideBatteryLimitSlider().Toggle, Margin = new Thickness(0, 9, 16, 0) };
                 gcuExperimentBox.Click += (_, _) =>
                 {
                     _owner.WideSetChargeExperiment(gcuExperimentBox.IsChecked == true);
@@ -1635,7 +1705,8 @@ public partial class MainWindow : Window
                     if (_chargeSliderText != null) _chargeSliderText.Text = (int)Math.Round(_chargeSlider.Value) + "%";
                 };
                 _chargeSliderText = new TextBlock { Text = gcuSliderValue + "%", Style = (Style)FindResource("MutedText"), Width = 46, VerticalAlignment = VerticalAlignment.Center, Visibility = gcuSliderOn ? Visibility.Visible : Visibility.Collapsed };
-                Grid gcuSliderRow = new() { Margin = new Thickness(0, 8, 0, 0) };
+                Grid gcuSliderRow = new() { Margin = new Thickness(0, 6, 0, 0), Visibility = gcuSliderOn ? Visibility.Visible : Visibility.Collapsed };
+                _chargeSliderRow = gcuSliderRow;
                 gcuSliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 gcuSliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 Grid.SetColumn(_chargeSliderText, 1);
@@ -1644,6 +1715,16 @@ public partial class MainWindow : Window
                 battery.Children.Add(gcuSliderRow);
             }
         }
+
+        _bluetoothBatteryText = new TextBlock
+        {
+            Style = (Style)FindResource("MutedText"),
+            Margin = new Thickness(0, 3, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        UpdateBluetoothBatteryGap();
+        RefreshBluetoothBattery(_owner.BluetoothBatterySummary);
+        battery.Children.Add(_bluetoothBatteryText);
 
         Grid batteryLayout = new();
         batteryLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2747,16 +2828,40 @@ public partial class MainWindow : Window
         {
             _chargeSliderText.Visibility = _chargeExperiment.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
+        if (_chargeSliderRow != null && _chargeSlider != null)
+        {
+            _chargeSliderRow.Visibility = _chargeSlider.Visibility;
+        }
         if (_chargeGatePin != null && _chargeExperiment != null)
         {
             _chargeGatePin.Refresh(_chargeExperiment.IsChecked == true && WpfBackend.ChargeLimitSliderAllowed);
         }
+        UpdateBluetoothBatteryGap();
+    }
+
+    private void UpdateBluetoothBatteryGap()
+    {
+        if (_bluetoothBatteryText == null)
+        {
+            return;
+        }
+        double gap = 10;
+        if (_chargeSliderRow is { Visibility: Visibility.Visible })
+        {
+            gap = 3;
+        }
+        else if (_chargeStatus is { Visibility: Visibility.Visible } && _chargeStatus.Text.Length > 0)
+        {
+            gap = 5;
+        }
+        _bluetoothBatteryText.Margin = new Thickness(0, gap, 0, 0);
     }
 
     private ChargeGatePinRow CreateChargeGatePinRow(bool sliderOn)
     {
         var row = new ChargeGatePinRow((Style)FindResource("HeaderSwitch"), (Style)FindResource("RoundCombo"),
             text => StatusText.Text = text);
+        row.Margin = new Thickness(0, 9, 0, 0);
         row.Refresh(sliderOn && WpfBackend.ChargeLimitSliderAllowed);
         _chargeGatePin = row;
         return row;
@@ -2875,7 +2980,11 @@ public partial class MainWindow : Window
         using (MROToolkit.Desktop.Services.UiTrace.Phase("home-quick-tiles")) { RefreshQuickTiles(); }
         using (MROToolkit.Desktop.Services.UiTrace.Phase("wide-switches")) { RefreshMoreSwitches(); }
         (string batteryInfo, int batteryMode, string batteryCharge) = MROToolkit.Desktop.Services.UiTrace.Measure("home-battery", () => _owner.WideBattery());
-        if (_batteryInfoText != null) _batteryInfoText.Text = batteryInfo;
+        if (_batteryInfoText != null)
+        {
+            _batteryInfoText.Text = batteryInfo;
+            _batteryInfoText.ToolTip = batteryInfo;
+        }
         for (int i = 0; i < _batteryModeButtons.Count; i++)
         {
             _batteryModeButtons[i].IsChecked = i == batteryMode;
@@ -2924,11 +3033,16 @@ public partial class MainWindow : Window
         if (_chargeSlider != null)
         {
             _chargeSlider.Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed;
+            if (_chargeSliderRow != null)
+            {
+                _chargeSliderRow.Visibility = _chargeSlider.Visibility;
+            }
             if (_chargeSliderText != null)
             {
                 _chargeSliderText.Visibility = (sliderOn && WpfBackend.ChargeLimitSliderAllowed) ? Visibility.Visible : Visibility.Collapsed;
                 _chargeSliderText.Text = sliderValue + "%";
             }
+            UpdateBluetoothBatteryGap();
             if (!_chargeSlider.IsMouseCaptureWithin && Math.Abs(_chargeSlider.Value - sliderValue) > 1)
             {
                 _syncingChargeSlider = true;
@@ -3015,7 +3129,9 @@ public partial class MainWindow : Window
         HomeDisplayGap.Width = displaySupported ? new GridLength(10) : new GridLength(0);
         Grid.SetColumn(BatteryCardHost, displaySupported ? 2 : 0);
         Grid.SetColumnSpan(BatteryCardHost, displaySupported ? 1 : 3);
-        bool canLimit = WpfBackend.ShowChargeLimitCard && WpfBackend.FeatureOrHardware("ChargeLimit", _owner?.WideBatteryModeVisible == true);
+        bool canLimit = !ForceBatterySummaryPreview
+            && WpfBackend.ShowChargeLimitCard
+            && WpfBackend.FeatureOrHardware("ChargeLimit", _owner?.WideBatteryModeVisible == true);
         BatteryCardHost.Visibility = canLimit ? Visibility.Visible : Visibility.Collapsed;
         if (_homeView != null)
         {
@@ -3027,6 +3143,7 @@ public partial class MainWindow : Window
             {
                 var battery = PowerStatusService.ReadBatterySummary();
                 _homeView.SetBatterySummary(battery.Percent, battery.Source, battery.Details);
+                _homeView.SetBluetoothBattery(_owner?.BluetoothBatterySummary ?? "");
             }
         }
         // 旧判据必须走门控回退参数，不能 OR 在门控外面，否则后端声明 Unsupported 也会被显示出来
@@ -4799,7 +4916,8 @@ public partial class MainWindow : Window
         {
             void PublishAppliedPower()
             {
-                if (powerClick)
+                if (powerClick || (topic == LightingTopics.Logo
+                    && !WpfBackend.LoadLightChannelSettings(topic, effect).PowerExplicit))
                 {
                     WpfBackend.SaveLightChannelPower(topic, powerOn, "灯光卡片开关");
                     _owner?.ShowAppliedLightPower(topic, powerOn);

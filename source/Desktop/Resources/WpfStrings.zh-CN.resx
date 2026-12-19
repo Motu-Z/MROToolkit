@@ -750,6 +750,9 @@
   <data name="ReinstallPawnButton_Content" xml:space="preserve">
     <value>重新安装</value>
   </data>
+  <data name="PawnWebsiteButton_Content" xml:space="preserve">
+    <value>打开官网</value>
+  </data>
   <data name="SettingsWindow_Text_18" xml:space="preserve">
     <value>PawnIO 驱动</value>
   </data>

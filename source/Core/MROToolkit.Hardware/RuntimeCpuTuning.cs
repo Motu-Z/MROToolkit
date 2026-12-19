@@ -95,6 +95,32 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 		return IsIntel() && CheckIntelVoltageAvailability(out detail) != null ? detail : null;
 	}
 
+	internal static bool HasIntelMsrConflict(out string detail)
+	{
+		detail = "";
+		if (!IsIntel())
+		{
+			return false;
+		}
+		if (IntelTuningConflict.IsThrottleStopActive(out detail))
+		{
+			return true;
+		}
+		IntelXtuState state = IntelTuningConflict.Check(out detail);
+		if (state == IntelXtuState.Stopped)
+		{
+			detail = "";
+			return false;
+		}
+		if (string.IsNullOrWhiteSpace(detail))
+		{
+			detail = state == IntelXtuState.Running
+				? "Intel XTU 正在运行。"
+				: "无法确认 Intel XTU 运行状态。";
+		}
+		return true;
+	}
+
 	internal static bool OwnsCurve { get; private set; }
 
 	// ---------------------------------------------------------------------------------------

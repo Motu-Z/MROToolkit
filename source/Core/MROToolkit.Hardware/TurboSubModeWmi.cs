@@ -55,7 +55,8 @@ internal static class TurboSubModeWmi
         }
     }
 
-    private static readonly object ApplyGate = new();
+    /// <summary>EC 1832 读改写共用的串行锁。</summary>
+    internal static readonly object Ec1832Gate = new();
 
     internal static bool TryApply(bool silent)
     {
@@ -64,7 +65,7 @@ internal static class TurboSubModeWmi
             return false;
         }
         // 1832 是读-改-写：界面开关、性能键、档位监视可能同时进来，必须同一把锁串行。
-        lock (ApplyGate)
+        lock (Ec1832Gate)
         {
             return ApplyUnlocked(silent);
         }

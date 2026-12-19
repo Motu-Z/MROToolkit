@@ -41,6 +41,10 @@ internal enum MechrevoBackendKind
 	/// <summary>同方机型在 GCU 不可达时由本地 ACPI/EC 接管（EC 直连）。</summary>
 	TongfangEc = 6,
 	Ip3Wmi = 7,
+	EmdoorEwmi = 8,
+
+	/// <summary>无界 16 Pro：OEM WMI（<c>SetOemPowerSwitch</c>）三档性能模式，不走同方 GCU/EC。</summary>
+	Wujie16ProWmi = 9,
 }
 
 /// <summary>后端探测表里的一项。探测失败一律返回 <c>null</c>（ 异常由探测循环吞掉，不许让启动崩）。</summary>
@@ -84,7 +88,7 @@ internal static class MechrevoBackendOrder
 	/// 表现为「GCU 未连接」而不是"选错后端"）。判据 <see cref="MechrevoHw.IsGcuServiceInstalled" /> 只看
 	/// 服务注册表键 / GCU 是否留下过 ItemSupport 快照 —— 都是只读、不启服务、不发包。</para>
 	/// </summary>
-	internal static readonly MechrevoBackendProbe[] Candidates = new MechrevoBackendProbe[8]
+	internal static readonly MechrevoBackendProbe[] Candidates = new MechrevoBackendProbe[10]
 	{
 		// 机型规则先决定后端；GCU 检查仅存在于同方 GCU 候选中。
 		new MechrevoBackendProbe(MechrevoBackendKind.Baolongda, () => BaolongdaBackend.TryCreate()),
@@ -110,9 +114,9 @@ internal static class MechrevoBackendOrder
         new MechrevoBackendProbe(MechrevoBackendKind.XingyaoPmc, () => MechrevoHw.GcuBackendMarker),
         new MechrevoBackendProbe(MechrevoBackendKind.NucUmiLocal, () => MechrevoHw.GcuBackendMarker),
         new MechrevoBackendProbe(MechrevoBackendKind.Ip3Wmi, () => Ip3Wmi.TryCreate(BackendRouter.LastDecision?.Identity)),
-		new MechrevoBackendProbe(MechrevoBackendKind.TongfangEc, () =>
-			BackendRouter.LastDecision?.Identity is { Tongfang1020Family: true, Tongfang1020EcReady: false }
-				? null : TongfangEcMarker),
+		new MechrevoBackendProbe(MechrevoBackendKind.TongfangEc, () => TongfangEcMarker),
+		new MechrevoBackendProbe(MechrevoBackendKind.EmdoorEwmi, () => EmdoorEwmi.Connect() ? TongfangEcMarker : null),
+		new MechrevoBackendProbe(MechrevoBackendKind.Wujie16ProWmi, () => Wujie16ProWmi.TryCreate(BackendRouter.LastDecision?.Identity)),
 	};
 
 	/// <summary>
@@ -128,6 +132,8 @@ internal static class MechrevoBackendOrder
         CheckCandidates(lines, MechrevoBackendKind.NucUmiLocal, MechrevoBackendKind.NucUmiLocal, 1);
         CheckCandidates(lines, MechrevoBackendKind.Ip3Wmi, MechrevoBackendKind.Ip3Wmi, 1);
 		CheckCandidates(lines, MechrevoBackendKind.TongfangEc, MechrevoBackendKind.TongfangEc, 1);
+		CheckCandidates(lines, MechrevoBackendKind.EmdoorEwmi, MechrevoBackendKind.EmdoorEwmi, 1);
+		CheckCandidates(lines, MechrevoBackendKind.Wujie16ProWmi, MechrevoBackendKind.Wujie16ProWmi, 1);
         CheckCandidates(lines, MechrevoBackendKind.None, MechrevoBackendKind.None, 0);
 		int fail = 0;
 		foreach (string line in lines)
@@ -177,6 +183,8 @@ internal static class MechrevoBackendOrder
         if (preferred == MechrevoBackendKind.NucUmiLocal) return new MechrevoBackendProbe[1] { Candidates[5] };
         if (preferred == MechrevoBackendKind.Ip3Wmi) return new[] { Candidates[6] };
 		if (preferred == MechrevoBackendKind.TongfangEc) return new[] { Candidates[7] };
+		if (preferred == MechrevoBackendKind.EmdoorEwmi) return new[] { Candidates[8] };
+		if (preferred == MechrevoBackendKind.Wujie16ProWmi) return new[] { Candidates[9] };
         if (preferred == MechrevoBackendKind.None) return Array.Empty<MechrevoBackendProbe>();
 		// GCU 检查只对同方 GCU 声明执行。
 		if (preferred == MechrevoBackendKind.Gcu) return new MechrevoBackendProbe[2] { gcuGate, gcuMarker };

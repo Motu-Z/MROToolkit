@@ -12,6 +12,17 @@ internal static class CpuTuningService
     internal const int IntelVoltageMaxMv = MROToolkit.Hardware.RuntimeCpuTuning.IntelVoltageMaxMv;
     internal static bool IsIntel => MROToolkit.Hardware.RuntimeCpuTuning.IsIntel();
     internal static string? ManualTuningBlockReason() => MROToolkit.Hardware.RuntimeCpuTuning.ManualTuningBlockReason();
+    internal static bool HasIntelMsrConflict(out string detail) =>
+        MROToolkit.Hardware.RuntimeCpuTuning.HasIntelMsrConflict(out detail);
+
+    internal static bool UsesIntelMsrCustomPower()
+    {
+        var hw = WpfBackend.HwOrProgram;
+        return hw != null
+            && MROToolkit.Hardware.CpuVendor.IsIntel
+            && !hw.IsNucUmiFamily
+            && (!MROToolkit.Hardware.MechrevoHw.IsGcuServiceInstalled || hw.UsesWujie16ProWmi);
+    }
 
     internal static string? ConflictDetail => MROToolkit.Hardware.RuntimeCpuTuning.ConflictDetail;
     internal static CpuTuningProbe RefreshAfterConflict() =>

@@ -80,9 +80,16 @@ internal static class DiagnosticSystemInfo
 		try
 		{
 			MechrevoHw hw = Program.hw;
-			MachineIdentity identity = BackendRouter.LastDecision?.Identity;
-			if (hw?.IsIp3Mold == true || (identity ?? MachineIdentity.CollectForDiagnostics(includeGcu)).WujieIp3)
-				AppendIp3FanSpeeds(stringBuilder, hw);
+			MachineIdentity identity = BackendRouter.LastDecision?.Identity
+				?? MachineIdentity.CollectForDiagnostics(includeGcu);
+			if (identity.WujieLnlFamily)
+			{
+				// 无界 LNL 的亿道 WMI 探测已在上方接口可用性段输出。
+			}
+			else if (hw?.IsIp3Mold == true || identity.WujieIp3)
+				AppendLpcFanSpeeds(stringBuilder, hw, "[IP3 风扇转速（PawnIO LPC）]");
+			else if (identity.Wujie16ProFamily)
+				AppendLpcFanSpeeds(stringBuilder, hw, "[无界 16 Pro 风扇转速（PawnIO LPC）]");
 			else
 				stringBuilder.Append(DiagnosticBaolongdaInfo.Build());
 		}
@@ -100,8 +107,12 @@ internal static class DiagnosticSystemInfo
 		// 0x0770（ROMID 首字节）/ 0x087F（固件存储区，旧版指明是 H2RAM 盲区）。
 		//  有了这一节，下一份诊断包才能直接判别"被外部改回"还是"写进去了但没生效"。
 		//  纯只读：不写 EC/注册表/配置，不改写入行为，不改任何状态；读不到就如实写"不可读 + 原因"。
-		AppendChargeLimitEc(stringBuilder);
-		if (BackendRouter.CurrentIdentity.WujieLnlFamily && Program.hw is { } lnlHardware)
+		MachineIdentity currentIdentity = BackendRouter.CurrentIdentity;
+		if (!currentIdentity.EmdoorEwmiFamily)
+		{
+			AppendChargeLimitEc(stringBuilder);
+		}
+		if (currentIdentity.WujieLnlFamily && !currentIdentity.EmdoorEwmiFamily && Program.hw is { } lnlHardware)
 		{
 			lnlHardware.RefreshWujieLnlTelemetry(force: true);
 			stringBuilder.AppendLine(lnlHardware.WujieLnlSnapshot?.Describe()
@@ -131,9 +142,9 @@ internal static class DiagnosticSystemInfo
 		return stringBuilder.ToString();
 	}
 
-	private static void AppendIp3FanSpeeds(StringBuilder sb, MechrevoHw hw)
+	private static void AppendLpcFanSpeeds(StringBuilder sb, MechrevoHw hw, string title)
 	{
-		sb.AppendLine("[IP3 风扇转速（PawnIO LPC）]");
+		sb.AppendLine(title);
 		FanChannel.TryReadSpeeds(hw, out int mainRpm, out int secondaryRpm);
 		sb.AppendLine("主扇 = " + (mainRpm >= 0 ? $"{mainRpm} RPM" : "读取不到"));
 		sb.AppendLine("副扇 = " + (secondaryRpm >= 0 ? $"{secondaryRpm} RPM" : "读取不到"));

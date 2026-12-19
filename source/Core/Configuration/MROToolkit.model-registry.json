@@ -42,12 +42,15 @@
   "machineManifests": [
     {
       "id": "wujie-lnl",
-      "match": { "modelKeywords": ["无界", "WUJIE"], "boardPrefixes": ["WJ"] },
+      "match": { "boardPrefixes": ["WUJIE Series-Lark4-LNL"], "biosPrefixes": ["EM_LNL"] },
       "channels": {
-        "fanRpm": { "channel": "ec", "params": { "mainHigh": "0x464", "mainLow": "0x465", "secondHigh": "0x46C", "secondLow": "0x46B" } },
+        "fanRpm": "none",
         "controlMode": "none",
-        "performanceMode": "none",
-        "customMode": "none",
+        "performanceMode": "emdoor-wmi",
+        "customMode": "local",
+        "performanceProfile": "local",
+        "perfTuning": "local",
+        "turboMode": "emdoor-wmi",
         "plCustom": "none",
         "fanCurve": "none",
         "fanBoost": "none",
@@ -69,7 +72,7 @@
     {
       "id": "tongfang-1020-ec",
       "profile": "tongfang.ec.1020",
-      "match": { "ecProjectIds": [1, 2, 3, 4, 5, 6, 7, 8, 10] }
+      "match": { "modelKeywords": ["X10Ti-S"], "ecProjectIds": [1, 2, 3, 4, 5, 6, 7, 8, 10] }
     },
     {
       "id": "IP3_ARN39",
@@ -188,6 +191,43 @@
           }
         },
         "customMode": { "channel": "smu" }
+      }
+    },
+    {
+      "id": "wujie16pro",
+      "match": { "modelKeywords": ["WUJIE16 Pro", "WUJIE 16 Pro"], "biosPrefixes": ["Q3ANWJ"] },
+      "channels": {
+        "performanceMode": "wujie16pro-wmi",
+        "turboMode": "wujie16pro-wmi",
+        "customMode": "local",
+        "performanceProfile": "local",
+        "perfTuning": "local",
+        "plCustom": "none",
+        "fanRpm": "ip3-lpc",
+        "fanCurve": "none",
+        "fanBoost": "none",
+        "chargeLimit": "none",
+        "controlMode": "none",
+        "keyboardBacklight": "none",
+        "logoLight": "none",
+        "lightbar": "none",
+        "hingeLight": "none",
+        "syncLight": "none",
+        "gpuModeSwitch": "none",
+        "gpuHotSwap": "none",
+        "igpuOnly": "none",
+        "hotkey": "none",
+        "quickSwitch": "none",
+        "usbCharge": "none",
+        "acRecovery": "none",
+        "tcc": "none",
+        "fnkey": "none",
+        "backlightAlways": "none",
+        "copilot": "none",
+        "modeSpy": "none",
+        "officePreset": "none",
+        "fanTelemetry": "none",
+        "fanTier": "none"
       }
     }
   ],

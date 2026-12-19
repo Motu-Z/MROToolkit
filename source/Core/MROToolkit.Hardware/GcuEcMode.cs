@@ -11,30 +11,26 @@ public static class GcuEcMode
     private const string DirectKey = "gcu_ec_direct";
     private static int _active;
 
+    private static bool ReadDirectConfigured() =>
+        MROToolkit.AppConfig.Get(DirectKey, 0) != 0;
+
+    /// <summary>EC 接管配置只对支持控制模式切换的同方机型生效。</summary>
+    internal static bool IsTongfangEcModeScope(MachineIdentity identity) =>
+        identity.TongfangFamily
+        && !identity.WujieLnlFamily
+        && !identity.Wujie16ProFamily;
+
     /// <summary>运行时已进入 EC 后端。</summary>
     public static bool IsRuntimeActive =>
         System.Threading.Volatile.Read(ref _active) != 0;
 
     /// <summary>用户在配置里明确选择 EC。</summary>
     public static bool IsDirectConfigured =>
-        MROToolkit.AppConfig.Get(DirectKey, 0) != 0;
+        IsTongfangEcModeScope(BackendRouter.CurrentIdentity)
+        && ReadDirectConfigured();
 
     private static bool GcuServiceInstalled => Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUBridge")
         || Helpers.OfficialConsoleIsolation.WasGcuServiceInstalledAtStartup("GCUService");
-
-    /// <summary>当前设备是不走 GCU 的机型（NUC-UMI 系列）。判定读机器事实，失败按「需要 GCU」处理。</summary>
-    private static bool MachineNeedsNoGcu()
-    {
-        try
-        {
-            MechrevoHw? hw = MROToolkit.Program.hw;
-            return hw != null && hw.IsNucUmiFamily;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
 
     internal static bool GcuServiceKeyExists(string name)
     {
@@ -50,29 +46,47 @@ public static class GcuEcMode
         }
     }
 
-    /// <summary>本来就不用 GCU 的机型（NUC-UMI）默认走 EC。</summary>
-    /// <para>其余机型一律等用户在界面上选（导入 GCU / 改用 EC）：连不上 GCU 不再静默切 EC。</para>
-    private static bool ImplicitDirect =>
-        !MROToolkit.AppConfig.Exists(DirectKey) && MachineNeedsNoGcu();
+    /// <summary>不提供 GCU 模式选择的本地 EC 平台。</summary>
+    internal static bool UsesDirectControlByDefault(MachineIdentity identity) =>
+        identity.Tongfang1020Family || identity.IsIntelNuc || identity.IsUmi;
 
-    /// <summary>EC 控制模式是否生效：运行时已进入 EC、显式选择 EC，或没装 GCU 时默认 EC。</summary>
-    internal static bool UsesDirectControlByDefault(MachineIdentity identity) => identity.Tongfang1020Family;
-
-    public static bool IsEcMode => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
-        || ((IsRuntimeActive || IsDirectConfigured || ImplicitDirect)
-            && !BackendRouter.CurrentIdentity.WujieLnlFamily);
+    public static bool IsEcMode
+    {
+        get
+        {
+            MachineIdentity identity = BackendRouter.CurrentIdentity;
+            return UsesDirectControlByDefault(identity)
+                || (IsTongfangEcModeScope(identity)
+                    && (IsRuntimeActive || ReadDirectConfigured()));
+        }
+    }
 
     /// <summary>EC 模式来源，供日志/诊断区分“已接管”和“用户强制”。</summary>
-    public static string Reason => UsesDirectControlByDefault(BackendRouter.CurrentIdentity)
-        ? "tongfang-10-20-direct"
-        : IsRuntimeActive
-        ? (IsDirectConfigured ? "runtime+direct" : "runtime")
-        : (IsDirectConfigured ? "direct" : (ImplicitDirect ? "implicit" : "none"));
+    public static string Reason
+    {
+        get
+        {
+            MachineIdentity identity = BackendRouter.CurrentIdentity;
+            if (UsesDirectControlByDefault(identity))
+            {
+                return identity.Tongfang1020Family ? "tongfang-10-20-direct" : "nuc-umi-direct";
+            }
+            if (!IsTongfangEcModeScope(identity))
+            {
+                return "none";
+            }
+            bool configured = ReadDirectConfigured();
+            return IsRuntimeActive
+                ? (configured ? "runtime+direct" : "runtime")
+                : (configured ? "direct" : "none");
+        }
+    }
 
     /// <summary>进入 EC 后端时标记，供灯光/校准/风扇等本地通道判断。</summary>
     public static void MarkActive()
     {
-        if (BackendRouter.CurrentIdentity.WujieLnlFamily) return;
+        MachineIdentity identity = BackendRouter.CurrentIdentity;
+        if (!IsTongfangEcModeScope(identity) && !UsesDirectControlByDefault(identity)) return;
         System.Threading.Volatile.Write(ref _active, 1);
         Helpers.OfficialConsoleIsolation.NotifyEcTakeoverStateChanged();
         // EC 模式下把「GCU 又起来了」的守护一并挂上（开机就是 EC 模式时也走这里）。
@@ -88,6 +102,7 @@ public static class GcuEcMode
     internal static bool ShouldOfferGcuImport(MechrevoHw? hw) => hw != null
         && !hw.IsIp3Mold
         && !BackendRouter.CurrentIdentity.WujieLnlFamily
+        && !BackendRouter.CurrentIdentity.Wujie16ProFamily
         && !BackendRouter.CurrentIdentity.Xingyao14Family
         && hw.ActiveBackend != MechrevoBackendKind.Baolongda
         && hw.ActiveBackend != MechrevoBackendKind.LegacyMifs
@@ -131,8 +146,8 @@ public static class GcuEcMode
     /// <returns>本次是否真的改变了状态（用于调用方决定要不要记日志）。</returns>
     public static bool AutoEnterEcModeWhenGcuMissing(string reason)
     {
-        if (BackendRouter.CurrentIdentity.WujieLnlFamily) return false;
-        bool alreadyDirect = IsDirectConfigured;
+        if (!IsTongfangEcModeScope(BackendRouter.CurrentIdentity)) return false;
+        bool alreadyDirect = ReadDirectConfigured();
         bool alreadyActive = IsRuntimeActive;
         if (alreadyDirect && alreadyActive)
         {

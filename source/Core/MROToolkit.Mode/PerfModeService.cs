@@ -316,7 +316,8 @@ internal sealed class PerfModeService
 				}
 			}
 			// 但 PL1/PL2/温度墙会走 WMI 23 真下发 ⇒ 标记 LocalApply，让 ModeSwitched 按"字段全成功"判定
-			if (_hw != null && (_hw.UsesBaolongda || _hw.SmuCustomApu || _hw.IsTongfang1020EcLocal))
+			if (_hw != null && (_hw.UsesBaolongda || _hw.SmuCustomApu || _hw.IsTongfang1020EcLocal
+				|| _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi))
 			{
 				perfApplyOutcome = perfApplyOutcome with { LocalApply = true };
 			}
@@ -439,6 +440,7 @@ internal sealed class PerfModeService
 		ArgumentNullException.ThrowIfNull(service, "service");
 		ArgumentNullException.ThrowIfNull(hw, "hw");
 		PerfModeStore.MigrateLegacy();
+		EnsureWujie16ProFirstInstallDefault(hw);
 		PerfModeService perfModeService = new PerfModeService(hw, new PerfModeBackend(service, hw));
 		Instance = perfModeService;
 		// 上次异常退出可能把 NVAPI P0 偏移留在驱动里；启动时清一次，失败保留标志供下次重试。
@@ -450,6 +452,30 @@ internal sealed class PerfModeService
 		// 自定义档（与 NotifyTrayCustomProfile 同一判据），只下发该档已保存的方案 / 睿频，只读不写。
 		WinPowerPlan.ApplyProfileOverride = ApplySlotPowerProfile;
 		return perfModeService;
+	}
+
+	/// <summary>
+	/// 无界 16 Pro 没有固件档位回读，首次安装先落一份软件默认档位（平衡）；
+	/// 启动重放随后按这份记忆向 OEM WMI 下发。
+	/// </summary>
+	private static void EnsureWujie16ProFirstInstallDefault(MechrevoHw hw)
+	{
+		if (!hw.UsesWujie16ProWmi || PerfModeStore.HasStoredActive)
+		{
+			return;
+		}
+		string balanced = PerfModeDefinition.BuiltInId(PerfModeKind.Balanced);
+		string? bootIntent = PerfModeStore.BootIntentId;
+		bool hasValidIntent = !string.IsNullOrEmpty(bootIntent)
+			&& PerfModeStore.Load().Any(mode => string.Equals(mode.Id, bootIntent, StringComparison.Ordinal));
+		string initial = hasValidIntent ? bootIntent! : balanced;
+		PerfModeStore.ActiveModeId = initial;
+		PerfModeStore.SetActiveFor(PowerSourceKey(), initial);
+		if (!hasValidIntent)
+		{
+			PerfModeStore.BootIntentId = initial;
+		}
+		Logger.WriteLine("[perfmode] 无界 16 Pro 首次安装默认档位=" + initial + "（已记录，等待启动下发）");
 	}
 
 	/// <summary>（修 B1）：按固件槽位归属把「该自定义档已保存的 Windows 电源设置」同步到系统。
@@ -1177,7 +1203,8 @@ internal sealed class PerfModeService
 			//      ⇒ 在宝龙达上这句是【误导】。
 			//    非宝龙达（ 含 `hw == null` 这种判不出来的情形 ）⇒ 字符串逐字不变。
 			string refusalDetail = ip3SmuUnavailable ? "IP3 的 SMU 自定义通道未就绪"
-				: ((hw != null && hw.UsesBaolongda) ? "本机为非 GCU 后端（宝龙达），该步骤不适用" : "GCU 未连接");
+				: ((hw != null && hw.UsesBaolongda) ? "本机为非 GCU 后端（宝龙达），该步骤不适用"
+					: ((hw != null && hw.IsEmdoorEwmiMachine) ? "亿道 EWMI 通道未就绪" : "GCU 未连接"));
 			PerfApplyOutcome perfApplyOutcome = new PerfApplyOutcome(modeId, new PerfApplyStepOutcome[1]
 			{
 				new PerfApplyStepOutcome(SwitchStepFor(mode, 0), PerfApplyResult.Failed, refusalDetail)
@@ -1203,7 +1230,8 @@ internal sealed class PerfModeService
 		}
 		IReadOnlyList<FirmwareSlotState> slots = PerfModeStore.LoadSlots(SlotCount);
 		FirmwareSlotPlan plan = null;
-		bool localSoftwareProfile = mode.IsCustom && hw.IsTongfang1020EcLocal;
+		bool localSoftwareProfile = mode.IsCustom && (hw.IsTongfang1020EcLocal || hw.IsEmdoorEwmiMachine
+			|| hw.UsesWujie16ProWmi);
 		// 内置档默认走内置档；只有 30 系「模式 × 配置」重放仍按固件槽下发（显式覆盖）。
 		bool firmwareSlotRoute = mode.Route == PerfModeRoute.FirmwareSlot;
 		if (firmwareSlotRoute && !ecLocalOnly)
@@ -1400,6 +1428,10 @@ internal sealed class PerfModeService
 		{
 			if (hw.IsIp3Mold)
 				hw.SetIp3SoftwareCustomActive(mode.IsCustom);
+			if (hw.IsEmdoorEwmiMachine)
+				hw.SetEmdoorSoftwareCustomActive(mode.IsCustom);
+			if (hw.UsesWujie16ProWmi)
+				hw.SetWujie16ProSoftwareCustomActive(mode.IsCustom);
 			PerfModeStore.ActiveModeId = mode.Id;
 			if (modeMemoryFollow)
 			{
@@ -1513,7 +1545,10 @@ internal sealed class PerfModeService
 			Check("PL1", expected.Pl1, live.Pl1);
 			Check("PL2", expected.Pl2, live.Pl2);
 			Check("PL4", expected.Pl4, live.Pl4);
-			Check("CpuTccOffset", expected.TccTarget, live.TccTarget);
+			if (!(hw.UsesWujie16ProWmi && expected.TccOn == false))
+			{
+				Check("CpuTccOffset", expected.TccTarget, live.TccTarget);
+			}
 			// 超频单字段也可能重置显卡功耗，联动配置统一由组合下发流程处理。
 			if (!EcGpuPower.UsesLinkedPower(hw))
 			{
@@ -1952,7 +1987,7 @@ internal sealed class PerfModeService
 		string intentId = string.IsNullOrEmpty(bootIntentId) ? PerfModeStore.ActiveModeId : bootIntentId;
 		string intentSource = string.IsNullOrEmpty(bootIntentId) ? "active" : "boot-intent";
 		PerfModeDefinition mode = string.IsNullOrEmpty(intentId) ? null : Find(intentId);
-		if (mode?.Kind == PerfModeKind.Silent && XingyaoPerformanceMode.UsesTwoModes)
+		if (mode?.Kind == PerfModeKind.Silent && PerfModeCapabilities.UsesTwoVisualModes(hw))
 		{
 			mode = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced));
 		}
@@ -2006,7 +2041,7 @@ internal sealed class PerfModeService
 		bool force = mode.IsCustom;
 		Logger.WriteError("[perfmode] 开机重放：意图=" + mode.Id + "（来源=" + intentSource + "） · 当前=" + currentId + " ⇒ 按意图下发");
 		PerfApplyOutcome outcome = await ActivateIfCurrentAsync(mode.Id, "boot replay", force, startupRequest).ConfigureAwait(false);
-		bool ok = outcome != null && outcome.ModeSwitched;
+		bool ok = outcome is { ModeSwitched: true, AnyFailed: false };
 		bool userTookOver = false;
 		if (!ok)
 		{
@@ -2016,7 +2051,8 @@ internal sealed class PerfModeService
 			string intentNow = PerfModeStore.BootIntentId;
 			userTookOver = Interlocked.Read(ref _lastApplyTick) != startupApply
 				|| Volatile.Read(ref _requestSeq) != startupRequest + 1
-				|| (!string.IsNullOrEmpty(intentNow) && !string.Equals(intentNow, mode.Id, StringComparison.Ordinal));
+				|| (!string.Equals(intentNow, bootIntentId, StringComparison.Ordinal)
+					&& !string.Equals(intentNow, mode.Id, StringComparison.Ordinal));
 			if (userTookOver)
 			{
 				Logger.WriteLine("[perfmode] 开机重放：补发前发现意图已变为 " + intentNow + " ⇒ 放弃补发");
@@ -2024,15 +2060,19 @@ internal sealed class PerfModeService
 			else
 			{
 				outcome = await ActivateIfCurrentAsync(mode.Id, "boot replay", force, startupRequest + 1).ConfigureAwait(false);
-				ok = outcome != null && outcome.ModeSwitched;
+				ok = outcome is { ModeSwitched: true, AnyFailed: false };
 			}
 		}
 		// 用户接管也算有了结论：保护该解除，别让后续对账再按固件默认档改写。
 		_bootReplayConcluded = ok || userTookOver;
-		Logger.WriteError(ok ? ("[perfmode] 开机重放：已按意图切到 " + mode.Id) : ("[perfmode] 开机重放：补发一次仍失败（意图=" + mode.Id + "）"));
-		// 后端连上就参与对账：EC 直连走 EC 通道补写；GCU 在线时同样按记忆重放一次，由 GCU 自己下发。
-		bool bootRoutingReady = (MROToolkit.Hardware.GcuEcMode.IsEcMode && !hw.IsGcuConnected) || hw.IsGcuConnected;
-		if (ok && !userTookOver && bootRoutingReady)
+		if (userTookOver) return;
+		string replayResult = ok
+			? (outcome!.Steps.Count == 0 ? "已选择本机档位，无参数步骤" : "已处理档位恢复")
+			: "档位恢复未完成";
+		Logger.WriteLine($"[perfmode] 开机重放：{replayResult}（意图={mode.Id}）· {outcome?.Describe() ?? "无下发结果"}");
+		bool bootRoutingReady = MROToolkit.Hardware.GcuEcMode.IsEcMode || hw.IsGcuConnected;
+		// SMU 自定义档由软件管理，固件回报的是当前底档。
+		if (ok && bootRoutingReady && !(mode.IsCustom && hw.SmuCustomApu))
 		{
 			if (gcu) await ReconcileBootModeAfterStartupAsync(mode, hw).ConfigureAwait(false);
 			else _ = ReconcileBootModeAfterStartupAsync(mode, hw);
@@ -2096,9 +2136,10 @@ internal sealed class PerfModeService
 				return;
 			}
 			Logger.WriteLine("[perfmode] 启动档位对账：回读=" + confirmId + " 记忆=" + mode.Id + "（路由=" + route + "）⇒ 按记忆重放");
-			PerfApplyOutcome outcome = await ActivateIfCurrentAsync(mode.Id, "启动档位对账", forceParameters: false, request).ConfigureAwait(false);
+			PerfApplyOutcome? outcome = await ActivateIfCurrentAsync(mode.Id, "启动档位对账", forceParameters: mode.IsCustom, request).ConfigureAwait(false);
 			string afterId = ResolveCurrentModeId(hw) ?? "";
-			Logger.WriteLine("[perfmode] 启动档位对账：重放=" + (outcome != null && outcome.ModeSwitched) + " · 回读=" + afterId + "（路由=" + route + "）");
+			bool replayed = outcome is { ModeSwitched: true, AnyFailed: false } && outcome.Steps.Count > 0;
+			Logger.WriteLine($"[perfmode] 启动档位对账：重放={replayed} · 回读={afterId}（路由={route}）· {outcome?.Describe() ?? "无下发结果"}");
 		}
 		catch (Exception ex)
 		{
@@ -2108,24 +2149,26 @@ internal sealed class PerfModeService
 
 	private string? ResolveCurrentModeId(MechrevoHw hw)
 	{
+		if (hw.UsesWujie16ProWmi && hw.Wujie16ProSoftwareCustomActive)
+		{
+			PerfModeDefinition active = Find(ActiveModeId);
+			if ((object)active != null && active.IsCustom)
+			{
+				return active.Id;
+			}
+		}
+		if (hw.IsEmdoorEwmiMachine && hw.EmdoorSoftwareCustomActive)
+		{
+			PerfModeDefinition active = Find(ActiveModeId);
+			if ((object)active != null && active.IsCustom)
+			{
+				return active.Id;
+			}
+		}
 		IReadOnlyList<FirmwareSlotState> slots = PerfModeStore.LoadSlots(SlotCount);
 		PerfModeResolution resolution = PerfModeResolver.Resolve(Modes, slots, hw.OperatingMode, hw.CustomProfileIndex, MechrevoService.IsSilentTurboActive, PerfModeStore.LastCustomId);
 		return resolution?.ModeId;
 	}
-	// <para> 幂等：先读当前值，与配置一致 ⇒ 跳过；失败不重试、只记日志 </para>
-	/// <summary>兼容旧入口：本地自定义档重放已并入开机重放的薄实现（见 ReplayBootIntentOnStartupCoreAsync）。</summary>
-	internal Task ReplayLocalProfileOnStartupAsync()
-	{
-		// 档位与参数重放统一由开机重放入口处理；这里只保留入口，避免启动顺序里重复下发一次。
-		Logger.WriteLine("[perfmode] 本地自定义档重放已并入开机重放入口 ⇒ 本次跳过");
-		return Task.CompletedTask;
-	}
-
-	internal Task ReplayWujieLocalProfileOnStartupAsync()
-	{
-		return ReplayLocalProfileOnStartupAsync();
-	}
-
 	/// <summary> 幂等判据（宝龙达）：配置里设过的项与当前 WMI 当前设备值一致（±2W / ±1℃）⇒ 无需重写 </summary>
 	private static bool BaolongdaLocalValuesMatch(PerfModeSettings settings, MechrevoHw hw)
 	{
@@ -2812,12 +2855,20 @@ internal sealed class PerfModeService
 				return;
 			}
 			// 无界 APU 的当前设备自定义档优先于固件回读（无固件档语义）——
-			if ((hw.IsIp3Mold ? hw.Ip3SoftwareCustomActive : hw.SmuCustomApu) || hw.UsesBaolongda)
+			bool softwareCustomActive = hw.IsIp3Mold ? hw.Ip3SoftwareCustomActive
+				: hw.IsEmdoorEwmiMachine ? hw.EmdoorSoftwareCustomActive
+				: hw.UsesWujie16ProWmi ? hw.Wujie16ProSoftwareCustomActive
+				: hw.SmuCustomApu;
+			if (softwareCustomActive || hw.UsesBaolongda)
 			{
 				PerfModeDefinition persisted = Find(ActiveModeId);
 				if ((object)persisted != null && persisted.IsCustom)
 				{
-					string keepMsg = "[perfmode] " + (hw.SmuCustomApu ? (hw.WujieSmuApu ? "无界 APU" : "星耀 AMD") : (hw.UsesBaolongda ? "宝龙达" : "同方 GCU")) + "：固件模式回读 ⇒ 保持本机自定义档（ActiveModeId=" + persisted.Id + "，⛔ 不覆盖）";
+					string backendName = hw.UsesWujie16ProWmi ? "无界 16 Pro"
+						: hw.IsEmdoorEwmiMachine ? "亿道 EWMI"
+						: hw.SmuCustomApu ? (hw.WujieSmuApu ? "无界 APU" : "星耀 AMD")
+						: (hw.UsesBaolongda ? "宝龙达" : "同方 GCU");
+					string keepMsg = "[perfmode] " + backendName + "：固件模式回读 ⇒ 保持本机自定义档（ActiveModeId=" + persisted.Id + "，⛔ 不覆盖）";
 					if (Logger.TryMarkChanged("wujie-external-mode-change", keepMsg))
 					{
 						Logger.WriteError(keepMsg);
@@ -2874,6 +2925,14 @@ internal sealed class PerfModeService
 				if (perfModeDefinition.IsCustom)
 				{
 					PerfModeStore.LastCustomId = perfModeDefinition.Id;
+				}
+				if (hw.IsEmdoorEwmiMachine)
+				{
+					hw.SetEmdoorSoftwareCustomActive(perfModeDefinition.IsCustom);
+				}
+				if (hw.UsesWujie16ProWmi)
+				{
+					hw.SetWujie16ProSoftwareCustomActive(perfModeDefinition.IsCustom);
 				}
 				RaiseActiveChanged();
 				await ApplyAppSideLockedAsync(perfModeDefinition, "follow").ConfigureAwait(continueOnCapturedContext: false);
@@ -2968,11 +3027,14 @@ internal sealed class PerfModeService
 		if (powerSourceChanged)
 		{
 			target = Find(PerfModeStore.ActiveFor(powerKey));
-			// 无界 APU：插拔电源不自动跳到「按电源来源记住的自定义档」，保持当前档
-			if (_hw != null && _hw.SmuCustomApu && (object)target != null && target.IsCustom
+			// 软件自定义机型（无界 APU / 亿道 EWMI / 无界 16 Pro）：插拔电源不自动跳到「按电源来源记住的自定义档」，保持当前档
+			if (_hw != null && (_hw.SmuCustomApu || _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi)
+				&& (object)target != null && target.IsCustom
 				&& !string.Equals(target.Id, ActiveModeId, StringComparison.Ordinal))
 			{
-				Logger.WriteLine("[perfmode] 无界 APU：电源变化 ⇒ 保持当前档，不自动跳自定义（" + target.Id + "）");
+				string customBackend = _hw.UsesWujie16ProWmi ? "无界 16 Pro"
+					: (_hw.IsEmdoorEwmiMachine ? "亿道 EWMI" : "无界 APU");
+				Logger.WriteLine("[perfmode] " + customBackend + "：电源变化 ⇒ 保持当前档，不自动跳自定义（" + target.Id + "）");
 				target = null;
 			}
 		}
@@ -2997,7 +3059,7 @@ internal sealed class PerfModeService
 		}
 		if (onBattery || target?.Kind == PerfModeKind.Silent)
 		{
-			if (XingyaoPerformanceMode.UsesTwoModes)
+			if (PerfModeCapabilities.UsesTwoVisualModes(_hw))
 				target = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Balanced));
 			else if (onBattery)
 				target = Find(PerfModeDefinition.BuiltInId(PerfModeKind.Silent));

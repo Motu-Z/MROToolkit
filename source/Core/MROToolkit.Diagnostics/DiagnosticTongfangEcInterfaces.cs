@@ -30,12 +30,32 @@ internal static class DiagnosticTongfangEcInterfaces
 	internal static string Build()
 	{
 		StringBuilder sb = new StringBuilder();
+		MachineIdentity? identity = null;
+		try
+		{
+			identity = BackendRouter.LastDecision?.Identity
+				?? MachineIdentity.CollectForDiagnostics(includeGcuFacts: false);
+		}
+		catch (Exception ex)
+		{
+			sb.AppendLine("[接口可用性探测（只读）]");
+			sb.AppendLine("  采集时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+			sb.AppendLine("  机型事实读取失败: " + ex.GetType().Name);
+			sb.AppendLine();
+			return sb.ToString();
+		}
+
+		if (identity.WujieLnlFamily)
+		{
+			sb.Append(DiagnosticWujieLnlWmi.Build(identity));
+			sb.AppendLine();
+			return sb.ToString();
+		}
+
 		sb.AppendLine("[同方 EC 接口可用性探测（只读）]");
 		sb.AppendLine("  采集时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
 		try
 		{
-			MachineIdentity identity = BackendRouter.LastDecision?.Identity
-				?? MachineIdentity.CollectForDiagnostics(includeGcuFacts: false);
 			sb.AppendLine("  机型事实: Tongfang=" + YesNo(identity.TongfangFamily)
 				+ " · WujieLNL=" + YesNo(identity.WujieLnlFamily)
 				+ " · Tongfang10/16/20=" + YesNo(identity.Tongfang1020Family)

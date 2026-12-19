@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.IO;
@@ -17,11 +17,11 @@ public static class IccHelper
 		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 		@"Microsoft\Windows\Color");
 
-	[DllImport("mscms.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	[DllImport("mscms.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool WcsAssociateColorProfileWithDevice(uint scope, string profileName, string deviceName);
 
-	[DllImport("mscms.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	[DllImport("mscms.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool WcsDisassociateColorProfileFromDevice(uint scope, string profileName, string deviceName);
 
@@ -440,188 +440,138 @@ public static class IccHelper
 		}
 	}
 
-	private static bool ApplyIccCore(string profilePath)
-	{
-		string? device = ScreenNative.FindLaptopScreen(log: true);
-		if (string.IsNullOrEmpty(device))
-		{
-			// 两种失败以前共用一句话，看不出到底是屏不在还是文件丢了，分开记。
-			Logger.WriteLine(File.Exists(profilePath)
-				? "ICC 应用失败：内屏不在当前活动显示路径（合盖/只接外屏/独显直连）⇒ 无法关联 - " + profilePath
-				: "ICC 应用失败：内屏不在当前活动显示路径，且 ICC 文件不存在 - " + profilePath);
-			return false;
-		}
-		if (!File.Exists(profilePath))
-		{
-			Logger.WriteLine("ICC 应用失败：ICC 文件不存在 - " + profilePath);
-			return false;
-		}
-		// 用户配置文件标记：复制到用户颜色目录 + HKCU RegisteredProfiles 空子键，
-		// 否则 Win11 设置-颜色管理页的配置文件列表为空（找不到配置文件）
-		string fileName = Path.GetFileName(profilePath);
-		try
-		{
-			if (!Directory.Exists(UserColorDir))
-			{
-				Directory.CreateDirectory(UserColorDir);
-			}
-			string userPath = Path.Combine(UserColorDir, fileName);
-			if (!File.Exists(userPath))
-			{
-				File.Copy(profilePath, userPath, overwrite: false);
-			}
-			using (RegistryKey? sub = Registry.CurrentUser.CreateSubKey(IcmRoot + @"\RegisteredProfiles\" + fileName))
-			{
-				// 空子键即注册标记
-			}
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("ICC 用户配置标记写入异常: " + ex.Message);
-		}
-		// 注册表自洽：注册项键名=文件名 -> spool 完整路径，并写入传统 DISPLAY 关联槽，
-		// 否则 Windows 设置-颜色配置文件按关联的文件名找不到注册项，判定无配置文件
-		string spoolPath = Path.Combine(SpoolColorDir, fileName);
-		try
-		{
-			if (!File.Exists(spoolPath))
-			{
-				File.Copy(profilePath, spoolPath, overwrite: false);
-			}
-			using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\RegisteredProfiles", writable: true))
-			{
-				key?.SetValue(fileName, spoolPath, RegistryValueKind.String);
-			}
-			using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\ProfileAssociations\Display\DISPLAY", writable: true))
-			{
-				key?.SetValue("ICMProfile", fileName, RegistryValueKind.String);
-			}
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("ICC 注册表写入异常: " + ex.Message);
-		}
-		// 直接写 HKCU 显示器关联槽（MultiString 完整文件名）——设置-颜色管理页显示配置的关键。
-		// WcsAssociate 会把槽写成逐字符数组导致设置页丢失配置文件，故弃用。
-		try
-		{
-			using (RegistryKey? pa = Registry.CurrentUser.CreateSubKey(IcmRoot + @"\ProfileAssociations\Display\{4d36e96e-e325-11ce-bfc1-08002be10318}"))
-			{
-				for (int i = 0; i < 9; i++)
-				{
-					using (RegistryKey? slot = pa?.CreateSubKey("000" + i))
-					{
-						slot?.SetValue("ICMProfile", new[] { fileName }, RegistryValueKind.MultiString);
-					}
-				}
-			}
-			Logger.WriteLine((IsFactoryIcc(fileName) ? "官方校色文件已应用: " : "自定义 ICC 已应用: ") + fileName);
-			AppConfig.Set("calib_applied_icc", fileName);
-			AppConfig.Flush();
-			return true;
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("ICC 关联槽写入异常: " + ex.Message);
-			return false;
-		}
-	}
+	private static readonly object ProfileLock = new();
 
-	/// <summary>取消当前关联的 ICC：清理关联槽、注册项与用户颜色目录里的副本。</summary>
-	public static void ClearAllIcc()
-	{
-		try
-		{
-			ClearAllIccCore();
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("取消 ICC 关联异常: " + ex.Message);
-		}
-	}
+    [DllImport("mscms.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    private static extern bool InstallColorProfileW(string? machine, string path);
 
-	private static void ClearAllIccCore()
-	{
-		string? device = ScreenNative.FindLaptopScreen(log: true);
-		if (string.IsNullOrEmpty(device))
-		{
-			return;
-		}
-		EnsureCustomIccDir();
-		// 不遍历目录：只清理当前应用的自定义 ICC（AppConfig calib_custom_icc 记录文件名）
-		string? appliedName = AppConfig.GetString("calib_custom_icc");
-		if (string.IsNullOrWhiteSpace(appliedName))
-		{
-			appliedName = AppConfig.GetString("calib_applied_icc");
-		}
-		try
-		{
-			using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\ProfileAssociations\Display\DISPLAY", writable: true))
-			{
-				key?.SetValue("ICMProfile", "", RegistryValueKind.String);
-			}
-			if (!string.IsNullOrEmpty(appliedName))
-			{
-				using (RegistryKey? key = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\RegisteredProfiles", writable: true))
-				{
-					key?.DeleteValue(appliedName, throwOnMissingValue: false);
-				}
-				Registry.CurrentUser.DeleteSubKey(IcmRoot + @"\RegisteredProfiles\" + appliedName, throwOnMissingSubKey: false);
-				try
-				{
-					string userPath = Path.Combine(UserColorDir, appliedName);
-					if (File.Exists(userPath))
-					{
-						File.Delete(userPath);
-					}
-				}
-				catch
-				{
-					// 用户目录文件删除失败不阻断（可能被系统占用）
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("取消 ICC 关联时注册表清理异常: " + ex.Message);
-		}
-		// 清掉显示器下所有 LM 写过的关联槽；不能只按 appliedName 匹配，
-		// 否则配置里的 applied marker 丢失后会残留 000* 槽。
-		try
-		{
-			using RegistryKey? pa = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\ProfileAssociations\Display\{4d36e96e-e325-11ce-bfc1-08002be10318}", writable: true);
-			if (pa != null)
-			{
-				foreach (string sub in pa.GetSubKeyNames())
-				{
-					if (!sub.StartsWith("000"))
-					{
-						continue;
-					}
-					using RegistryKey? slot = pa.OpenSubKey(sub, writable: true);
-					if (slot == null)
-					{
-						continue;
-					}
-					object? v = slot.GetValue("ICMProfile");
-					string? first = v is string[] arr && arr.Length > 0 ? arr[0] : v as string;
-					if (!string.IsNullOrEmpty(first))
-					{
-						if (string.IsNullOrEmpty(appliedName)) appliedName = first;
-						using RegistryKey? registered = Registry.CurrentUser.OpenSubKey(IcmRoot + @"\RegisteredProfiles", writable: true);
-						registered?.DeleteValue(first, throwOnMissingValue: false);
-						Registry.CurrentUser.DeleteSubKey(IcmRoot + @"\RegisteredProfiles\" + first, throwOnMissingSubKey: false);
-					}
-					slot.DeleteValue("ICMProfile", throwOnMissingValue: false);
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteLine("取消 ICC 关联时关联槽清理异常: " + ex.Message);
-		}
-		AppConfig.Remove("calib_applied_icc");
-		AppConfig.Flush();
-		Logger.WriteLine("ICC 关联已取消");
-	}
+    [DllImport("mscms.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool WcsSetDefaultColorProfile(uint scope, string device, int type, int subtype, uint id, string profile);
+
+    [DllImport("mscms.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool WcsGetDefaultColorProfile(uint scope, string device, int type, int subtype, uint id, uint bytes, System.Text.StringBuilder profile);
+
+    [DllImport("mscms.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool WcsSetUsePerUserProfiles(string device, uint deviceClass, bool enabled);
+
+    [DllImport("mscms.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool WcsGetUsePerUserProfiles(string device, uint deviceClass, out bool enabled);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplayDevices(string display, uint index, ref MonitorInfo monitor, uint flags);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+
+    private const uint DisplayClass = 0x6D6E7472;
+    private const int IccType = 0;
+    private const int StandardSubtype = 4;
+
+    private static string? MonitorName()
+    {
+        string? display = ScreenNative.FindLaptopScreen(log: true);
+        if (string.IsNullOrEmpty(display)) return null;
+        string? name = null;
+        MonitorInfo monitor = new() { Size = Marshal.SizeOf<MonitorInfo>() };
+        for (uint index = 0; EnumDisplayDevices(display, index, ref monitor, 0); index++)
+        {
+            if ((monitor.Flags & 1) == 0) continue;
+            if (name != null) return null;
+            name = monitor.Name;
+        }
+        return name;
+    }
+
+    private static string? DefaultProfile(string device)
+    {
+        var buffer = new System.Text.StringBuilder(1024);
+        return WcsGetDefaultColorProfile(WCS_PROFILE_MANAGEMENT_SCOPE_CURRENT_USER, device, IccType, StandardSubtype, 0, 2048, buffer)
+            ? Path.GetFileName(buffer.ToString()) : null;
+    }
+
+    private static bool SetProfile(string device, string name) =>
+        WcsSetDefaultColorProfile(WCS_PROFILE_MANAGEMENT_SCOPE_CURRENT_USER, device, IccType, StandardSubtype, 0, name)
+        && string.Equals(DefaultProfile(device), name, StringComparison.OrdinalIgnoreCase);
+
+    private static bool ApplyIccCore(string profilePath)
+    {
+        lock (ProfileLock)
+        {
+            string? device = MonitorName();
+            if (string.IsNullOrEmpty(device) || !File.Exists(profilePath)) return false;
+            string name = Path.GetFileName(profilePath);
+            string installed = Path.Combine(SpoolColorDir, name);
+            if (File.Exists(installed) && !File.ReadAllBytes(installed).SequenceEqual(File.ReadAllBytes(profilePath)))
+            {
+                Logger.WriteLine("ICC 同名配置内容冲突，请重命名后导入：" + name);
+                return false;
+            }
+            if (!File.Exists(installed) && !InstallColorProfileW(null, profilePath)) return false;
+            if (!WcsGetUsePerUserProfiles(device, DisplayClass, out bool perUser)) return false;
+            string? previous = DefaultProfile(device);
+            string? owned = AppConfig.GetString("calib_wcs_active");
+            bool continuing = owned != null && device == AppConfig.GetString("calib_wcs_device")
+                && string.Equals(previous, owned, StringComparison.OrdinalIgnoreCase) && perUser;
+            if (!perUser && !WcsSetUsePerUserProfiles(device, DisplayClass, true)) return false;
+            bool alreadyDefault = string.Equals(previous, name, StringComparison.OrdinalIgnoreCase);
+            bool associated = !alreadyDefault && WcsAssociateColorProfileWithDevice(1, name, device);
+            if (!SetProfile(device, name))
+            {
+                Logger.WriteLine("ICC 默认配置未确认：" + name + " Win32=" + Marshal.GetLastWin32Error());
+                if (associated) WcsDisassociateColorProfileFromDevice(1, name, device);
+                if (!string.IsNullOrEmpty(previous)) SetProfile(device, previous);
+                if (!perUser) WcsSetUsePerUserProfiles(device, DisplayClass, false);
+                return false;
+            }
+            if (!continuing)
+            {
+                AppConfig.Set("calib_wcs_previous", previous ?? "");
+                AppConfig.Set("calib_wcs_per_user", perUser ? 1 : 0);
+            }
+            AppConfig.Set("calib_wcs_device", device);
+            AppConfig.Set("calib_wcs_active", name);
+            AppConfig.Set("calib_applied_icc", name);
+            AppConfig.Flush();
+            Logger.WriteLine("ICC 默认配置已确认：" + device + " " + name);
+            return true;
+        }
+    }
+
+    public static void ClearAllIcc()
+    {
+        try
+        {
+            lock (ProfileLock)
+            {
+                string? device = MonitorName();
+                string? active = AppConfig.GetString("calib_wcs_active");
+                string? name = active ?? AppConfig.GetString("calib_applied_icc");
+                if (string.IsNullOrEmpty(device) || string.IsNullOrEmpty(name)) return;
+                if (active != null && device != AppConfig.GetString("calib_wcs_device")) return;
+                if (string.Equals(DefaultProfile(device), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    string? previous = AppConfig.GetString("calib_wcs_previous");
+                    if (active != null && !string.IsNullOrEmpty(previous))
+                    {
+                        if (!SetProfile(device, previous)) return;
+                    }
+                    else if (!WcsDisassociateColorProfileFromDevice(1, name, device)) return;
+                    if (active != null && !AppConfig.Is("calib_wcs_per_user")
+                        && !WcsSetUsePerUserProfiles(device, DisplayClass, false)) return;
+                }
+                AppConfig.Remove("calib_wcs_active");
+                AppConfig.Remove("calib_applied_icc");
+                AppConfig.Flush();
+            }
+        }
+        catch (Exception ex) { Logger.WriteLine("取消 ICC 关联异常: " + ex.Message); }
+    }
 }

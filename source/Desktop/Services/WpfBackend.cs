@@ -392,6 +392,23 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool MachineGcuConnected => Hw?.IsGcuConnected == true;
     internal static bool MachineIsWujieSmuApu => Hw?.WujieSmuApu == true;
     internal static bool MachineIsSmuCustomApu => Hw?.SmuCustomApu == true;
+    internal static bool MachineIsEmdoorEwmi
+    {
+        get
+        {
+            if (Hw?.IsEmdoorEwmiMachine == true || Hw?.UsesEmdoorEwmi == true)
+            {
+                return true;
+            }
+            MachineIdentity identity = BackendRouter.CurrentIdentity;
+            return identity.WujieLnlFamily && identity.EmdoorEwmiFamily;
+        }
+    }
+    internal static bool MachineEmdoorSoftwareCustomActive => Hw?.EmdoorSoftwareCustomActive == true;
+    internal static bool MachineIsWujie16Pro =>
+        Hw?.UsesWujie16ProWmi == true || BackendRouter.CurrentIdentity.Wujie16ProFamily;
+    internal static bool MachineWujie16ProSoftwareCustomActive => Hw?.Wujie16ProSoftwareCustomActive == true;
+    internal static bool UsesTwoPerformanceModes => PerfModeCapabilities.UsesTwoPerformanceModes(Hw ?? HwOrProgram);
 
     /// <summary>
     /// 显卡遥测能力位：界面「显卡」那一行显不显示，只看这条。

@@ -43,6 +43,9 @@ internal static class FanCurveBackendFactory
 				// 家族已经判定"没有 GCU、走当前设备 EC" ⇒ 曲线就该写 EC 整表；
 				//  不能再拿实验开关当门槛，否则正常 EC 直连机型曲线会整条不下发。
 				return FanCurveBackendKind.Ec;
+			case FanChannel.Family.Wujie16Pro:
+				// 仅接入只读转速，风扇曲线通道尚未接入。
+				return FanCurveBackendKind.None;
 			default:
 				return GcuEcExperimental.LocalFanCurve ? FanCurveBackendKind.Ec : FanCurveBackendKind.Gcu;
 		}

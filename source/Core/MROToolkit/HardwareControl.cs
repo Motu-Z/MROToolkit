@@ -2288,8 +2288,12 @@ public static class HardwareControl
 	/// </summary>
 	private static void RefreshLocalMonitoringCore()
 	{
+		if (_localMonitoringEnabled && Program.hw is { UsesEmdoorEwmi: true } emdoor)
+			TryStep(emdoor.RequestEmdoorRefresh, "emdoor-ewmi-sensors", countsAsHealthFailure: false);
 		if (_localMonitoringEnabled && Program.hw is { UsesIp3Wmi: true } ip3)
-			TryStep(ip3.RefreshIp3FanSpeeds, "ip3-fan-rpm", countsAsHealthFailure: false);
+			TryStep(ip3.RefreshBackendFanSpeeds, "ip3-fan-rpm", countsAsHealthFailure: false);
+		if (_localMonitoringEnabled && Program.hw is { UsesWujie16ProWmi: true } wujie16Pro)
+			TryStep(wujie16Pro.RefreshBackendFanSpeeds, "wujie16pro-fan-rpm-fan-rpm", countsAsHealthFailure: false);
 
 		// CPU 实时频率采样（性能计数器，任务管理器同源）。与 LHM/NVML 无关，
 		// 放在隔离检查之前：即使本地功耗采样链降级停用，频率依然实时刷新。悬浮窗开启时

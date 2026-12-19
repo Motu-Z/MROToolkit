@@ -32,7 +32,7 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 	// <para> 每次抑制落一行去重日志；宝龙达/GCU/同方（WujieSmuApu=false）不进入 </para>
 	private bool SuppressWujieModeSwitch(string source)
 	{
-		if (_hw == null || !_hw.SmuCustomApu)
+		if (_hw == null || _hw.UsesWujie16ProWmi || !_hw.SmuCustomApu)
 		{
 			return false;
 		}
@@ -60,6 +60,24 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 	public static PerfModeCapabilities CapabilitiesFrom(MechrevoHw hw)
 	{
 		ArgumentNullException.ThrowIfNull(hw, "hw");
+		if (hw.IsEmdoorEwmiMachine || hw.UsesEmdoorEwmi)
+		{
+			// 无界 LNL 亿道 EWMI：只开放两档固件性能模式与纯 Windows 系统参数的软件自定义，
+			// 不生成任何 PL/TCC/GPU/风扇硬件步骤，也不触发 SMU 探测。
+			return PerfModeCapabilities.EmdoorEwmiOnly;
+		}
+		if (hw.UsesWujie16ProWmi || MROToolkit.Hardware.BackendRouter.CurrentIdentity.Wujie16ProFamily)
+		{
+			// 无界 16 Pro：三档 OEM WMI 性能模式；自定义档走本机 MSR PL1/PL2/温度墙。
+			// 温度墙需要 MSR 读取成功后才开放，避免 PawnIO 不可用时生成注定失败的步骤。
+			PerfModeCapabilities caps = PerfModeCapabilities.Wujie16ProOnly;
+			bool tccAvailable = caps.SupportsTcc && hw.TccAdjustable;
+			return caps with
+			{
+				SupportsTcc = tccAvailable,
+				SupportsTccSwitch = caps.SupportsTccSwitch && tccAvailable
+			};
+		}
 		// 这里改成 只读缓存值 IsReadyCached（ 不触发探测）——
 		bool wujieApu = hw.WujieSmuApu;
 		bool xingyaoApu = hw.XingyaoAmdSmuApu;
@@ -84,11 +102,14 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 		bool fanCurveGcu = hw.IsTongfangFamily && hw.IsGcuConnected
 			&& FeatureGate.ResolveSupportOrLegacy(FeatureId.FanCurve, hw, hw.FanCurveSeen);
 		bool fanCurveSupported = fanCurveDeclared
-			&& (hw.IsTongfangFamily && hw.IsGcuConnected
+			&& (hw.IsNucUmiFamily
+				? FeatureGate.ResolveSupportOrLegacy(FeatureId.FanCurve, hw, legacySupport: true)
+				: hw.IsTongfangFamily && hw.IsGcuConnected
 				? fanCurveGcu
 				: hw.FanCurveSeen || hw.WujieSmuApu || MROToolkit.Hardware.EcFanFivePoint.InUse || fanCurveEcLocal);
 		string fanGateText = "[fan] 曲线入口判定：声明未禁用=" + fanCurveDeclared + " · GCU 风扇表=" + hw.FanCurveSeen
 			+ " · GCU 曲线能力=" + fanCurveGcu + " · 无界SMU=" + hw.WujieSmuApu + " · 五点表=" + MROToolkit.Hardware.EcFanFivePoint.InUse
+			+ " · NUC/UMI=" + hw.IsNucUmiFamily
 			+ " · EC模式=" + MROToolkit.Hardware.GcuEcMode.IsEcMode
 			+ " · EC可访问=" + MROToolkit.Hardware.AcpiDriverEc.IsAvailable()
 			+ " · 非宝龙达=" + !hw.UsesBaolongda
@@ -750,6 +771,14 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 			bool matchField = _hw.DriverGpuOverclockFieldMatches(step.WireKey, step.Number);
 			return matchField ? new bool?(true) : ((bool?)null);
 		case PerfApplyVerify.CpuPackagePower:
+			// 无界 16 Pro 的 MSR 写入已在 IntelMsrPowerLimit 内完成写后回读；
+			// 这里不再用瞬时封装功耗判定，避免负载波动把已确认的写入误报为失败。
+			if (_hw.UsesWujie16ProWmi)
+			{
+				Logger.WriteLine("[perfmode] 无界 16 Pro：MSR 功耗墙已回读确认（"
+					+ (step.WireKey ?? step.Kind.ToString()) + "=" + step.Number + "）");
+				return true;
+			}
 			// 无界 / 星耀 APU：功耗墙走当前设备 SMU，回读只作诊断、不参与判定（同当前设备 SMU 应用判据）。
 			// 否则 GCU 模式下每次开机重放都被判「设下去了，但读回来对不上」⇒ 整单"未切换成功"、
 			// 风扇曲线存档被回滚，看起来就是"GCU 模式没有重放"。
