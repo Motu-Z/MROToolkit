@@ -18,6 +18,9 @@ namespace MROToolkit.Desktop.Services;
 /// <summary>MRT 宿主内的 TopLapRGB 协调器：设备互斥、真实信号注入、状态持久化与安全交接。</summary>
 internal static class TopLapRgbHostService
 {
+    internal const string KeyboardLightingSourceKey = "keyboard_lighting_source";
+    internal const int LegacyKeyboardLightingSource = 0;
+    internal const int TopLapRgbKeyboardLightingSource = 1;
     internal const string DefaultLayoutId = "tongfang-ansi-101";
     private const string StateFileName = "toplaprgb-state.json";
     private const string LeaseName = "TopLapRgb.Tongfang.Keyboard";
@@ -50,9 +53,12 @@ internal static class TopLapRgbHostService
     private static bool _initializing;
     private static bool _reacquiring;
     private static int _lifecycleGeneration;
+    private static TaskCompletionSource<bool>? _initializationCompletion;
 
     internal static bool Initialized { get; private set; }
     internal static bool OwnsKeyboard => _lease != null && _keyboard != null;
+    internal static bool IsKeyboardLightingTopLapRgbSelected =>
+        MROToolkit.AppConfig.Get(KeyboardLightingSourceKey, LegacyKeyboardLightingSource) == TopLapRgbKeyboardLightingSource;
     internal static string StatusMessage { get; private set; } = "";
     internal static string? ConsoleUrl => _server?.Url;
 
@@ -63,13 +69,30 @@ internal static class TopLapRgbHostService
 
     internal static async Task InitializeAsync(CancellationToken token = default)
     {
-        int generation;
+        int generation = 0;
+        Task? inFlight = null;
+        TaskCompletionSource<bool>? completion = null;
         lock (LifecycleGate)
         {
-            if (Initialized || _initializing) return;
-            _initializing = true;
-            generation = ++_lifecycleGeneration;
+            if (Initialized) return;
+            if (_initializing)
+            {
+                inFlight = _initializationCompletion?.Task;
+            }
+            else
+            {
+                _initializing = true;
+                generation = ++_lifecycleGeneration;
+                completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _initializationCompletion = completion;
+            }
         }
+        if (inFlight != null)
+        {
+            await inFlight.ConfigureAwait(false);
+            return;
+        }
+        if (completion == null) return;
         TopLapRgbServer? server = null;
         SystemPowerStatusMonitor? power = null;
         GlobalIdleMonitor? idle = null;
@@ -119,7 +142,28 @@ internal static class TopLapRgbHostService
             {
                 leaseWarning = "";
                 // 探测前先停旧灯效帧流并等待在途帧写完，避免握手 GetFeature 被旧流抢读。
-                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+                bool aborted = false;
+                lock (LifecycleGate)
+                {
+                    if (generation != _lifecycleGeneration || !_initializing)
+                    {
+                        aborted = true;
+                    }
+                    else
+                    {
+                        MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+                    }
+                }
+                if (aborted)
+                {
+                    DisposeDetachedResources(new DetachedResources
+                    {
+                        Audio = audio,
+                        Screen = screen,
+                        Lease = lease,
+                    });
+                    return;
+                }
                 Thread.Sleep(LegacyLightingQuiesceMs);
                 TongfangModeMarker.TrySelfHeal(msg => Logger.WriteLine("[toplaprgb] " + msg));
                 probe = TongfangProbe.Probe(ec: new AcpiDriverEcReader());
@@ -263,11 +307,28 @@ internal static class TopLapRgbHostService
             }
             MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
         }
+        finally
+        {
+            lock (LifecycleGate)
+            {
+                if (ReferenceEquals(_initializationCompletion, completion))
+                    _initializationCompletion = null;
+            }
+            completion?.TrySetResult(Initialized);
+        }
     }
 
     internal static bool TryOpenConsoleFromLightingEntry(Window? owner = null)
     {
-        if (!Initialized || _server == null) return false;
+        if (!IsKeyboardLightingTopLapRgbSelected) return false;
+        if (!Initialized || _server == null)
+        {
+            string detail = _initializing ? "TopLapRGB 正在初始化，请稍候再试。"
+                : StatusMessage.Length > 0 ? StatusMessage : "TopLapRGB 主机尚未就绪。";
+            MessageBox.Show(owner, "TopLapRGB 不可用：" + detail, "TopLapRGB",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
         OpenConsole(owner);
         return true;
     }
@@ -321,6 +382,74 @@ internal static class TopLapRgbHostService
             if (_lifecycleGeneration == generation) _hotkeys = null;
         }
         Logger.WriteLine("[toplaprgb] 宿主已停止并交还固件");
+    }
+
+    internal static async Task<bool> SwitchToTopLapRgbAsync()
+    {
+        try
+        {
+            if (!(Initialized && OwnsKeyboard))
+            {
+                if (Initialized) Shutdown();
+                await InitializeAsync().ConfigureAwait(false);
+            }
+            if (!Initialized || !OwnsKeyboard)
+            {
+                Logger.WriteError("[toplaprgb] 切换到 TopLapRGB 失败：" + (StatusMessage.Length > 0 ? StatusMessage : "未接管键盘"));
+                RollbackToLegacyKeyboardLighting();
+                return false;
+            }
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+            MROToolkit.AppConfig.Set(KeyboardLightingSourceKey, TopLapRgbKeyboardLightingSource);
+            MROToolkit.AppConfig.Flush();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteError("[toplaprgb] 切换到 TopLapRGB 异常：" + ex.GetType().Name + " " + ex.Message);
+            RollbackToLegacyKeyboardLighting();
+            return false;
+        }
+    }
+
+    internal static async Task<bool> SwitchToLegacyAsync()
+    {
+        try
+        {
+            Task? inFlight = null;
+            lock (LifecycleGate)
+            {
+                if (_initializing) inFlight = _initializationCompletion?.Task;
+            }
+            if (inFlight != null)
+            {
+                try { await inFlight.ConfigureAwait(false); } catch { }
+            }
+            await Task.Run(Shutdown).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteError("[toplaprgb] 切回 MRT 原生异常：" + ex.GetType().Name + " " + ex.Message);
+        }
+        bool released = !OwnsKeyboard && !Initialized
+            && !MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering;
+        if (!released)
+        {
+            Logger.WriteError("[toplaprgb] 切回 MRT 原生未确认交还完成，未更新键盘灯效来源");
+            return false;
+        }
+        MROToolkit.AppConfig.Set(KeyboardLightingSourceKey, LegacyKeyboardLightingSource);
+        MROToolkit.AppConfig.Flush();
+        return true;
+    }
+
+    internal static void RollbackToLegacyKeyboardLighting()
+    {
+        try { Shutdown(); }
+        catch (Exception ex) { Logger.WriteError("[toplaprgb] 回退清理异常：" + ex.GetType().Name + " " + ex.Message); }
+        MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+        MROToolkit.AppConfig.Set(KeyboardLightingSourceKey, LegacyKeyboardLightingSource);
+        MROToolkit.AppConfig.Flush();
     }
 
     private static void CleanupPartial()

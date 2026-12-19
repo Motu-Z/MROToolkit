@@ -373,8 +373,18 @@ public partial class App : Application
         MROToolkit.Desktop.Services.WpfBackend.AttachLocalChannelEvidence();
         _ = System.Threading.Tasks.Task.Run(async () =>
         {
-            await System.Threading.Tasks.Task.Delay(5000);
-            await MROToolkit.Desktop.Services.TopLapRgbHostService.InitializeAsync();
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(5000);
+                if (!MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected) return;
+                await MROToolkit.Desktop.Services.TopLapRgbHostService.InitializeAsync();
+                if (!MROToolkit.Desktop.Services.TopLapRgbHostService.OwnsKeyboard)
+                    MROToolkit.Desktop.Services.TopLapRgbHostService.RollbackToLegacyKeyboardLighting();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("[toplaprgb] 启动分流异常：" + ex.GetType().Name + " " + ex.Message);
+            }
         });
         MROToolkit.Mode.PerfModeRunner.RejectedDetailProvider = () =>
             MROToolkit.Desktop.Services.WpfBackend.GcuPayloadMissing

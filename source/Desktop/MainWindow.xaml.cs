@@ -120,6 +120,8 @@ public partial class MainWindow : Window
     private readonly List<DispatcherTimer> _lightCardApplyTimers = new();
     private Window? _inlineLightEditorWindow;
     private readonly List<LightEditorWindow> _inlineLightEditors = new();
+    private FrameworkElement? _keyboardCardEditableBody;
+    private bool _keyboardSourceSwitching;
 
     internal MainWindow(OriginalStyleWindow? owner = null, BackendProbe? probe = null)
     {
@@ -3650,6 +3652,7 @@ public partial class MainWindow : Window
         // 先把旧卡的合并计时器停掉再拆 UI，避免旧卡 pending 的 slider 值在重建后补发
         ReleaseLightingEditors();
         LightingCardsGrid.Children.Clear();
+        _keyboardCardEditableBody = null;
         BuildLightingGlobalControls();
         var hw = WpfBackend.HwOrProgram;
         _ip3BacklightStatus = null;
@@ -3861,6 +3864,8 @@ public partial class MainWindow : Window
             layout.Children.Add(hint);
         }
         _inlineLightEditors.Add(editor);
+        if (string.Equals(topic, "Keyboard/Ctrl", StringComparison.Ordinal))
+            return BuildKeyboardCard(layout);
         return new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 0, 0, 10), Child = layout };
     }
 
@@ -4428,7 +4433,107 @@ public partial class MainWindow : Window
             manualSection.Visibility = Visibility.Collapsed;
             speedRow.Visibility = Visibility.Collapsed;
         }
+        if (keyboardChannel) return BuildKeyboardCard(layout);
         return new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 0, 0, 10), Child = layout };
+    }
+
+    /// <summary>键盘灯效卡：顶部来源切换条始终可操作，TopLapRGB 接管时禁用并灰显 MRT 原生编辑区。</summary>
+    private Border BuildKeyboardCard(UIElement editableBody)
+    {
+        bool topLapRgb = MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        bool locked = topLapRgb || _keyboardSourceSwitching;
+        editableBody.IsEnabled = !locked;
+        editableBody.Opacity = locked ? 0.45 : 1.0;
+        if (editableBody is FrameworkElement element) _keyboardCardEditableBody = element;
+        StackPanel content = new();
+        content.Children.Add(BuildKeyboardLightingSourcePanel());
+        if (topLapRgb)
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = WpfStrings.KeyboardLightingNativeLockedHint,
+                Style = (Style)FindResource("MutedText"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 10)
+            });
+        }
+        content.Children.Add(editableBody);
+        return new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 0, 0, 10), Child = content };
+    }
+
+    private UIElement BuildKeyboardLightingSourcePanel()
+    {
+        bool topLapRgb = MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        StackPanel panel = new()
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        panel.Children.Add(new TextBlock
+        {
+            Text = topLapRgb ? WpfStrings.KeyboardLightingSourceTopLapRgb : WpfStrings.KeyboardLightingSourceNative,
+            Style = (Style)FindResource("MutedText"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        Button toggle = new()
+        {
+            Content = _keyboardSourceSwitching
+                ? WpfStrings.KeyboardLightingSwitching
+                : topLapRgb ? WpfStrings.KeyboardLightingSwitchToNative : WpfStrings.KeyboardLightingSwitchToTopLapRgb,
+            Style = (Style)FindResource("GhostButton"),
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = !_keyboardSourceSwitching
+        };
+        toggle.Click += KeyboardLightingSourceSwitch_Click;
+        panel.Children.Add(toggle);
+        return panel;
+    }
+
+    private async void KeyboardLightingSourceSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_keyboardSourceSwitching) return;
+        bool toTopLapRgb = !MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        _keyboardSourceSwitching = true;
+        if (sender is Button button)
+        {
+            button.Content = WpfStrings.KeyboardLightingSwitching;
+            button.IsEnabled = false;
+        }
+        if (_keyboardCardEditableBody != null)
+        {
+            _keyboardCardEditableBody.IsEnabled = false;
+            _keyboardCardEditableBody.Opacity = 0.45;
+        }
+        bool ok;
+        try
+        {
+            ok = toTopLapRgb
+                ? await Task.Run(() => MROToolkit.Desktop.Services.TopLapRgbHostService.SwitchToTopLapRgbAsync())
+                : await Task.Run(() => MROToolkit.Desktop.Services.TopLapRgbHostService.SwitchToLegacyAsync());
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteError("[toplaprgb] 键盘灯效来源切换异常：" + ex.GetType().Name + " " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            _keyboardSourceSwitching = false;
+        }
+        if (!IsLoaded) return;
+        RebuildLightingCards();
+        if (!ok)
+        {
+            string message = toTopLapRgb
+                ? WpfStrings.KeyboardLightingSwitchToTopLapRgbFailed
+                : WpfStrings.KeyboardLightingSwitchToNativeFailed;
+            if (toTopLapRgb && !string.IsNullOrEmpty(MROToolkit.Desktop.Services.TopLapRgbHostService.StatusMessage))
+                message += " " + MROToolkit.Desktop.Services.TopLapRgbHostService.StatusMessage;
+            MessageBox.Show(this, message, "MROToolkit", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     /// <summary>

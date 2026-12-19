@@ -1037,4 +1037,12 @@ public static class WpfStrings
     public static string PeripheralSourceBluetooth => Get("PeripheralSourceBluetooth");
     public static string PeripheralBluetoothDevice => Get("PeripheralBluetoothDevice");
     public static string PeripheralHidDeviceFormat => Get("PeripheralHidDeviceFormat");
+    public static string KeyboardLightingSourceNative => L("键盘灯效来源：MRT 原生", "Keyboard lighting source: MRT native");
+    public static string KeyboardLightingSourceTopLapRgb => L("键盘灯效来源：TopLapRGB", "Keyboard lighting source: TopLapRGB");
+    public static string KeyboardLightingSwitchToTopLapRgb => L("切换到 TopLapRGB", "Switch to TopLapRGB");
+    public static string KeyboardLightingSwitchToNative => L("切回 MRT 原生", "Switch to MRT native");
+    public static string KeyboardLightingNativeLockedHint => L("当前由 TopLapRGB 接管键盘灯效，切回 MRT 原生后可编辑。", "Keyboard lighting is controlled by TopLapRGB. Switch to MRT native to edit.");
+    public static string KeyboardLightingSwitching => L("正在切换…", "Switching...");
+    public static string KeyboardLightingSwitchToTopLapRgbFailed => L("切换到 TopLapRGB 失败，已回退 MRT 原生。", "Failed to switch to TopLapRGB; reverted to MRT native.");
+    public static string KeyboardLightingSwitchToNativeFailed => L("切回 MRT 原生失败，请重试。", "Failed to switch to MRT native; please try again.");
 }
