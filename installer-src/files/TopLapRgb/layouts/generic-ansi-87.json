@@ -6,6 +6,7 @@
   "width": 1.0,
   "height": 0.337838,
   "coordOrigin": "topLeft",
+  "mirrors": { "5": 29, "341": 317 },
   "zones": [
     {
       "id": 0,
