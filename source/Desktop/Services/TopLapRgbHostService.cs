@@ -8,9 +8,12 @@ using System.Windows;
 using Microsoft.Win32;
 using MROToolkit.Mode;
 using TopLapRgb.Core;
+using TopLapRgb.Drivers.Langtu;
 using TopLapRgb.Drivers.Tongfang;
 using TopLapRgb.Host;
 using TopLapRgb.Platform.Windows;
+using TopLapRgb.Platform.Windows.Hid;
+using TopLapRgb.Platform.Windows.LampArray;
 
 namespace MROToolkit.Desktop.Services;
 
@@ -29,8 +32,9 @@ internal static class TopLapRgbHostService
     private static readonly object LifecycleGate = new();
 
     private static TopLapRgbServer? _server;
-    private static TongfangDriverEntry? _driver;
+    private static IDeviceDriverEntry[] _drivers = [];
     private static ILightingDevice? _device;
+    private static readonly List<ILightingDevice> _devices = new();
     private static WasapiLoopbackAudioSource? _audio;
     private static GdiScreenSampleSource? _screen;
     private static RawInputKeyboard? _rawInput;
@@ -53,6 +57,16 @@ internal static class TopLapRgbHostService
 
     internal static bool Initialized { get; private set; }
     internal static bool OwnsKeyboard => _device != null;
+    internal static bool OwnsAuxLighting { get; private set; }
+
+    private static IDeviceDriverEntry[] CreateDrivers() =>
+    [
+        new TongfangDriverEntry(msg => Logger.WriteLine("[toplaprgb] " + msg)),
+        new EcLogoDriverEntry(),
+        new IteAuxDriverEntry(msg => Logger.WriteLine("[toplaprgb] " + msg)),
+        new LampArrayDriverEntry(),
+        new LangtuDriverEntry(),
+    ];
     internal static bool IsKeyboardLightingTopLapRgbSelected =>
         MROToolkit.AppConfig.Get(KeyboardLightingSourceKey, LegacyKeyboardLightingSource) == TopLapRgbKeyboardLightingSource;
     internal static string StatusMessage { get; private set; } = "";
@@ -154,13 +168,14 @@ internal static class TopLapRgbHostService
         GlobalIdleMonitor? idle = null;
         WasapiLoopbackAudioSource? audio = null;
         GdiScreenSampleSource? screen = null;
-        TongfangDriverEntry? driver = null;
+        IDeviceDriverEntry[]? openedDrivers = null;
+        var openedDevices = new List<ILightingDevice>();
         ILightingDevice? device = null;
         RawInputKeyboard? rawInput = null;
         bool committed = false;
         try
         {
-            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
             string statePath = Path.Combine(SettingsBackup.RoamingDirectory, StateFileName);
             var persisted = LoadPersistedState(statePath);
             var hotkeys = persisted?.Hotkeys?.Normalize() ?? HotkeyConfig.CreateDefault();
@@ -181,16 +196,12 @@ internal static class TopLapRgbHostService
                 Logger.WriteError("[toplaprgb] 初始化中止：" + StatusMessage);
                 return;
             }
-            var state = persisted?.State ?? DefaultState.Create();
-            state.Layers ??= new List<LayerState>();
-
             power = new SystemPowerStatusMonitor();
             idle = new GlobalIdleMonitor();
             WasapiLoopbackAudioSource.TryCreate(out audio, out string? audioError);
             if (audio == null) Logger.WriteError("[toplaprgb] WASAPI 不可用：" + audioError);
             GdiScreenSampleSource.TryCreate(out screen, out string? screenError, 9, 4);
             if (screen == null) Logger.WriteError("[toplaprgb] 屏幕取色不可用：" + screenError);
-            state.PowerEnv = power.Current;
 
             string leaseWarning = "";
             string statusMessage = "";
@@ -198,7 +209,7 @@ internal static class TopLapRgbHostService
             lock (LifecycleGate)
             {
                 if (generation != _lifecycleGeneration || !_initializing) aborted = true;
-                else MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+                else MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = OwnsAuxLighting;
             }
             if (aborted)
             {
@@ -211,41 +222,104 @@ internal static class TopLapRgbHostService
             }
             // 探测前先停旧灯效帧流并等待在途帧写完，避免握手 GetFeature 被旧流抢读。
             Thread.Sleep(LegacyLightingQuiesceMs);
-            // 每次初始化独立枚举 ITE 并验证握手，不使用原生键盘类型缓存决定接管能力。
-            driver = new TongfangDriverEntry(msg => Logger.WriteLine("[toplaprgb] " + msg));
-            string detail = "";
-            if (driver.TryOpen(layout, out device, out detail))
+            // 每次初始化独立枚举全部驱动：键盘、EC Logo、ITE 灯带/Logo、标准 LampArray 与外接键盘。
+            openedDrivers = CreateDrivers();
+            foreach (var entry in openedDrivers)
             {
-                state.HwCap = device?.Firmware?.Capabilities.Led ?? HwCapability.PerKey;
+                var candidates = new List<ILightingDevice>();
+                entry.TryOpen(layout, candidates, out string entryDetail);
+                if (candidates.Count == 0)
+                {
+                    if (entry is TongfangDriverEntry)
+                    {
+                        leaseWarning = entry.LeaseWarning ?? "";
+                        statusMessage = entryDetail;
+                    }
+                    continue;
+                }
+                if (entry is TongfangDriverEntry)
+                    device = candidates.FirstOrDefault(d => d is TongfangLightingDevice) ?? candidates[0];
+                openedDevices.AddRange(candidates);
             }
-            else
+            if (device == null)
             {
-                leaseWarning = driver.LeaseWarning ?? "";
-                statusMessage = detail;
                 // 无兼容硬件时恢复旧灯效，避免键盘无灯。
-                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
                 if (!string.IsNullOrEmpty(leaseWarning))
                     Logger.WriteError("[toplaprgb] 设备占用退避：" + leaseWarning);
             }
+
+            string[] attachedKeys = openedDevices.Select(d => d.Key.Value).Distinct(StringComparer.Ordinal).ToArray();
+            var document = HotkeyConfigJson.ReadStateDocument(statePath, msg => Logger.WriteError("[toplaprgb] " + msg), attachedKeys);
+            if (document.Devices.Count == 0)
+                document.Devices["default"] = new DeviceLightingState { LayoutId = layout.Id, Layers = DefaultState.Create().Layers };
 
             rawInput = new RawInputKeyboard(layout);
             if (!rawInput.Start()) Logger.WriteError("[toplaprgb] RawInput 不可用：" + rawInput.LastError);
 
             var telemetry = new MrtTelemetryProvider(power);
-            TongfangDriverEntry openedDriver = driver;
+            IDeviceDriverEntry[] drivers = openedDrivers;
+            static RuntimeDeviceOptions ToDeviceOptions(ILightingDevice? d, KeyboardLayout layout, string warning = "") => new()
+            {
+                Device = d,
+                Layout = layout,
+                Firmware = d?.Firmware,
+                LeaseWarning = warning,
+            };
+            IReadOnlyList<RuntimeDeviceOptions> DiscoverDevices(string? path)
+            {
+                var known = new HashSet<string>(StringComparer.Ordinal);
+                var currentServer = server;
+                if (currentServer != null)
+                    foreach (var view in currentServer.Runtime.GetDeviceViews())
+                        if (view.Attached) known.Add(view.DeviceKey);
+                var found = new List<RuntimeDeviceOptions>();
+                foreach (var entry in drivers)
+                {
+                    if (entry is EcLogoDriverEntry) continue;
+                    if (!string.IsNullOrEmpty(path) && !entry.InterfacePathFilter(path)) continue;
+                    var candidates = new List<ILightingDevice>();
+                    entry.TryOpen(layout, candidates, out _);
+                    string warning = entry.LeaseWarning ?? "";
+                    foreach (var candidate in candidates)
+                    {
+                        if (!known.Add(candidate.Key.Value))
+                        {
+                            try { candidate.Dispose(); } catch { }
+                            continue;
+                        }
+                        lock (LifecycleGate)
+                        {
+                            _devices.RemoveAll(d => d.Key.Value == candidate.Key.Value);
+                            _devices.Add(candidate);
+                            if (entry is TongfangDriverEntry && candidate is TongfangLightingDevice && _device == null)
+                                _device = candidate;
+                        }
+                        found.Add(ToDeviceOptions(candidate, layout, warning));
+                    }
+                }
+                return found;
+            }
             lock (LifecycleGate)
             {
                 if (generation == _lifecycleGeneration && _initializing)
                 {
+                    _drivers = drivers;
+                    _devices.Clear();
+                    _devices.AddRange(openedDevices);
+                    var deviceOptions = openedDevices.Select(d => ToDeviceOptions(d, layout, leaseWarning)).ToList();
+                    if (deviceOptions.Count == 0)
+                        deviceOptions.Add(ToDeviceOptions(null, layout, leaseWarning));
+                    bool ownsAux = openedDevices.Any(d => d.Key.Value != device?.Key.Value);
+                    OwnsAuxLighting = ownsAux;
+                    MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = ownsAux;
                     server = new TopLapRgbServer(new TopLapRgbServerOptions
                     {
-                        Layout = layout,
-                        State = state,
-                        Firmware = device?.Firmware ?? NullFirmwareController.Instance,
-                        Device = device,
-                        InterfacePathFilter = openedDriver.InterfacePathFilter,
-                        LeaseWarning = leaseWarning,
-                        PreferredPort = state.PreferredPort,
+                        State = document,
+                        Devices = deviceOptions,
+                        InterfacePathFilter = path => drivers.Any(e => e.InterfacePathFilter(path)),
+                        DeviceDiscoverer = DiscoverDevices,
+                        PreferredPort = document.Global.PreferredPort,
                         Audio = audio,
                         Screen = screen,
                         Telemetry = telemetry,
@@ -276,13 +350,27 @@ internal static class TopLapRgbHostService
                         },
                         HardwareRecoverer = failed =>
                         {
-                            if (!openedDriver.TryOpen(layout, out var recovered, out string recoverDetail) || recovered == null)
+                            string failedKey = failed.Key.Value;
+                            foreach (var entry in drivers)
                             {
-                                if (!string.IsNullOrEmpty(recoverDetail)) Logger.WriteError("[toplaprgb] 硬件恢复失败：" + recoverDetail);
-                                return null;
+                                var recovered = new List<ILightingDevice>();
+                                if (!entry.TryOpen(layout, recovered, out string recoverDetail)) continue;
+                                ILightingDevice? match = null;
+                                foreach (var candidate in recovered)
+                                {
+                                    if (match == null && candidate.Key.Value == failedKey) match = candidate;
+                                    else try { candidate.Dispose(); } catch { }
+                                }
+                                if (match == null) continue;
+                                lock (LifecycleGate)
+                                {
+                                    _devices.RemoveAll(d => d.Key.Value == failedKey);
+                                    _devices.Add(match);
+                                    if (match is TongfangLightingDevice) _device = match;
+                                }
+                                return new HardwareRecoveryResult(match);
                             }
-                            lock (LifecycleGate) _device = recovered;
-                            return new HardwareRecoveryResult(recovered);
+                            return null;
                         },
                         StatePersistAsync = PersistStateAsync,
                         Log = message => Logger.WriteLine(message),
@@ -297,7 +385,6 @@ internal static class TopLapRgbHostService
                     _idle = idle;
                     _audio = audio;
                     _screen = screen;
-                    _driver = openedDriver;
                     _device = device;
                     _rawInput = rawInput;
                     _leaseWarning = leaseWarning;
@@ -313,7 +400,8 @@ internal static class TopLapRgbHostService
                     RawInput = rawInput,
                     Audio = audio,
                     Screen = screen,
-                    Driver = driver,
+                    Devices = openedDevices,
+                    Drivers = openedDrivers ?? [],
                     Device = device,
                 });
                 return;
@@ -371,14 +459,15 @@ internal static class TopLapRgbHostService
                 RawInput = rawInput,
                 Audio = audio,
                 Screen = screen,
-                Driver = driver,
+                Devices = openedDevices,
+                Drivers = openedDrivers ?? [],
                 Device = device,
             });
             lock (LifecycleGate)
             {
                 if (generation == _lifecycleGeneration) _initializing = false;
             }
-            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
         }
         finally
         {
@@ -447,14 +536,14 @@ internal static class TopLapRgbHostService
         int generation;
         lock (LifecycleGate)
         {
-            if (_server == null && _device == null && _driver == null && !Initialized && !_initializing) return;
+            if (_server == null && _device == null && _devices.Count == 0 && !Initialized && !_initializing) return;
             generation = ++_lifecycleGeneration;
             _initializing = false;
             UnsubscribeEventsLocked();
             RemoveCrashHooks();
             Initialized = false;
             detached = DetachResourcesLocked();
-            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
         }
         DisposeDetachedResources(detached);
         lock (LifecycleGate)
@@ -480,7 +569,7 @@ internal static class TopLapRgbHostService
                 RollbackToLegacyKeyboardLighting();
                 return false;
             }
-            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = OwnsAuxLighting;
             SuspendLegacyHidKeyboard();
             MROToolkit.AppConfig.Set(KeyboardLightingSourceKey, TopLapRgbKeyboardLightingSource);
             MROToolkit.AppConfig.Flush();
@@ -515,7 +604,8 @@ internal static class TopLapRgbHostService
             Logger.WriteError("[toplaprgb] 切回 MRT 原生异常：" + ex.GetType().Name + " " + ex.Message);
         }
         bool released = !OwnsKeyboard && !Initialized
-            && !MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering;
+            && !MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering
+            && !MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting;
         if (!released)
         {
             Logger.WriteError("[toplaprgb] 切回 MRT 原生未确认交还完成，未更新键盘灯效来源");
@@ -533,7 +623,7 @@ internal static class TopLapRgbHostService
     {
         try { Shutdown(); }
         catch (Exception ex) { Logger.WriteError("[toplaprgb] 回退清理异常：" + ex.GetType().Name + " " + ex.Message); }
-        MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+        MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
         MROToolkit.AppConfig.Set(KeyboardLightingSourceKey, LegacyKeyboardLightingSource);
         MROToolkit.AppConfig.Flush();
         NotifyStateChanged();
@@ -551,7 +641,7 @@ internal static class TopLapRgbHostService
             RemoveCrashHooks();
             Initialized = false;
             detached = DetachResourcesLocked();
-            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+            MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
         }
         DisposeDetachedResources(detached);
         lock (LifecycleGate)
@@ -587,15 +677,18 @@ internal static class TopLapRgbHostService
             RawInput = _rawInput,
             Audio = _audio,
             Screen = _screen,
-            Driver = _driver,
+            Devices = _devices.ToList(),
+            Drivers = _drivers,
             Device = _device,
         };
         _server = null;
         _rawInput = null;
         _audio = null;
         _screen = null;
-        _driver = null;
+        _drivers = [];
+        _devices.Clear();
         _device = null;
+        OwnsAuxLighting = false;
         _layout = null;
         _power = null;
         _idle = null;
@@ -605,12 +698,13 @@ internal static class TopLapRgbHostService
     private static void DisposeDetachedResources(DetachedResources detached)
     {
         StopServerWithTimeout(detached.Server);
+        foreach (var d in detached.Devices) TryEmergencyHandback(d);
         TryEmergencyHandback(detached.Device);
         try { detached.RawInput?.Dispose(); } catch { }
         try { detached.Audio?.Dispose(); } catch { }
         try { detached.Screen?.Dispose(); } catch { }
-        try { detached.Device?.Dispose(); } catch { }
-        try { detached.Driver?.Dispose(); } catch { }
+        foreach (var d in detached.Devices) try { d.Dispose(); } catch { }
+        foreach (var entry in detached.Drivers) if (entry is IDisposable disposable) try { disposable.Dispose(); } catch { }
     }
 
     private sealed class DetachedResources
@@ -619,7 +713,8 @@ internal static class TopLapRgbHostService
         public RawInputKeyboard? RawInput;
         public WasapiLoopbackAudioSource? Audio;
         public GdiScreenSampleSource? Screen;
-        public TongfangDriverEntry? Driver;
+        public List<ILightingDevice> Devices = [];
+        public IDeviceDriverEntry[] Drivers = [];
         public ILightingDevice? Device;
     }
 
@@ -629,13 +724,13 @@ internal static class TopLapRgbHostService
         {
             if (active)
             {
-                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = true; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = OwnsAuxLighting;
                 return;
             }
             // TopLapRGB 仍持有键盘灯或初始化期间，MRT 旧 HID 通道保持屏蔽；
             // 只有切回 MRT 原生（Shutdown 置回 false）之后才恢复。
             if (!Initialized && !_initializing && !IsKeyboardLightingTopLapRgbSelected)
-                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
+                MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
         }
         catch
         {
@@ -680,10 +775,10 @@ internal static class TopLapRgbHostService
 
     private static void TryEmergencyHandback()
     {
-        ILightingDevice? device;
-        lock (LifecycleGate) device = _device;
-        TryEmergencyHandback(device);
-        try { MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; } catch { }
+        ILightingDevice[] devices;
+        lock (LifecycleGate) devices = _devices.ToArray();
+        foreach (var d in devices) TryEmergencyHandback(d);
+        try { MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false; MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false; } catch { }
     }
 
     private static void TryEmergencyHandback(ILightingDevice? device)
@@ -692,8 +787,8 @@ internal static class TopLapRgbHostService
         {
             if (device is { } current && (current.SoftwareStreaming || current.Faulted))
             {
-                if (!current.HandBackToFirmware() && current is TongfangLightingDevice tongfang)
-                    tongfang.HandBackBestEffort();
+                if (!current.HandBackToFirmware())
+                    current.HandBackBestEffort();
             }
         }
         catch
@@ -778,18 +873,16 @@ internal static class TopLapRgbHostService
         }
     }
 
-    private static async Task PersistStateAsync(LightingState state, CancellationToken token)
+    private static async Task PersistStateAsync(LightingStateDocument document, CancellationToken token)
     {
         try
         {
             string statePath;
-            string layoutId;
             HotkeyConfig? hotkeys;
             TopLapRgbServer? server;
             lock (LifecycleGate)
             {
                 statePath = _statePath;
-                layoutId = _layoutId;
                 server = _server;
                 hotkeys = _hotkeys;
             }
@@ -800,7 +893,7 @@ internal static class TopLapRgbHostService
             {
                 string? dir = Path.GetDirectoryName(statePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string json = HotkeyConfigJson.SerializeStateDocument(layoutId, state, hotkeys);
+                string json = HotkeyConfigJson.SerializeStateDocument(document, hotkeys);
                 string temp = statePath + ".tmp";
                 await File.WriteAllTextAsync(temp, json, token).ConfigureAwait(false);
                 File.Move(temp, statePath, overwrite: true);
@@ -825,17 +918,13 @@ internal static class TopLapRgbHostService
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            var state = root.TryGetProperty("state", out var stateElement) && stateElement.ValueKind == JsonValueKind.Object
-                ? stateElement.Deserialize<LightingState>(JsonOpts)
-                : null;
-            if (state == null) return null;
             string? layoutId = root.TryGetProperty("layoutId", out var layoutElement)
                 && layoutElement.ValueKind == JsonValueKind.String
                 && !string.IsNullOrWhiteSpace(layoutElement.GetString())
                     ? layoutElement.GetString()
                     : null;
             var hotkeys = HotkeyConfigJson.ReadHotkeysFromElement(root, msg => Logger.WriteError("[toplaprgb] " + msg));
-            return new PersistedState { LayoutId = layoutId, State = state, Hotkeys = hotkeys };
+            return new PersistedState { LayoutId = layoutId, Hotkeys = hotkeys };
         }
         catch (Exception ex)
         {
@@ -905,7 +994,6 @@ internal static class TopLapRgbHostService
     private sealed class PersistedState
     {
         public string? LayoutId { get; set; }
-        public LightingState? State { get; set; }
         [JsonIgnore]
         public HotkeyConfig? Hotkeys { get; set; }
     }
