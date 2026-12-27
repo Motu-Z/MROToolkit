@@ -1620,6 +1620,8 @@ public partial class KeyboardRgb : IDisposable
 		lock (_startLock)
 		{
 			if (_disposed || _ending) return false;
+			// TopLapRGB 宿主接管期间不进入旧帧流，也不执行前置停帧。
+			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
 			if (_firmwareWriting)
 			{
 				if (mode < 0) return false;

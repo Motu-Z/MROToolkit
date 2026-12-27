@@ -12,6 +12,24 @@ public class LegacyLightingGateCollection
 public class LegacyLightingGateTests
 {
     [Fact]
+    public void RestartModeWithGateEnabledDoesNotStopOrStartEffect()
+    {
+        bool previous = LegacyLightingGate.DisableLegacyKeyboardRendering;
+        LegacyLightingGate.DisableLegacyKeyboardRendering = true;
+        try
+        {
+            var rgb = new KeyboardRgb();
+            Assert.False(rgb.RestartMode(KeyboardRgb.ModeStatic));
+            Assert.Equal(-1, rgb.ActiveMode);
+            Assert.False(rgb.SoftwareLightingActive);
+        }
+        finally
+        {
+            LegacyLightingGate.DisableLegacyKeyboardRendering = previous;
+        }
+    }
+
+    [Fact]
     public void StartModeWithGateEnabledDoesNotStartEffectThread()
     {
         bool previous = LegacyLightingGate.DisableLegacyKeyboardRendering;

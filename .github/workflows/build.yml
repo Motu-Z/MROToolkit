@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Motu-Z/TopLapRGB
-          ref: 7f7ecae9521d8adf793c3f24a5cc1e6743767fa2
+          ref: d7e16ee6301307ef39dbc876b9434460f187f8ef
           path: TopLapRGB-dep
           persist-credentials: false
 
@@ -83,6 +83,7 @@ jobs:
             @{ Src = "Language/en-US/MROToolkit.Core.resources.dll"; Dst = "Language/en-US/MROToolkit.Core.resources.dll" },
             @{ Src = "TopLapRgb.Core.dll"; Dst = "TopLapRgb/TopLapRgb.Core.dll" },
             @{ Src = "TopLapRgb.Drivers.Tongfang.dll"; Dst = "TopLapRgb/TopLapRgb.Drivers.Tongfang.dll" },
+            @{ Src = "TopLapRgb.Drivers.Langtu.dll"; Dst = "TopLapRgb/TopLapRgb.Drivers.Langtu.dll" },
             @{ Src = "TopLapRgb.Host.dll"; Dst = "TopLapRgb/TopLapRgb.Host.dll" },
             @{ Src = "TopLapRgb.Platform.Windows.dll"; Dst = "TopLapRgb/TopLapRgb.Platform.Windows.dll" },
             @{ Src = "TopLapRgb/devices.json"; Dst = "TopLapRgb/devices.json" },

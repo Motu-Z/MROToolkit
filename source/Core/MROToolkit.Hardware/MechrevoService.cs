@@ -5477,6 +5477,13 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 			{
 				return true;
 			}
+			// TopLapRGB 接管 Logo / 灯带期间跳过旧通道下发，避免与辅助灯驱动抢硬件。
+			if (LegacyLightingGate.DisableLegacyAuxLighting
+				&& (string.Equals(topic, MqttTopics.LogoLightCtrl, StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(topic, MqttTopics.LightbarCtrl, StringComparison.OrdinalIgnoreCase)))
+			{
+				return true;
+			}
 			//  （宝龙达 · 灯光效果）：把颜色 ／ 亮度 ／ 效果这条也分派给非 GCU 后端
 			//     三个调用点（ SettingsForm ／ Program ／ LightForm ）都直接调本方法
 			//    ⇒ 它原来直发 MQTT ⇒ 宝龙达上换颜色 ／ 调亮度发不出去

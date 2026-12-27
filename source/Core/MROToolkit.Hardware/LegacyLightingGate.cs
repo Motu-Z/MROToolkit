@@ -4,4 +4,5 @@ namespace MROToolkit.Hardware;
 internal static class LegacyLightingGate
 {
     internal static volatile bool DisableLegacyKeyboardRendering;
+    internal static volatile bool DisableLegacyAuxLighting;
 }

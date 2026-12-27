@@ -4143,7 +4143,7 @@ public partial class MainWindow : Window
         {
             content.Children.Add(new TextBlock
             {
-                Text = WpfStrings.KeyboardLightingWideLockedHint,
+                Text = WpfStrings.KeyboardLightingNativeLockedHint,
                 Style = (Style)FindResource("MutedText"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 10)
@@ -4191,6 +4191,17 @@ public partial class MainWindow : Window
         });
         if (topLapRgb)
         {
+            Button openConsole = new()
+            {
+                Content = WpfStrings.KeyboardLightingOpenConsole,
+                Style = (Style)FindResource("GhostButton"),
+                Padding = new Thickness(8, 4, 8, 4),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                IsEnabled = !_keyboardSourceSwitching
+            };
+            openConsole.Click += (_, _) => OpenWideTopLapRgbConsole();
+            panel.Children.Add(openConsole);
             Button separate = new()
             {
                 Content = WpfStrings.L("独立窗口", "Separate window"),
