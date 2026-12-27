@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Motu-Z/TopLapRGB
-          ref: d7e16ee6301307ef39dbc876b9434460f187f8ef
+          ref: 292ad7c7915b0875c1e6dc5300fd8d1cea66a450
           path: TopLapRGB-dep
           persist-credentials: false
 
