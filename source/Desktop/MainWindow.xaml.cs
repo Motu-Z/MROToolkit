@@ -4618,17 +4618,6 @@ public partial class MainWindow : Window
         });
         if (topLapRgb)
         {
-            Button openConsole = new()
-            {
-                Content = WpfStrings.KeyboardLightingOpenConsole,
-                Style = (Style)FindResource("GhostButton"),
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                IsEnabled = !_keyboardSourceSwitching
-            };
-            openConsole.Click += (_, _) => OpenWideTopLapRgbConsole();
-            panel.Children.Add(openConsole);
             Button separate = new()
             {
                 Content = WpfStrings.L("独立窗口", "Separate window"),
@@ -5091,8 +5080,8 @@ public partial class MainWindow : Window
                 style.textContent = `
                   .console-inner { max-width: none !important; }
                   .console-main { gap: 22px !important; }
-                  @media (min-width: 900px) {
-                    .console-inner { grid-template-columns: minmax(0, 1fr) 340px !important; gap: 18px !important; }
+                  @media (min-width: 1200px) {
+                    .console-inner { grid-template-columns: minmax(0, 1fr) 372px !important; gap: 18px !important; }
                     .console-side.is-docked { position: sticky !important; top: 76px !important; }
                   }
                   :root[data-theme-preference="auto"][data-theme="dark"] { --bg: {{AppTheme.DarkWindowBackgroundHex}} !important; }

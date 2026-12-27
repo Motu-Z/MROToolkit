@@ -778,9 +778,9 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="KeyboardLightingSourceText" Style="{StaticResource MutedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Button x:Name="KeyboardLightingConsoleButton" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0"
+                            <Button x:Name="KeyboardLightingSourceSwitchButton" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="KeyboardLightingSourceSwitch_Click" />
+                            <Button x:Name="KeyboardLightingConsoleButton" Grid.Column="2" Style="{StaticResource MiniButton}" Margin="8,0,0,0"
                                     Content="{x:Static loc:WpfStrings.KeyboardLightingOpenConsole}" Visibility="Collapsed" Click="KeyboardLightEdit_Click" />
-                            <Button x:Name="KeyboardLightingSourceSwitchButton" Grid.Column="2" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="KeyboardLightingSourceSwitch_Click" />
                         </Grid>
                         <Grid x:Name="KeyboardLightRow" Margin="0,4,0,0">
                             <Grid.ColumnDefinitions>
