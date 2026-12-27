@@ -99,6 +99,7 @@ Source: "..\source\LICENSES\LGPL-2.1.txt"; DestDir: "{app}\LICENSES"; Flags: ign
 Source: "..\source\LICENSES\README.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\source\LICENSES\MIT-JiaolongControl.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\source\LICENSES\MIT-ec-config.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\APACHE-2.0.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "files\COPYING.PawnIO.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "files\更新日志.txt"; DestDir: "{app}"; Flags: ignoreversion 
