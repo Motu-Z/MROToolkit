@@ -514,7 +514,7 @@ internal static class DiagnosticGcuInventoryInfo
 			{
 				sb.AppendLine("        │ " + Truncate(DiagnosticGcuEvidenceInfo.Mask(list[num3 + i]), MaxLogLineChars));
 			}
-			AppendKeyLines(sb, info.FullName, length);
+			AppendKeyLines(sb, info.FullName, length, array, flag);
 		}
 		catch (Exception ex)
 		{
@@ -526,7 +526,7 @@ internal static class DiagnosticGcuInventoryInfo
 	/// 关键行抽取：在「文件末尾 min(文件大小, 512 KiB)」窗口内按 <see cref="KeyRuleText"/> 找行，
 	///  命中就贴原文行（已打码），不只给计数；单文件最多贴 40 行并写明总数。
 	/// </summary>
-	private static void AppendKeyLines(StringBuilder sb, string path, long fileLength)
+	private static void AppendKeyLines(StringBuilder sb, string path, long fileLength, byte[] tailAlreadyRead, bool tailWasTruncated)
 	{
 		sb.AppendLine("        关键行抽取（规则: " + KeyRuleText + "；窗口=文件末尾 min(文件大小, " + KeyLineScanBytes / 1024 + " KB)，不区分大小写）:");
 		try
@@ -537,7 +537,10 @@ internal static class DiagnosticGcuInventoryInfo
 				sb.AppendLine("          未命中任何关键行（文件为空）。");
 				return;
 			}
-			string text = DecodeText(ReadTailBytes(path, num));
+			byte[] scanBytes = !tailWasTruncated || tailAlreadyRead.Length >= num
+				? tailAlreadyRead
+				: ReadTailBytes(path, num);
+			string text = DecodeText(scanBytes);
 			List<string> list = new List<string>();
 			int num2 = 0;
 			foreach (string item in SplitLines(text))

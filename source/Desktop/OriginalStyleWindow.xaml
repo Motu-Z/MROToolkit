@@ -173,52 +173,12 @@
             </Setter>
         </Style>
 
-        <Style x:Key="RoundSlider" TargetType="Slider">
-            <Setter Property="Height" Value="24" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid VerticalAlignment="Center">
-                            <Track x:Name="PART_Track" Orientation="Horizontal">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
-                                        <RepeatButton.Template>
-                                            <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                                            </ControlTemplate>
-                                        </RepeatButton.Template>
-                                    </RepeatButton>
-                                </Track.DecreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb Width="16" Height="16" Cursor="Hand">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="White" Stroke="{DynamicResource AccentBrush}" StrokeThickness="3" />
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
-                                        <RepeatButton.Template>
-                                            <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBrush}" VerticalAlignment="Center" />
-                                            </ControlTemplate>
-                                        </RepeatButton.Template>
-                                    </RepeatButton>
-                                </Track.IncreaseRepeatButton>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style TargetType="ComboBoxItem">
             <Setter Property="Padding" Value="6,3" />
             <Setter Property="Margin" Value="0" />
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="FontSize" Value="10" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -242,6 +202,7 @@
         <Style x:Key="RoundCombo" TargetType="ComboBox">
             <Setter Property="Height" Value="25" />
             <Setter Property="FontSize" Value="10" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
@@ -258,7 +219,7 @@
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               IsHitTestVisible="False" />
-                            <ToggleButton Focusable="False" ClickMode="Press"
+                            <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
                                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
@@ -320,39 +281,9 @@
             </Setter>
         </Style>
 
-        <Style x:Key="HeaderSwitch" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Style x:Key="HeaderSwitch" TargetType="CheckBox" BasedOn="{StaticResource CompactToggleSwitch}">
             <Setter Property="FontSize" Value="10" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal">
-                            <Border x:Name="Track" Width="24" Height="14" CornerRadius="7"
-                                    Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
-                                <Grid>
-                                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="White"
-                                             VerticalAlignment="Center" HorizontalAlignment="Left" Margin="1,0,0,0" />
-                                </Grid>
-                            </Border>
-                            <ContentPresenter Margin="5,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Knob" Property="Margin" Value="0,1,1,0" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-                <Style.Triggers>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.35" />
-            </Trigger>
-        </Style.Triggers>
-</Style>
+        </Style>
 
         <Style x:Key="GpuSegment" TargetType="ToggleButton" BasedOn="{StaticResource SmallSegment}">
             <Setter Property="FontSize" Value="12" />
@@ -418,7 +349,7 @@
             <!-- 自绘标题栏：标题 + 关闭 -->
             <Grid Grid.Row="0" Background="Transparent">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Image x:Name="TitleAppIcon" Width="18" Height="18" Source="{DynamicResource AppIcon}"
+                    <Image x:Name="TitleAppIcon" Width="18" Height="18" Source="{DynamicResource AppIconAccent}"
                            Margin="0,0,8,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_24}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
@@ -453,6 +384,7 @@
                     <TextBlock x:Name="BackendStatus" Text="{x:Static loc:WpfStrings.BackendStatus_Text}" Foreground="#9BA6B5" FontSize="12" FontWeight="SemiBold" Cursor="Hand" MouseLeftButtonUp="BackendStatus_MouseLeftButtonUp" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="GeekTuningButton" Content="{x:Static loc:WpfStrings.TitleText_Text}" Style="{StaticResource GhostButton}" FontSize="10" Padding="8,4" Click="GeekTuningButton_Click" Margin="0,0,6,0" />
                     <Button x:Name="WideButton" Content="{x:Static loc:WpfStrings.WideButton_Content}" Style="{StaticResource GhostButton}" FontSize="10" Padding="8,4" Click="WideButton_Click" Margin="0,0,6,0" />
                     <Button x:Name="ThemeButton" Content="{x:Static loc:WpfStrings.ThemeButton_Content}" Style="{StaticResource GhostButton}" FontSize="10" Padding="8,4" Click="ThemeButton_Click" Margin="0,0,6,0" />
                     <CheckBox x:Name="BackgroundToggle" Content="{x:Static loc:WpfStrings.BackgroundToggle_Content}" Style="{StaticResource HeaderSwitch}" FontSize="10" Margin="0,0,0,0" VerticalAlignment="Center"
@@ -608,7 +540,7 @@
                     <Border x:Name="ScreenSection" Style="{StaticResource MiniSectionCard}">
                       <StackPanel>
                         <Grid>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" /><TextBlock Text="{x:Static loc:WpfStrings.NavScreen_Content}" Style="{StaticResource SectionHeader}" Margin="0" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="&#xE7F8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" /><TextBlock Text="{x:Static loc:WpfStrings.NavScreen_Content}" Style="{StaticResource SectionHeader}" Margin="0" /></StackPanel>
                             <CheckBox x:Name="AutoRefreshSwitch" Content="{x:Static loc:WpfStrings.AutoRefreshSwitch_Content}" Style="{StaticResource HeaderSwitch}" HorizontalAlignment="Right" Click="AutoRefresh_Click" />
                         </Grid>
                         <local:AdaptivePanel x:Name="RefreshRatePanel" Margin="{StaticResource SectionButtonRowMargin}" />
@@ -673,7 +605,7 @@
                     <Border x:Name="BatterySection" Style="{StaticResource MiniSectionCard}">
                       <StackPanel>
                         <Grid>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="&#xE83F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" /><TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_13}" Style="{StaticResource SectionHeader}" Margin="0" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="BatterySectionIcon" Text="&#xECB9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" /><TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_13}" Style="{StaticResource SectionHeader}" Margin="0" /></StackPanel>
                             <TextBlock x:Name="BatteryInfo" Text="{x:Static loc:WpfStrings.BatteryInfo_Text}" Style="{StaticResource StatText}" HorizontalAlignment="Right" />
                         </Grid>
                         <local:AdaptivePanel x:Name="BatteryModePanel" Margin="0,5,0,6">
@@ -697,16 +629,14 @@
                         <StackPanel x:Name="ChargeLimitInputRow" Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_11}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
                             <TextBox x:Name="ChargeLimitLowBox" Text="60" Width="56" Height="26" VerticalContentAlignment="Center" Margin="0,0,10,0" TextChanged="ChargeLimitBox_TextChanged"
-                                     Background="{DynamicResource InputBrush}" Foreground="{DynamicResource TextBrush}"
-                                     BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
+                                     Padding="5,0" />
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_10}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
                             <TextBox x:Name="ChargeLimitHighBox" Text="80" Width="56" Height="26" VerticalContentAlignment="Center" TextChanged="ChargeLimitBox_TextChanged"
-                                     Background="{DynamicResource InputBrush}" Foreground="{DynamicResource TextBrush}"
-                                     BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
+                                     Padding="5,0" />
                         </StackPanel>
                         <TextBlock x:Name="ChargeLimitStatus" Text="{x:Static loc:WpfStrings.ChargeLimitStatus_Text}" Style="{StaticResource MutedText}" FontSize="10" TextWrapping="Wrap" />
                         <WrapPanel Orientation="Horizontal">
-                            <CheckBox x:Name="ChargeSliderToggle" Content="{x:Static loc:WpfStrings.ChargeSliderToggle_Content}" Style="{StaticResource RowSwitch}" VerticalAlignment="Center" Click="ChargeSliderToggle_Click" />
+                            <CheckBox x:Name="ChargeSliderToggle" Content="{x:Static loc:WpfStrings.ChargeSliderToggle_Content}" Style="{StaticResource HeaderSwitch}" VerticalAlignment="Center" Click="ChargeSliderToggle_Click" />
                             <ContentControl x:Name="ChargeGatePinHost" Margin="14,0,0,0" VerticalAlignment="Center" />
                         </WrapPanel>
                         <Grid Margin="0,8,0,0">
@@ -733,9 +663,9 @@
                         </Grid>
                         <StackPanel x:Name="XingyaoChargeButtonRow" Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed">
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_11}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <TextBox x:Name="XingyaoChargeLowBox" Width="56" Height="26" VerticalContentAlignment="Center" Text="85" Margin="0,0,10,0" Background="{DynamicResource InputBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
+                            <TextBox x:Name="XingyaoChargeLowBox" Width="56" Height="26" VerticalContentAlignment="Center" Text="85" Margin="0,0,10,0" Padding="5,0" />
                             <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_10}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <TextBox x:Name="XingyaoChargeHighBox" Width="56" Height="26" VerticalContentAlignment="Center" Text="100" Background="{DynamicResource InputBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="5,0" />
+                            <TextBox x:Name="XingyaoChargeHighBox" Width="56" Height="26" VerticalContentAlignment="Center" Text="100" Padding="5,0" />
                         </StackPanel>
                         <TextBlock x:Name="XingyaoChargeStatus" Text="" Style="{StaticResource MutedText}" FontSize="10" TextWrapping="Wrap" Visibility="Collapsed" />
                       </StackPanel>
@@ -750,7 +680,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE83F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="BatterySummarySectionIcon" Text="&#xECB9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{x:Static loc:WpfStrings.OriginalStyleWindow_Text_13}" Style="{StaticResource SectionHeader}" Margin="0" />
                                 </StackPanel>
                                 <TextBlock x:Name="BatterySummaryText" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
@@ -840,7 +770,7 @@
                                       VerticalAlignment="Center" Visibility="Collapsed" Click="Ip3BacklightAlwaysSwitch_Click" />
                         </Grid>
                         <StackPanel x:Name="LightingBody">
-                        <CheckBox x:Name="LightOffOnBatteryCheck" Content="{x:Static loc:WpfStrings.LightOffOnBatteryCheck_Content}" Style="{StaticResource RowSwitch}" Click="LightOffOnBattery_Click" />
+                        <CheckBox x:Name="LightOffOnBatteryCheck" Content="{x:Static loc:WpfStrings.LightOffOnBatteryCheck_Content}" Style="{StaticResource HeaderSwitch}" Click="LightOffOnBattery_Click" />
                         <Grid x:Name="KeyboardLightingSourceRow" Margin="0,6,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

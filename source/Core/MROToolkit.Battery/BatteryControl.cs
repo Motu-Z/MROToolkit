@@ -257,10 +257,43 @@ public static class BatteryControl
 		return true;
 	}
 
-	private static void CommitChargeLimit(int limit)
+	internal static bool RestoreSliderLimitOnStartup()
+	{
+		if (!AppConfig.Is(SliderConfigKey) || OfficialConsoleIsolation.EcReadOnly
+			|| !FeatureVisibility.ChargeLimitSliderPlatformSupported
+			|| FeatureVisibility.ChargeLimitUsesSteppedLevels) return false;
+		int target = AppConfig.Get("charge_limit", 100);
+		if (!EcChargeLimit.IsSupportedLimit(target)) return false;
+		bool nuc = Program.hw?.IsNucUmiFamily == true;
+		if (!nuc && !EcChargeLimit.IsEcDirectWriteAllowed()) return false;
+		int current = nuc
+			? (NucBatteryMode.TryReadPercent(out int percent) ? percent : -1)
+			: EcChargeLimit.ReadPercent();
+		if (current < 0)
+		{
+			Logger.WriteLine("[charge-startup] 充电上限不可读，等待后端就绪后重试");
+			return false;
+		}
+		if (current == target)
+		{
+			ChargeLimitMonitor.Arm(target);
+			Logger.WriteLine($"[charge-startup] 上限 {target}% 与记忆一致");
+			return true;
+		}
+		if (!AppConfig.Is(SliderConfigKey) || AppConfig.Get("charge_limit", 100) != target) return false;
+		bool restored = nuc
+			? NucBatteryMode.TrySetPercent(target, out _)
+			: EcChargeLimit.TrySet(target, out _);
+		if (restored) CommitChargeLimit(target);
+		Logger.WriteLine($"[charge-startup] 回读 {current}% → 记忆 {target}%：恢复={restored}");
+		return restored;
+	}
+
+	internal static void CommitChargeLimit(int limit)
 	{
 		AppConfig.Set("charge_limit", limit);
 		chargeFull = limit >= 100;
+		AppConfig.Flush();
 		// 写入确认后统一在这里 Arm 观察器，避免再多一条通道各自 Arm。
 		ChargeLimitMonitor.Arm(limit);
 		SettingsForm form = Program.settingsForm;

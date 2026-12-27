@@ -97,6 +97,7 @@ public static class NvmlHelper
     private static int? _snapshotPowerDefaultW;
     private static bool _displaySuspended;
     private static bool _basicQueryOnly;
+    private static bool _noDefaultLimitField;
 
     internal static bool Unavailable
     {
@@ -396,17 +397,30 @@ public static class NvmlHelper
             return;
         }
         const string fields = "index,temperature.gpu,power.draw,memory.used,memory.total,clocks.gr,clocks.mem,utilization.gpu,power.limit,power.min_limit,power.max_limit,power.default_limit";
+        const string fieldsNoDefaultLimit = "index,temperature.gpu,power.draw,memory.used,memory.total,clocks.gr,clocks.mem,utilization.gpu,power.limit,power.min_limit,power.max_limit";
         const string basicFields = "index,temperature.gpu,power.draw,memory.used,memory.total,clocks.gr,clocks.mem,utilization.gpu,power.limit";
         SensorPollingCounters.Increment(SensorPollingMetric.NvidiaSmiQueryRounds);
-        if (!RunSmi(smi, "--query-gpu=" + (_basicQueryOnly ? basicFields : fields) + " --format=csv,noheader,nounits", 2000, out string output))
+        string queryFields = _basicQueryOnly ? basicFields
+            : _noDefaultLimitField ? fieldsNoDefaultLimit : fields;
+        if (!RunSmi(smi, "--query-gpu=" + queryFields + " --format=csv,noheader,nounits", 2000, out string output))
         {
-            if (_basicQueryOnly || !output.Contains("valid field", StringComparison.OrdinalIgnoreCase)
-                || !RunSmi(smi, "--query-gpu=" + basicFields + " --format=csv,noheader,nounits", 2000, out output))
+            bool unsupportedField = output.Contains("valid field", StringComparison.OrdinalIgnoreCase);
+            if (!_basicQueryOnly && !_noDefaultLimitField && unsupportedField
+                && RunSmi(smi, "--query-gpu=" + fieldsNoDefaultLimit + " --format=csv,noheader,nounits", 2000, out output))
+            {
+                // 个别驱动没有 power.default_limit：保留 min/max 查询，功耗范围仍可推导。
+                _noDefaultLimitField = true;
+            }
+            else if (!_basicQueryOnly && unsupportedField
+                && RunSmi(smi, "--query-gpu=" + basicFields + " --format=csv,noheader,nounits", 2000, out output))
+            {
+                _basicQueryOnly = true;
+            }
+            else
             {
                 NoteFailureLocked("nvidia-smi 查询失败/超时", -1);
                 return;
             }
-            _basicQueryOnly = true;
         }
         string? line = null;
         foreach (string candidate in output.Split('\n'))

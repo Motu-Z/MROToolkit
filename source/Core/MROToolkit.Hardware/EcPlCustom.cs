@@ -52,6 +52,19 @@ internal static class EcPlCustom
 	/// </summary>
 	internal static bool TrySet(int pl1, int pl2, int pl4, out string detail)
 	{
+		EcTransactionGate.Enter();
+		try
+		{
+			return TrySetCore(pl1, pl2, pl4, out detail);
+		}
+		finally
+		{
+			EcTransactionGate.Exit();
+		}
+	}
+
+	private static bool TrySetCore(int pl1, int pl2, int pl4, out string detail)
+	{
 		int v1 = Clamp(pl1, Minimum, MaxPl1);
 		int v2 = Clamp(pl2, Minimum, MaxPl2);
 		int v4 = Clamp(pl4, Minimum, MaxPl4);

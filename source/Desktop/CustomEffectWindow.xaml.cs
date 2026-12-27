@@ -725,11 +725,7 @@ public partial class CustomEffectWindow : Window
                         continue;
                     }
                     _previewRan = true;
-                    bool ok = await Task.Run(() =>
-                    {
-                        _rgb.ReInitCustomMode();
-                        return _rgb.RestartMode(mode);
-                    }).ConfigureAwait(false);
+                    bool ok = await Task.Run(() => _rgb.ApplyMode(mode, reload: true)).ConfigureAwait(false);
                     PostStatus(ok ? $"已实时下发到键盘（{effect.Layers.Count} 层 · 未保存）" : "键盘未接受自定义灯效");
                 }
                 finally
@@ -812,11 +808,7 @@ public partial class CustomEffectWindow : Window
                 bool ok = false;
                 if (ready)
                 {
-                    ok = await Task.Run(() =>
-                    {
-                        _rgb.ReInitCustomMode();
-                        return _rgb.RestartMode(mode);
-                    });
+                    ok = await Task.Run(() => _rgb.ApplyMode(mode, reload: true));
                 }
                 StatusText.Text = ok ? "已保存并实时生效" : "已保存（键盘未连接或未接受）";
             }
@@ -857,11 +849,7 @@ public partial class CustomEffectWindow : Window
                 if (!_previewRan) return;
                 int restore = _rgb.KbHidMode;
                 if (restore < 0 || LightingCatalog.IsCustomFrame(restore)) return;
-                await Task.Run(() =>
-                {
-                    if (restore < 1000) _rgb.ReInitCustomMode();
-                    _rgb.RestartMode(restore);
-                }).ConfigureAwait(false);
+                await Task.Run(() => _rgb.ApplyMode(restore, reload: true)).ConfigureAwait(false);
             }
             finally
             {

@@ -100,13 +100,13 @@
     <value>读取快照</value>
   </data>
   <data name="CpuTuningWindow_Content_4" xml:space="preserve">
-    <value>保存快照</value>
+    <value>保存并应用</value>
   </data>
   <data name="AutoApplyCheck_Content" xml:space="preserve">
     <value>开机自动应用</value>
   </data>
   <data name="TitleText_Text" xml:space="preserve">
-    <value>CPU 调节</value>
+    <value>极客调教</value>
   </data>
   <data name="CustomModeWindow_Content" xml:space="preserve">
     <value>风扇曲线</value>
@@ -676,7 +676,7 @@
     <value>0.5 秒</value>
   </data>
   <data name="SettingsWindow_Text_4" xml:space="preserve">
-    <value>刷新间隔</value>
+    <value>传感器读取频率</value>
   </data>
   <data name="SettingsWindow_Text_5" xml:space="preserve">
     <value>关闭后，悬浮窗也关闭且主界面在后台时暂停传感器读取</value>
@@ -3085,6 +3085,20 @@ GCU：{0} · 宝龙达：{1} · 无界：{2}</value>
   <data name="SettingsCategoryGeneral" xml:space="preserve"><value>常规</value></data>
   <data name="SettingsCategoryAppearance" xml:space="preserve"><value>个性化</value></data>
   <data name="SettingsCategoryKeysTray" xml:space="preserve"><value>按键与托盘</value></data>
+<data name="SettingsCategorySensorsOverlay" xml:space="preserve"><value>传感器与悬浮窗</value></data>
+<data name="SettingsSensorCardTitle" xml:space="preserve"><value>传感器</value></data>
+<data name="HomeSensorStyle" xml:space="preserve"><value>首页传感器样式</value></data>
+<data name="HomeSensorStyleBars" xml:space="preserve"><value>仪表卡片</value></data>
+<data name="HomeSensorStyleTrends" xml:space="preserve"><value>折线图</value></data>
+<data name="HomeSensorCpu" xml:space="preserve"><value>处理器</value></data>
+<data name="HomeSensorGpu" xml:space="preserve"><value>显卡</value></data>
+<data name="HomeSensorMemory" xml:space="preserve"><value>内存</value></data>
+<data name="HomeSensorMemoryUsed" xml:space="preserve"><value>已用 {0:0.0} GB</value></data>
+<data name="HomeSensorNetwork" xml:space="preserve"><value>网络</value></data>
+<data name="HomeSensorDisk" xml:space="preserve"><value>硬盘</value></data>
+<data name="HomeSensorDiskRead" xml:space="preserve"><value>读</value></data>
+<data name="HomeSensorDiskWrite" xml:space="preserve"><value>写</value></data>
+<data name="HomeSensorFans" xml:space="preserve"><value>风扇</value></data>
   <data name="SettingsCategoryAdvanced" xml:space="preserve"><value>高级</value></data>
   <data name="SettingsCategoryUpdates" xml:space="preserve"><value>更新与关于</value></data>
   <data name="SettingsSoftwareUpdate" xml:space="preserve"><value>软件更新</value></data>
@@ -3362,9 +3376,125 @@ GCU：{0} · 宝龙达：{1} · 无界：{2}</value>
   <data name="SettingsOpenUserConfigFolder" xml:space="preserve"><value>打开用户配置目录</value></data>
   <data name="SettingsOpenUserConfigFolderFailed" xml:space="preserve"><value>打开用户配置目录失败：</value></data>
   <data name="ArgusHardwareReference" xml:space="preserve">
-    <value>Ray-lea/Argus — Windows CPU 频率计数器读取参考（AGPL-3.0）</value>
+    <value>Ray-lea/Argus — Windows CPU 频率计数器读取与传感器曲线平滑参考（AGPL-3.0）</value>
   </data>
   <data name="LightingDirection" xml:space="preserve"><value>方向</value></data>
   <data name="LightingLeftRight" xml:space="preserve"><value>从左到右</value></data>
   <data name="LightingRightLeft" xml:space="preserve"><value>从右到左</value></data>
+  <data name="SettingsIconColor" xml:space="preserve"><value>图标颜色</value></data>
+  <data name="SettingsIconColorDefault" xml:space="preserve"><value>默认（跟随应用深浅色）</value></data>
+  <data name="SettingsIconColorFollowTheme" xml:space="preserve"><value>跟随主题色</value></data>
+  <data name="SettingsIconColorCustom" xml:space="preserve"><value>自定义颜色</value></data>
+  <data name="SettingsIconColorSaved" xml:space="preserve"><value>图标颜色设置已保存</value></data>
+  <data name="GpuVfEditorHint" xml:space="preserve"><value>左键拖动点位调整频率；Shift＋左键或右键拖动框选多个点位，上下方向键每次微调 1 MHz，Ctrl+Z 最多撤销最近 5 步。首个锚点只读，点击应用曲线后写入并回读确认。</value></data>
+  <data name="GpuVfSelection" xml:space="preserve"><value>已选择 {0} 个点位</value></data>
+  <data name="GpuVfUnsaved" xml:space="preserve"><value> · 尚未应用</value></data>
+  <data name="CpuVoltageCurveOffset" xml:space="preserve"><value>电压曲线偏移</value></data>
+  <data name="GpuVfSlotLabel" xml:space="preserve"><value>显卡调节保存</value></data>
+  <data name="GpuVfBindingLabel" xml:space="preserve"><value>绑定性能模式／配置</value></data>
+  <data name="GpuVfFullRange" xml:space="preserve"><value>开放全部可调范围</value></data>
+  <data name="GpuVfFullRangeHint" xml:space="preserve"><value>默认编辑 700–1250 mV，频率轴显示 500–3500 MHz，并保留范围外点位。开启后可编辑全部可用电压点，频率轴动态扩展。关闭时撤销范围外尚未应用的编辑。</value></data>
+  <data name="GpuVfAutoApply" xml:space="preserve"><value>开机自动应用</value></data>
+  <data name="GpuVfAutoApplyHint" xml:space="preserve"><value>仅在正常退出后开机自动应用最近一次成功应用的偏移或曲线。检测到上次 MRT 异常退出时跳过下发并提示。</value></data>
+  <data name="GpuVfAutoApplyNeedsCurve" xml:space="preserve"><value>请先成功应用一次偏移或曲线，之后才能开启开机自动应用。</value></data>
+  <data name="GpuVfAutoApplyEnabled" xml:space="preserve"><value>已开启开机自动应用最近一次成功应用的内容。</value></data>
+  <data name="GpuVfAutoApplyDisabled" xml:space="preserve"><value>已关闭开机自动应用。</value></data>
+  <data name="EcConfigTab" xml:space="preserve"><value>EC 修改</value></data>
+  <data name="EcConfigHint" xml:space="preserve"><value>修改EC配置可能导致风扇异常、黑屏、功耗策略变化或无法开机，请核对每一项变更；</value></data>
+  <data name="EcConfigRestartHint" xml:space="preserve"><value>部分配置需要重新启动才能生效。</value></data>
+  <data name="EcConfigRead" xml:space="preserve"><value>读取配置</value></data>
+  <data name="EcConfigExport" xml:space="preserve"><value>导出备份</value></data>
+  <data name="EcConfigImport" xml:space="preserve"><value>导入备份</value></data>
+  <data name="EcConfigApply" xml:space="preserve"><value>应用变更</value></data>
+  <data name="EcConfigReadFirst" xml:space="preserve"><value>请先读取当前 EC 配置。</value></data>
+  <data name="EcConfigDiscardPrompt" xml:space="preserve"><value>重新读取将丢弃尚未应用的编辑，是否继续？</value></data>
+  <data name="EcConfigReading" xml:space="preserve"><value>正在读取 EC 配置…</value></data>
+  <data name="EcConfigApplying" xml:space="preserve"><value>正在备份并应用变更…</value></data>
+  <data name="EcConfigApplyPrompt" xml:space="preserve"><value>确认将以下变更写入 EC 配置？错误配置可能导致设备异常或无法开机。</value></data>
+  <data name="EcConfigUnsupported" xml:space="preserve"><value>当前设备不支持此同方 EC 配置通道。</value></data>
+  <data name="EcConfigReadOnly" xml:space="preserve"><value>当前处于 EC 只读状态，无法写入。</value></data>
+  <data name="EcConfigReadFailed" xml:space="preserve"><value>EC 配置读取失败，请检查 ACPIDriver 通道。</value></data>
+  <data name="EcConfigReadOk" xml:space="preserve"><value>已读取当前 EC 配置。</value></data>
+  <data name="EcConfigEmptyLayout" xml:space="preserve"><value>配置区全部为 00 或 FF，无法确认配置内容。</value></data>
+  <data name="EcConfigWrongMachine" xml:space="preserve"><value>机型、项目号或 ROM ID 与读取快照不符，请重新读取。</value></data>
+  <data name="EcConfigInvalidValue" xml:space="preserve"><value>存在无效数值。字节范围为 0–255，16 位符号数范围为 −32767–32767，音效数据需输入 32 个十六进制字符。</value></data>
+  <data name="EcConfigNoChanges" xml:space="preserve"><value>没有需要写入的变更。</value></data>
+  <data name="EcConfigConflict" xml:space="preserve"><value>配置在读取后发生变化，请重新读取。已写入项已尝试恢复。</value></data>
+  <data name="EcConfigBackupFailed" xml:space="preserve"><value>备份保存失败，未写入 EC。</value></data>
+  <data name="EcConfigWriteFailed" xml:space="preserve"><value>EC 写入未成功确认，已尝试恢复已写入项。请重新读取。</value></data>
+  <data name="EcConfigVerifyFailed" xml:space="preserve"><value>最终回读不一致，已尝试恢复已写入项。请重新读取。</value></data>
+  <data name="EcConfigRestoreIncomplete" xml:space="preserve"><value>部分写入未能确认恢复，请保留备份并重新读取核对。</value></data>
+  <data name="EcConfigApplied" xml:space="preserve"><value>EC 变更已写入并回读确认。部分配置需完全关机后重新开机才生效。</value></data>
+  <data name="EcConfigBackupPath" xml:space="preserve"><value>备份文件</value></data>
+  <data name="EcConfigCreateBackup" xml:space="preserve"><value>新建备份</value></data>
+  <data name="EcConfigBackingUp" xml:space="preserve"><value>正在读取并备份当前 EC 配置…</value></data>
+  <data name="EcConfigBackupCreated" xml:space="preserve"><value>当前 EC 配置已另存为新备份。</value></data>
+  <data name="EcConfigExported" xml:space="preserve"><value>已导出读取快照。</value></data>
+  <data name="EcConfigImported" xml:space="preserve"><value>备份已载入编辑区，请核对预览后点击应用变更。</value></data>
+  <data name="EcConfigImportFailed" xml:space="preserve"><value>备份无效或与当前机型、项目号、ROM ID 不匹配。</value></data>
+  <data name="EcConfigGroupIdentity" xml:space="preserve"><value>机型标识</value></data>
+  <data name="EcConfigGroupLighting" xml:space="preserve"><value>灯光配置</value></data>
+  <data name="EcConfigGroupPower" xml:space="preserve"><value>性能与电源</value></data>
+  <data name="EcConfigGroupDisplay" xml:space="preserve"><value>显示</value></data>
+  <data name="EcConfigGroupGpu" xml:space="preserve"><value>显卡</value></data>
+  <data name="EcConfigGroupCooling" xml:space="preserve"><value>散热</value></data>
+  <data name="EcConfigGroupAudio" xml:space="preserve"><value>音频</value></data>
+  <data name="EcConfigGroupRegion" xml:space="preserve"><value>区域</value></data>
+  <data name="EcConfigGroupOther" xml:space="preserve"><value>其他</value></data>
+  <data name="EcConfigFieldRomId" xml:space="preserve"><value>EC ROM ID（只读）</value></data>
+  <data name="EcConfigFieldModelId" xml:space="preserve"><value>机型代号</value></data>
+  <data name="EcConfigFieldBoardType" xml:space="preserve"><value>主板类型</value></data>
+  <data name="EcConfigFieldRgbKeyboard" xml:space="preserve"><value>RGB 键盘支持</value></data>
+  <data name="EcConfigFieldWhiteKeyboard" xml:space="preserve"><value>单色键盘支持</value></data>
+  <data name="EcConfigFieldFourZoneKeyboard" xml:space="preserve"><value>四分区 RGB 键盘支持</value></data>
+  <data name="EcConfigFieldKeyboardRed" xml:space="preserve"><value>键盘红色分量</value></data>
+  <data name="EcConfigFieldKeyboardGreen" xml:space="preserve"><value>键盘绿色分量</value></data>
+  <data name="EcConfigFieldKeyboardBlue" xml:space="preserve"><value>键盘蓝色分量</value></data>
+  <data name="EcConfigFieldLightbar" xml:space="preserve"><value>灯带支持</value></data>
+  <data name="EcConfigFieldLightbarMode" xml:space="preserve"><value>灯带模式</value></data>
+  <data name="EcConfigFieldAdapter" xml:space="preserve"><value>适配器功率配置</value></data>
+  <data name="EcConfigFieldTurbo" xml:space="preserve"><value>狂暴档支持</value></data>
+  <data name="EcConfigFieldOverclock" xml:space="preserve"><value>超频能力配置</value></data>
+  <data name="EcConfigFieldDds" xml:space="preserve"><value>DDS 支持</value></data>
+  <data name="EcConfigFieldCalibration" xml:space="preserve"><value>色彩校准支持</value></data>
+  <data name="EcConfigFieldNvidiaDriver" xml:space="preserve"><value>NVIDIA 驱动类型</value></data>
+  <data name="EcConfigFieldCoreOffset" xml:space="preserve"><value>显卡核心偏移原始值</value></data>
+  <data name="EcConfigFieldMemoryOffset" xml:space="preserve"><value>显存偏移原始值</value></data>
+  <data name="EcConfigFieldDynamicBoost" xml:space="preserve"><value>Dynamic Boost 原始值</value></data>
+  <data name="EcConfigFieldLiquidCooling" xml:space="preserve"><value>水冷支持</value></data>
+  <data name="EcConfigFieldAudio" xml:space="preserve"><value>音频方案</value></data>
+  <data name="EcConfigFieldSpeakers" xml:space="preserve"><value>扬声器型号</value></data>
+  <data name="EcConfigFieldSoundEffect" xml:space="preserve"><value>音效数据（16 字节十六进制）</value></data>
+  <data name="EcConfigFieldChinaMode" xml:space="preserve"><value>中国区模式</value></data>
+  <data name="EcConfigFieldD4Ec" xml:space="preserve"><value>D4EC</value></data>
+  <data name="EcConfigFieldQKey" xml:space="preserve"><value>Q 键 ID</value></data>
+  <data name="EcConfigHintModelId" xml:space="preserve"><value>可能影响固件匹配的机型和功耗策略。</value></data>
+  <data name="EcConfigHintBoardType" xml:space="preserve"><value>可能改变性能按键功能，其他影响尚未确认。</value></data>
+  <data name="EcConfigHintOverclock" xml:space="preserve"><value>具体作用尚未确认。</value></data>
+  <data name="EcConfigHintDds" xml:space="preserve"><value>修改可能导致黑屏。</value></data>
+  <data name="EcConfigHintCoreOffset" xml:space="preserve"><value>原始配置字节，单位和具体作用尚未确认。</value></data>
+  <data name="EcConfigHintMemoryOffset" xml:space="preserve"><value>16 位小端符号幅值编码，单位和具体作用尚未确认。</value></data>
+  <data name="EcConfigHintDynamicBoost" xml:space="preserve"><value>原始配置字节，具体作用尚未确认。</value></data>
+  <data name="EcConfigHintAudio" xml:space="preserve"><value>修改可能影响音频驱动工作。</value></data>
+  <data name="EcConfigHintSoundEffect" xml:space="preserve"><value>16 字节原始数据，具体作用尚未确认。</value></data>
+  <data name="EcConfigHintD4Ec" xml:space="preserve"><value>具体作用尚未确认。</value></data>
+  <data name="EcConfigHintQKey" xml:space="preserve"><value>具体作用尚未确认。</value></data>
+  <data name="EcConfigOptionOff" xml:space="preserve"><value>关闭</value></data>
+  <data name="EcConfigOptionOn" xml:space="preserve"><value>开启</value></data>
+  <data name="EcConfigOptionWelcome" xml:space="preserve"><value>欢迎</value></data>
+  <data name="EcConfigOptionWhite" xml:space="preserve"><value>白色</value></data>
+  <data name="EcConfigOptionRed" xml:space="preserve"><value>红色</value></data>
+  <data name="EcConfigOptionCustom" xml:space="preserve"><value>自定义</value></data>
+  <data name="EcConfigOptionUnset" xml:space="preserve"><value>未设置</value></data>
+  <data name="EcConfigOptionUnsupported" xml:space="preserve"><value>不支持</value></data>
+  <data name="EcConfigReference" xml:space="preserve"><value>VegQwo/ec-config — 同方 EC 配置字段与编码参考（MIT）</value></data>
+  <data name="DoublePl4" xml:space="preserve"><value>双倍 PL4</value></data>
+  <data name="DoublePl4Hint" xml:space="preserve"><value>开启使用 2 W/LSB，关闭使用 1 W/LSB。手动切换后记忆，打开页面仅回读状态。</value></data>
+  <data name="DoublePl4Status" xml:space="preserve"><value>当前 PL4 单位 {0} W/LSB · 0x0727 = 0x{1}</value></data>
+  <data name="EcConfigFieldDoublePl4" xml:space="preserve"><value>双倍 PL4</value></data>
+  <data name="EcConfigHintDoublePl4" xml:space="preserve"><value>0x0727 bit7。开启使用 2 W/LSB，关闭使用 1 W/LSB。点击应用变更后生效。</value></data>
+  <data name="EcConfigInitialBackupCreated" xml:space="preserve"><value>已读取 EC 配置并保存首次进入备份。</value></data>
+  <data name="EcConfigInitialBackupExists" xml:space="preserve"><value>已读取 EC 配置，本机首次备份已保留。</value></data>
+  <data name="EcConfigInitialBackupInvalid" xml:space="preserve"><value>首次备份损坏或与当前设备不符，请检查备份文件后重新读取。</value></data>
+  <data name="EcConfigInitialBackupPath" xml:space="preserve"><value>首次进入备份</value></data>
 </root>

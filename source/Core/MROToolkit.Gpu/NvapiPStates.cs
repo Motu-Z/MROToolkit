@@ -53,6 +53,18 @@ internal static class NvapiPStates
 
 	private static readonly object Gate = new object();
 
+	internal static object SyncRoot => Gate;
+
+	internal static bool TryOpenPhysicalGpu(out IntPtr gpu, out string error)
+	{
+		lock (Gate)
+		{
+			bool opened = TryOpen(out NvapiApi api, out gpu, out error);
+			Close(api);
+			return opened;
+		}
+	}
+
 	//  进程内只 Initialize 一次：0=未初始化 / 1=已初始化。失败不置 1（下次调用可重试）。
 	//    配套纪律：绝不 Unload（原因见文件上方 FunctionId 注释里的崩溃实测）。
 	private static int _initialized;
@@ -165,6 +177,11 @@ internal static class NvapiPStates
 	{
 		appliedCoreMhz = 0;
 		appliedMemMhz = 0;
+		if (coreMhz != 0 && NvapiVfCurve.IsCurveActive)
+		{
+			_lastError = "VF 曲线调节开启中，拒绝 P0 核心偏移";
+			return false;
+		}
 		lock (Gate)
 		{
 			_lastError = string.Empty;
@@ -205,6 +222,7 @@ internal static class NvapiPStates
 				// 0/0（关闭超频）或本来就是要写的值：不产生无意义的驱动写。
 				if (coreMhz == currentCoreMhz && memMhz == currentMemMhz)
 				{
+					Logger.WriteLine($"[gpu-oc] 驱动当前 P0 偏移已是目标值（core={currentCoreMhz} mem={currentMemMhz} MHz）⇒ 跳过写入");
 					return true;
 				}
 				NvapiPstatesInfo request = NewInfo();
@@ -499,7 +517,7 @@ internal static class NvapiPStates
 		}
 	}
 
-	private static T GetDelegate<T>(uint functionId) where T : Delegate
+	internal static T GetDelegate<T>(uint functionId) where T : Delegate
 	{
 		IntPtr pointer = NvapiQueryInterface(functionId);
 		if (pointer == IntPtr.Zero)

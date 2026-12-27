@@ -81,7 +81,7 @@ public sealed class PerKeyRgbView
         set => _rgb.FirmwareReverse = value;
     }
 
-    public bool RestartMode(int mode, bool persist = false) => _rgb.RestartMode(mode, persist);
+    public bool ApplyMode(int mode, bool persist = false, bool reload = false) => _rgb.ApplyMode(mode, persist, reload);
 
     public MROToolkit.Hardware.FirmwareArchive? Archive => _rgb.Archive;
 
@@ -444,15 +444,11 @@ public sealed class PerKeyRgbView
         return true;
     }
 
-    public void StartMode(int mode, bool persist = false) => _rgb.StartMode(mode, persist);
-
     public void StopCurrentEffect() => _rgb.StopCurrentEffect();
 
     public bool ApplyBrightnessToDevice() => _rgb.ApplyBrightnessToDevice();
 
     public bool Connect() => _rgb.Connect();
-
-    public bool ReInitCustomMode() => _rgb.ReInitCustomMode();
 
     public Task<bool> EnsureHidReadyAsync() => _rgb.EnsureHidReadyAsync();
 }

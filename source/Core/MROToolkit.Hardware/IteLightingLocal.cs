@@ -189,6 +189,11 @@ internal static class IteLightingLocal
     /// <summary>灯带：topic = HidLightbar/Ctrl。</summary>
     internal static bool TryApplyLightbar(string effect, bool on, int brightness, int speed, int colorArgb, out string detail)
     {
+        if (LegacyLightingGate.DisableLegacyAuxLighting)
+        {
+            detail = "TopLapRGB 接管中，跳过 MRT 灯带下发";
+            return true;
+        }
         if (HasUsbDevice(LightbarPid, LightbarUsage))
         {
             return TryApply(LightbarPid, LightbarUsage, ControlLightbar, BlankLightbar, effect, on, brightness, speed, colorArgb, out detail);
@@ -216,6 +221,11 @@ internal static class IteLightingLocal
     /// <param name="save">固件保存位：0 = 只进内存（默认），1 = 写进固件，退出软件后仍保持。</param>
     internal static bool TryApplyLogo(string effect, bool on, int brightness, int speed, int colorArgb, out string detail, int save = 0)
     {
+        if (LegacyLightingGate.DisableLegacyAuxLighting)
+        {
+            detail = "TopLapRGB 接管中，跳过 MRT Logo 下发";
+            return true;
+        }
         if (HasUsbDevice(LightbarPid, LightbarUsage))
         {
             return TryApply(LightbarPid, LightbarUsage, ControlLogo, BlankLogo,

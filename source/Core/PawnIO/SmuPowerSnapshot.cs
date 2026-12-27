@@ -18,5 +18,7 @@ public sealed record SmuPowerSnapshot(
 	float TctlTemp,
 	int? StapmTimeSeconds,
 	int? SlowTimeSeconds,
-	uint TableVersion
+	uint TableVersion,
+	int? TdcAmps = null,
+	int? EdcAmps = null
 );

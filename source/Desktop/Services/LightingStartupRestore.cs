@@ -295,6 +295,11 @@ internal static class LightingStartupRestore
     private static async Task RestoreChannelAsync(MechrevoHw hw, string topic, FeatureId feature, string? uiModeKey, string label)
     {
         BackendChannel channel = FeatureGate.Get(feature, hw).Channel;
+        if (channel == BackendChannel.None && feature == FeatureId.Lightbar
+            && (hw.UsesUmiLightbar || IteLightingLocal.EcDirectLightbarSupported))
+        {
+            channel = BackendChannel.LocalHid;
+        }
         if (channel == BackendChannel.None)
         {
             Logger.WriteLine("[light-restore] " + label + "：能力位自动判定不支持（" + feature + " ⇒ channel=None）⇒ 跳过记忆与重放");
@@ -341,18 +346,16 @@ internal static class LightingStartupRestore
             {
                 // NUC X15 专用灯带：当前设备 EC/固件写 + 回读，先开关再效果（与 BackendProbe 同一顺序）。
                 bool powerOk = UmiLightbar.SetPower(saved.PowerOn);
-                if (powerOk && saved.PowerOn)
-                {
-                    UmiLightbar.SetEffect(saved.Effect, System.Drawing.Color.FromArgb(saved.ColorArgb), saved.Light);
-                }
-                return powerOk;
+                bool effectOk = !saved.PowerOn || !powerOk
+                    || UmiLightbar.SetEffect(saved.Effect, System.Drawing.Color.FromArgb(saved.ColorArgb), saved.Light);
+                return powerOk && effectOk;
             }
-            if (channel == BackendChannel.Ec && string.Equals(topic, LogoTopic, StringComparison.Ordinal))
+            if (string.Equals(topic, LogoTopic, StringComparison.Ordinal))
             {
-                bool ecOk = EcLogoLight.TryApply(saved.Effect, saved.PowerOn, saved.Light, saved.Speed, saved.ColorArgb,
-                    out string ecDetail, IteLightingLocal.LogoChannelOverride == 3);
-                LogLocalDetail(label, ecOk, ecDetail);
-                return ecOk;
+                LogoApplyResult logoResult = await LogoLightControl.ApplySavedAsync(
+                    hw, WpfBackend.Service, saved).ConfigureAwait(false);
+                LogLocalDetail(label, logoResult.Ok, logoResult.Detail);
+                return logoResult.Ok;
             }
             if (channel == BackendChannel.LocalHid)
             {
@@ -362,12 +365,6 @@ internal static class LightingStartupRestore
                     bool barOk = IteLightingLocal.TryApplyLightbar(saved.Effect, saved.PowerOn, saved.Light, saved.Speed, colorArgb, out string barDetail);
                     LogLocalDetail(label, barOk, barDetail);
                     return barOk;
-                }
-                if (string.Equals(topic, LogoTopic, StringComparison.Ordinal))
-                {
-                    bool logoOk = IteLightingLocal.TryApplyLogo(saved.Effect, saved.PowerOn, saved.Light, saved.Speed, colorArgb, out string logoDetail);
-                    LogLocalDetail(label, logoOk, logoDetail);
-                    return logoOk;
                 }
                 if (string.Equals(topic, HingeTopic, StringComparison.Ordinal))
                 {

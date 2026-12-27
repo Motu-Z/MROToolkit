@@ -17,16 +17,13 @@ internal static class TongfangEcControl
     private static long _lastSelfWriteTicks;
     private static int _lastReadVisual = -1;
     private static int _selfCustomMode;
+    internal const int SoftwareCustomGraceMs = 60000;
     internal static readonly object ModeWriteGate = new();
     private static long _modeStateVersion;
-    /// <summary>软件自定义态的保护时间窗（ms）：窗内不做硬件回读覆盖，超时后允许固件回读接管。</summary>
-    internal const int SoftwareCustomGraceMs = 60000;
-
     internal static void CancelPendingModeCleanup() => _modeStateVersion++;
 
     /// <summary>
-    /// 30 系 EC 自定义档由软件维护；非纯软件记忆的机型只在保护时间窗内优先按自定义处理，
-    /// 超过时间窗后交给硬件回读同步外部切档。
+    /// 30 系 EC 自定义档由软件维护，直到明确切换到其它档位。
     /// </summary>
     internal static bool IsSoftwareCustomActive(MechrevoHw hw)
     {
@@ -37,12 +34,18 @@ internal static class TongfangEcControl
         }
         if (hw.UsesNucPerformanceMode)
         {
+            if (hw.CustomModeStateIsSoftwareHeld)
+            {
+                return NucPerformanceMode.SoftwareCustomActive;
+            }
             return NucPerformanceMode.SoftwareCustomActive
-                && NucPerformanceMode.TryGetRecentLocalVisualMode(SoftwareCustomGraceMs, out int visualMode)
-                && visualMode == 3;
+                && NucPerformanceMode.TryGetRecentLocalVisualMode(SoftwareCustomGraceMs, out int recentMode)
+                && recentMode == 3;
         }
         return Volatile.Read(ref _selfCustomMode) != 0
-            && (PlSwitch("customByMemory") || SelfWroteRecently(SoftwareCustomGraceMs));
+            && (hw.CustomModeStateIsSoftwareHeld
+                || PlSwitch("customByMemory")
+                || SelfWroteRecently(SoftwareCustomGraceMs));
     }
 
     /// <summary>当前功耗槽是否等于声明里某一档的取值（用于区分同一档位字节下的标准/节能）。</summary>
@@ -443,9 +446,8 @@ internal static class TongfangEcControl
         {
             return TongfangEcLegacyPerformanceMode.TryRead(out visualMode);
         }
-        // 软件自定义态在时间窗内直接按自定义显示（30 系 EC 没有固件自定义槽，瞬时回读会把它拉回内置档）；
-        // 超过时间窗后改由硬件回读判定，外部切到内置档时能恢复同步。
-        if (Program.hw is { } hw && IsSoftwareCustomActive(hw) && SelfWroteRecently(SoftwareCustomGraceMs))
+        // 无独立固件自定义槽位时，回读内置档不能改变软件自定义状态。
+        if (Program.hw is { } hw && IsSoftwareCustomActive(hw))
         {
             visualMode = 3;
             return true;
@@ -521,10 +523,12 @@ internal static class TongfangEcControl
             {
                 Logger.WriteErrorIfChanged("ec-mode-conflict-" + mode + "-" + clamp, "[tongfang-ec] 档位判据冲突：mode=0x" + mode.ToString("X2") + " clamp=0x" + clamp.ToString("X2") + " ⇒ 以 clamp 为准（判为 " + visualMode + "）");
             }
-            // 自定义档兜底：本程序刚写过自定义、而硬件回读还没跟上时，仍按自定义显示；60 秒后以硬件为准。
+            // 没有独立固件自定义槽位的机型按软件状态保持自定义。固件回读可能清掉自定义位，
+            // 不能因此让 UI 和统一状态回到内置档。
             if (visualMode != 3 && System.Threading.Volatile.Read(ref _selfCustomMode) != 0)
             {
-                if (customByMemory || SelfWroteRecently(60000))
+                if (customByMemory || SelfWroteRecently(60000)
+                    || (Program.hw?.CustomModeStateIsSoftwareHeld == true && Program.hw.IsSoftwareCustomModeActive))
                 {
                     visualMode = 3;
                 }
@@ -684,9 +688,17 @@ internal static class TongfangEcControl
     internal static bool TryApplyMode(int visualMode, out string detail, bool includeVendorLighting = true,
         bool assumeFirmwareCustomSlot = false)
     {
-        lock (ModeWriteGate)
+        EcTransactionGate.Enter();
+        try
         {
-            return TryApplyModeCore(visualMode, out detail, includeVendorLighting, assumeFirmwareCustomSlot);
+            lock (ModeWriteGate)
+            {
+                return TryApplyModeCore(visualMode, out detail, includeVendorLighting, assumeFirmwareCustomSlot);
+            }
+        }
+        finally
+        {
+            EcTransactionGate.Exit();
         }
     }
 
@@ -694,6 +706,7 @@ internal static class TongfangEcControl
     {
         Interlocked.Exchange(ref _lastSelfWriteTicks, Environment.TickCount64);
         Volatile.Write(ref _selfCustomMode, visualMode == 3 ? 1 : 0);
+        Program.hw?.SetSoftwareCustomModeActive(visualMode == 3);
         if (Program.hw?.UsesNucPerformanceMode == true)
         {
             NucPerformanceMode.NoteAppliedMode(visualMode);
@@ -952,6 +965,7 @@ internal static class TongfangEcControl
     internal static void NoteBuiltInModeApplied()
     {
         Volatile.Write(ref _selfCustomMode, 0);
+        Program.hw?.SetSoftwareCustomModeActive(false);
         Interlocked.Exchange(ref _lastSelfWriteTicks, Environment.TickCount64);
         ScheduleCustomFlagRecheck();
     }

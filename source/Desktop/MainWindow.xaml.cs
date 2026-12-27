@@ -1,12 +1,15 @@
 ﻿using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -36,6 +39,15 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _perfTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
     private SensorSnapshot _lastPerfSnapshot = SensorSnapshot.Empty;
     private long _perfLastPushTick;
+    private HomeSensorTrendSampler? _homeTrendSampler;
+    private HomeSensorTrendRateReader? _homeNetworkTrendReader;
+    private HomeSensorTrendRateReader? _homeDiskTrendReader;
+    private Button? _quickDragTile;
+    private Point _quickDragStart;
+    private DragGhostAdorner? _quickDragGhost;
+    private bool _homeTrendClosed;
+    private System.Threading.CancellationTokenSource? _homeTrendSamplingCancellation;
+    private readonly Dictionary<string, HomeSensorTrendCard> _homeTrendCards = new(StringComparer.Ordinal);
     private bool _dark = true;
     private bool _navCollapsed;
     private readonly List<(RoundedBar Bar, TextBlock Value, string Unit)> _cpuMetrics = new();
@@ -45,6 +57,7 @@ public partial class MainWindow : Window
     private TextBlock? _cpuDutyText;
     private TextBlock? _gpuDutyText;
     private TextBlock? _batteryInfoText;
+    private TextBlock? _batteryGlyph;
     private TextBlock? _chargeLimitText;
     private TextBlock? _displayBrightnessText;
     private Slider? _displayBrightness;
@@ -89,9 +102,13 @@ public partial class MainWindow : Window
     private readonly List<(ToggleButton Button, Func<bool> Get, Action<bool> Set)> _screenFeatures = new();
     private Window? _inlineWindow;
     private bool _wideMaximized;
+    private FluentTitleBarButton? _captionPressedButton;
     private bool _syncingWideBackgroundToggle;
     private bool _switchingToMini;
     private string _activePage = "home";
+    private double _navSelectionIndicatorY;
+    private bool _navSelectionIndicatorInitialized;
+    private int _navSelectionIndicatorAnimationVersion;
     private readonly Dictionary<string, long> _pageLastAccess = new() { ["home"] = Environment.TickCount64 };
     private readonly DispatcherTimer _pageEvictionTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _animatingWindow;
@@ -152,6 +169,8 @@ public partial class MainWindow : Window
         EcTakeoverInteraction.Attach(ControlPages);
         EcTakeoverInteraction.AttachBadge(this, EcReadOnlyBadge);
         UpdateNavItems();
+        Loaded += (_, _) => UpdateNavSelectionIndicator(false);
+        NavItemsHost.SizeChanged += (_, _) => UpdateNavSelectionIndicator(false);
         MROToolkit.Desktop.Services.WindowWorkAreaPolicy.ClampOnLoaded(this);
         EnsureHomeView();
         _owner = owner;
@@ -179,6 +198,7 @@ public partial class MainWindow : Window
         ReloadWideBackground();
         BuildSensorBlocks();
         BuildQuickTiles();
+        InitializeWideQuickTileDrag();
         BuildHomeExtras();
         BuildLiquidCard();
         BuildIgpuSavingControls();
@@ -195,7 +215,11 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_, _) =>
         {
             UpdateSensorTimers();
-            if (IsVisible) RestoreWideTopLapRgbConsoleWhenShown();
+            if (IsVisible)
+            {
+                RestoreWideTopLapRgbConsoleWhenShown();
+                UpdateNavSelectionIndicator(false);
+            }
             else DisposeWideTopLapRgbEmbeddedWebView();
         };
         _interactionTimer.Tick += (_, _) =>
@@ -205,7 +229,12 @@ public partial class MainWindow : Window
             RefreshSensors();
         };
         LocationChanged += (_, _) => NoteWindowInteraction();
-        SizeChanged += (_, _) => NoteWindowInteraction();
+        SizeChanged += (_, _) =>
+        {
+            NoteWindowInteraction();
+            if (TrendSensorGrid?.Visibility == Visibility.Visible)
+                TrendSensorGrid.Columns = ActualWidth >= 1250 ? 3 : 2;
+        };
         PreviewMouseWheel += (_, _) => NoteWindowInteraction();
         StateChanged += (_, _) =>
         {
@@ -216,7 +245,11 @@ public partial class MainWindow : Window
                 ReleaseWideMouseCapture();
             }
         };
-        Deactivated += (_, _) => ReleaseWideMouseCapture();
+        Deactivated += (_, _) =>
+        {
+            ReleaseWideMouseCapture();
+            ClearWideCaptionButtonStates();
+        };
         Closing += (_, e) =>
         {
             if (IsVisible && HasPendingInlineFanEdits)
@@ -233,9 +266,14 @@ public partial class MainWindow : Window
             _statusResetTimer.Stop();
             if (_owner != null) _owner.BackendReady -= OnBackendReady;
             ReleasePageView("fan");
+            ReleasePageView("tuning");
             ReleasePageView("custom");
             ReleasePageView("settings");
             DisposeWideTopLapRgbConsole();
+            _homeTrendClosed = true;
+            UpdateHomeTrendSamplingState();
+            HomeSensorTrendSampler? sampler = _homeTrendSampler;
+            if (sampler != null) _ = Task.Run(sampler.Dispose);
             ReleaseLightingEditors();
             if (_switchingToMini || _owner == null)
             {
@@ -291,6 +329,7 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         ApplyDarkTitleBar(_dark);
+        TaskbarIcon.Update(this, AppTheme.ShellIsDark);
     }
 
     private void OnUpdateAvailabilityChanged(bool available)
@@ -416,6 +455,7 @@ public partial class MainWindow : Window
             _sensorTimer.Stop();
             _perfTimer.Stop();
         }
+        UpdateHomeTrendSamplingState();
     }
 
     private void RefreshSensors(bool initial = false)
@@ -435,6 +475,7 @@ public partial class MainWindow : Window
         }
 
         RefreshPerfCard(snapshot);
+        QueueHomeTrendRefresh(snapshot);
         if (_activePage == "fan") _fanView?.UpdateSensors(snapshot);
         // 连接状态可能后变（GCU 服务重连/掉线）⇒ 每次传感器 tick 顺带校正一次屏幕页门控（有缓存，只在变化时改 UI）
         using (MROToolkit.Desktop.Services.UiTrace.Phase("wide-gating"))
@@ -597,6 +638,117 @@ public partial class MainWindow : Window
         if (SensorBlocksGrid == null) return;
         SensorBlocksGrid.Children.Add(BuildCpuGpuCard("CPU", cpu: true));
         SensorBlocksGrid.Children.Add(BuildCpuGpuCard("GPU", cpu: false));
+        BuildHomeTrendCards();
+        ApplyHomeSensorStyle();
+    }
+
+    private void BuildHomeTrendCards()
+    {
+        if (TrendSensorGrid == null || _homeTrendCards.Count > 0) return;
+        AddHomeTrendCard("cpu", WpfStrings.HomeSensorCpu);
+        AddHomeTrendCard("gpu", WpfStrings.HomeSensorGpu);
+        AddHomeTrendCard("memory", WpfStrings.HomeSensorMemory);
+        AddHomeTrendCard("network", WpfStrings.HomeSensorNetwork);
+        AddHomeTrendCard("disk", WpfStrings.HomeSensorDisk);
+        AddHomeTrendCard("fans", WpfStrings.HomeSensorFans);
+    }
+
+    private void AddHomeTrendCard(string key, string title)
+    {
+        HomeSensorTrendCard card = new(title);
+        _homeTrendCards.Add(key, card);
+        TrendSensorGrid.Children.Add(card);
+    }
+
+    private void ApplyHomeSensorStyle()
+    {
+        bool trends = string.Equals(AppConfig.GetString("wide_home_sensor_style"), "trends", StringComparison.OrdinalIgnoreCase);
+        SensorBlocksGrid.Visibility = trends ? Visibility.Collapsed : Visibility.Visible;
+        TrendSensorGrid.Visibility = trends ? Visibility.Visible : Visibility.Collapsed;
+        TrendSensorGrid.Columns = ActualWidth >= 1250 ? 3 : 2;
+        if (!trends)
+        {
+            foreach (HomeSensorTrendCard card in _homeTrendCards.Values) card.ClearHistory();
+        }
+        UpdateHomeTrendSamplingState();
+    }
+
+    internal void RefreshHomeSensorStyle() => ApplyHomeSensorStyle();
+
+    private void UpdateHomeTrendSamplingState()
+    {
+        bool active = !_homeTrendClosed && SensorViewVisible && _activePage == "home"
+            && TrendSensorGrid?.Visibility == Visibility.Visible;
+        if (active)
+        {
+            _homeTrendSamplingCancellation ??= new System.Threading.CancellationTokenSource();
+            return;
+        }
+        _homeTrendSamplingCancellation?.Cancel();
+        _homeTrendSamplingCancellation?.Dispose();
+        _homeTrendSamplingCancellation = null;
+        _homeNetworkTrendReader?.ResetBaseline();
+        _homeDiskTrendReader?.ResetBaseline();
+        foreach (HomeSensorTrendCard card in _homeTrendCards.Values) card.StopAnimation();
+    }
+
+    private void QueueHomeTrendRefresh(SensorSnapshot snapshot)
+    {
+        UpdateHomeTrendSamplingState();
+        if (_homeTrendSamplingCancellation == null) return;
+        RefreshHomeTrendCards(snapshot);
+        _homeTrendSampler ??= new HomeSensorTrendSampler(message => Logger.WriteLine(message));
+        _homeNetworkTrendReader ??= new HomeSensorTrendRateReader(_homeTrendSampler.SampleNetwork,
+            () => Logger.WriteLine("[sensor-trends] network read timeout · >10s · waiting for existing worker"));
+        _homeDiskTrendReader ??= new HomeSensorTrendRateReader(_homeTrendSampler.SampleDisk,
+            () => Logger.WriteLine("[sensor-trends] disk read timeout · >10s · waiting for existing worker"));
+        QueueHomeTrendRateRefresh(_homeNetworkTrendReader, "network");
+        QueueHomeTrendRateRefresh(_homeDiskTrendReader, "disk");
+    }
+
+    private async void QueueHomeTrendRateRefresh(HomeSensorTrendRateReader reader, string cardKey)
+    {
+        if (_homeTrendSamplingCancellation == null) return;
+        var cancellationToken = _homeTrendSamplingCancellation.Token;
+        try
+        {
+            HomeTrendRates? result = await reader.ReadAsync(cancellationToken);
+            if (!result.HasValue || _homeTrendClosed || cancellationToken.IsCancellationRequested || !SensorViewVisible
+                || _activePage != "home" || TrendSensorGrid.Visibility != Visibility.Visible) return;
+            HomeTrendRates rates = result.Value;
+            if (cardKey == "network")
+                _homeTrendCards[cardKey].UpdatePairRate(rates.ReceiveBytesPerSecond, rates.SendBytesPerSecond);
+            else
+                _homeTrendCards[cardKey].UpdatePairRate(rates.DiskReadBytesPerSecond, rates.DiskWriteBytesPerSecond,
+                    WpfStrings.HomeSensorDiskRead, WpfStrings.HomeSensorDiskWrite);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Logger.WriteLineIfChanged("home-trend-read-" + cardKey, "[sensor-trends] read failed · " + cardKey + " · " + ex.Message);
+        }
+    }
+
+    private void RefreshHomeTrendCards(SensorSnapshot snapshot)
+    {
+        if (_homeTrendCards.Count == 0) return;
+        _homeTrendCards["cpu"].Update(snapshot.HardwareAvailable && snapshot.CpuUsagePercent >= 0 ? snapshot.CpuUsagePercent : null, "%",
+            snapshot.HardwareAvailable ? TrendSensorDetails(snapshot.CpuTempC, snapshot.CpuFrequencyMhz, snapshot.CpuPowerWatts) : "", 100);
+        _homeTrendCards["gpu"].Update(snapshot.HardwareAvailable && snapshot.GpuUsagePercent >= 0 ? snapshot.GpuUsagePercent : null, "%",
+            snapshot.HardwareAvailable ? TrendSensorDetails(snapshot.GpuTempC, snapshot.GpuCoreFrequencyMhz, snapshot.GpuPowerWatts) : "", 100);
+        _homeTrendCards["memory"].Update(snapshot.RamUsagePercent >= 0 ? snapshot.RamUsagePercent : null, "%",
+            snapshot.RamUsedMb > 0 ? string.Format(WpfStrings.Get("HomeSensorMemoryUsed"), snapshot.RamUsedMb / 1024.0) : "", 100);
+        _homeTrendCards["fans"].UpdatePair(snapshot.HardwareAvailable ? snapshot.CpuFanRpm : -1,
+            snapshot.HardwareAvailable ? snapshot.GpuFanRpm : -1);
+    }
+
+    private static string TrendSensorDetails(int temperature, int frequency, double? power)
+    {
+        List<string> parts = new();
+        if (temperature > 0) parts.Add(temperature + " ℃");
+        if (frequency > 0) parts.Add((frequency / 1000.0).ToString("0.00") + " GHz");
+        if (power.HasValue) parts.Add(power.Value.ToString("0.0") + " W");
+        return string.Join(" · ", parts);
     }
 
     private Border BuildCpuGpuCard(string title, bool cpu)
@@ -710,7 +862,7 @@ public partial class MainWindow : Window
         return new Border
         {
             Style = (Style)FindResource("Card"),
-            Margin = new Thickness(5, 0, 5, 14),
+            Margin = new Thickness(2),
             MinHeight = 260,
             Child = root
         };
@@ -730,6 +882,8 @@ public partial class MainWindow : Window
         SetDockNavContent(NavDockSponsor, _navCollapsed, "\uEB51", WpfStrings.MainWindow_Text_3, glyphFont, textFont);
         SetDockNavContent(NavDockDiag, _navCollapsed, "\uE9D9", WpfStrings.MainWindow_Text_2, glyphFont, textFont);
         SetDockNavContent(NavDockExit, _navCollapsed, "\uE7E8", WpfStrings.MainWindow_Text, glyphFont, textFont);
+        NavItemsHost.UpdateLayout();
+        UpdateNavSelectionIndicator(false);
     }
 
     private void UpdateNavItems()
@@ -753,7 +907,168 @@ public partial class MainWindow : Window
         };
         fanCurveIcon.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = NavFan });
         SetNavContent(NavFan, _navCollapsed, "", WpfStrings.WideFanCurve, glyphFont, textFont, fanCurveIcon);
+        SetNavContent(NavTuning, _navCollapsed, "\uE90F", WpfStrings.TitleText_Text, glyphFont, textFont);
         SetNavContent(NavSwitches, _navCollapsed, "\uE712", WpfStrings.NavMoreSwitches, glyphFont, textFont);
+    }
+
+    private void UpdateNavSelectionIndicator(bool animate)
+    {
+        if (NavSelectionIndicator == null || NavSelectionIndicatorPrevious == null || NavItemsHost == null)
+        {
+            return;
+        }
+        Button[] navs = { NavHome, NavScreen, NavLighting, NavCustom, NavFan, NavTuning, NavSwitches, NavDockSettings };
+        Button? selected = null;
+        foreach (Button nav in navs)
+        {
+            if (NavigationSelection.GetIsSelected(nav) && nav.Visibility == Visibility.Visible)
+            {
+                selected = nav;
+                break;
+            }
+        }
+        if (selected == null)
+        {
+            SnapNavSelectionIndicator(0, hide: true);
+            NavSelectionIndicator.Visibility = Visibility.Collapsed;
+            _navSelectionIndicatorInitialized = false;
+            return;
+        }
+        if (!selected.IsVisible || selected.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        Point origin = selected.TransformToAncestor(NavItemsHost).Transform(new Point(0, 0));
+        double targetY = origin.Y + selected.ActualHeight / 2 - NavSelectionIndicator.Height / 2;
+        double previousY = _navSelectionIndicatorY;
+        bool shouldAnimate = animate
+            && SystemParameters.ClientAreaAnimation
+            && _navSelectionIndicatorInitialized
+            && Math.Abs(targetY - previousY) > 0.1;
+        if (shouldAnimate)
+        {
+            StartNavSelectionIndicatorAnimation(previousY, targetY);
+        }
+        else
+        {
+            SnapNavSelectionIndicator(targetY);
+        }
+        _navSelectionIndicatorY = targetY;
+        _navSelectionIndicatorInitialized = true;
+    }
+
+    private void SnapNavSelectionIndicator(double y, bool hide = false)
+    {
+        _navSelectionIndicatorAnimationVersion++;
+        StopNavSelectionIndicatorAnimations();
+        NavSelectionIndicatorPrevious.Visibility = Visibility.Collapsed;
+        NavSelectionIndicatorPrevious.Opacity = 0;
+        NavSelectionIndicatorPreviousScale.ScaleY = 1;
+        NavSelectionIndicatorPreviousScale.CenterY = 0;
+        NavSelectionIndicatorPreviousTransform.Y = y;
+        NavSelectionIndicator.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        NavSelectionIndicator.Opacity = 1;
+        NavSelectionIndicatorScale.ScaleY = 1;
+        NavSelectionIndicatorScale.CenterY = 0;
+        NavSelectionIndicatorTransform.Y = y;
+    }
+
+    private void StartNavSelectionIndicatorAnimation(double fromY, double toY)
+    {
+        // 拉长过渡参考 Microsoft WinUI / iNKORE.UI.WPF.Modern 的 NavigationView 选择指示动画。
+        int version = ++_navSelectionIndicatorAnimationVersion;
+        StopNavSelectionIndicatorAnimations();
+
+        const double turn = 1.0 / 3.0;
+        TimeSpan duration = TimeSpan.FromMilliseconds(600);
+        double height = Math.Max(1, NavSelectionIndicator.Height);
+        double bridgeScale = 1 + Math.Abs(toY - fromY) / height;
+        bool movingDown = toY > fromY;
+        double startCenterY = movingDown ? 0 : height;
+        double endCenterY = movingDown ? height : 0;
+        KeySpline enterSpline = new(new Point(0.9, 0.1), new Point(1.0, 0.2));
+        KeySpline settleSpline = new(new Point(0.1, 0.9), new Point(0.2, 1.0));
+        KeyTime turnTime = KeyTime.FromPercent(turn);
+        KeyTime endTime = KeyTime.FromPercent(1.0);
+
+        NavSelectionIndicator.Visibility = Visibility.Visible;
+        NavSelectionIndicator.Opacity = 1;
+        NavSelectionIndicatorScale.ScaleY = 1;
+        NavSelectionIndicatorScale.CenterY = 0;
+        NavSelectionIndicatorTransform.Y = toY;
+
+        NavSelectionIndicatorPrevious.Visibility = Visibility.Visible;
+        NavSelectionIndicatorPrevious.Opacity = 0;
+        NavSelectionIndicatorPreviousScale.ScaleY = 1;
+        NavSelectionIndicatorPreviousScale.CenterY = 0;
+        NavSelectionIndicatorPreviousTransform.Y = toY;
+
+        DoubleAnimationUsingKeyFrames incomingTranslate = CreateNavIndicatorTranslate(fromY, toY, turnTime, duration);
+        DoubleAnimationUsingKeyFrames incomingScale = CreateNavIndicatorScale(bridgeScale, turnTime, duration, enterSpline, settleSpline);
+        DoubleAnimationUsingKeyFrames incomingCenter = CreateNavIndicatorCenter(startCenterY, endCenterY, turnTime, duration);
+        NavSelectionIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, incomingTranslate, HandoffBehavior.SnapshotAndReplace);
+        NavSelectionIndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, incomingScale, HandoffBehavior.SnapshotAndReplace);
+        NavSelectionIndicatorScale.BeginAnimation(ScaleTransform.CenterYProperty, incomingCenter, HandoffBehavior.SnapshotAndReplace);
+
+        DoubleAnimationUsingKeyFrames outgoingTranslate = CreateNavIndicatorTranslate(fromY, toY, turnTime, duration);
+        DoubleAnimationUsingKeyFrames outgoingScale = CreateNavIndicatorScale(bridgeScale, turnTime, duration, enterSpline, settleSpline);
+        DoubleAnimationUsingKeyFrames outgoingCenter = CreateNavIndicatorCenter(startCenterY, endCenterY, turnTime, duration);
+        NavSelectionIndicatorPreviousTransform.BeginAnimation(TranslateTransform.YProperty, outgoingTranslate, HandoffBehavior.SnapshotAndReplace);
+        NavSelectionIndicatorPreviousScale.BeginAnimation(ScaleTransform.ScaleYProperty, outgoingScale, HandoffBehavior.SnapshotAndReplace);
+        NavSelectionIndicatorPreviousScale.BeginAnimation(ScaleTransform.CenterYProperty, outgoingCenter, HandoffBehavior.SnapshotAndReplace);
+
+        DoubleAnimationUsingKeyFrames outgoingOpacity = new() { Duration = duration, FillBehavior = FillBehavior.Stop };
+        outgoingOpacity.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromPercent(0)));
+        outgoingOpacity.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, turnTime));
+        outgoingOpacity.KeyFrames.Add(new SplineDoubleKeyFrame(0, endTime, settleSpline));
+        outgoingOpacity.Completed += (_, _) =>
+        {
+            if (version == _navSelectionIndicatorAnimationVersion)
+            {
+                NavSelectionIndicatorPrevious.Visibility = Visibility.Collapsed;
+            }
+        };
+        NavSelectionIndicatorPrevious.BeginAnimation(UIElement.OpacityProperty, outgoingOpacity, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private static DoubleAnimationUsingKeyFrames CreateNavIndicatorTranslate(
+        double fromY, double toY, KeyTime turnTime, TimeSpan duration)
+    {
+        DoubleAnimationUsingKeyFrames animation = new() { Duration = duration, FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(fromY, KeyTime.FromPercent(0)));
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(toY, turnTime));
+        return animation;
+    }
+
+    private static DoubleAnimationUsingKeyFrames CreateNavIndicatorScale(
+        double bridgeScale, KeyTime turnTime, TimeSpan duration, KeySpline enterSpline, KeySpline settleSpline)
+    {
+        DoubleAnimationUsingKeyFrames animation = new() { Duration = duration, FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromPercent(0)));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(bridgeScale, turnTime, enterSpline));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(1, KeyTime.FromPercent(1.0), settleSpline));
+        return animation;
+    }
+
+    private static DoubleAnimationUsingKeyFrames CreateNavIndicatorCenter(
+        double startCenterY, double endCenterY, KeyTime turnTime, TimeSpan duration)
+    {
+        DoubleAnimationUsingKeyFrames animation = new() { Duration = duration, FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(startCenterY, KeyTime.FromPercent(0)));
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(endCenterY, turnTime));
+        return animation;
+    }
+
+    private void StopNavSelectionIndicatorAnimations()
+    {
+        NavSelectionIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        NavSelectionIndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        NavSelectionIndicatorScale.BeginAnimation(ScaleTransform.CenterYProperty, null);
+        NavSelectionIndicatorPreviousTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        NavSelectionIndicatorPreviousScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        NavSelectionIndicatorPreviousScale.BeginAnimation(ScaleTransform.CenterYProperty, null);
+        NavSelectionIndicatorPrevious.BeginAnimation(UIElement.OpacityProperty, null);
     }
 
     private static void SetDockNavContent(Button button, bool collapsed, string glyph, string text, FontFamily glyphFont, FontFamily textFont, FrameworkElement? customIcon = null)
@@ -860,7 +1175,7 @@ public partial class MainWindow : Window
             // 背景图优先：先撤掉本窗口的云母，再显示背景图和遮罩。
             WindowBackdrop.Disable(this);
             BackgroundImage.Source = OriginalStyleWindow.LoadBackgroundBitmap(path, DefaultWideBackgroundFileName);
-            BackgroundImage.Opacity = Math.Clamp(AppConfig.Get("wide_bg_opacity", 78), 0, 100) / 100.0;
+            BackgroundImage.Opacity = Math.Clamp(AppConfig.Get("wide_bg_opacity", 100), 0, 100) / 100.0;
             OriginalStyleWindow.ApplyBackgroundBlur(BackgroundImage, "wide_bg_blur");
             BackgroundImage.Visibility = Visibility.Visible;
             ApplyWideBackgroundColors();
@@ -953,23 +1268,8 @@ public partial class MainWindow : Window
         }));
     }
 
-    private async void WideMinimize_Click(object sender, RoutedEventArgs e)
-    {
-        if (_animatingWindow) return;
-        _animatingWindow = true;
-        ScaleTransform scale = RootContent.RenderTransform as ScaleTransform ?? new ScaleTransform(1, 1);
-        RootContent.RenderTransformOrigin = new Point(0.5, 0.5);
-        RootContent.RenderTransform = scale;
-        CubicEase ease = new() { EasingMode = EasingMode.EaseIn };
-        DoubleAnimation fade = new(0, 0.35, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
-        DoubleAnimation shrink = new(1, 0.94, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
-        RootContent.BeginAnimation(OpacityProperty, fade);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
-        await Task.Delay(140);
+    private void WideMinimize_Click(object sender, RoutedEventArgs e) =>
         SystemCommands.MinimizeWindow(this);
-        _animatingWindow = false;
-    }
 
     private void WideMaximize_Click(object sender, RoutedEventArgs e) => ToggleWideMaximize();
 
@@ -1004,7 +1304,17 @@ public partial class MainWindow : Window
             _wideMaximized = false;
             ApplyWideMaximizedChrome(false);
         }
-        if (WideMaxButton != null) WideMaxButton.Content = _wideMaximized ? "❐" : "□";
+        UpdateWideMaximizeButtonState();
+    }
+
+    private void UpdateWideMaximizeButtonState()
+    {
+        if (WideMaxButton != null)
+        {
+            WideMaxButton.Kind = _wideMaximized
+                ? FluentTitleBarButtonKind.Restore
+                : FluentTitleBarButtonKind.Maximize;
+        }
     }
 
     private void ApplyWideMaximizedChrome(bool maximized)
@@ -1027,6 +1337,12 @@ public partial class MainWindow : Window
             {
                 WideChrome.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(12);
                 WideChrome.ResizeBorderThickness = maximized ? new Thickness(0) : new Thickness(6);
+            }
+            WindowChrome? activeChrome = WindowChrome.GetWindowChrome(this);
+            if (activeChrome != null && !activeChrome.IsFrozen && !ReferenceEquals(activeChrome, WideChrome))
+            {
+                activeChrome.CornerRadius = maximized ? new CornerRadius(0) : new CornerRadius(12);
+                activeChrome.ResizeBorderThickness = maximized ? new Thickness(0) : new Thickness(6);
             }
             ApplyRoundedWindowChrome(square: maximized);
         }
@@ -1083,13 +1399,13 @@ public partial class MainWindow : Window
             }
             _wideMaximized = true;
             ApplyWideMaximizedChrome(true);
-            if (WideMaxButton != null) WideMaxButton.Content = "❐";
+            UpdateWideMaximizeButtonState();
         }
         else if (WindowState == WindowState.Normal)
         {
             _wideMaximized = false;
             ApplyWideMaximizedChrome(false);
-            if (WideMaxButton != null) WideMaxButton.Content = "□";
+            UpdateWideMaximizeButtonState();
             RootContent.Opacity = 1;
             if (RootContent.RenderTransform is ScaleTransform scale)
             {
@@ -1136,8 +1452,7 @@ public partial class MainWindow : Window
         if (sender is Button button && button.Tag is string text)
         {
             Color color = (Color)ColorConverter.ConvertFromString(text);
-            Application.Current.Resources["AccentBrush"] = new SolidColorBrush(color);
-            Application.Current.Resources["AccentColor"] = color;
+            AppTheme.ApplyAccent(color);
             StatusText.Text = WpfStrings.MainWindow_xaml_Text_5 + text;
         }
     }
@@ -1167,6 +1482,7 @@ public partial class MainWindow : Window
 
     private void ApplyPage(string page)
     {
+        string previousPage = _activePage;
         bool leavingLighting = string.Equals(_activePage, "lighting", StringComparison.Ordinal)
             && !string.Equals(page, "lighting", StringComparison.Ordinal);
         _activePage = page;
@@ -1180,6 +1496,7 @@ public partial class MainWindow : Window
         else if (page == "lighting") EnsureLightingView();
         else if (page == "custom") EnsureCustomView();
         else if (page == "fan") EnsureFanView();
+        else if (page == "tuning") EnsureTuningView();
         else if (page == "switches")
         {
             EnsureSwitchesView();
@@ -1196,15 +1513,32 @@ public partial class MainWindow : Window
         LightingHost.Visibility = page == "lighting" ? Visibility.Visible : Visibility.Collapsed;
         CustomHost.Visibility = page == "custom" ? Visibility.Visible : Visibility.Collapsed;
         FanHost.Visibility = page == "fan" ? Visibility.Visible : Visibility.Collapsed;
+        TuningHost.Visibility = page == "tuning" ? Visibility.Visible : Visibility.Collapsed;
         SwitchesHost.Visibility = page == "switches" ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        Button[] navs = { NavHome, NavScreen, NavLighting, NavCustom, NavFan, NavSwitches, NavDockSettings };
+        if (!string.Equals(previousPage, page, StringComparison.Ordinal))
+        {
+            UIElement? activeHost = page switch
+            {
+                "home" => HomeHost,
+                "screen" => ScreenHost,
+                "lighting" => LightingHost,
+                "custom" => CustomHost,
+                "fan" => FanHost,
+                "tuning" => TuningHost,
+                "switches" => SwitchesHost,
+                "settings" => SettingsHost,
+                _ => null
+            };
+            PlayWidePageEnterAnimation(activeHost);
+        }
+        Button[] navs = { NavHome, NavScreen, NavLighting, NavCustom, NavFan, NavTuning, NavSwitches, NavDockSettings };
         foreach (Button nav in navs)
         {
             bool active = string.Equals(nav.Tag as string, page, StringComparison.Ordinal);
-            nav.Background = active ? (Brush)FindResource("ControlBrush") : Brushes.Transparent;
-            nav.Foreground = active ? (Brush)FindResource("TextBrush") : (Brush)FindResource("MutedBrush");
+            NavigationSelection.SetIsSelected(nav, active);
         }
+        UpdateNavSelectionIndicator(IsLoaded && _navSelectionIndicatorInitialized);
         StatusText.Text = page switch
         {
             "home" => WpfStrings.NavHome_Content,
@@ -1212,13 +1546,45 @@ public partial class MainWindow : Window
             "lighting" => WpfStrings.TitleText_Text_2,
             "custom" => WpfStrings.WideCustomPerformance,
             "fan" => WpfStrings.WideFanCurve,
+            "tuning" => WpfStrings.TitleText_Text,
             "switches" => WpfStrings.NavSwitches_Content,
             "settings" => WpfStrings.InlineOverlayTitle_Text,
             _ => WpfStrings.PageStatusReady
         };
         if (page == "settings") _settingsWindow?.OnEmbeddedActivated();
+        if (page == "tuning") _ = _tuningWindow?.OnEmbeddedActivatedAsync();
         if (leavingLighting) DisposeWideTopLapRgbEmbeddedWebView();
         if (page == "lighting") RestoreWideTopLapRgbConsoleWhenShown();
+        UpdateHomeTrendSamplingState();
+    }
+
+    private static void PlayWidePageEnterAnimation(UIElement? page)
+    {
+        if (page == null)
+        {
+            return;
+        }
+        TranslateTransform translate = page.RenderTransform is TranslateTransform existing && !existing.IsFrozen
+            ? existing
+            : new TranslateTransform();
+        page.RenderTransform = translate;
+        page.BeginAnimation(OpacityProperty, null);
+        translate.BeginAnimation(TranslateTransform.YProperty, null);
+        page.Opacity = 1;
+        translate.Y = 0;
+
+        TimeSpan duration = TimeSpan.FromMilliseconds(220);
+        CubicEase easing = new() { EasingMode = EasingMode.EaseOut };
+        page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
+        {
+            EasingFunction = easing,
+            FillBehavior = FillBehavior.Stop
+        });
+        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(18, 0, duration)
+        {
+            EasingFunction = easing,
+            FillBehavior = FillBehavior.Stop
+        });
     }
 
     private void EnsureWideSilentTurboButton(bool visible)
@@ -1478,6 +1844,73 @@ public partial class MainWindow : Window
         RefreshQuickTiles();
     }
 
+    private void InitializeWideQuickTileDrag()
+    {
+        const string dragFormat = "MROToolkit.WideQuickTile";
+        QuickTilesGrid.AllowDrop = true;
+        QuickTilesGrid.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            _quickDragTile = FindWideQuickTile(e.GetPosition(QuickTilesGrid));
+            _quickDragStart = e.GetPosition(QuickTilesGrid);
+        };
+        QuickTilesGrid.PreviewMouseLeftButtonUp += (_, _) => _quickDragTile = null;
+        QuickTilesGrid.PreviewMouseMove += (_, e) =>
+        {
+            if (_quickDragTile == null || e.LeftButton != MouseButtonState.Pressed) return;
+            Point position = e.GetPosition(QuickTilesGrid);
+            if (Math.Abs(position.X - _quickDragStart.X) < SystemParameters.MinimumHorizontalDragDistance
+                && Math.Abs(position.Y - _quickDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            Button source = _quickDragTile;
+            _quickDragTile = null;
+            AdornerLayer? layer = AdornerLayer.GetAdornerLayer(QuickTilesGrid);
+            _quickDragGhost = new DragGhostAdorner(QuickTilesGrid, source);
+            layer?.Add(_quickDragGhost);
+            _quickDragGhost.SetPosition(position);
+            source.ReleaseMouseCapture();
+            e.Handled = true;
+            try
+            {
+                DragDrop.DoDragDrop(source, new DataObject(dragFormat, source), DragDropEffects.Move);
+            }
+            finally
+            {
+                layer?.Remove(_quickDragGhost);
+                _quickDragGhost = null;
+            }
+        };
+        QuickTilesGrid.DragOver += (_, e) =>
+        {
+            bool valid = e.Data.GetData(dragFormat) is Button source && QuickTilesGrid.Children.Contains(source);
+            _quickDragGhost?.SetPosition(e.GetPosition(QuickTilesGrid));
+            e.Effects = valid ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        };
+        QuickTilesGrid.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(dragFormat) is not Button source || source.Tag is not string sourceKey
+                || !QuickTilesGrid.Children.Contains(source)) return;
+            Button? target = FindWideQuickTile(e.GetPosition(QuickTilesGrid));
+            if (target == null || target == source || target.Tag is not string targetKey) return;
+            _owner?.WideMoveQuickTile(sourceKey, targetKey);
+            int targetIndex = QuickTilesGrid.Children.IndexOf(target);
+            QuickTilesGrid.Children.Remove(source);
+            QuickTilesGrid.Children.Insert(targetIndex, source);
+            StatusText.Text = WpfStrings.OriginalStyleWindow_xaml_Text_9;
+            e.Handled = true;
+        };
+    }
+
+    private Button? FindWideQuickTile(Point position)
+    {
+        DependencyObject? current = QuickTilesGrid.InputHitTest(position) as DependencyObject;
+        while (current != null && current != QuickTilesGrid)
+        {
+            if (current is Button tile && tile.Tag is string && QuickTilesGrid.Children.Contains(tile)) return tile;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
     private void RefreshMoreSwitches()
     {
         if (_activePage == "switches" && _switchesView != null && _owner != null)
@@ -1568,6 +2001,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private static TextBlock CreateBatteryBandGlyph(int percent)
+    {
+        TextBlock glyph = new()
+        {
+            FontSize = 48,
+            LineHeight = 48,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center
+        };
+        glyph.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        BatteryGlyph.Apply(glyph, percent);
+        return glyph;
+    }
+
     private void BuildHomeExtras()
     {
         using var trace = MROToolkit.Desktop.Services.UiTrace.Phase("build-home-extras");
@@ -1575,7 +2024,7 @@ public partial class MainWindow : Window
         {
             return;
         }
-        (string info, int mode, string charge) = _owner.WideBattery();
+        (string info, int mode, string charge, int batteryPercent) = _owner.WideBattery();
         StackPanel battery = new();
         Grid batteryHeader = new();
         batteryHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1765,53 +2214,19 @@ public partial class MainWindow : Window
         Grid batteryLayout = new();
         batteryLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         batteryLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid batteryGlyph = new() { Width = 48, Height = 48 };
-        Border batteryBody = new()
-        {
-            Width = 32,
-            Height = 20,
-            CornerRadius = new CornerRadius(5),
-            BorderBrush = (Brush)FindResource("MutedBrush"),
-            BorderThickness = new Thickness(2),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 0, 0),
-            Child = new Border
-            {
-                Width = 18,
-                Height = 12,
-                CornerRadius = new CornerRadius(2),
-                Background = (Brush)FindResource("AccentBrush"),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(3, 0, 0, 0)
-            }
-        };
-        Border batteryTip = new()
-        {
-            Width = 4,
-            Height = 8,
-            CornerRadius = new CornerRadius(2),
-            Background = (Brush)FindResource("MutedBrush"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            // 电池尾部小凸起紧贴电池体，原 4px 间距看起来断开
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        batteryGlyph.Children.Add(batteryBody);
-        batteryGlyph.Children.Add(batteryTip);
+        _batteryGlyph = CreateBatteryBandGlyph(batteryPercent);
         Viewbox batteryIcon = new()
         {
             Width = 48,
             Height = 48,
             Margin = new Thickness(0, 0, 16, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = batteryGlyph
+            Child = _batteryGlyph
         };
         Grid.SetColumn(battery, 1);
         batteryLayout.Children.Add(batteryIcon);
         batteryLayout.Children.Add(battery);
-        BatteryCardHost.Content = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0), Child = batteryLayout };
+        BatteryCardHost.Content = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(2), Child = batteryLayout };
 
         (string displayInfo, int currentHz, int maxHz, bool auto, int brightness) = _owner.WideDisplay();
         DisplayInfoText.Text = displayInfo;
@@ -3000,11 +3415,15 @@ public partial class MainWindow : Window
         }
         using (MROToolkit.Desktop.Services.UiTrace.Phase("home-quick-tiles")) { RefreshQuickTiles(); }
         using (MROToolkit.Desktop.Services.UiTrace.Phase("wide-switches")) { RefreshMoreSwitches(); }
-        (string batteryInfo, int batteryMode, string batteryCharge) = MROToolkit.Desktop.Services.UiTrace.Measure("home-battery", () => _owner.WideBattery());
+        (string batteryInfo, int batteryMode, string batteryCharge, int batteryPercent) = MROToolkit.Desktop.Services.UiTrace.Measure("home-battery", () => _owner.WideBattery());
         if (_batteryInfoText != null)
         {
             _batteryInfoText.Text = batteryInfo;
             _batteryInfoText.ToolTip = batteryInfo;
+        }
+        if (_batteryGlyph != null)
+        {
+            BatteryGlyph.Apply(_batteryGlyph, batteryPercent);
         }
         for (int i = 0; i < _batteryModeButtons.Count; i++)
         {
@@ -3132,7 +3551,7 @@ public partial class MainWindow : Window
         HomeGpu集显.Visibility = (MROToolkit.Desktop.Services.WpfBackend.FeatureOrHardware("IgpuOnly", MROToolkit.Desktop.Services.WpfBackend.CanOfferIgpuOnlyIfKnown ?? MROToolkit.Desktop.Services.WpfBackend.CapabilityFlag("IgpuOnly")))
             ? Visibility.Visible : Visibility.Collapsed;
         HomeGpuColumn.Width = gpuSupported ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        HomeMidColumn.Width = gpuSupported ? new GridLength(12) : new GridLength(0);
+        HomeMidColumn.Width = new GridLength(0);
         Grid.SetColumn(HomePerfCard, 0);
         Grid.SetColumnSpan(HomePerfCard, gpuSupported ? 1 : 3);
         bool localIccAvailable = MROToolkit.Display.IccHelper.HasFactoryIccFile()
@@ -3147,7 +3566,7 @@ public partial class MainWindow : Window
             || calibrationVisible || _owner?.SupportsLcdOverdrive == true || _owner?.SupportsMiniled == true;
         HomeDisplayCard.Visibility = displaySupported ? Visibility.Visible : Visibility.Collapsed;
         HomeDisplayColumn.Width = displaySupported ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        HomeDisplayGap.Width = displaySupported ? new GridLength(10) : new GridLength(0);
+        HomeDisplayGap.Width = new GridLength(0);
         Grid.SetColumn(BatteryCardHost, displaySupported ? 2 : 0);
         Grid.SetColumnSpan(BatteryCardHost, displaySupported ? 1 : 3);
         bool canLimit = !ForceBatterySummaryPreview
@@ -3891,10 +4310,9 @@ public partial class MainWindow : Window
                 bool isKeyboard = string.Equals(topic, "Keyboard/Ctrl", StringComparison.Ordinal);
                 availableChannels.Add((topic, title, effects, isKeyboard && hidKeyboard, isKeyboard && whiteKeyboard));
             }
-            else if (topic == LightingTopics.Keyboard && WpfBackend.IsTongfangFamily
-                && KeyboardChannelPolicy.SupportsTopLapRgbKeyboard(WpfBackend.HwOrProgram))
+            else if (topic == LightingTopics.Keyboard)
             {
-                // 支持 TopLapRGB 的键盘在原生能力暂不可用时保留来源入口，接管能力由点击后的 HID 握手确认。
+                // 原生能力暂不可用时保留键盘灯光来源入口，接管能力由点击后的握手确认。
                 availableChannels.Add((topic, title, Array.Empty<(string, string)>(), false, false));
             }
         }
@@ -4082,6 +4500,16 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         editor.BindPowerIndicator(power);
+        bool topLapLogoLocked = editor.IsTopLapRgbLocked;
+        power.IsEnabled = !topLapLogoLocked;
+        power.ToolTip = topLapLogoLocked ? WpfStrings.TopLapRgbAuxLockedHint : null;
+        ToolTipService.SetShowOnDisabled(power, topLapLogoLocked);
+        editor.TopLapRgbLockChanged += locked =>
+        {
+            power.IsEnabled = !locked;
+            power.ToolTip = locked ? WpfStrings.TopLapRgbAuxLockedHint : null;
+            ToolTipService.SetShowOnDisabled(power, locked);
+        };
         power.Click += (_, _) => editor.SetPower(power.IsChecked == true);
         StackPanel header = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         header.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("CardTitle"), VerticalAlignment = VerticalAlignment.Center });
@@ -4137,8 +4565,7 @@ public partial class MainWindow : Window
             && _wideTopLapRgbConsoleOpen
             && string.Equals(_activeLightingTopic, LightingTopics.Keyboard, StringComparison.Ordinal);
         StackPanel content = new();
-        if (topLapRgb || KeyboardChannelPolicy.SupportsTopLapRgbKeyboard(WpfBackend.HwOrProgram))
-            content.Children.Add(BuildKeyboardLightingSourcePanel());
+        content.Children.Add(BuildKeyboardLightingSourcePanel());
         if (topLapRgb && !showConsole)
         {
             content.Children.Add(new TextBlock
@@ -4842,6 +5269,8 @@ public partial class MainWindow : Window
         _wideTopLapRgbConsoleUrl = null;
     }
 
+    internal void DisposeTopLapRgbConsoleForExit() => DisposeWideTopLapRgbConsole();
+
     /// <summary>
     ///  （宽屏 HID / 完整灯光编辑器入口）：与迷你窗 <c>KeyboardLightEdit_Click</c> 同判据 —
     /// HID 可达（<see cref="KeyboardLightPathPolicy" />）⇒ HID 编辑器；非 HID 固件键盘 ⇒ 完整 <see cref="LightEditorWindow" />。
@@ -5071,6 +5500,13 @@ public partial class MainWindow : Window
     }
 
     private const int WM_GETMINMAXINFO = 0x0024;
+    private const int WM_NCHITTEST = 0x0084;
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int WM_NCLBUTTONUP = 0x00A2;
+    private const int WM_NCMOUSELEAVE = 0x02A2;
+    private const int HTMINBUTTON = 8;
+    private const int HTMAXBUTTON = 9;
+    private const int HTCLOSE = 20;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -5114,8 +5550,163 @@ public partial class MainWindow : Window
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref WideMonitorInfo info);
 
-    private static IntPtr WideWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out WidePoint point);
+
+    // 标题栏按钮命中测试参考 wpfui TitleBar：最大化按钮返回 HTMAXBUTTON 以启用 Windows 11 贴靠布局。
+    private IntPtr HandleWideNcHitTest(IntPtr lParam, ref bool handled)
     {
+        FluentTitleBarButton? button = HitTestWideCaptionButton(lParam);
+        if (_captionPressedButton != null && !ReferenceEquals(_captionPressedButton, button))
+        {
+            ClearWideCaptionPressed();
+        }
+        SetWideCaptionHover(button);
+        if (button == null)
+        {
+            return IntPtr.Zero;
+        }
+        int hitCode = button.Kind switch
+        {
+            FluentTitleBarButtonKind.Minimize => HTMINBUTTON,
+            FluentTitleBarButtonKind.Maximize or FluentTitleBarButtonKind.Restore => HTMAXBUTTON,
+            FluentTitleBarButtonKind.Close => HTCLOSE,
+            _ => 0
+        };
+        if (hitCode == 0)
+        {
+            return IntPtr.Zero;
+        }
+        handled = true;
+        return new IntPtr(hitCode);
+    }
+
+    private IntPtr HandleWideNcButtonDown(IntPtr lParam, ref bool handled)
+    {
+        FluentTitleBarButton? button = HitTestWideCaptionButton(lParam);
+        ClearWideCaptionPressed();
+        if (button == null)
+        {
+            return IntPtr.Zero;
+        }
+        _captionPressedButton = button;
+        button.SetPressed(true);
+        button.SetHovered(true);
+        handled = true;
+        return IntPtr.Zero;
+    }
+
+    private IntPtr HandleWideNcButtonUp(IntPtr lParam, ref bool handled)
+    {
+        FluentTitleBarButton? pressed = _captionPressedButton;
+        if (pressed == null)
+        {
+            return IntPtr.Zero;
+        }
+        _captionPressedButton = null;
+        pressed.SetPressed(false);
+        FluentTitleBarButton? hovered = HitTestWideCaptionButton(lParam);
+        SetWideCaptionHover(hovered);
+        handled = true;
+        if (ReferenceEquals(pressed, hovered))
+        {
+            pressed.InvokeClick();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void ClearWideCaptionButtonStates()
+    {
+        ClearWideCaptionPressed();
+        SetWideCaptionHover(null);
+    }
+
+    private void ClearWideCaptionPressed()
+    {
+        _captionPressedButton?.SetPressed(false);
+        _captionPressedButton = null;
+    }
+
+    private void SetWideCaptionHover(FluentTitleBarButton? hovered)
+    {
+        WideMinButton?.SetHovered(ReferenceEquals(hovered, WideMinButton));
+        WideMaxButton?.SetHovered(ReferenceEquals(hovered, WideMaxButton));
+        WideCloseButton?.SetHovered(ReferenceEquals(hovered, WideCloseButton));
+    }
+
+    private FluentTitleBarButton? HitTestWideCaptionButton(IntPtr lParam)
+    {
+        if (!TryGetWideScreenPoint(lParam, out Point screenPoint))
+        {
+            return null;
+        }
+        if (IsWideScreenPointOver(WideCloseButton, screenPoint))
+        {
+            return WideCloseButton;
+        }
+        if (IsWideScreenPointOver(WideMaxButton, screenPoint))
+        {
+            return WideMaxButton;
+        }
+        if (IsWideScreenPointOver(WideMinButton, screenPoint))
+        {
+            return WideMinButton;
+        }
+        return null;
+    }
+
+    private static bool TryGetWideScreenPoint(IntPtr lParam, out Point screenPoint)
+    {
+        if (GetCursorPos(out WidePoint cursor))
+        {
+            screenPoint = new Point(cursor.X, cursor.Y);
+            return true;
+        }
+        if (lParam != IntPtr.Zero)
+        {
+            long lp = lParam.ToInt64();
+            screenPoint = new Point(
+                (short)(lp & 0xFFFF),
+                (short)((lp >> 16) & 0xFFFF));
+            return true;
+        }
+        screenPoint = default;
+        return false;
+    }
+
+    private static bool IsWideScreenPointOver(FrameworkElement? element, Point screenPoint)
+    {
+        if (element == null || !element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            return false;
+        }
+        try
+        {
+            Point local = element.PointFromScreen(screenPoint);
+            const double tolerance = 1.0;
+            return local.X >= -tolerance && local.X <= element.ActualWidth + tolerance
+                && local.Y >= -tolerance && local.Y <= element.ActualHeight + tolerance;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private IntPtr WideWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        switch (msg)
+        {
+            case WM_NCHITTEST:
+                return HandleWideNcHitTest(lParam, ref handled);
+            case WM_NCMOUSELEAVE:
+                ClearWideCaptionButtonStates();
+                return IntPtr.Zero;
+            case WM_NCLBUTTONDOWN:
+                return HandleWideNcButtonDown(lParam, ref handled);
+            case WM_NCLBUTTONUP:
+                return HandleWideNcButtonUp(lParam, ref handled);
+        }
         if (msg != WM_GETMINMAXINFO || lParam == IntPtr.Zero)
         {
             return IntPtr.Zero;

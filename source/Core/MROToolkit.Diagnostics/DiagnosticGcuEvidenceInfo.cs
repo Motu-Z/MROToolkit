@@ -482,13 +482,20 @@ internal static class DiagnosticGcuEvidenceInfo
 					version = "该项读取失败（" + ex.Message + "）";
 				}
 				string hash = "(哈希计算失败)";
-				try
+				if (flag)
 				{
-					hash = ShortSha256(full);
+					hash = "(运行期可变文件，跳过哈希)";
 				}
-				catch (Exception ex2)
+				else
 				{
-					hash = "(哈希计算失败：" + ex2.Message + ")";
+					try
+					{
+						hash = ShortSha256(full);
+					}
+					catch (Exception ex2)
+					{
+						hash = "(哈希计算失败：" + ex2.Message + ")";
+					}
 				}
 				sb.AppendLine($"    大小={info.Length} 字节  SHA256前16位={hash}  FileVersion={version}");
 			}

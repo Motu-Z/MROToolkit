@@ -254,6 +254,7 @@ internal sealed class ChargeLimitService : IChargeLimitService
     public ServiceResult SetSliderEnabled(bool on)
     {
         AppConfig.Set(SliderKey, on ? 1 : 0);
+        AppConfig.Flush();
         return ServiceResult.Success(on ? WpfStrings.ChargeSliderOn : WpfStrings.ChargeSliderOff);
     }
 

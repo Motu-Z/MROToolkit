@@ -5,6 +5,25 @@ namespace MROToolkit.Desktop.Resources;
 
 public static class WpfStrings
 {
+    public static string DoublePl4 => Get("DoublePl4");
+    public static string DoublePl4Hint => Get("DoublePl4Hint");
+    public static string EcConfigTab => Get("EcConfigTab");
+    public static string EcConfigHint => Get("EcConfigHint");
+    public static string EcConfigRestartHint => Get("EcConfigRestartHint");
+    public static string EcConfigRead => Get("EcConfigRead");
+    public static string EcConfigExport => Get("EcConfigExport");
+    public static string EcConfigCreateBackup => Get("EcConfigCreateBackup");
+    public static string EcConfigImport => Get("EcConfigImport");
+    public static string EcConfigApply => Get("EcConfigApply");
+    public static string EcConfigReadFirst => Get("EcConfigReadFirst");
+    public static string EcConfigReference => Get("EcConfigReference");
+    public static string CpuVoltageCurveOffset => Get("CpuVoltageCurveOffset");
+    public static string GpuVfSlotLabel => Get("GpuVfSlotLabel");
+    public static string GpuVfFullRange => Get("GpuVfFullRange");
+    public static string GpuVfFullRangeHint => Get("GpuVfFullRangeHint");
+    public static string GpuVfAutoApply => Get("GpuVfAutoApply");
+    public static string GpuVfAutoApplyHint => Get("GpuVfAutoApplyHint");
+    public static string GpuVfBindingLabel => Get("GpuVfBindingLabel");
     private static readonly ResourceManager Manager =
         new("MROToolkit.Desktop.Resources.WpfStrings", typeof(WpfStrings).Assembly);
 
@@ -16,9 +35,23 @@ public static class WpfStrings
 
     public static string ExternalBatteryCard_Title => Get("ExternalBatteryCard_Title");
     public static string ArgusHardwareReference => Get("ArgusHardwareReference");
+    public static string WinUiReference => L(
+        "Microsoft Windows UI Library (WinUI) — NavigationView 选择指示动画参考（MIT）",
+        "Microsoft Windows UI Library (WinUI) — NavigationView selection indicator animation reference (MIT)");
+    public static string UiModernReference => L(
+        "iNKORE-NET/UI.WPF.Modern — NavigationView 选择指示动画与 Fluent 控件样式参考",
+        "iNKORE-NET/UI.WPF.Modern — NavigationView selection indicator animation and Fluent control style reference");
+    public static string WpfUiReference => L(
+        "lepoco/wpfui — 透明标题栏、窗口按钮命中测试与 Windows 11 贴靠布局参考（MIT）",
+        "lepoco/wpfui — Transparent title bar, caption hit testing and Windows 11 Snap Layouts reference (MIT)");
     public static string LightingDirection => Get("LightingDirection");
     public static string LightingLeftRight => Get("LightingLeftRight");
     public static string LightingRightLeft => Get("LightingRightLeft");
+    public static string SettingsIconColor => Get("SettingsIconColor");
+    public static string SettingsIconColorDefault => Get("SettingsIconColorDefault");
+    public static string SettingsIconColorFollowTheme => Get("SettingsIconColorFollowTheme");
+    public static string SettingsIconColorCustom => Get("SettingsIconColorCustom");
+    public static string SettingsIconColorSaved => Get("SettingsIconColorSaved");
     public static string ExternalBatteryCard_Description => Get("ExternalBatteryCard_Description");
     public static string CloudIcc_Content => L("云端获取", "Get from cloud");
     public static string WujieFanTableLicense => L("Qxingyue/-14XA-Uniwill-EC- — 无界风扇 table 控制协议参考（无 LICENSE 文件）", "Qxingyue/-14XA-Uniwill-EC- - reference for the Wujie fan table control protocol (no LICENSE file)");
@@ -28,6 +61,7 @@ public static class WpfStrings
     public static string Enabled => Get("Enabled");
     public static string UpdateServerAddress => L("更新服务器地址", "Update server URL");
     public static string Save => L("保存", "Save");
+    public static string DefaultButton => L("默认", "Default");
 
     public static string SettingsControlModeTitle => Get("SettingsControlModeTitle");
     public static string SettingsImportGcu => Get("SettingsImportGcu");
@@ -113,6 +147,19 @@ public static class WpfStrings
     public static string SettingsCategoryGeneral => Get("SettingsCategoryGeneral");
     public static string SettingsCategoryAppearance => Get("SettingsCategoryAppearance");
     public static string SettingsCategoryKeysTray => Get("SettingsCategoryKeysTray");
+    public static string SettingsCategorySensorsOverlay => Get("SettingsCategorySensorsOverlay");
+    public static string SettingsSensorCardTitle => Get("SettingsSensorCardTitle");
+    public static string HomeSensorStyle => Get("HomeSensorStyle");
+    public static string HomeSensorStyleBars => Get("HomeSensorStyleBars");
+    public static string HomeSensorStyleTrends => Get("HomeSensorStyleTrends");
+    public static string HomeSensorCpu => Get("HomeSensorCpu");
+    public static string HomeSensorGpu => Get("HomeSensorGpu");
+    public static string HomeSensorMemory => Get("HomeSensorMemory");
+    public static string HomeSensorNetwork => Get("HomeSensorNetwork");
+    public static string HomeSensorDisk => Get("HomeSensorDisk");
+    public static string HomeSensorDiskRead => Get("HomeSensorDiskRead");
+    public static string HomeSensorDiskWrite => Get("HomeSensorDiskWrite");
+    public static string HomeSensorFans => Get("HomeSensorFans");
     public static string SettingsCategoryAdvanced => Get("SettingsCategoryAdvanced");
     public static string SettingsCategoryUpdates => Get("SettingsCategoryUpdates");
     public static string SettingsSoftwareUpdate => Get("SettingsSoftwareUpdate");
@@ -1164,6 +1211,7 @@ public static class WpfStrings
     public static string KeyboardLightingSwitching => L("正在切换…", "Switching...");
     public static string KeyboardLightingSwitchToTopLapRgbFailed => L("切换到 TopLapRGB 失败，已回退 MRT 原生。", "Failed to switch to TopLapRGB; reverted to MRT native.");
     public static string KeyboardLightingSwitchToNativeFailed => L("切回 MRT 原生失败，请重试。", "Failed to switch to MRT native; please try again.");
+    public static string TopLapRgbAuxLockedHint => L("当前由 TopLapRGB 接管 Logo 灯，请到 TopLapRGB 控制台调节。", "Logo lighting is controlled by TopLapRGB. Adjust it in the TopLapRGB console.");
 
     public static string ControlModeTongfangGcu => Get("ControlModeTongfangGcu");
     public static string ControlModeTongfangEc => Get("ControlModeTongfangEc");

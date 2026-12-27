@@ -231,7 +231,7 @@ public partial class KeyboardRgb
 
 	/// <summary>
 	/// 预览用：把效果写入内存表（新效果追加到末尾，不改写 custom-effects.json），返回槽位模式号。
-	/// 调用方随后 RestartMode(返回的模式) 即可实时看到合成结果；关闭编辑器时 ReloadUserEffects 丢弃。
+	/// 调用方随后 ApplyMode(返回的模式, reload: true) 即可实时看到合成结果；关闭编辑器时 ReloadUserEffects 丢弃。
 	/// </summary>
 	internal int PreviewUserEffect(UserEffect effect, out string error)
 	{
@@ -435,12 +435,12 @@ public partial class KeyboardRgb
 			}
 		}
 
-		internal void Start() => Engine.StartMode(Layer.SourceMode);
+		internal void Start() => Engine.ApplyMode(Layer.SourceMode);
 
 		internal void Stop()
 		{
 			Engine.FrameCapture = null;
-			Engine.StopEffectInternal(sendOffFrame: false);
+			Engine.StopEffectInternal(turnOff: false);
 		}
 
 		private void Capture(byte[] buffer, int generation)

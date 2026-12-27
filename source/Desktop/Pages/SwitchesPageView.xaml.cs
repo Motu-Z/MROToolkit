@@ -9,6 +9,8 @@ namespace MROToolkit.Desktop.Pages;
 
 public partial class SwitchesPageView : UserControl
 {
+    private const double CardBottomSpacing = 14;
+    private const double PageBottomSpacing = 2;
     private readonly Dictionary<string, CheckBox> _settings = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _sleepKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -90,7 +92,27 @@ public partial class SwitchesPageView : UserControl
         }
 
         SleepCard.Visibility = _sleepKeys.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLastCardSpacing();
         UpdateSleepColumns(SleepSettings.ActualWidth);
+    }
+
+    private void UpdateLastCardSpacing()
+    {
+        Border? lastGroup = SwitchGroups.Children.OfType<Border>().LastOrDefault();
+        if (lastGroup != null)
+        {
+            lastGroup.Margin = new Thickness(0, 0, 0, CardBottomSpacing);
+        }
+
+        SleepCard.Margin = new Thickness(0, 0, 0, CardBottomSpacing);
+        if (SleepCard.Visibility == Visibility.Visible)
+        {
+            SleepCard.Margin = new Thickness(0, 0, 0, PageBottomSpacing);
+        }
+        else if (lastGroup != null)
+        {
+            lastGroup.Margin = new Thickness(0, 0, 0, PageBottomSpacing);
+        }
     }
 
     private CheckBox CreateSwitch(string key, string label, bool on, bool sleep)

@@ -32,13 +32,8 @@ namespace MROToolkit.Hardware
 		{
 			Owners.Add(owner);
 			WujieFanEcController controller = Controller;
-			try
-			{
-				AppConfig.Set("wujie_fan_independent", independent ? 1 : 0);
-			}
-			catch
-			{
-			}
+			independent = false;
+			try { AppConfig.Set("wujie_fan_independent", 0); } catch { }
 			bool ok = controller.Start(cpuTemps, cpu, independent, gpuTemps, gpu, out string detail);
 			PerfModeService.Instance?.RecordFanCurves(modeId, cpu, gpu);
 			try

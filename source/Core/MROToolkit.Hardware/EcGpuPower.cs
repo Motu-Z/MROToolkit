@@ -19,8 +19,9 @@ internal static class EcGpuPower
     private static Capabilities? _smartApcCaps;
 
     internal static bool UsesSmartApcPower(MechrevoHw? hw) => hw is { IsTongfangFamily: true,
-        IsGcuConnected: false, IsNucUmiFamily: false, UsesBaolongda: false, IsIp3Mold: false,
-        DgpuGeneration: DgpuGenerationKind.Gen50 } && TongfangControlModeService.IsEcMode;
+        IsGcuConnected: false, UsesBaolongda: false, IsIp3Mold: false,
+        DgpuGeneration: DgpuGenerationKind.Gen30 or DgpuGenerationKind.Gen40 or DgpuGenerationKind.Gen50 }
+        && TongfangControlModeService.IsEcMode;
 
     internal static bool TryParseSmartApcPower(ReadOnlySpan<byte> table, out Capabilities caps)
     {
@@ -64,6 +65,7 @@ internal static class EcGpuPower
         internal int BaseMaxWatts { get; init; }
         internal int DbMaxWatts { get; init; }
         internal bool FullPower { get; init; }
+        internal bool CtgpAdjustable => BaseMaxWatts > FloorWatts;
     }
 
     /// <summary>按显卡物理功耗上限计算基频/DB 上限，不使用 EC 运行时 DB setpoint 冒充最大值。</summary>
@@ -72,12 +74,10 @@ internal static class EcGpuPower
 
     internal static bool TryGetCapabilities(MechrevoHw? hw, out Capabilities caps, out string detail)
     {
-        if (UsesSmartApcPower(hw))
+        if (UsesSmartApcPower(hw) && TryGetSmartApcPower(out caps))
         {
-            bool valid = TryGetSmartApcPower(out caps);
-            detail = valid ? $"Smart APC：cTGP {caps.FloorWatts}–{caps.BaseMaxWatts} W，DB 上限 {caps.DbMaxWatts} W"
-                : "无法读取 Smart APC 显卡功耗范围";
-            return valid;
+            detail = $"Smart APC：cTGP {caps.FloorWatts}–{caps.BaseMaxWatts} W，DB 上限 {caps.DbMaxWatts} W";
+            return true;
         }
 
         caps = default;
@@ -107,47 +107,19 @@ internal static class EcGpuPower
             detail = "GPU 物理功耗上限不可用";
             return false;
         }
-        int hardwareDbCapFallback = maxW <= 115 ? 15 : 25;
-        if (defW <= 0)
+        // 驱动报告的 default_limit 是基础 TGP，max_limit 是含动态加速的上限，
+        // 两者之差就是动态加速可用额度。
+        if (defW <= 0 || defW > maxW)
         {
-            defW = Math.Max(5, minW > 0 ? minW : maxW - hardwareDbCapFallback);
+            defW = minW > 0 && minW < maxW ? minW : maxW;
         }
-        int delta = maxW - defW;
-        int hardwareDbCap = hardwareDbCapFallback;
-        if (delta > 0 && delta <= 25)
+        caps = new Capabilities
         {
-            caps = new Capabilities
-            {
-                FloorWatts = defW,
-                BaseMaxWatts = defW,
-                DbMaxWatts = Math.Min(hardwareDbCap, delta),
-                FullPower = true
-            };
-        }
-        else if (delta > 25)
-        {
-            int dbMax = Math.Min(hardwareDbCap, delta);
-            int baseMax = Math.Max(defW, maxW - dbMax);
-            caps = new Capabilities
-            {
-                FloorWatts = defW,
-                BaseMaxWatts = baseMax,
-                DbMaxWatts = dbMax,
-                FullPower = false
-            };
-        }
-        else
-        {
-            int dbMax = hardwareDbCap;
-            int baseMax = Math.Max(5, maxW - dbMax);
-            caps = new Capabilities
-            {
-                FloorWatts = baseMax,
-                BaseMaxWatts = baseMax,
-                DbMaxWatts = dbMax,
-                FullPower = true
-            };
-        }
+            FloorWatts = defW,
+            BaseMaxWatts = defW,
+            DbMaxWatts = maxW - defW,
+            FullPower = true
+        };
         detail = "default=" + defW + " max=" + maxW
             + " floor=" + caps.FloorWatts + " baseMax=" + caps.BaseMaxWatts
             + " dbMax=" + caps.DbMaxWatts + " full=" + caps.FullPower;
@@ -212,7 +184,7 @@ internal static class EcGpuPower
             int targetBase = Math.Clamp(baseTgp, caps.FloorWatts, caps.BaseMaxWatts);
             int targetDb = dbOn ? Math.Clamp(dbWatts, 0, caps.DbMaxWatts) : 0;
             byte[] next = (byte[])old.Clone();
-            if (!caps.FullPower && baseTgp > 0)
+            if (!caps.FullPower && targetBase > 0)
             {
                 next[0] |= 0x04;
                 next[1] = (byte)(targetBase - caps.FloorWatts);
@@ -238,9 +210,17 @@ internal static class EcGpuPower
             }
             if (sent && AcpiDriverEc.TryReadMany(GpuPowerRegisters, out byte[] actual)
                 && (actual[0] & 7) == (next[0] & 7) && actual[1] == next[1]
-                && actual[2] == next[2] && actual[3] == next[3])
+                && (caps.DbMaxWatts == 0 || (targetDb > 0 ? actual[2] != 0 : actual[2] == 0))
+                && actual[3] == next[3])
             {
-                Logger.WriteLine("[gpu-ctgp] " + detail + " · EC 回读一致");
+                string shadow = "";
+                if (AcpiDriverEc.TryReadByte(AddrCtgpShadow, out byte ctgpShadow)
+                    && AcpiDriverEc.TryReadByte(AddrDbTotalShadow, out byte totalShadow)
+                    && AcpiDriverEc.TryReadByte(AddrDbMaxShadow, out byte dbShadow))
+                {
+                    shadow = $" · 镜像 0x{ctgpShadow:X2}/0x{totalShadow:X2}/0x{dbShadow:X2}";
+                }
+                Logger.WriteLine("[gpu-ctgp] " + detail + " · EC 回读一致 · 0x745=0x" + actual[2].ToString("X2") + shadow);
                 return true;
             }
 
@@ -256,10 +236,9 @@ internal static class EcGpuPower
         }
     }
 
-    private const int AddrClamp = 0x751;
-    private const int AddrTrigger = 0x767;
-    private const int AddrCtgpReadback = 0x788;
-    private const int AddrDbMaxCopy = 0x7D5;
+    private const int AddrCtgpShadow = 0x788;
+    private const int AddrDbTotalShadow = 0x7D4;
+    private const int AddrDbMaxShadow = 0x7D5;
 
     /// <summary>
     /// 30 系语义的 EC 显卡功耗通道：同方通用 30 与 30 系 NUC/UMI 共用同一套寄存器，
@@ -278,142 +257,131 @@ internal static class EcGpuPower
 
         // GCU 报出的基础功耗上下限可能相同，额外额度由 DB 上限提供。
         if (!TongfangControlModeService.IsEcMode && hw.GpuTgpMinimum > 0 && hw.GpuTgpMinimum == hw.GpuTgpMaximum
-            && hw.GpuDbMaximum is >= 1 and <= 25)
+            && hw.GpuDbMaximum > 0)
         {
             budget = new(hw.GpuTgpMinimum, hw.GpuTgpMinimum + hw.GpuDbMaximum);
             return true;
         }
 
-        if ((!(global::NvmlHelper.TryGetPowerLimitBounds(out _, out int max, out _)
-                && global::NvmlHelper.TryGetDefaultPowerLimitWatts(out int baseWatts))
-                && !TryQuerySmiLimits(out baseWatts, out max))
-            || max - baseWatts is < 1 or > 25)
-            return false;
+        if (TryGetSmartApcPower(out Capabilities apc))
+        {
+            budget = new(apc.FloorWatts, apc.BaseMaxWatts + apc.DbMaxWatts);
+            Logger.WriteLineIfChanged("gpu-linked-range",
+                "[gpu-ctgp] 联动功耗范围：Smart APC default=" + apc.FloorWatts
+                + " cTGP+=" + (apc.BaseMaxWatts - apc.FloorWatts)
+                + " DB=" + apc.DbMaxWatts
+                + " ⇒ " + budget.BaseWatts + "–" + budget.MaxWatts + " W");
+            return true;
+        }
 
-        budget = new(baseWatts, max);
+        bool haveBounds = global::NvmlHelper.TryGetPowerLimitBounds(out int minW, out int maxW, out int currentW)
+            && maxW > 0;
+        int baseWatts = 0;
+        if (haveBounds && global::NvmlHelper.TryGetDefaultPowerLimitWatts(out baseWatts)
+            && baseWatts > 0)
+        {
+            budget = new(Math.Min(baseWatts, maxW), maxW);
+            Logger.WriteLineIfChanged("gpu-linked-range",
+                "[gpu-ctgp] 联动功耗范围：NVML default=" + baseWatts + " max=" + maxW
+                + " min=" + minW + " current=" + currentW
+                + " ⇒ " + budget.BaseWatts + "–" + budget.MaxWatts + " W（DB " + budget.MaxDbWatts + " W）");
+            return true;
+        }
+        if (!haveBounds && TryQuerySmiLimits(out baseWatts, out maxW)
+            && baseWatts > 0)
+        {
+            budget = new(Math.Min(baseWatts, maxW), maxW);
+            return true;
+        }
+        // default_limit 缺失时退回按显卡物理功耗上限推导预算，保证联动布局与极致狂暴仍能工作。
+        if (!TryGetCapabilities(hw, out Capabilities caps, out string capDetail))
+        {
+            Logger.WriteErrorIfChanged("gpu-linked-range",
+                "[gpu-ctgp] 无法确定 GPU 功耗范围（NVML max=" + maxW + " min=" + minW
+                + " current=" + currentW + "）：" + capDetail);
+            return false;
+        }
+        budget = new(caps.FloorWatts, caps.BaseMaxWatts + caps.DbMaxWatts);
+        Logger.WriteLineIfChanged("gpu-linked-range",
+            "[gpu-ctgp] 联动功耗范围：NVML max=" + maxW + " min=" + minW + " current=" + currentW
+            + " ⇒ " + budget.BaseWatts + "–" + budget.MaxWatts + " W（DB " + budget.MaxDbWatts + " W）");
         return true;
     }
 
-    private static bool LatchCustomPower() => AcpiDriverEc.TryReadByte(AddrTrigger, out byte trigger)
-        && AcpiDriverEc.TryWriteByte(AddrTrigger, (trigger & 0x10) | 0x20);
-
-    /// <summary>0x788 与 0x744 需保持同值；部分固件自己会镜像，这里只在两者不一致时补写。</summary>
-    private static void SyncCtgpMirror(int offset)
-    {
-        if (!AcpiDriverEc.TryReadByte(AddrCtgpReadback, out byte current) || current == offset)
-        {
-            return;
-        }
-        AcpiDriverEc.TryWriteByte(AddrCtgpReadback, (byte)offset);
-    }
-
-    /// <summary>0x7D5 是 0x746 的第二份副本；原值 0xFF 视为未使用，保持不动。</summary>
-    private static void SyncDbMaxCopy(int dbWatts)
-    {
-        if (!AcpiDriverEc.TryReadByte(AddrDbMaxCopy, out byte current) || current == 0xFF || current == dbWatts)
-        {
-            return;
-        }
-        AcpiDriverEc.TryWriteByte(AddrDbMaxCopy, (byte)dbWatts);
-    }
+    // 读不到功耗范围时，极致狂暴回退到这个 cTGP 偏移。
+    private const int MaxCtgpFallbackOffset = 45;
 
     /// <summary>
     /// 极致狂暴：把可配置 TGP 拉到本机上限，动态加速额度归零，让 GPU 常驻最高功耗。
-    /// 本机没有 30 系功耗通道时视为不适用，不影响档位切换本身。
+    /// 读不到功耗范围时按固定偏移回退。本机没有 30 系功耗通道时视为不适用，不影响档位切换本身。
     /// </summary>
     internal static bool TryApplyMaxCtgp(MechrevoHw? hw, out string detail)
     {
         detail = "";
+        if (UsesSmartApcPower(hw))
+        {
+            if (!TryGetSmartApcPower(out Capabilities caps))
+            {
+                detail = "无法读取 Smart APC 显卡功耗范围";
+                return false;
+            }
+            if (!caps.CtgpAdjustable)
+            {
+                detail = "本机不支持 cTGP 调节";
+                return true;
+            }
+            bool ok = TryApplySmartApcPower(caps, caps.BaseMaxWatts, 0, dbOn: false, out string powerDetail);
+            detail = "CTGP=" + caps.BaseMaxWatts + "W（上限）· " + powerDetail;
+            return ok;
+        }
         if (!UsesLinkedPower(hw))
         {
             detail = "本机没有 GPU 功耗通道";
             return true;
         }
-        if (!TryGetLinkedPowerRange(hw!, out GpuPowerBudget budget))
+        if (TryGetLinkedPowerRange(hw!, out GpuPowerBudget budget))
         {
-            detail = "读不到 GPU 功耗范围";
-            return false;
+            bool ok = ApplyLinkedPower(hw!, budget, budget.MaxWatts, 0, dbOn: false, out string powerDetail);
+            detail = "CTGP=" + budget.MaxWatts + "W（上限）· " + powerDetail;
+            return ok;
         }
-        bool ok = TryApplyLinkedPower(hw!, budget.MaxWatts, 0, dbOn: false, out string powerDetail);
-        detail = "CTGP=" + budget.MaxWatts + "W（上限）· " + powerDetail;
-        return ok;
+        GpuPowerBudget fallback = new(0, MaxCtgpFallbackOffset);
+        bool fallbackOk = ApplyLinkedPower(hw!, fallback, fallback.MaxWatts, 0, dbOn: false, out string fallbackDetail);
+        detail = "读不到 GPU 功耗范围 · 回退 CTGP 偏移 " + MaxCtgpFallbackOffset + "W · " + fallbackDetail;
+        return fallbackOk;
     }
 
     internal static bool TryApplyLinkedPower(MechrevoHw hw, int? gpuWatts, int? dbWatts, bool dbOn, out string detail)
     {
-        detail = "无法读取 30 系 GPU 功耗范围";
         if (!TryGetLinkedPowerRange(hw, out GpuPowerBudget budget))
+        {
+            detail = "无法读取 30 系 GPU 功耗范围";
             return false;
+        }
+        return ApplyLinkedPower(hw, budget, gpuWatts, dbWatts, dbOn, out detail);
+    }
 
+    private static bool ApplyLinkedPower(MechrevoHw hw, GpuPowerBudget budget, int? gpuWatts, int? dbWatts, bool dbOn, out string detail)
+    {
         var (targetGpu, targetDb) = budget.Resolve(gpuWatts, dbWatts, dbOn);
-        int offset = targetGpu - budget.BaseWatts;
-
-        int[] registers = { AddrDbCtrl, AddrTgpOffset, AddrDbFlag, AddrDbWatts, AddrClamp, AddrCtgpReadback, AddrDbMaxCopy };
-        if (!AcpiDriverEc.TryReadMany(registers, out byte[] old))
+        Capabilities caps;
+        if (!TryGetSmartApcPower(out caps))
         {
-            detail = "无法读取当前 GPU 功耗配置";
-            return false;
-        }
-
-        int control = old[0] & ~7;
-        int finalControl = control | (targetDb > 0 ? 7 : 5);
-        int flag = targetDb > 0 || offset == 0 ? 0xFF : 0;
-        bool hasTrigger = AcpiDriverEc.TryReadByte(AddrTrigger, out byte oldTrigger);
-        // 先清 DB，再锁存固定额度，最后按剩余额度启用 DB。
-        bool ok = (offset == 0 || AcpiDriverEc.TryWriteByte(AddrClamp, old[4] & ~0x10))
-            && AcpiDriverEc.TryWriteByte(AddrDbCtrl, control | 5)
-            && AcpiDriverEc.TryWriteByte(AddrDbWatts, 0)
-            && AcpiDriverEc.TryWriteByte(AddrDbFlag, offset > 0 ? 0 : 0xFF)
-            && LatchCustomPower()
-            && AcpiDriverEc.TryWriteByte(AddrTgpOffset, offset)
-            && LatchCustomPower()
-            && (targetDb == 0 || (AcpiDriverEc.TryWriteByte(AddrDbFlag, flag)
-                && AcpiDriverEc.TryWriteByte(AddrDbWatts, targetDb)
-                && AcpiDriverEc.TryWriteByte(AddrDbCtrl, finalControl)
-                && LatchCustomPower()));
-        // 0x788 / 0x7D5 是配套副本，按目标值补齐；写入失败不阻断，最终以回读校验为准。
-        SyncCtgpMirror(offset);
-        SyncDbMaxCopy(targetDb);
-
-        if (ok)
-        {
-            ok = false;
-            int[] readback = { AddrDbCtrl, AddrTgpOffset, AddrDbFlag, AddrDbWatts, AddrCtgpReadback };
-            for (int i = 0; i <= 20; i++)
+            caps = new Capabilities
             {
-                if (AcpiDriverEc.TryReadMany(readback, out byte[] read)
-                    && (read[0] & 7) == (finalControl & 7)
-                    && read[1] == offset && read[2] == flag && read[3] == targetDb && read[4] == offset)
-                {
-                    ok = true;
-                    break;
-                }
-                if (i < 20) System.Threading.Thread.Sleep(50);
-            }
+                FloorWatts = budget.BaseWatts,
+                BaseMaxWatts = budget.MaxWatts,
+                DbMaxWatts = budget.MaxDbWatts,
+                FullPower = false
+            };
         }
 
-        detail = $"GPU 功耗 {targetGpu} W，动态加速 {targetDb} W";
-        if (!ok)
-        {
-            bool restored = AcpiDriverEc.TryWriteByte(AddrClamp, old[4]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrTgpOffset, old[1]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrDbFlag, old[2]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrDbWatts, old[3]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrDbCtrl, old[0]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrCtgpReadback, old[5]);
-            restored &= AcpiDriverEc.TryWriteByte(AddrDbMaxCopy, old[6]);
-            restored &= LatchCustomPower();
-            if (hasTrigger)
-            {
-                restored &= AcpiDriverEc.TryWriteByte(AddrTrigger, oldTrigger);
-            }
-            detail += " · EC 回读未确认";
-            Logger.WriteError("[gpu-ctgp] " + detail + " · 恢复原值=" + restored);
-            return false;
-        }
-
-        Logger.WriteLine("[gpu-ctgp] " + detail + " · EC 回读一致");
-        return true;
+        int totalTarget = targetGpu + targetDb;
+        int baseTarget = Math.Clamp(targetGpu, caps.FloorWatts, caps.BaseMaxWatts);
+        int dbTarget = dbOn
+            ? Math.Clamp(totalTarget - baseTarget, 0, caps.DbMaxWatts)
+            : 0;
+        return TryApplySmartApcPower(caps, baseTarget, dbTarget, dbOn: dbTarget > 0, out detail);
     }
 
     private static bool TryQuerySmiLimits(out int defaultW, out int maxW)
@@ -427,30 +395,48 @@ internal static class EcGpuPower
             {
                 exe = "nvidia-smi.exe";
             }
-            ProcessStartInfo psi = new(exe, "--query-gpu=power.default_limit,power.max_limit --format=csv,noheader,nounits")
+            string[] queries =
             {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
+                "power.default_limit,power.max_limit",
+                "power.min_limit,power.max_limit"
             };
-            using Process process = Process.Start(psi) ?? throw new InvalidOperationException("start failed");
-            string output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(2500) || process.ExitCode != 0)
+            foreach (string query in queries)
             {
-                try { process.Kill(); } catch { }
-                return false;
+                ProcessStartInfo psi = new(exe, "--query-gpu=" + query + " --format=csv,noheader,nounits")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using Process? process = Process.Start(psi);
+                if (process == null)
+                {
+                    continue;
+                }
+                string output = process.StandardOutput.ReadToEnd();
+                if (!process.WaitForExit(2500) || process.ExitCode != 0)
+                {
+                    try { process.Kill(); } catch { }
+                    continue;
+                }
+                string[] parts = output.Trim().Split(',');
+                if (parts.Length < 2
+                    || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double defaultValue)
+                    || !double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double maxValue))
+                {
+                    continue;
+                }
+                int parsedDefault = (int)Math.Round(defaultValue);
+                int parsedMax = (int)Math.Round(maxValue);
+                if (parsedDefault > 0 && parsedMax > 0)
+                {
+                    defaultW = parsedDefault;
+                    maxW = parsedMax;
+                    return true;
+                }
             }
-            string[] parts = output.Split(',');
-            if (parts.Length < 2
-                || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double defaultValue)
-                || !double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double maxValue))
-            {
-                return false;
-            }
-            defaultW = (int)Math.Round(defaultValue);
-            maxW = (int)Math.Round(maxValue);
-            return defaultW > 0 && maxW > 0;
+            return false;
         }
         catch
         {

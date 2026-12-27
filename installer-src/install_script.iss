@@ -1,32 +1,33 @@
-﻿; Created by "innounp" version 2.67.11
+; Created by "innounp" version 2.67.11
 ; Setup file: pkg-20260919-195709-a076c697.exe
 ; Inno Setup Version: 6.7.0 (Unicode)
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.1alpha11-d
+AppVerName=MROToolkit 0.1.1alpha13
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.1alpha11-d
+AppVersion=0.1.1alpha13
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
+LicenseFile=..\source\LICENSES\GPL-3.0.txt
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
 #ifdef NOGCU
-OutputBaseFilename=MRT-0.1.1alpha11-d-setup
+OutputBaseFilename=MRT-0.1.1alpha13-setup
 #else
 #ifdef NOGCU_PAYLOAD
-OutputBaseFilename=MRT-0.1.1alpha11-d-nopayload-setup
+OutputBaseFilename=MRT-0.1.1alpha13-nopayload-setup
 #else
-OutputBaseFilename=MRT-0.1.1alpha11-d-full-setup
+OutputBaseFilename=MRT-0.1.1alpha13-full-setup
 #endif
 #endif
 OutputDir=..\dist\update
 UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
-VersionInfoVersion=0.1.1.16
-VersionInfoProductVersion=0.1.1.16
-VersionInfoProductTextVersion=0.1.1alpha11-d
-UninstallDisplayName=MROToolkit 0.1.1alpha11-d
+VersionInfoVersion=0.1.1.17
+VersionInfoProductVersion=0.1.1.17
+VersionInfoProductTextVersion=0.1.1alpha13
+UninstallDisplayName=MROToolkit 0.1.1alpha13
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -62,8 +63,6 @@ Source: "files\Microsoft.Web.WebView2.WinForms.dll"; DestDir: "{app}"; Flags: ig
 Source: "files\Microsoft.Web.WebView2.Wpf.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\runtimes\win-x64\native\WebView2Loader.dll"; DestDir: "{app}\runtimes\win-x64\native"; Flags: ignoreversion
 Source: "files\MQTTnet.dll"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\NAudio.Core.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
-Source: "files\NAudio.Wasapi.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\Newtonsoft.Json.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\NvAPIWrapper.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\Probe.dll"; DestDir: "{app}"; Flags: ignoreversion 
@@ -71,10 +70,10 @@ Source: "files\RAMSPDToolkit-NDD.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\SharpGen.Runtime.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\SharpGen.Runtime.COM.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\System.Management.dll"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\THIRD_PARTY_NOTICES,1.txt"; DestDir: "{app}\LICENSES"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion 
+Source: "files\THIRD_PARTY_NOTICES,1.txt"; DestDir: "{app}\LICENSES"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion
 Source: "files\TopLapRgb.Core.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
+Source: "files\TopLapRgb.Drivers.Langtu.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\TopLapRgb.Drivers.Tongfang.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
-Source: "files\TopLapRgb.Drivers.Langtu.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\TopLapRgb.Host.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\TopLapRgb.Platform.Windows.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
 Source: "files\Vortice.Direct3D11.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion 
@@ -119,6 +118,7 @@ Source: "..\source\LICENSES\LGPL-2.1.txt"; DestDir: "{app}\LICENSES"; Flags: ign
 Source: "..\source\LICENSES\README.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 ; 合规（MIT 归属）：内部笔记引用过 JiaolongControl 的代码片段 ⇒ 随包分发 MIT 全文（Copyright (C) 2025 GaoXanSheng）。
 Source: "..\source\LICENSES\MIT-JiaolongControl.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\MIT-ec-config.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 ; (repack9)：随包的两份文档都指向它（根 LICENSE 的横幅与
 ; LICENSES\README.md 的 "..\THIRD-PARTY-NOTICES.md"）——不纳入则目标机上这两处引用悬空；
 ; 它也是包内内嵌模块 IntelMSR.bin 的权威清单（§1.2 B4）。ATTRIBUTION-PATCH-PLAN.md 属内部文档，不纳入。
@@ -127,7 +127,7 @@ Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\LICENSES"; Flags: ignorever
 ; 与 GPL-3.0.txt / LGPL-2.1.txt / README.md 同处一个文件夹。
 ; 不新建第二个许可目录：应用内「开源许可」窗口读的就是 {app}\LICENSES
 ; （source\MechrevoLite\AboutLicensesForm.cs:330 Path.Combine(AppContext.BaseDirectory, "LICENSES")）。
-; 随包文档（更新日志.txt / 用前必看.txt）另收进 {app}\Docs\。
+; 随包文档（更新日志.txt）另收进 {app}\Docs\。
 ; 文件名与内容一个字节都没改，只改 DestDir；[Icons] 按新路径同步（见该段）。
 ; 上方 那段注释（「目标目录定为 {app}\LICENSES」「根 LICENSE」「{app}\LICENSE.txt」）
 
@@ -143,7 +143,6 @@ Source: "files\COPYING.PawnIO.txt"; DestDir: "{app}\LICENSES"; Flags: ignorevers
 ; 但当前 installer-src\files 里没有它 —— 恢复，否则「下载 PawnIO 驱动」按钮静默失败。
 Source: "files\Install-PawnIO.ps1"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\更新日志.txt"; DestDir: "{app}\Docs"; Flags: ignoreversion 
-Source: "files\用前必看.txt"; DestDir: "{app}\Docs"; Flags: ignoreversion 
 Source: "files\GCU\Select-GcuPayload.ps1"; DestDir: "{app}\GCU"; Flags: ignoreversion; Check: ShouldInstallGcu 
 Source: "files\GCU\Install-Gcu.ps1"; DestDir: "{app}\GCU"; Flags: ignoreversion; Check: ShouldInstallGcu 
 Source: "files\GCU\Uninstall-Gcu.ps1"; DestDir: "{app}\GCU"; Flags: ignoreversion; Check: ShouldInstallGcu
@@ -296,6 +295,7 @@ Type: files; Name: "{app}\PawnIO\*.bin"
 Type: files; Name: "{app}\COPYING.PawnIO.txt"
 Type: files; Name: "{app}\更新日志.txt"
 Type: files; Name: "{app}\用前必看.txt"
+Type: files; Name: "{app}\Docs\用前必看.txt"
 ; 清理旧版根目录文化卫星程序集，统一迁移到 Language\{culture}。
 Type: filesandordirs; Name: "{app}\zh-CN"
 ; （原 :43 / :63；源文件 files\LICENSE,1.txt 与 ,2.txt 逐字节相同，也与 ..\LICENSES\GPL-3.0.txt 相同，
@@ -359,14 +359,13 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 [Icons]
 ; 快捷方式指向 MROToolkit.exe；缺少 .NET 10 运行时由安装阶段自动处理。
 Name: "{group}\MROToolkit"; Filename: "{app}\MROToolkit.exe"; WorkingDir: "{app}"; 
-Name: "{group}\使用前必看"; Filename: "{app}\Docs\用前必看.txt"; 
 Name: "{group}\更新日志"; Filename: "{app}\Docs\更新日志.txt"; 
-Name: "{group}\开源许可 (GPL-3.0)"; Filename: "{app}\LICENSES\LICENSE"; 
 Name: "{group}\{cm:UninstallProgram,MROToolkit}"; Filename: "{uninstallexe}"; 
 Name: "{autodesktop}\MROToolkit"; Filename: "{app}\MROToolkit.exe"; WorkingDir: "{app}"; Tasks: desktopicon; 
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}";
+Name: "importgcu"; Description: "导入 GCU 包（可选）"; GroupDescription: "附加选项："; Flags: unchecked
 ; 需要 PawnIO 驱动（读 MSR）⇒ 没装驱动时 UI 只能显示「—」
 ; 合规：PawnIO 驱动本体是 GPL-2.0（https://github.com/namazso/PawnIO）⇒ 我们不分发它，
 ; 只在用户勾选本任务时，由 {app}\Install-PawnIO.ps1 从上游官方 release 现下载，
@@ -2658,8 +2657,11 @@ begin
   except
     Log('LM-GCU: 7za.exe 临时解出失败（若用外置 GCU.7z 将无法解压）');
   end;
-  // 外置 GCU 包优先（单变体也可用）
-  StageExternalGcuPayloads();
+  // 外置 GCU 包优先（单变体也可用），仅在用户选中附加任务时导入。
+  if WizardIsTaskSelected('importgcu') then
+    StageExternalGcuPayloads()
+  else
+    Log('LM-GCU-EXT: 用户未选择导入外置 GCU 包');
 #ifndef NOGCU_PAYLOAD
   // 内置载荷补齐缺失变体
   for I := 0 to 2 do
@@ -2710,15 +2712,7 @@ begin
       'Failed to prepare the GCU payload (' + Failed + ').';
 #else
   begin
-    // 精简包：只提示，不阻止 LM 安装（装完可在应用里点 GCU 状态导入）
     Log('LM-GCU-EXT: 精简包未找到可用 GCU 载荷（' + Failed + '）⇒ 继续安装 LM，GCU 可在应用内导入');
-    if not WizardSilent() then
-      MsgBox('本安装包不含内置 GCU 载荷（精简包）。' + #13#10 + #13#10 +
-        '缺少的变体：' + Failed + #13#10 + #13#10 +
-        '安装将继续：装好后打开 MROToolkit，点顶部的「GCU」状态即可导入外置 GCU 包并安装。' + #13#10 +
-        '（也可以把 GCU\ 文件夹或 GCU.7z 放到安装包同目录后重新运行安装器）' + #13#10 + #13#10 +
-        'This setup ships without embedded GCU payloads; installation will continue and GCU can be imported inside MROToolkit.',
-        mbInformation, MB_OK);
     Result := '';
   end;
 #endif
@@ -2728,14 +2722,6 @@ var
   GcuTarget: String;
 begin
   Result := '';
-  // 无内置 GCU 载荷时提示需要 GCU 的机型，宝龙达和星耀使用各自的本地后端。
-  if NoGcuPackage() and (not IsBaolongdaMold()) and (not IsXingyaoMold()) then
-  begin
-    if MsgBox('本安装包未包含内置 GCU 组件。' + #13#10 + #13#10 +
-        'MROToolkit 主程序仍可安装，本机 EC 直控功能仍可使用。需要 GCU 服务的功能可在安装后导入 GCU 包，或改用含 GCU 的完整安装包。' + #13#10 + #13#10 +
-        '是否继续安装？', mbConfirmation, MB_YESNO) = IDNO then
-      Abort;
-  end;
   // 为什么是 PrepareToInstall（而不是 InitializeSetup / CurPageChanged）：
   // 引导提示」=> 那里一点 .NET 工作都不做；
   // ② PrepareToInstall 是用户在「准备安装」页点下【安装】那一刻被 Inno 调用的，且在任何文件/注册表

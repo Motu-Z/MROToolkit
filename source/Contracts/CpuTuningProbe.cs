@@ -11,4 +11,5 @@ internal sealed record CpuTuningProbe(
 	string StatusKey,
 	string Detail,
 	IReadOnlyList<CpuTuningOption> Options,
-	CpuFMaxProbe? FMax = null);
+	CpuFMaxProbe? FMax = null,
+	CpuCurrentLimitsProbe? CurrentLimits = null);

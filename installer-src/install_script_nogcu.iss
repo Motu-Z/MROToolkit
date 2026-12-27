@@ -4,21 +4,22 @@
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.1alpha11-d
+AppVerName=MROToolkit 0.1.1alpha13
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.1alpha11-d
+AppVersion=0.1.1alpha13
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
+LicenseFile=..\source\LICENSES\GPL-3.0.txt
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
-OutputBaseFilename=MRT-0.1.1alpha11-d-setup
+OutputBaseFilename=MRT-0.1.1alpha13-setup
 OutputDir=..\dist\update
 UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
-VersionInfoVersion=0.1.1.16
-VersionInfoProductVersion=0.1.1.16
-VersionInfoProductTextVersion=0.1.1alpha11-d
-UninstallDisplayName=MROToolkit 0.1.1alpha11-d
+VersionInfoVersion=0.1.1.17
+VersionInfoProductVersion=0.1.1.17
+VersionInfoProductTextVersion=0.1.1alpha13
+UninstallDisplayName=MROToolkit 0.1.1alpha13
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -54,7 +55,7 @@ Source: "files\MROToolkit.dll.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\MROToolkit.exe"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\MROToolkit.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\LibreHardwareMonitorLib.dll"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\LICENSE,1.txt"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion 
+Source: "files\LICENSE,1.txt"; DestDir: "{app}\LICENSES"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "files\Microsoft.Win32.TaskScheduler.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\Microsoft.Windows.SDK.NET.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\Microsoft.Web.WebView2.Core.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -62,8 +63,6 @@ Source: "files\Microsoft.Web.WebView2.WinForms.dll"; DestDir: "{app}"; Flags: ig
 Source: "files\Microsoft.Web.WebView2.Wpf.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\runtimes\win-x64\native\WebView2Loader.dll"; DestDir: "{app}\runtimes\win-x64\native"; Flags: ignoreversion
 Source: "files\MQTTnet.dll"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\NAudio.Core.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
-Source: "files\NAudio.Wasapi.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\Newtonsoft.Json.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\NvAPIWrapper.dll"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\Probe.dll"; DestDir: "{app}"; Flags: ignoreversion 
@@ -71,10 +70,10 @@ Source: "files\RAMSPDToolkit-NDD.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "files\SharpGen.Runtime.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\SharpGen.Runtime.COM.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\System.Management.dll"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\THIRD_PARTY_NOTICES,1.txt"; DestDir: "{app}"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion 
+Source: "files\THIRD_PARTY_NOTICES,1.txt"; DestDir: "{app}\LICENSES"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion
 Source: "files\TopLapRgb.Core.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
-Source: "files\TopLapRgb.Drivers.Tongfang.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\TopLapRgb.Drivers.Langtu.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
+Source: "files\TopLapRgb.Drivers.Tongfang.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\TopLapRgb.Host.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\TopLapRgb.Platform.Windows.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
 Source: "files\Vortice.Direct3D11.dll"; DestDir: "{app}\TopLapRgb"; Flags: ignoreversion
@@ -94,10 +93,15 @@ Source: "files\Language\en-US\MROToolkit.resources.dll"; DestDir: "{app}\Languag
 Source: "files\Language\zh-CN\MROToolkit.Core.resources.dll"; DestDir: "{app}\Language\zh-CN"; Flags: ignoreversion 
 Source: "files\Language\en-US\MROToolkit.Core.resources.dll"; DestDir: "{app}\Language\en-US"; Flags: ignoreversion 
 Source: "files\Language\zh-CN\Microsoft.Win32.TaskScheduler.resources.dll"; DestDir: "{app}\Language\zh-CN"; Flags: ignoreversion 
-Source: "files\LICENSE,2.txt"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion 
-Source: "files\THIRD_PARTY_NOTICES,2.txt"; DestDir: "{app}"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion 
+Source: "..\LICENSE"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\GPL-3.0.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\LGPL-2.1.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\README.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\MIT-JiaolongControl.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\MIT-ec-config.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "files\COPYING.PawnIO.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "files\更新日志.txt"; DestDir: "{app}"; Flags: ignoreversion 
-Source: "files\用前必看.txt"; DestDir: "{app}"; Flags: ignoreversion 
 Source: "files\usbmmidd_v2\*"; DestDir: "{app}\usbmmidd_v2"; Flags: ignoreversion recursesubdirs createallsubdirs 
 
 ; ：删除原 [Dirs] 段的三条空目录条目（{app}\ru\ / {app}\sv\ / {app}\zh-Hant\）。
@@ -106,6 +110,12 @@ Source: "files\usbmmidd_v2\*"; DestDir: "{app}\usbmmidd_v2"; Flags: ignoreversio
 [InstallDelete]
 ; 清理旧版根目录文化卫星程序集，统一迁移到 Language\{culture}。
 Type: filesandordirs; Name: "{app}\zh-CN"
+; 许可文本统一放入 LICENSES，升级时清理旧版根目录副本。
+Type: files; Name: "{app}\LICENSE"
+Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\THIRD_PARTY_NOTICES.txt"
+Type: files; Name: "{app}\用前必看.txt"
+Type: files; Name: "{app}\Docs\用前必看.txt"
 ; TopLapRGB 相关 DLL 统一收进 {app}\TopLapRgb：清掉旧版散在根目录的副本。
 Type: files; Name: "{app}\TopLapRgb.*.dll"
 Type: files; Name: "{app}\NAudio.dll"
@@ -131,14 +141,13 @@ Filename: "{app}\MROToolkit.exe"; Description: "{cm:LaunchApp}"; Flags: postinst
 
 [Icons]
 Name: "{group}\MROToolkit"; Filename: "{app}\MROToolkit.exe"; WorkingDir: "{app}"; 
-Name: "{group}\使用前必看"; Filename: "{app}\用前必看.txt"; 
 Name: "{group}\更新日志"; Filename: "{app}\更新日志.txt"; 
-Name: "{group}\开源许可 (GPL-3.0)"; Filename: "{app}\LICENSE.txt"; 
 Name: "{group}\{cm:UninstallProgram,MROToolkit}"; Filename: "{uninstallexe}"; 
 Name: "{autodesktop}\MROToolkit"; Filename: "{app}\MROToolkit.exe"; WorkingDir: "{app}"; Tasks: desktopicon; 
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; 
+Name: "importgcu"; Description: "导入 GCU 包（可选）"; GroupDescription: "附加选项："; Flags: unchecked
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\MROToolkit\logs"; 
@@ -267,56 +276,11 @@ begin
   end;
 end;
 
-function IsGcuServiceInstalled(): Boolean;
-// ：本机是否已装 GCU 服务（只读服务注册表键； 不启动、不探测进程）。
-begin
-  // 两个服务名都要看：只装了 Bridge 的机器也算「已装 GCU」。
-  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\GCUService')
-    or RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\GCUBridge');
-end;
-
-function IsBaolongdaBoard(): Boolean;
-// ：宝龙达模具（板号 MRID6 / MRID6-*）不用 GCU，也不走 EC 直控 —— 不提示、不改配置。
-var
-  Board: String;
-begin
-  Result := False;
-  Board := '';
-  RegQueryStringValue(HKLM, 'HARDWARE\DESCRIPTION\System\BIOS', 'BaseBoardProduct', Board);
-  Board := Uppercase(Board);
-  Result := (Board = 'MRID6') or (Copy(Board, 1, 6) = 'MRID6-');
-end;
-
-function HasExternalGcuPayload(): Boolean;
-// 安装包同目录自带 GCU\ 或 GCU.7z ⇒ 安装时本来就会导入，不必再问。
-begin
-  Result := DirExists(ExpandConstant('{src}\GCU')) or FileExists(ExpandConstant('{src}\GCU.7z'));
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-// （本机）：本包不含 GCU 服务 ⇒ 只如实告知 + 问一句「是否导入 GCU」。
-// 选「否」=> 不预写配置；主程序按「无 GCU 服务」自行默认 EC 直控。
-// 已装 GCU 服务 / 宝龙达模具 / 同目录自带 GCU 包时，不问也不改配置。
-// Result 一律保持 ''，两个选项都继续安装（ 绝不中止）。
 var
   ResultCode: Integer;
 begin
   Result := '';
-  if (not IsGcuServiceInstalled()) and (not IsBaolongdaBoard()) and (not HasExternalGcuPayload()) then
-  begin
-    if MsgBox('本安装包不含 GCU 服务，主程序功能不受影响。' + #13#10 + #13#10 +
-        '是否导入 GCU？' + #13#10 +
-        '  · 是：继续安装，装好后打开 MROToolkit，点顶部「GCU」状态即可导入 GCU 包并安装；' + #13#10 +
-        '  · 否：继续安装；没装 GCU 服务时主程序自动走 EC 直控（风扇 / 功耗 / 灯光走本机 EC，不依赖 GCU）。',
-        mbConfirmation, MB_YESNO) = IDNO then
-    begin
-      // 这里不预写 config.json：主程序在「没有 GCU 服务 + 用户没选过控制方式」时本来就默认 EC 直控；
-      // 预写会把「没选过」变成「选了 EC」，以后用户装回 GCU 也会被这条覆盖。
-      Log('LM-GCU-IMPORT: 用户选择不导入 GCU => 由主程序按「无 GCU 服务」默认走 EC 直控');
-    end
-    else
-      Log('LM-GCU-IMPORT: 用户选择导入 GCU => 安装继续，装好后在应用内导入');
-  end;
   if not GFreshInstall then
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im L-Mechrevo.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
@@ -500,7 +464,10 @@ begin
       Log('LM-UPDATE: 安装日志已保存到 {app}\install.log')
     else
       Log('LM-UPDATE: 安装日志复制失败');
-    InstallExternalGcuIfPresent();
+    if WizardIsTaskSelected('importgcu') then
+      InstallExternalGcuIfPresent()
+    else
+      Log('LM-GCU-IMPORT: 用户未选择导入 GCU 包');
     EnsureUwacpiDriverInstalled();
   end;
 end;

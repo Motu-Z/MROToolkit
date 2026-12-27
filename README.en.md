@@ -84,7 +84,7 @@ MROToolkit builds on the L-Mechrevo-Next rewrite. Thanks to the contributors to 
 | Keyboard lighting and display | [BetterRGB](https://github.com/EpicYamo/BetterRGB)、[BetterRGB-ITE8291-Adaptive](https://github.com/ZavierChen/BetterRGB-ITE8291-Adaptive)、[NullSignal](https://github.com/IYATT-yx/NullSignal)、[Mechrevo-control-center-linux](https://github.com/Here-is-Daiyu/Mechrevo-control-center-linux/) |
 | Sensors and device information | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)、[NvAPIWrapper](https://github.com/falahati/NvAPIWrapper)、[BlackSharp](https://github.com/Blacktempel/BlackSharp)、[DiskInfoToolkit](https://github.com/Blacktempel/DiskInfoToolkit)、[RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit) |
 | Communication and data processing | [MQTTnet](https://github.com/dotnet/MQTTnet)、[HidSharp](https://github.com/IntergatedCircuits/HidSharp)、[Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) |
-| UI and Windows integration | [WPF](https://github.com/dotnet/wpf)、[.NET Runtime](https://github.com/dotnet/runtime)、[C#/WinRT](https://github.com/microsoft/CsWinRT)、[TaskScheduler](https://github.com/dahall/TaskScheduler) |
+| UI and Windows integration | [WPF](https://github.com/dotnet/wpf)、[.NET Runtime](https://github.com/dotnet/runtime)、[C#/WinRT](https://github.com/microsoft/CsWinRT)、[TaskScheduler](https://github.com/dahall/TaskScheduler)、[WPF UI](https://github.com/lepoco/wpfui)、[iNKORE UI.WPF.Modern](https://github.com/iNKORE-NET/UI.WPF.Modern)、[Windows UI Library](https://github.com/microsoft/microsoft-ui-xaml) |
 
 MROToolkit is licensed under GPL-3.0-only. [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
 

@@ -22,6 +22,10 @@ internal sealed class PerfModeService
 
 	private readonly object _requestLock = new object();
 
+	private readonly SemaphoreSlim _boundCurveGate = new SemaphoreSlim(1, 1);
+
+	private int _boundCurveApplySeq;
+
 	private CancellationTokenSource? _activationCts;
 
 	private CancellationTokenSource? _editCts;
@@ -43,6 +47,9 @@ internal sealed class PerfModeService
 	private int _reconcileSeq;
 
 	private string? _pendingModeId;
+	private bool _ecCustomPowerIssuedThisSession;
+
+	internal bool EcCustomPowerIssuedThisSession => _ecCustomPowerIssuedThisSession;
 	// 本次开机重放是否已经拿到结论（切了/已一致/无意图）；false 表示要保留档位保护。
 	private bool _bootReplayConcluded;
 
@@ -128,13 +135,19 @@ internal sealed class PerfModeService
 		return true;
 	}
 
-	public void NotifyExternalSwitch(string modeId)
+	public void NotifyExternalSwitch(string modeId, bool applyBoundGpuVfCurve = true)
 	{
+		_hw?.SetSoftwareCustomModeActive(modeId.StartsWith("custom", StringComparison.OrdinalIgnoreCase));
 		if (string.Equals(ActiveModeId, modeId, StringComparison.Ordinal))
 		{
 			return;
 		}
 		PerfModeStore.ActiveModeId = modeId;
+		ApplyBoundPowerPlanForMode(modeId, "external switch");
+		if (applyBoundGpuVfCurve && (_bootReplayConcluded || !BootIntentGuardActive))
+		{
+			QueueBoundGpuVfCurveApply(modeId, "external switch");
+		}
 		RaiseActiveChanged();
 	}
 
@@ -233,50 +246,8 @@ internal sealed class PerfModeService
 	///  _applyInFlight 计数：有下发在飞行中时，reconcile/guard 一律不得并发重应用。
 	///  下发链本身（PerfModeApplyPlanner → PerfModeRunner → MechrevoService.SetCustomDetail）一字未改。
 	/// </summary>
-	/// <summary>EC 直连点内置档：先按基线把上一个档改过的系统项恢复，再让界面写 EC 档位（不碰档位本身）。</summary>
-	public static async Task RestoreSystemsForEcLocalSwitchAsync(int visualMode)
-	{
-		PerfModeService perfModeService = Instance;
-		if (perfModeService == null)
-		{
-			return;
-		}
-		string? modeId = visualMode switch
-		{
-			0 => PerfModeDefinition.BuiltInId(PerfModeKind.Balanced),
-			1 => PerfModeDefinition.BuiltInId(PerfModeKind.Turbo),
-			2 => PerfModeDefinition.BuiltInId(PerfModeKind.Silent),
-			3 => PerfModeStore.LastCustomId,
-			_ => null
-		};
-		if (string.IsNullOrEmpty(modeId))
-		{
-			return;
-		}
-		await perfModeService.RestoreSystemsLockedAsync(modeId).ConfigureAwait(continueOnCapturedContext: false);
-	}
-
-	private async Task RestoreSystemsLockedAsync(string modeId)
-	{
-		try
-		{
-			IReadOnlyList<PerfApplyStep> steps = ModeSystemSnapshot.PrepareForSwitch(modeId, System.Array.Empty<PerfApplyStep>(), out HashSet<ModeSystemSnapshot.Field>? ownAfter, forceRestore: true);
-			if (ownAfter != null && steps.Count != 0)
-			{
-				PerfApplyOutcome perfApplyOutcome = await PerfModeRunner.RunAsync(modeId, steps, _backend, CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
-				HashSet<ModeSystemSnapshot.Field> hashSet =
-					ModeSystemSnapshot.ApplyOutcomeToOwned(new HashSet<ModeSystemSnapshot.Field>(ownAfter), perfApplyOutcome.Steps);
-				ModeSystemSnapshot.CommitOwned(modeId, hashSet);
-			}
-		}
-		catch (Exception ex)
-		{
-			Logger.WriteError("[syssnap] EC 直连恢复系统项失败：" + ex.Message);
-		}
-	}
-
 	private async Task<PerfApplyOutcome> RunStepsAsync(string modeId, IReadOnlyList<PerfApplyStep> steps, CancellationToken ct = default(CancellationToken),
-		bool willActivate = false, string? curveProfileId = null, bool replaceSettings = false)
+		bool willActivate = false, string? curveProfileId = null)
 	{
 		if (_backend is PerfModeBackend perfBackend)
 		{
@@ -287,34 +258,7 @@ internal sealed class PerfModeService
 		PerfApplyOutcome perfApplyOutcome;
 		try
 		{
-			// 切档时：离开带系统项自定义的模式才清理（恢复用户基线），再下发本次配置；
-			// 上一个模式没改过系统项 ⇒ 什么都不做。同模式内重应用不带 switch 步 ⇒ 原样返回。
-			steps = ModeSystemSnapshot.PrepareForSwitch(modeId, steps, out HashSet<ModeSystemSnapshot.Field>? sysOwnAfter, replaceCurrentSettings: replaceSettings);
 			perfApplyOutcome = await PerfModeRunner.RunAsync(modeId, steps, _backend, ct).ConfigureAwait(continueOnCapturedContext: false);
-			if (sysOwnAfter != null)
-			{
-				// 登记失败才作废：系统项各写各的，风扇曲线/显卡超频这类无关步骤失败不该连累归属，
-				// 否则改过电源计划也永远登记不上，切走时就不会恢复基准。
-				bool switchFailed = perfApplyOutcome.Steps.Any((PerfApplyStepOutcome s) => PerfApplyOutcome.IsSwitch(s.Step) && s.Result == PerfApplyResult.Failed);
-				if (switchFailed)
-				{
-					Logger.WriteErrorIfChanged("syssnap-commit-skip", "[syssnap] 切档步骤失败 ⇒ 本次不登记系统项归属（下次离开该档不会恢复基准）");
-				}
-				else
-				{
-					HashSet<ModeSystemSnapshot.Field> hashSet =
-						ModeSystemSnapshot.ApplyOutcomeToOwned(new HashSet<ModeSystemSnapshot.Field>(sysOwnAfter), perfApplyOutcome.Steps);
-					string sysSnapFields = (hashSet.Count == 0) ? "无" : string.Join(",", hashSet);
-					string sysSnapDropped = string.Join("、", sysOwnAfter.Except(hashSet).Select((ModeSystemSnapshot.Field f) => f.ToString()));
-					string sysSnapText = "[syssnap] 登记归属：" + sysSnapFields
-						+ (sysSnapDropped.Length == 0 ? "" : " · 因下发失败不登记：" + sysSnapDropped);
-					if (Logger.TryMarkChanged("syssnap-commit", sysSnapText))
-					{
-						Logger.WriteError(sysSnapText);
-					}
-					ModeSystemSnapshot.CommitOwned(modeId, hashSet);
-				}
-			}
 			// 但 PL1/PL2/温度墙会走 WMI 23 真下发 ⇒ 标记 LocalApply，让 ModeSwitched 按"字段全成功"判定
 			if (_hw != null && (_hw.UsesBaolongda || _hw.SmuCustomApu || _hw.IsTongfang1020EcLocal
 				|| _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi))
@@ -478,34 +422,11 @@ internal sealed class PerfModeService
 		Logger.WriteLine("[perfmode] 无界 16 Pro 首次安装默认档位=" + initial + "（已记录，等待启动下发）");
 	}
 
-	/// <summary>（修 B1）：按固件槽位归属把「该自定义档已保存的 Windows 电源设置」同步到系统。
-	/// 只读配置，不写任何键、不做任何自动播种；槽位没有归属档位时什么都不做并视为成功。</summary>
+	/// <summary>自定义档不再管理 Windows 电源设置，固件槽位切换不改动电源方案与睿频。</summary>
 	private static bool ApplySlotPowerProfile(int slotIndex)
 	{
-		PerfModeService perfModeService = Instance;
-		if (perfModeService == null)
-		{
-			return false;
-		}
-		PerfModeDefinition mode = null;
-		foreach (PerfModeDefinition candidate in perfModeService.Modes)
-		{
-			if (perfModeService.SlotOf(candidate.Id) == slotIndex)
-			{
-				mode = candidate;
-				break;
-			}
-		}
-		if ((object)mode == null)
-		{
-			Logger.WriteLine($"WinPowerPlan ApplyProfile({slotIndex}): 该固件槽位没有归属自定义档，未改动 Windows 电源设置");
-			return true;
-		}
-		PerfModeSettings settings = mode.Settings;
-		bool planConfirmed = string.IsNullOrWhiteSpace(settings.PowerPlanGuid) || WinPowerPlan.SetActivePlan(settings.PowerPlanGuid);
-		bool boostConfirmed = planConfirmed && (!settings.CpuBoost.HasValue || WinPowerPlan.SetBoost(settings.CpuBoost.Value));
-		Logger.WriteLine($"WinPowerPlan ApplyProfile({slotIndex}) -> mode {mode.Id} plan={(string.IsNullOrWhiteSpace(settings.PowerPlanGuid) ? "(unset)" : settings.PowerPlanGuid)} boost={(settings.CpuBoost.HasValue ? settings.CpuBoost.Value.ToString() : "(unset)")} confirmed={boostConfirmed}");
-		return boostConfirmed;
+		Logger.WriteLine($"WinPowerPlan ApplyProfile({slotIndex}): 电源设置已移至极客调教·电源计划调节，未改动 Windows 电源设置");
+		return true;
 	}
 
 	public PerfModeDefinition? Find(string? id)
@@ -798,7 +719,7 @@ internal sealed class PerfModeService
 			Logger.WriteLine("[perf-profile] 硬件切档后应用共享配置失败：" + ex.Message);
 		}
 	}
-	// <para>默认映射：安静 ⇒ 2、平衡 ⇒ 0、狂暴/静音狂暴 ⇒ 1；自定义档按其 <see cref="PerfModeSettings.WindowsPowerMode" />（设了才动）。</para>
+	// <para>默认映射：安静 ⇒ 2、平衡 ⇒ 0、狂暴/静音狂暴 ⇒ 1。</para>
 	public bool ApuAntiDegradeEnabled
 	{
 		get
@@ -949,7 +870,7 @@ internal sealed class PerfModeService
 		}
 	}
 	// <para>映射：2=静音 ⇒ 最佳能效 · 0=平衡 ⇒ 平衡 · 1=狂暴/静音狂暴 ⇒ 最佳性能</para>
-	/// <summary>按“当前已激活档位”的完整配置应用 Windows 电源模式；自定义档的 WindowsPowerMode 优先。</summary>
+	/// <summary>按“当前已激活档位”的默认映射应用 Windows 电源模式。</summary>
 	public void ApplyWindowsPowerOverlayForActiveMode()
 	{
 		if (Active == null)
@@ -985,6 +906,141 @@ internal sealed class PerfModeService
 		_ = Task.Run(() => ApplyWindowsPowerOverlayValue(overlay, generation));
 	}
 
+	private void ApplyBoundPowerPlanForMode(string modeId, string reason)
+	{
+		if (string.IsNullOrEmpty(modeId))
+		{
+			return;
+		}
+		string? guid = PerfModeStore.GetBoundPowerPlan(modeId);
+		if (string.IsNullOrEmpty(guid))
+		{
+			return;
+		}
+		try
+		{
+			bool applied = _backend.SetPowerPlan(guid);
+			Logger.WriteLine("[perfmode] 电源计划绑定：" + modeId + " → " + guid
+				+ (applied ? " · 已切换" : " · 切换失败") + "（" + reason + "）");
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine("[perfmode] 电源计划绑定应用异常：" + modeId + " · " + ex.Message);
+		}
+	}
+
+	private static bool ShouldAutoApplyBoundCurve(string? reason)
+	{
+		if (string.IsNullOrEmpty(reason)) return true;
+		return reason.IndexOf("replay", StringComparison.OrdinalIgnoreCase) < 0
+			&& reason.IndexOf("startup", StringComparison.OrdinalIgnoreCase) < 0
+			&& reason.IndexOf("启动", StringComparison.Ordinal) < 0;
+	}
+
+	private void QueueBoundGpuVfCurveApply(string modeId, string reason)
+	{
+		if (!ShouldAutoApplyBoundCurve(reason)) return;
+		_ = ApplyBoundGpuVfCurveAsync(modeId, reason);
+	}
+
+	private async Task ApplyBoundGpuVfCurveAsync(string modeId, string reason)
+	{
+		if (!ShouldAutoApplyBoundCurve(reason)) return;
+		int seq = Interlocked.Increment(ref _boundCurveApplySeq);
+		await _boundCurveGate.WaitAsync().ConfigureAwait(continueOnCapturedContext: false);
+		try
+		{
+			if (seq != Volatile.Read(ref _boundCurveApplySeq)
+				|| !string.Equals(ActiveModeId, modeId, StringComparison.Ordinal))
+			{
+				return;
+			}
+			// 性能档位切换后按绑定槽位保存的类型二选一下发，核心偏移与曲线互斥、只会走一条：
+			// · 核心偏移激活时保存的是偏移槽位 ⇒ 只下发核心偏移和显存偏移，不应用曲线；
+			// · 曲线激活时保存的是曲线槽位 ⇒ 只应用曲线（不碰核心偏移），槽位记录的显存偏移一并下发。
+			if (!GpuVfCurveBindings.TryGetBoundSlot(modeId, out GpuVfCurveSlot slot))
+			{
+				Logger.WriteLine("[gpu-tuning] 性能档位联动：" + modeId + " 未绑定槽位 ⇒ 跳过");
+				return;
+			}
+			if (slot.IsOffset)
+			{
+				int core = slot.CoreOffsetMhz;
+				int memory = slot.MemoryOffsetMhz;
+				GpuTuningConfig.SaveOffsets(core, memory, core != 0 || memory != 0);
+				if (NvapiVfCurve.IsCurveActive
+					&& !await Task.Run(() => NvapiVfCurve.Reset(out _, clearStartupSettings: false)).ConfigureAwait(continueOnCapturedContext: false))
+				{
+					Logger.WriteError("[gpu-tuning] 性能档位联动：" + modeId + " · 槽位=" + slot.Name + " · 无法关闭当前曲线，偏移未应用");
+					return;
+				}
+				bool applied = await _backend.ApplyGpuOverclockAsync(true, core, memory, CancellationToken.None)
+					.ConfigureAwait(continueOnCapturedContext: false);
+				string offsetMessage = "[gpu-tuning] 性能档位联动：" + modeId + " · 槽位=" + slot.Name
+					+ " · 核心偏移=" + core + "MHz · 显存偏移=" + memory + "MHz"
+					+ " · " + (applied ? "已应用" : "未应用");
+				if (applied) Logger.WriteLine(offsetMessage);
+				else Logger.WriteError(offsetMessage);
+				return;
+			}
+			GpuTuningConfig.SaveCurveMemory(slot.MemoryOffsetMhz);
+			(bool ok, string detail) = await Task.Run(() =>
+			{
+				bool applied = NvapiVfCurve.ApplyPoints(slot.Points, slot.FullRange, out _, out string applyDetail);
+				return (applied, applyDetail);
+			}).ConfigureAwait(continueOnCapturedContext: false);
+			string message = "[gpu-vf] 性能档位联动：" + modeId + " · 槽位=" + slot.Name
+				+ " · " + (ok ? "已应用" : "未应用") + " · " + detail;
+			if (ok) Logger.WriteLine(message);
+			else if (GpuTuningConfig.CoreOcActive)
+				Logger.WriteError(message + "（该槽位保存的是曲线，核心偏移启用时不会应用；如需切档下发偏移，请在核心偏移激活时重新保存槽位）");
+			else Logger.WriteError(message);
+			int memoryOffset = slot.MemoryOffsetMhz;
+			if (ok && memoryOffset != 0)
+			{
+				bool memoryApplied = await _backend.ApplyGpuOverclockAsync(true, 0, memoryOffset, CancellationToken.None)
+					.ConfigureAwait(continueOnCapturedContext: false);
+				string memoryMessage = "[gpu-tuning] 性能档位联动显存偏移：" + modeId + " · " + memoryOffset + "MHz"
+					+ " · " + (memoryApplied ? "已应用" : "未应用");
+				if (memoryApplied) Logger.WriteLine(memoryMessage);
+				else Logger.WriteError(memoryMessage);
+			}
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteError("[gpu-vf] 性能档位联动失败：" + modeId + " · " + ex.Message);
+		}
+		finally
+		{
+			_boundCurveGate.Release();
+		}
+	}
+
+	/// <summary>极客调教显卡页单独下发核心/显存偏移，不写入任何性能档配置。</summary>
+	public async Task<bool> ApplyGpuTuningOffsetsAsync(bool on, int core, int memory, CancellationToken ct = default)
+	{
+		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		try
+		{
+			return await _backend.ApplyGpuOverclockAsync(on, core, memory, ct).ConfigureAwait(continueOnCapturedContext: false);
+		}
+		finally
+		{
+			_gate.Release();
+		}
+	}
+
+	private static PerfApplyStep? BoundPowerPlanStep(string modeId)
+	{
+		string? guid = PerfModeStore.GetBoundPowerPlan(modeId);
+		if (string.IsNullOrEmpty(guid))
+		{
+			return null;
+		}
+		return new PerfApplyStep(PerfApplyStepKind.ApplyPowerPlan, null, guid, 0,
+			IsCpuCurve: false, null, PerfApplyVerify.PowerPlan);
+	}
+
 	/// <summary> 把 Windows 电源模式设成给定 overlay（0=平衡 / 1=最佳性能 / 2=最佳能效），失败只记日志。</summary>
 	private void ApplyWindowsPowerOverlayValue(int overlay, int generation)
 	{
@@ -1018,24 +1074,15 @@ internal sealed class PerfModeService
 		{
 			return;
 		}
-		int? configuredOverlay = mode.IsCustom ? mode.Settings.WindowsPowerMode
-			: SharedProfileFor(PerfModeMapping.ToServiceMode(mode.Kind))?.Settings.WindowsPowerMode ?? mode.Settings.WindowsPowerMode;
-		int overlay;
-		if (configuredOverlay.HasValue)
+		// 电源模式由「极客调教 → 电源计划调节」控制，这里只保留按档位的默认映射。
+		int overlay = mode.Kind switch
 		{
-			overlay = configuredOverlay.Value;
-		}
-		else
-		{
-			overlay = mode.Kind switch
-			{
-				PerfModeKind.Silent => 2,
-				PerfModeKind.Balanced => 0,
-				PerfModeKind.Turbo => 1,
-				PerfModeKind.SilentTurbo => 1,
-				_ => -1
-			};
-		}
+			PerfModeKind.Silent => 2,
+			PerfModeKind.Balanced => 0,
+			PerfModeKind.Turbo => 1,
+			PerfModeKind.SilentTurbo => 1,
+			_ => -1
+		};
 		if (overlay < 0 || overlay > 2)
 		{
 			return;
@@ -1138,9 +1185,10 @@ internal sealed class PerfModeService
 	private async Task<PerfApplyStepOutcome?> ApplyEcLocalGpuAsync(PerfModeDefinition mode, CancellationToken ct)
 	{
 		var settings = mode.Settings;
-		bool applyOverclock = settings.GpuOverclockOn.HasValue
+		bool applyOverclock = !MROToolkit.Gpu.GpuTuningConfig.TuningActive
+			&& (settings.GpuOverclockOn.HasValue
 			|| settings.GpuCoreOffset.HasValue
-			|| settings.GpuMemoryOffset.HasValue;
+			|| settings.GpuMemoryOffset.HasValue);
 		bool applyPower = !EcGpuPower.UsesLinkedPower(_hw)
 			&& (settings.GpuTgp.HasValue || settings.GpuDynamicBoost.HasValue || settings.GpuDynamicBoostOn.HasValue);
 		var powerStep = new PerfApplyStep(PerfApplyStepKind.WriteFirmwareField, "GpuConfigurableTGPTarget",
@@ -1190,11 +1238,11 @@ internal sealed class PerfModeService
 			return null;
 		}
 		// 可见性：每次切档入口都留一行（按 模式×当前档 去重），用来确认按钮点击有没有真的进到下发链。
-		string sysSnapEntry = "[syssnap] 切档入口：" + mode.Id + "（" + reason + "）· 当前档="
-			+ (PerfModeStore.ActiveModeId ?? "") + " · 自动恢复=" + (ModeSystemSnapshot.Enabled ? "开" : "关");
-		if (Logger.TryMarkChanged("syssnap-entry:" + mode.Id + ":" + PerfModeStore.ActiveModeId, sysSnapEntry))
+		string switchEntry = "[perfmode] 切档入口：" + mode.Id + "（" + reason + "）· 当前档="
+			+ (PerfModeStore.ActiveModeId ?? "");
+		if (Logger.TryMarkChanged("perfmode-entry:" + mode.Id + ":" + PerfModeStore.ActiveModeId, switchEntry))
 		{
-			Logger.WriteError(sysSnapEntry);
+			Logger.WriteError(switchEntry);
 		}
 		// Intel 星耀 PTL 的自定义 PL1/PL2 已通过当前设备 MSR 验证，允许继续走自定义应用。
 		PerfModeSettings expectedSettings = mode.Settings;
@@ -1202,7 +1250,7 @@ internal sealed class PerfModeService
 		// EC 直连（GCU 不可用、走本地 ACPI/EC）：档位与本地参数仍可应用，不按"GCU 未连接"拒绝。
 		// SMU 机型（无界/星耀 APU）不算 EC 直连应用：它们的自定义只走 SMU，不碰 EC 档位/门控。
 		bool ecLocalOnly = MROToolkit.Hardware.TongfangControlModeService.IsEcMode && (hw == null || !hw.IsGcuConnected)
-			&& hw != null && !hw.CustomModeIsLocalOnly;
+			&& hw != null && !hw.IsLocalCustomMode;
 		// （无界 APU）：无 GCU 也可走当前设备 SMU 应用/启动恢复 ⇒ 连接判据放宽（其它机型不变）
 		bool ip3SmuUnavailable = hw?.IsIp3Mold == true && mode.IsCustom && !hw.Ip3AmdSmuApu;
 		if (ip3SmuUnavailable || hw == null || (!hw.IsConnected && !hw.SmuCustomApu && !ecLocalOnly))
@@ -1286,10 +1334,12 @@ internal sealed class PerfModeService
 		List<PerfApplyStepOutcome> ecSkippedSteps = new List<PerfApplyStepOutcome>();
 		bool ecCustomApplied = false;
 		bool ecCustomPowerConfigured = false;
+		bool ecCustomStateApplied = false;
+		string ecCustomDetail = "";
 		if (ecLocalOnly)
 		{
 			List<PerfApplyStep> kept = new List<PerfApplyStep>();
-			// 自定义档：先按同一条 EC 写入口把档位配置里的参数下发，再决定字段步标记。
+			// EC 自定义档通过同一入口进入自定义状态，并尽量一次写入功耗参数。
 			if (mode.IsCustom && hw != null)
 			{
 				ecCustomPowerConfigured = mode.Settings.Pl1.GetValueOrDefault() > 0
@@ -1299,36 +1349,48 @@ internal sealed class PerfModeService
 				{
 					int? tccTarget = mode.Settings.TccOn == true ? mode.Settings.TccTarget : null;
 					ecCustomApplied = MROToolkit.Hardware.NucPerformanceMode.TryApplyCustom(
-						mode.Settings.Pl1, mode.Settings.Pl2, mode.Settings.Pl4, tccTarget, out string ecDetail,
-						applyModeState: false);
+						mode.Settings.Pl1, mode.Settings.Pl2, mode.Settings.Pl4, tccTarget, out ecCustomDetail,
+						applyModeState: true);
+					ecCustomStateApplied = ecCustomApplied;
+					if (ecCustomApplied)
+					{
+						_ecCustomPowerIssuedThisSession = true;
+					}
 					Logger.WriteLineIfChanged("ec-direct-custom-power",
-						"[perfmode] EC 直连自定义功耗墙：" + (ecCustomApplied ? "已应用" : "未应用") + " · " + ecDetail);
-
+						"[perfmode] EC 直连自定义状态与功耗墙：" + (ecCustomApplied ? "已应用" : "未应用")
+						+ " · " + ecCustomDetail);
 				}
 				else
 				{
+					ecCustomApplied = MROToolkit.Hardware.TongfangEcControl.TryApplyMode(
+						3, out ecCustomDetail, includeVendorLighting: false, assumeFirmwareCustomSlot: true);
+					ecCustomStateApplied = ecCustomApplied;
 					Logger.WriteLineIfChanged("ec-direct-custom-power",
-						"[perfmode] EC 直连自定义功耗墙：未配置完整，跳过功耗下发，仅切换档位");
+						"[perfmode] EC 直连自定义状态：" + (ecCustomApplied ? "已应用" : "未应用")
+						+ " · 未配置完整功耗墙 · " + ecCustomDetail);
 				}
 			}
 			foreach (PerfApplyStep step in readOnlyList)
 			{
-                if (mode.IsCustom && ecCustomPowerConfigured && !ecCustomApplied
-                    && step.Kind == PerfApplyStepKind.SwitchBuiltIn)
-                {
-                    ecSkippedSteps.Add(new PerfApplyStepOutcome(step, PerfApplyResult.Failed, "自定义功耗墙未写入，未切换档位"));
-                    continue;
-                }
+				if (mode.IsCustom && step.Kind == PerfApplyStepKind.SwitchBuiltIn)
+				{
+					if (!ecCustomApplied)
+					{
+						ecSkippedSteps.Add(new PerfApplyStepOutcome(
+							step, PerfApplyResult.Failed, "自定义状态未写入：" + ecCustomDetail));
+					}
+					continue;
+				}
 				if (step.Kind == PerfApplyStepKind.WriteFirmwareField)
 				{
 					if (mode.IsCustom && !caps.UsesLinkedGpuPower && step.WireKey is "GpuConfigurableTGPTarget" or "GpuDynamicBoost" or "GpuDynamicBoostSwitch")
 						continue;
 					PerfApplyResult skippedResult = mode.IsCustom && !ecCustomPowerConfigured
 						? PerfApplyResult.Stale
-						: ecCustomApplied ? PerfApplyResult.Confirmed : PerfApplyResult.Stale;
+						: ecCustomApplied ? PerfApplyResult.Confirmed : PerfApplyResult.Failed;
 					string skippedDetail = mode.IsCustom && !ecCustomPowerConfigured
-						? "未配置自定义功耗墙，仅切换档位"
-						: ecCustomApplied ? "已按本机配置写入" : "本机未提供该参数的写入通道";
+						? "未配置完整功耗墙，仅进入自定义状态"
+						: ecCustomApplied ? "已随自定义档一次写入" : "自定义档应用未完成：" + ecCustomDetail;
 					ecSkippedSteps.Add(new PerfApplyStepOutcome(step,
 						skippedResult, skippedDetail));
 					continue;
@@ -1337,6 +1399,10 @@ internal sealed class PerfModeService
 			}
 			readOnlyList = kept;
 			Logger.WriteLine("[perfmode] EC 直连应用：" + mode.Id + " ⇒ 档位走本地 EC，跳过固件字段 " + ecSkippedSteps.Count + " 项");
+		}
+		if (BoundPowerPlanStep(mode.Id) is { } boundPowerPlanStep)
+		{
+			readOnlyList = readOnlyList.Append(boundPowerPlanStep).ToArray();
 		}
 		// （当前设备：「显卡超频设置了但频率没变化」· 可观测性①）
 		LogGpuOverclockPlan(mode, plan, caps, readOnlyList);
@@ -1370,13 +1436,23 @@ internal sealed class PerfModeService
 		}
 		try
 		{
-			outcome = await RunStepsAsync(mode.Id, readOnlyList, ct, willActivate: true, curveProfileId: shared?.Id,
-				replaceSettings: SharedModeProfilesAvailable && !mode.IsCustom && forceParameters).ConfigureAwait(false);
+			outcome = await RunStepsAsync(mode.Id, readOnlyList, ct, willActivate: true, curveProfileId: shared?.Id)
+				.ConfigureAwait(false);
 			ct.ThrowIfCancellationRequested();
+			if (ecCustomStateApplied)
+			{
+				ModeControl.SyncExternalModeStatic((int)ConsoleOperatingMode.Customize);
+				hw.NoteEcOperatingMode((int)PowerModeMapping.FromVisualMode(3));
+				outcome = outcome with { LocalApply = true };
+			}
 			if (ecSkippedSteps.Count > 0 && outcome != null)
 			{
 				outcome = outcome with { Steps = outcome.Steps.Concat(ecSkippedSteps).ToArray() };
 			}
+            if (ecLocalOnly && mode.IsCustom && !ecCustomStateApplied && ecCustomDetail.Length > 0)
+            {
+                Logger.WriteError("[perfmode] EC 自定义状态未写入 ⇒ 跳过风扇与显卡后续下发 · " + ecCustomDetail);
+            }
             if (ecLocalOnly && mode.IsCustom && outcome.ModeSwitched
                 && MROToolkit.Hardware.FanCurve.FanCurveBackendFactory.Resolve(hw) is
                     MROToolkit.Hardware.FanCurve.FanCurveBackendKind.Ec or MROToolkit.Hardware.FanCurve.FanCurveBackendKind.NucUmi
@@ -1391,7 +1467,7 @@ internal sealed class PerfModeService
                         curve == MROToolkit.SavedCurveOutcome.Applied ? "已恢复保存的风扇曲线" : "风扇曲线恢复未确认")).ToArray() };
                 }
             }
-            if (ecLocalOnly && mode.IsCustom)
+            if (ecLocalOnly && mode.IsCustom && (!ecCustomPowerConfigured || ecCustomStateApplied))
 			{
 				// EC 直连：显卡超频与功耗由当前设备通道下发。
 				bool hasLocalGpuSettings = mode.Settings.GpuOverclockOn.HasValue
@@ -1482,6 +1558,7 @@ internal sealed class PerfModeService
 		}
 		if (outcome.ModeSwitched)
 		{
+			 hw.SetSoftwareCustomModeActive(mode.IsCustom);
 			if (hw.IsIp3Mold)
 				hw.SetIp3SoftwareCustomActive(mode.IsCustom);
 			if (hw.IsEmdoorEwmiMachine)
@@ -1537,6 +1614,10 @@ internal sealed class PerfModeService
 			{
 				_ = ReconcileCustomAsync(mode, expectedSettings);
 			}
+		}
+		if (outcome.ModeSwitched && ShouldAutoApplyBoundCurve(reason))
+		{
+			await ApplyBoundGpuVfCurveAsync(mode.Id, reason).ConfigureAwait(continueOnCapturedContext: false);
 		}
 		RaiseApplied(outcome);
 		return outcome;
@@ -1948,22 +2029,6 @@ internal sealed class PerfModeService
 		return (!tuple.Item2) ? perfApplyOutcome : (await ActivateIfCurrentAsync(modeId, "route changed by edit", forceParameters: true, request).ConfigureAwait(continueOnCapturedContext: false));
 	}
 
-	internal async Task<PerfApplyOutcome?> ApplySystemSettingsAsync(string modeId, PerfModeSettings settings, string reason)
-	{
-		await _gate.WaitAsync().ConfigureAwait(false);
-		try
-		{
-			IReadOnlyList<PerfApplyStep> steps = PerfModeApplyPlanner.BuildSystemSettings(settings);
-			Logger.WriteLine("[perfmode] 系统设置单独下发：" + modeId + "（" + reason + "）· steps=" + string.Join(",", steps));
-			return await RunStepsAsync(modeId, steps, willActivate: false, replaceSettings: true)
-				.ConfigureAwait(false);
-		}
-		finally
-		{
-			_gate.Release();
-		}
-	}
-
 	// （当前设备：无界 APU 点自定义后模式仍显示「平衡」）
 	internal void ActivateLocalProfile(string modeId)
 	{
@@ -1979,9 +2044,12 @@ internal sealed class PerfModeService
 		PerfModeStore.ActiveModeId = mode.Id;
 		PerfModeStore.SetActiveFor(PowerSourceKey(), mode.Id);
 		PerfModeStore.BootIntentId = mode.Id;
+		_hw.SetSoftwareCustomModeActive(true);
 		// 用户主动切档 ⇒ 记忆就是这次选择，开机保护到此结束。
 		EndBootIntentGuard("切档：" + mode.Id);
 		PerfModeStore.LastCustomId = mode.Id;
+		ApplyBoundPowerPlanForMode(mode.Id, "local profile");
+		QueueBoundGpuVfCurveApply(mode.Id, "local profile");
 		string backendName = _hw == null
 			? "未知后端"
 			: _hw.SmuCustomApu
@@ -2094,7 +2162,7 @@ internal sealed class PerfModeService
 			Logger.WriteLine("[perfmode] 开机重放：意图=" + mode.Id + "（来源=" + intentSource + "） · 当前=" + currentId + " ⇒ 已在目标档，不重发");
 			if (!string.Equals(ActiveModeId, mode.Id, StringComparison.Ordinal))
 			{
-				NotifyExternalSwitch(mode.Id);
+				NotifyExternalSwitch(mode.Id, applyBoundGpuVfCurve: false);
 			}
 			if (gcu) await ReconcileBootModeAfterStartupAsync(mode, hw).ConfigureAwait(false);
 			return;
@@ -2273,26 +2341,7 @@ internal sealed class PerfModeService
 
 	private string? ResolveCurrentModeId(MechrevoHw hw)
 	{
-		if (MROToolkit.Hardware.TongfangEcControl.IsSoftwareCustomActive(hw)
-			|| MROToolkit.Hardware.TongfangControlModeService.IsEcMode && !hw.IsGcuConnected && hw.UsesNucPerformanceMode
-			&& MROToolkit.Hardware.NucPerformanceMode.TryReadVisualMode(out int nucVisualMode)
-			&& nucVisualMode == 3)
-		{
-			PerfModeDefinition active = Find(ActiveModeId);
-			if ((object)active != null && active.IsCustom)
-			{
-				return active.Id;
-			}
-		}
-		if (hw.UsesWujie16ProWmi && hw.Wujie16ProSoftwareCustomActive)
-		{
-			PerfModeDefinition active = Find(ActiveModeId);
-			if ((object)active != null && active.IsCustom)
-			{
-				return active.Id;
-			}
-		}
-		if (hw.IsEmdoorEwmiMachine && hw.EmdoorSoftwareCustomActive)
+		if (hw.IsSoftwareCustomModeActive)
 		{
 			PerfModeDefinition active = Find(ActiveModeId);
 			if ((object)active != null && active.IsCustom)
@@ -2989,16 +3038,8 @@ internal sealed class PerfModeService
 			{
 				return;
 			}
-			// 无独立自定义档的 EC 通道使用软件状态，避免内置档回读覆盖当前配置。
-			bool ecCustomActive = MROToolkit.Hardware.TongfangEcControl.IsSoftwareCustomActive(hw)
-				|| MROToolkit.Hardware.TongfangControlModeService.IsEcMode && !hw.IsGcuConnected && hw.UsesNucPerformanceMode
-				&& MROToolkit.Hardware.NucPerformanceMode.TryReadVisualMode(out int nucVisualMode)
-				&& nucVisualMode == 3;
-			bool softwareCustomActive = hw.IsIp3Mold ? hw.Ip3SoftwareCustomActive
-				: hw.IsEmdoorEwmiMachine ? hw.EmdoorSoftwareCustomActive
-				: hw.UsesWujie16ProWmi ? hw.Wujie16ProSoftwareCustomActive
-				: hw.SmuCustomApu || ecCustomActive;
-			if (softwareCustomActive || hw.UsesBaolongda)
+			// 统一使用硬件层的本地自定义能力和激活状态，避免新增机型时遗漏回读保护。
+			if (hw.IsSoftwareCustomModeActive || hw.UsesBaolongda)
 			{
 				PerfModeDefinition persisted = Find(ActiveModeId);
 				if ((object)persisted != null && persisted.IsCustom)
@@ -3065,6 +3106,7 @@ internal sealed class PerfModeService
 				{
 					PerfModeStore.LastCustomId = perfModeDefinition.Id;
 				}
+				hw.SetSoftwareCustomModeActive(perfModeDefinition.IsCustom);
 				if (hw.IsEmdoorEwmiMachine)
 				{
 					hw.SetEmdoorSoftwareCustomActive(perfModeDefinition.IsCustom);
@@ -3073,6 +3115,8 @@ internal sealed class PerfModeService
 				{
 					hw.SetWujie16ProSoftwareCustomActive(perfModeDefinition.IsCustom);
 				}
+				ApplyBoundPowerPlanForMode(perfModeDefinition.Id, "follow");
+				QueueBoundGpuVfCurveApply(perfModeDefinition.Id, reason);
 				RaiseActiveChanged();
 				await ApplyAppSideLockedAsync(perfModeDefinition, "follow").ConfigureAwait(continueOnCapturedContext: false);
 			}
@@ -3133,12 +3177,7 @@ internal sealed class PerfModeService
 			: SharedProfileFor(PerfModeMapping.ToServiceMode(mode.Kind))?.Settings ?? mode.Settings;
 		PerfModeSettings settings2 = new PerfModeSettings
 		{
-			FanBoost = settings.FanBoost,
-			WindowsPowerMode = settings.WindowsPowerMode,
-			CpuBoost = settings.CpuBoost,
-			PowerPlanGuid = settings.PowerPlanGuid,
-			ProcessorMaxFreqAc = settings.ProcessorMaxFreqAc,
-			ProcessorMaxFreqDc = settings.ProcessorMaxFreqDc
+			FanBoost = settings.FanBoost
 		};
 		IReadOnlyList<PerfApplyStep> steps = PerfModeApplyPlanner.Build(mode with
 		{
@@ -3338,59 +3377,6 @@ internal sealed class PerfModeService
 	private PerfModeSettings ProbeDrift(PerfModeSettings s, out List<string> drifted)
 	{
 		drifted = new List<string>();
-		int? windowsPowerMode = s.WindowsPowerMode;
-		int num;
-		if (windowsPowerMode.HasValue)
-		{
-			int valueOrDefault = windowsPowerMode.GetValueOrDefault();
-			num = ((PowerNative.IsOverlayActive(valueOrDefault) == false) ? 1 : 0);
-		}
-		else
-		{
-			num = 0;
-		}
-		bool flag = (byte)num != 0;
-		if (flag)
-		{
-			drifted.Add(SelfKeyPowerOverlay);
-		}
-		windowsPowerMode = s.CpuBoost;
-		int num2;
-		if (windowsPowerMode.HasValue)
-		{
-			int valueOrDefault2 = windowsPowerMode.GetValueOrDefault();
-			if (WinPowerPlan.TryGetBoost(out var ac, out var dc))
-			{
-				num2 = ((!WinPowerPlan.IsBoostConfirmed(valueOrDefault2, ac, dc)) ? 1 : 0);
-				goto IL_006f;
-			}
-		}
-		num2 = 0;
-		goto IL_006f;
-		IL_006f:
-		bool flag2 = (byte)num2 != 0;
-		if (flag2)
-		{
-			drifted.Add(SelfKeyCpuBoost);
-		}
-		int num3;
-		if (!string.IsNullOrEmpty(s.PowerPlanGuid))
-		{
-			string activePlan = WinPowerPlan.GetActivePlan();
-			if (activePlan != null && activePlan.Length > 0)
-			{
-				num3 = ((!string.Equals(activePlan, s.PowerPlanGuid, StringComparison.OrdinalIgnoreCase)) ? 1 : 0);
-				goto IL_00a6;
-			}
-		}
-		num3 = 0;
-		goto IL_00a6;
-		IL_00a6:
-		bool flag4 = (byte)num3 != 0;
-		if (flag4)
-		{
-			drifted.Add(SelfKeyPowerPlan);
-		}
 		bool? fanBoost = s.FanBoost;
 		int num5;
 		if (fanBoost.HasValue)
@@ -3413,9 +3399,6 @@ internal sealed class PerfModeService
 		}
 		return new PerfModeSettings
 		{
-			WindowsPowerMode = flag ? s.WindowsPowerMode : null,
-			CpuBoost = flag2 ? s.CpuBoost : null,
-			PowerPlanGuid = flag4 ? s.PowerPlanGuid : null,
 			FanBoost = flag5 ? s.FanBoost : null
 		};
 	}

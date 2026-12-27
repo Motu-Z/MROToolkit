@@ -77,31 +77,33 @@ internal static class NucGpuPower
         {
         }
 
-        // 30 系 NUC 的原厂 TGP 上限通常是 80/105W：差值 <= 25W 视为
-        // 固定基础 TGP + 纯 Dynamic Boost；差值更大才允许 cTGP 下调。
-        bool fullPower = !hasBounds || (maximum - minimum) <= 25;
-        int dbCap = hasBounds ? Math.Clamp(maximum - minimum, 5, 35) : 25;
+        int defaultWatts = 0;
+        if (hasBounds)
+        {
+            NvmlHelper.TryGetDefaultPowerLimitWatts(out defaultWatts);
+        }
+        // 基础 TGP 取驱动报告的 default_limit，上限取 max_limit，
+        // 两者之差就是 Dynamic Boost 可用额度。
+        int floor = hasBounds ? (defaultWatts > 0 ? Math.Min(defaultWatts, maximum) : minimum) : 0;
+        int dbCap = hasBounds ? Math.Max(0, maximum - floor) : Math.Max(0, dbWatts);
         int db = Math.Clamp(dbWatts, 0, dbCap);
         bool ok = true;
 
         int baseTgp;
         int offset;
-        if (fullPower)
+        if (hasBounds)
         {
-            // 固定基础 TGP：只动 DB；1861 必须写“基础 TGP + DB 瓦数”，
-            // 不能写 0xFF —— 部分固件会把 0xFF 当最大值，导致无论开/关 DB 都跑满。
-            baseTgp = Math.Max(1, minimum);
-            offset = 0;
+            baseTgp = ctgp > 0 ? Math.Clamp(ctgp, floor, maximum) : floor;
+            offset = Math.Max(0, baseTgp - floor);
         }
         else
         {
-            int floor = Math.Max(1, minimum);
-            int trueDbCap = dbCap;
-            int trueBase = Math.Max(floor, maximum - trueDbCap);
-            baseTgp = ctgp > 0 ? Math.Clamp(ctgp, floor, trueBase) : floor;
-            offset = Math.Max(0, baseTgp - floor);
+            baseTgp = Math.Max(1, ctgp);
+            offset = 0;
         }
         int dbValue = dbOn ? Math.Clamp(db, 0, dbCap) : 0;
+        // 1861 必须写“基础 TGP + DB 瓦数”，不能写 0xFF：
+        // 部分固件会把 0xFF 当最大值，导致无论开/关 DB 都跑满。
         int totalTarget = Math.Clamp(baseTgp + dbValue, 0, 255);
         // 原厂顺序：TGP 偏移 → DB 额度 → DB 总目标 → 控制位。
         ok &= WriteAndConfirm(CtgpOffsetAddress, offset, out string offsetDetail);
@@ -112,11 +114,11 @@ internal static class NucGpuPower
         // bit2 = cTGP 功能使能，bit1 = DB 使能，bit0 = DB 功能使能。
         // 自定义 TGP 必须置 bit2，否则 1860/1861 目标不会被固件采用，
         // 表现为 TGP 设 60W、DB 开 5/30W，实际却都跑 145W。
-        bool ctgpEnabled = !fullPower && ctgp > 0;
+        bool ctgpEnabled = offset > 0;
         int ctrlBits = (ctgpEnabled ? 0x04 : 0) | (dbOn ? 0x03 : 0);
         byte ctrl = (byte)((ctrlBase & 0xF8) | ctrlBits);
         ok &= WriteAndConfirm(CtrlAddress, ctrl, out string ctrlDetail);
-        detail += (fullPower ? $" 固定基础TGP({baseTgp}W档)" : $" cTGP base={baseTgp}W offset={offset}")
+        detail += $" 基础TGP={baseTgp}W offset={offset}"
             + $" DB={dbValue}W/{dbCap}W total={totalTarget}W"
             + ctrlDetail + offsetDetail + dbDetail + flagDetail;
 
@@ -158,7 +160,10 @@ internal static class NucGpuPower
         {
             if (NvmlHelper.TryGetPowerLimitBounds(out int minimum, out int maximum, out int current))
             {
-                nvml = $"NVML min={minimum} max={maximum} current={current}";
+                string defaultText = NvmlHelper.TryGetDefaultPowerLimitWatts(out int defaultWatts)
+                    ? " default=" + defaultWatts
+                    : "";
+                nvml = $"NVML min={minimum} max={maximum} current={current}{defaultText}";
             }
         }
         catch { }

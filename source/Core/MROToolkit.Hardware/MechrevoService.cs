@@ -187,7 +187,7 @@ public class MechrevoService
 				}
 				return TongfangEcControl.TryReadVisualMode(out int ecMode) ? ecMode : -1;
 			}
-			return (_hw.Wujie16ProSoftwareCustomActive || _hw.EmdoorSoftwareCustomActive) ? 3
+			return _hw.IsSoftwareCustomModeActive ? 3
 				: (_hw.IsIp3Mold || _hw.IsEmdoorEwmiMachine || _hw.UsesWujie16ProWmi) && _hw.OperatingMode < 0 ? -1 : OpToMode(_hw.OperatingMode);
 		}
 	}
@@ -481,6 +481,7 @@ public class MechrevoService
 					: await Task.Run(() => hw.SwitchEmdoorMode(mode), requestCts.Token).ConfigureAwait(false);
 				if (!applied) return ModeSwitchResult.Failed;
 				hw.SetEmdoorSoftwareCustomActive(mode == 3);
+				hw.SetSoftwareCustomModeActive(mode == 3);
 				ModeControl.SyncExternalModeStatic(mode);
 				ModeChanged?.Invoke(mode);
 				return ModeSwitchResult.Ok;
@@ -491,6 +492,7 @@ public class MechrevoService
 				Logger.WriteLine($"[xingyao-mode] SwitchMode({mode}) confirmed={applied} · {detail}");
 				if (!applied) return ModeSwitchResult.Failed;
 				ModeControl.SyncExternalModeStatic(mode);
+				hw.SetSoftwareCustomModeActive(mode == 3);
 				ModeChanged?.Invoke(mode);
 				return ModeSwitchResult.Ok;
 			}
@@ -534,9 +536,11 @@ public class MechrevoService
 				Logger.WriteLine($"[custom-mode] SwitchMode(3) 跳过固件档位：自定义档由本机参数承担（声明={CustomModeRoute.Declared}）");
 				if (hw.UsesWujie16ProWmi)
 				{
+					hw.SetSoftwareCustomModeActive(true);
 					hw.SetWujie16ProSoftwareCustomActive(true);
 				}
 				ModeControl.SyncExternalModeStatic(mode);
+				hw.SetSoftwareCustomModeActive(mode == 3);
 				ModeChanged?.Invoke(mode);
 				return ModeSwitchResult.Ok;
 				}
@@ -549,7 +553,8 @@ public class MechrevoService
 				if (legacyOk)
 				{
 					ModeControl.SyncExternalModeStatic(mode);
-					ModeChanged?.Invoke(mode);
+					hw.SetSoftwareCustomModeActive(mode == 3);
+				ModeChanged?.Invoke(mode);
 					return ModeSwitchResult.Ok;
 				}
 				return ModeSwitchResult.Failed;
@@ -563,6 +568,7 @@ public class MechrevoService
 			{
 				Logger.WriteLine("[tongfang-ec] SwitchMode(3) 跳过：SMU 机型没有独立 EC 自定义档，本次不写 EC 门控");
 				ModeControl.SyncExternalModeStatic(mode);
+				hw.SetSoftwareCustomModeActive(mode == 3);
 				ModeChanged?.Invoke(mode);
 				return ModeSwitchResult.Ok;
 			}
@@ -578,7 +584,8 @@ public class MechrevoService
 						return ModeSwitchResult.Failed;
 					}
 					ModeControl.SyncExternalModeStatic(mode);
-					ModeChanged?.Invoke(mode);
+					hw.SetSoftwareCustomModeActive(mode == 3);
+				ModeChanged?.Invoke(mode);
 					return ModeSwitchResult.Ok;
 				}
 				bool nucOk = NucPerformanceMode.TryApply(mode, out string nucDetail);
@@ -594,7 +601,8 @@ public class MechrevoService
 						}
 					}
 					ModeControl.SyncExternalModeStatic(mode);
-					ModeChanged?.Invoke(mode);
+					hw.SetSoftwareCustomModeActive(mode == 3);
+				ModeChanged?.Invoke(mode);
 					return ModeSwitchResult.Ok;
 				}
 				return ModeSwitchResult.Failed;
@@ -612,7 +620,8 @@ public class MechrevoService
 						hw.NoteEcOperatingMode((int)PowerModeMapping.FromVisualMode(ecVisualMode));
 					}
 					ModeControl.SyncExternalModeStatic(mode);
-					ModeChanged?.Invoke(mode);
+					hw.SetSoftwareCustomModeActive(mode == 3);
+				ModeChanged?.Invoke(mode);
 					return ModeSwitchResult.Ok;
 				}
 				return ModeSwitchResult.Failed;
@@ -638,6 +647,7 @@ public class MechrevoService
 					Logger.WriteLine($"[perf-profile] 模式未变（{mode}）⇒ 按实验开关补跑一次配置号回读判定{Force30Perf.LogSourceSuffix}: {_lastProfileIndexReadback}");
 				}
 				ModeControl.SyncExternalModeStatic(mode);
+				hw.SetSoftwareCustomModeActive(mode == 3);
 				ModeChanged?.Invoke(mode);
 				if (mode == 1)
 				{
@@ -724,7 +734,8 @@ public class MechrevoService
 				_hw.SuspendDirectGpuOverclock();
 			}
 			ModeControl.SyncExternalModeStatic(mode);
-			ModeChanged?.Invoke(mode);
+			hw.SetSoftwareCustomModeActive(mode == 3);
+				ModeChanged?.Invoke(mode);
 			await _hw.Publish("Fan/Control", new Dictionary<string, object> { ["Action"] = "GET_FAN_SPEED_CURVE_SETTING" }).ConfigureAwait(continueOnCapturedContext: false);
 			// （30 系「模式 × 配置」失败可见化）：模式本身已确认切换成功，但上面下发的
 			// ProfileIndex 是否被设备接受，原先无从得知（40B 的 GCU 可能直接忽略它）⇒ 这里补一次
@@ -870,6 +881,11 @@ public class MechrevoService
 		// （C-1 第 2 步分类 ①）：显卡超频走 GCU ⇒ 真正需要 GCU。
 		if (hw == null || !hw.IsGcuConnected)
 		{
+			return false;
+		}
+		if (enabled && core != 0 && MROToolkit.Gpu.NvapiVfCurve.IsCurveActive)
+		{
+			Logger.WriteLine("[gpu-oc] VF 曲线调节开启中，拒绝 GCU 核心超频");
 			return false;
 		}
 		// 能力位可能滞后/未上报；只要 GCU 在线且厂商偏移字段范围存在，就允许尝试写入，
@@ -5477,10 +5493,9 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 			{
 				return true;
 			}
-			// TopLapRGB 接管 Logo / 灯带期间跳过旧通道下发，避免与辅助灯驱动抢硬件。
 			if (LegacyLightingGate.DisableLegacyAuxLighting
-				&& (string.Equals(topic, MqttTopics.LogoLightCtrl, StringComparison.OrdinalIgnoreCase)
-					|| string.Equals(topic, MqttTopics.LightbarCtrl, StringComparison.OrdinalIgnoreCase)))
+				&& (string.Equals(topic, MqttTopics.LightbarCtrl, StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(topic, MqttTopics.LogoLightCtrl, StringComparison.OrdinalIgnoreCase)))
 			{
 				return true;
 			}
@@ -6225,6 +6240,12 @@ public Task<bool> SetKeyboardEffect(string effect, int light = 4, int speed = 1,
 			Logger.WriteLineIfChanged("conservative-light-power",
 				"[light] 未适配机型保守模式 ⇒ 不发布灯光电源 (" + topic + ")");
 			return false;
+		}
+		if (LegacyLightingGate.DisableLegacyAuxLighting
+			&& (string.Equals(topic, MqttTopics.LightbarCtrl, StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(topic, MqttTopics.LogoLightCtrl, StringComparison.OrdinalIgnoreCase)))
+		{
+			return true;
 		}
 		//
 		//    根因（ 真机诊断包实证）：本方法直发 MQTT ⇒ 宝龙达没有 GCU ⇒

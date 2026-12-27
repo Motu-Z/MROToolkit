@@ -10,7 +10,7 @@ namespace MROToolkit.Hardware
     /// 风扇曲线下发请求。温度轴是可空的：
     /// <list type="bullet">
     /// <item>EC 整表类（NUC·UMI / 同方 EC 直连）必须给，否则用 EC 当前表的轴兜底；</item>
-    /// <item>无界只写占空比，缺轴时用固定阶梯；</item>
+    /// <item>无界写入 16 点风扇表，缺轴时使用默认温度轴；</item>
     /// <item>同方 GCU 由固件表管轴、宝龙达换算 RPM，给了也不用。</item>
     /// </list>
     /// </summary>
@@ -69,11 +69,11 @@ namespace MROToolkit.Hardware
 
                     case FanCurveBackendKind.Wujie:
                     {
-                        // 无界只写 EC 表前 8 字节（EC 取前 8 字节最大值），温度轴只用于软件侧选点。
+                        // 无界统一写入 16 点温度轴和占空比表，由 EC 根据表内容调速。
                         byte[] axis = cpuTemps is { Length: 16 } ? cpuTemps : WujieFanEcController.DefaultTemperatures();
                         byte[] gpuAxis = gpuTemps is { Length: 16 } ? gpuTemps : axis;
                         WujieFanEcController controller = new WujieFanEcController();
-                        bool ok = controller.Start(axis, cpuDuty, request.Independent, gpuAxis, gpuDuty, out string detail);
+                        bool ok = controller.Start(axis, cpuDuty, false, gpuAxis, gpuDuty, out string detail);
                         return new FanCurveOutcome(ok, "无界 EC 表", detail);
                     }
 

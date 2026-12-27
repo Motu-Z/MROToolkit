@@ -11,36 +11,6 @@ namespace MROToolkit.Desktop.Services;
 /// </summary>
 internal static class KeyboardChannelPolicy
 {
-    /// <summary>TopLapRGB 入口仅适用于四分区或单键 RGB 键盘。</summary>
-    internal static bool SupportsTopLapRgbKeyboard(MechrevoHw? hw)
-    {
-        try
-        {
-            if (hw?.IsIp3Mold == true) return false;
-            string forcedKind = EcKeyboardLight.ForcedKindName;
-            if (forcedKind is "four" or "perkey") return true;
-            if (forcedKind is "white" or "single") return false;
-            if (TongfangEcKeyboard.Active)
-            {
-                return TongfangEcKeyboard.Kind is TongfangEcKeyboardKind.HidPerKey
-                    or TongfangEcKeyboardKind.HidFourZone;
-            }
-            if (hw == null) return false;
-            int keyboardType = hw.Capabilities?.KeyboardType ?? 0;
-            if (KeyboardFirmwareEffects.IsFourZoneRgb(keyboardType)
-                || KeyboardFirmwareEffects.IsKnownItePerKey(keyboardType))
-            {
-                return true;
-            }
-            return KeyboardRgb.HasPerKeyHidDevice()
-                || (WpfBackend.rgb is { IsConnected: true } && IsHidKeyboard(hw));
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     // 此板的 GCU 键盘电源命令会联动灯带。已选中 HID 通道时，仅由 HID 控制键盘电源。
     internal static bool UsesIndependentHidPower() => UsesIndependentHidPower(BoardWhitelist.ReadBoardProduct());
 

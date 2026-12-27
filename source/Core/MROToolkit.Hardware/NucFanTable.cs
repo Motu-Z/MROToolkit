@@ -191,6 +191,19 @@ internal static class NucFanTable
     /// <summary>Fan Isolated：1989 bit7，读改写保留其它位。</summary>
     internal static bool TrySetFanIsolated(bool enabled, out string detail)
     {
+        EcTransactionGate.Enter();
+        try
+        {
+            return TrySetFanIsolatedCore(enabled, out detail);
+        }
+        finally
+        {
+            EcTransactionGate.Exit();
+        }
+    }
+
+    private static bool TrySetFanIsolatedCore(bool enabled, out string detail)
+    {
         detail = "";
         // 强冷进行中不碰隔离位：隔离位属于「启用自定义曲线」的一部分，曲线没写进去就不该留下这半个状态。
         // 只拦「设置」（enabled=true）；交回固件时的清除必须照常执行。
@@ -225,6 +238,19 @@ internal static class NucFanTable
     /// <summary>带来源的下发：整表写入串行化，同一张表不重复写，现场一致时直接跳过。</summary>
     internal static bool TryApply(byte[] cpuTemps, int[] cpuDuties, byte[] gpuTemps, int[] gpuDuties, string source, out string detail, bool includeGpu = true)
     {
+        EcTransactionGate.Enter();
+        try
+        {
+            return TryApplyCore(cpuTemps, cpuDuties, gpuTemps, gpuDuties, source, includeGpu, out detail);
+        }
+        finally
+        {
+            EcTransactionGate.Exit();
+        }
+    }
+
+    private static bool TryApplyCore(byte[] cpuTemps, int[] cpuDuties, byte[] gpuTemps, int[] gpuDuties, string source, bool includeGpu, out string detail)
+    {
         if (DeclarationRuntime.FeatureBlocked("fanCurve", "ec", "gcu"))
         {
             detail = "声明表判定本机无风扇曲线通道，未写任何寄存器";
@@ -250,8 +276,6 @@ internal static class NucFanTable
 
     /// <summary>写表闸门：软件内所有来源（应用/切档/开机重放）共用，避免并发写半截表。</summary>
     private static readonly SemaphoreSlim WriteGate = new SemaphoreSlim(1, 1);
-    private static string _lastSignature = string.Empty;
-    private static DateTime _lastAppliedAt = DateTime.MinValue;
 
     private static bool TryApplyLocked(byte[] cpuTemps, int[] cpuDuties, byte[] gpuTemps, int[] gpuDuties, string source, bool includeGpu, out string detail)
     {
@@ -282,47 +306,41 @@ internal static class NucFanTable
 
         int maxDuty = Math.Max(cpuDuty[15], gpuDuty[15]);
         int ctrl = Math.Max(maxDuty, 160);
-        string signature = Convert.ToBase64String(cpuTemps) + "|" + string.Join(",", cpuDuty)
-            + "|" + Convert.ToBase64String(gpuTemps) + "|" + string.Join(",", gpuDuty);
-        if (signature == _lastSignature && (DateTime.UtcNow - _lastAppliedAt).TotalSeconds < 3)
-        {
-            detail = "3 秒内重复下发同一张表，已跳过（来源=" + source + "）";
-            Logger.WriteLine("[fan] 下发跳过：" + detail);
-            return true;
-        }
-        if (TableMatches(cpuTemps, cpuDown, cpuDuty, gpuTemps, gpuDown, gpuDuty, maxDuty, ctrl))
-        {
-            _lastSignature = signature;
-            _lastAppliedAt = DateTime.UtcNow;
-            detail = "EC 现表与目标表一致，未重写（来源=" + source + "）";
-            Logger.WriteLine("[fan] 下发跳过：" + detail);
-            return true;
-        }
-        if (TryRead(ApOemByte, out int ap)) TryWrite(ApOemByte, ap | 0x81);
+        bool tableMatches = TableMatches(cpuTemps, cpuDown, cpuDuty, gpuTemps, gpuDown, gpuDuty, maxDuty, ctrl);
+
+        if (TryRead(ApOemByte, out int ap)) TryWrite(ApOemByte, ap | 0x01);
+        TryWrite(TableLatch, LatchBit);
         TryWrite(TableLatch, 0x00);
-        for (int i = 0; i < 16; i++) if (!TryWrite(CpuUptBase + i, cpuTemps[i])) { detail = "CPU UpT 写入失败@" + i; return false; }
-        for (int i = 0; i < 16; i++) if (!TryWrite(CpuDowntBase + i, cpuDown[i])) { detail = "CPU DownT 写入失败@" + i; return false; }
-        for (int i = 0; i < 16; i++) if (!TryWrite(CpuDutyBase + i, cpuDuty[i])) { detail = "CPU Duty 写入失败@" + i; return false; }
-        if (includeGpu)
+        if (TryRead(ApOemByte, out ap)) TryWrite(ApOemByte, ap | 0x81);
+
+        if (!tableMatches)
         {
-            for (int i = 0; i < 16; i++) if (!TryWrite(GpuUptBase + i, gpuTemps[i])) { detail = "GPU UpT 写入失败@" + i; return false; }
-            for (int i = 0; i < 16; i++) if (!TryWrite(GpuDowntBase + i, gpuDown[i])) { detail = "GPU DownT 写入失败@" + i; return false; }
-            for (int i = 0; i < 13; i++) if (!TryWrite(GpuDutyBase + i, gpuDuty[i])) { detail = "GPU Duty 写入失败@" + i; return false; }
+            for (int i = 0; i < 16; i++) if (!TryWrite(CpuUptBase + i, cpuTemps[i])) { detail = "CPU UpT 写入失败@" + i; return false; }
+            for (int i = 0; i < 16; i++) if (!TryWrite(CpuDowntBase + i, cpuDown[i])) { detail = "CPU DownT 写入失败@" + i; return false; }
+            for (int i = 0; i < 16; i++) if (!TryWrite(CpuDutyBase + i, cpuDuty[i])) { detail = "CPU Duty 写入失败@" + i; return false; }
+            if (includeGpu)
+            {
+                for (int i = 0; i < 16; i++) if (!TryWrite(GpuUptBase + i, gpuTemps[i])) { detail = "GPU UpT 写入失败@" + i; return false; }
+                for (int i = 0; i < 16; i++) if (!TryWrite(GpuDowntBase + i, gpuDown[i])) { detail = "GPU DownT 写入失败@" + i; return false; }
+                for (int i = 0; i < 13; i++) if (!TryWrite(GpuDutyBase + i, gpuDuty[i])) { detail = "GPU Duty 写入失败@" + i; return false; }
+            }
+            if (!TryWrite(GpuMax1, maxDuty)) { detail = "最大占空比阈值 GpuMax1 写入失败"; return false; }
+            if (!TryWrite(GpuMax2, maxDuty)) { detail = "最大占空比阈值 GpuMax2 写入失败"; return false; }
+            if (!TryWrite(TableCtrl, ctrl)) { detail = "表控制器写入失败"; return false; }
         }
-        // 阈值 / 控制器 / 锁存也要确认写进去了：只写表体、尾部失败仍报成功，会让上层以为曲线已生效。
-        bool tailOk = TryWrite(GpuMax1, maxDuty);
-        tailOk &= TryWrite(GpuMax2, maxDuty);
-        tailOk &= TryWrite(TableCtrl, ctrl);
-        tailOk &= TryWrite(TableLatch, LatchBit);
-        if (!tailOk)
+
+        // 表体一致时跳过重复写表体，但仍重新提交锁存与触发字节：
+        // 切出自定义后固件会切回默认曲线，RAM 表体保留不代表自定义曲线仍处于激活状态。
+        if (!TryWrite(TableLatch, LatchBit))
         {
-            detail = "最大占空比阈值 / 表控制器 / 锁存写入失败";
+            detail = tableMatches ? "风扇表锁存重新提交失败" : "风扇表锁存写入失败";
             return false;
         }
-        _lastSignature = signature;
-        _lastAppliedAt = DateTime.UtcNow;
-        Logger.WriteLine("[fan] 下发来源=" + source);
-        detail = $"CPU={string.Join(',', cpuDuty)} GPU={string.Join(',', gpuDuty)} max={maxDuty} ctrl={ctrl}";
+        EcTriggerByte.TryApply(EcTriggerByte.Latch, 0);
+        Logger.WriteLine("[fan] 下发来源=" + source + (tableMatches ? "（表体一致，仅重新提交锁存）" : ""));
+        detail = tableMatches
+            ? $"EC 现表与目标表一致，已重新提交锁存 max={maxDuty} ctrl={ctrl}"
+            : $"CPU={string.Join(',', cpuDuty)} GPU={string.Join(',', gpuDuty)} max={maxDuty} ctrl={ctrl}";
         return true;
     }
 

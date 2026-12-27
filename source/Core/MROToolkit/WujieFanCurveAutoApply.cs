@@ -7,7 +7,7 @@ namespace MROToolkit;
 
 /// <summary>
 /// （当前设备：无界开机且在自定义模式上再启用风扇曲线）：
-/// 开机后若当前是自定义档，按该档已保存的点位自动启动 Wujie EC 控制器（table 优先，direct 回退）。
+/// 开机后若当前是自定义档，按该档已保存的点位自动启动 Wujie EC 16 点风扇表控制器。
 /// <para>触发条件：无界 APU + 当前 Active 是自定义档 + 该档有 CpuFanDuty/GpuFanDuty + FanCurveOn 未显式关闭。</para>
 /// <para>温度轴用 <see cref="WujieFanEcController.DefaultTemperatures"/>（保存的只有占空比点位）。</para>
 /// </summary>
@@ -17,6 +17,11 @@ internal static class WujieFanCurveAutoApply
 
 	internal static void Schedule()
 	{
+		_ = ScheduleAsync();
+	}
+
+	internal static async Task ScheduleAsync()
+	{
 		if (Program.hw?.WujieSmuApu != true)
 		{
 			return;
@@ -25,19 +30,15 @@ internal static class WujieFanCurveAutoApply
 		{
 			return;
 		}
-		_ = Task.Run(async delegate
+		try
 		{
-			try
-			{
-				// 等模式引擎/档位回读稳定（开机 SetAutoModes 之后还会重放一次自定义档）
-				await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(continueOnCapturedContext: false);
-				ApplyIfCustomMode();
-			}
-			catch (Exception ex)
-			{
-				Logger.WriteLine("[fan] 无界开机自动曲线失败（已吞掉）：" + ex.GetType().Name + " " + ex.Message);
-			}
-		});
+			await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+			ApplyIfCustomMode();
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine("[fan] 无界开机自动曲线失败（已吞掉）：" + ex.GetType().Name + " " + ex.Message);
+		}
 	}
 
 	/// <summary>解析保存的温度轴（逗号分隔，最多 16 点，值 0..254）；无效返回 null。</summary>
@@ -149,7 +150,7 @@ internal static class WujieFanCurveAutoApply
 			return;
 		}
 		int[] gpuDuty = settings.GpuFanDuty ?? settings.CpuFanDuty;
-		bool independent = AppConfig.Is("wujie_fan_independent");
+		bool independent = false;
 		string key = string.IsNullOrWhiteSpace(active.Id) ? "active" : active.Id;
 		byte[] cpuTemps = ParseTemps(AppConfig.GetString("wujie_fan_cputemps_" + key)) ?? WujieFanEcController.DefaultTemperatures();
 		byte[] gpuTemps = ParseTemps(AppConfig.GetString("wujie_fan_gputemps_" + key)) ?? cpuTemps;

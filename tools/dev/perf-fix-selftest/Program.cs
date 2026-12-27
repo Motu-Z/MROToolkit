@@ -140,16 +140,7 @@ internal static class Program
 			ProcessorMaxFreqDc = 2800
 		};
 		var steps = PerfModeApplyPlanner.BuildSystemSettings(settings);
-		Expect("EC custom applies selected power plan", steps[0].Kind == PerfApplyStepKind.ApplyPowerPlan
-			&& steps[0].Value == settings.PowerPlanGuid);
-		Expect("EC custom applies CPU boost after the plan", steps.Any(step =>
-			step.Kind == PerfApplyStepKind.ApplyCpuBoost && step.Number == 6
-			&& step.Curve is { Length: 1 } dc && dc[0] == 6));
-		Expect("EC custom applies AC/DC maximum frequencies", steps.Any(step =>
-			step.Kind == PerfApplyStepKind.ApplyProcessorMaxFreq && step.Number == 4200
-			&& step.Curve is { Length: 1 } dc && dc[0] == 2800));
-		Expect("Custom power plan takes precedence over Windows overlay mode",
-			steps.All(step => step.Kind != PerfApplyStepKind.ApplyPowerOverlay));
+		Expect("Mode switching no longer applies Windows power items", steps.Count == 0);
 	}
 
 	private static void CheckSharedProfileUsesBuiltInMode()
@@ -177,11 +168,10 @@ internal static class Program
 			var unboundSteps = PerfModeApplyPlanner.Build(mode, null, caps);
 			Expect($"Shared {kind} switches to its own mode", steps[0].Kind == PerfApplyStepKind.SwitchBuiltIn && steps[0].Number == (int)kind);
 			Expect($"Shared {kind} skips the custom slot", steps.All(step => step.Kind != PerfApplyStepKind.SwitchFirmwareSlot));
-			Expect($"Shared {kind} applies power, fan and system settings",
+			Expect($"Shared {kind} applies power and fan settings",
 				new[] { "PL1", "PL2", "PL4", "GpuConfigurableTGPTarget", "GpuDynamicBoost" }
 					.All(key => steps.Any(step => step.WireKey == key))
-				&& steps.Any(step => step.Kind == PerfApplyStepKind.WriteFanCurve)
-				&& steps.Any(step => step.Kind == PerfApplyStepKind.ApplyCpuBoost));
+				&& steps.Any(step => step.Kind == PerfApplyStepKind.WriteFanCurve));
 			Expect($"Unbound {kind} skips custom power and fan steps",
 				unboundSteps.All(step => step.WireKey is not ("PL1" or "PL2" or "PL4"))
 				&& unboundSteps.All(step => step.Kind != PerfApplyStepKind.WriteFanCurve));

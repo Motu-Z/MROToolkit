@@ -14,6 +14,8 @@ public partial class App : Application
 {
     static App()
     {
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => TaskbarIcon.Update((Window)sender, AppTheme.ShellIsDark)));
         System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += ResolveLanguageSatellite;
         EventManager.RegisterClassHandler(typeof(FrameworkElement), Keyboard.PreviewGotKeyboardFocusEvent,
             new KeyboardFocusChangedEventHandler(HideKeyboardFocusVisual), handledEventsToo: true);
@@ -167,6 +169,9 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        // 进程使用独立 AppUserModelID，任务栏按钮才会采用窗口图标（随系统深浅色变化），
+        // 而不是被开始菜单快捷方式关联到 exe 的固定图标。
+        TaskbarIcon.InitProcessIdentity();
         if (e.Args.Length == 1 && string.Equals(e.Args[0], "--xingyao-acpi-probe", StringComparison.OrdinalIgnoreCase))
         {
             base.OnStartup(e);
@@ -541,6 +546,7 @@ public partial class App : Application
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
+        DisposeTopLapRgbConsolesForExit();
         try
         {
             MROToolkit.Desktop.Services.TopLapRgbHostService.Shutdown();
@@ -584,6 +590,7 @@ public partial class App : Application
             base.OnExit(e);
             return;
         }
+        DisposeTopLapRgbConsolesForExit();
         // 用户退出应用时最后再交还 HID 键盘；与 SessionEnding 共用幂等收尾。
         try
         {
@@ -649,6 +656,21 @@ public partial class App : Application
         }
         _instanceMutex?.Dispose();
         base.OnExit(e);
+    }
+
+    private static void DisposeTopLapRgbConsolesForExit()
+    {
+        try
+        {
+            foreach (Window window in Application.Current.Windows)
+            {
+                if (window is MainWindow wide)
+                    wide.DisposeTopLapRgbConsoleForExit();
+            }
+        }
+        catch
+        {
+        }
     }
 
     private static void ApplyFont()

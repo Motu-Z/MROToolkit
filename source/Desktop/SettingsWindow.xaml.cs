@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,7 +27,6 @@ public partial class SettingsWindow : Window
     private bool _logoChannelSyncing;
     private (string label, int value)[] _logoChannelOptions = Array.Empty<(string, int)>();
     private bool _overlaySyncing;
-    private bool _sysSnapUiRefreshing;
     private bool _controlModeSwitching;
     private bool _isolated;
 
@@ -121,7 +121,6 @@ public partial class SettingsWindow : Window
             Loaded += (_, _) =>
             {
                 LoadCustomButtonAction();
-                RefreshSysSnap();
                 PositionAdjacentToOwner();
                 SchedulePeripheralBatteryRefresh();
             };
@@ -148,7 +147,6 @@ public partial class SettingsWindow : Window
             SyncBackdropSwitch();
             HookMicaTintFlush();
             LoadCustomButtonAction();
-            RefreshSysSnap();
         }
         catch (Exception ex)
         {
@@ -414,6 +412,7 @@ public partial class SettingsWindow : Window
             OverlaySingleLineLabel.Text = WpfStrings.SettingsSingleLineLayout;
             OverlaySingleLineCheck.IsChecked = OverlayWindow.ReadSavedSingleLine();
             LoadOverlayItems();
+            _overlaySyncing = true;
             // 点悬浮窗会改显示项目，设置这里跟着同步勾选。
             OverlayWindow.ItemMaskChanged -= OnOverlayItemMaskChanged;
             OverlayWindow.ItemMaskChanged += OnOverlayItemMaskChanged;
@@ -425,6 +424,10 @@ public partial class SettingsWindow : Window
                     break;
                 }
             }
+            string homeStyle = MROToolkit.AppConfig.GetString("wide_home_sensor_style") ?? "bars";
+            HomeSensorStyleCombo.SelectedItem = HomeSensorStyleCombo.Items.Cast<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(item.Tag as string, homeStyle, StringComparison.OrdinalIgnoreCase))
+                ?? HomeSensorStyleCombo.Items.OfType<ComboBoxItem>().FirstOrDefault();
         }
         catch
         {
@@ -433,6 +436,15 @@ public partial class SettingsWindow : Window
         {
             _overlaySyncing = false;
         }
+    }
+
+    private void HomeSensorStyle_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_overlaySyncing || HomeSensorStyleCombo?.SelectedItem is not ComboBoxItem item
+            || item.Tag is not string style) return;
+        MROToolkit.AppConfig.Set("wide_home_sensor_style", style);
+        MROToolkit.AppConfig.Flush();
+        _owner.RefreshWideSensorStyle();
     }
 
     private (int Mode, int Opacity, int Interval) OverlayValues()
@@ -667,16 +679,32 @@ public partial class SettingsWindow : Window
             {
             }
         }
+        string iconMode = AppTheme.IconMode;
+        IconColorModeCombo.SelectedItem = IconColorModeCombo.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag as string, iconMode, StringComparison.OrdinalIgnoreCase))
+            ?? IconColorModeCombo.Items[0];
+        UpdateIconColorControls();
+        try
+        {
+            Color iconColor = (Color)ColorConverter.ConvertFromString(
+                AppConfig.GetString("ui_icon_color")
+                ?? AppConfig.GetString("ui_accent_color")
+                ?? "#3B82F6");
+            IconColorSwatch.Background = new SolidColorBrush(iconColor);
+        }
+        catch
+        {
+        }
 
         RefreshOfficialConsole();
         RefreshPawnIO();
-        BackgroundOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_bg_opacity", 65), 0, 100);
-        BackgroundScrimSlider.Value = Math.Clamp(AppConfig.Get("ui_bg_scrim", 50), 0, 100);
+        BackgroundOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_bg_opacity", 100), 0, 100);
+        BackgroundScrimSlider.Value = Math.Clamp(AppConfig.Get("ui_bg_scrim", 35), 0, 100);
         BackgroundBlurSlider.Value = Math.Clamp(AppConfig.Get("ui_bg_blur", OriginalStyleWindow.DefaultBackgroundBlur), 0, 40);
         BackgroundOpacityText.Text = (int)BackgroundOpacitySlider.Value + "%";
         BackgroundScrimText.Text = (int)BackgroundScrimSlider.Value + "%";
         BackgroundBlurText.Text = ((int)BackgroundBlurSlider.Value).ToString();
-        WideBackgroundOpacitySlider.Value = Math.Clamp(AppConfig.Get("wide_bg_opacity", 78), 0, 100);
+        WideBackgroundOpacitySlider.Value = Math.Clamp(AppConfig.Get("wide_bg_opacity", 100), 0, 100);
         WideBackgroundOpacityText.Text = (int)WideBackgroundOpacitySlider.Value + "%";
         WideBackgroundBlurSlider.Value = Math.Clamp(AppConfig.Get("wide_bg_blur", OriginalStyleWindow.DefaultBackgroundBlur), 0, 40);
         WideBackgroundBlurText.Text = ((int)WideBackgroundBlurSlider.Value).ToString();
@@ -684,9 +712,9 @@ public partial class SettingsWindow : Window
         WideBackgroundScrimText.Text = (int)WideBackgroundScrimSlider.Value + "%";
         RefreshBackgroundPathText();
         RefreshWideBackgroundPathText();
-        DockOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_dock_opacity", 70), 0, 100);
+        DockOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_dock_opacity", 40), 0, 100);
         DockOpacityText.Text = (int)DockOpacitySlider.Value + "%";
-        CardOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_card_opacity", 100), 0, 100);
+        CardOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_card_opacity", 40), 0, 100);
         CardOpacityText.Text = (int)CardOpacitySlider.Value + "%";
         ButtonOpacitySlider.Value = Math.Clamp(AppConfig.Get("ui_button_opacity", 60), 0, 100);
         ButtonOpacityText.Text = (int)ButtonOpacitySlider.Value + "%";
@@ -736,7 +764,6 @@ public partial class SettingsWindow : Window
             CheckBox box = new()
             {
                 Content = label,
-                Style = (Style)ViewResource("HeaderSwitch"),
                 IsChecked = enabled.Contains(key),
                 Tag = key,
                 Margin = new Thickness(0, 0, 14, 8)
@@ -793,6 +820,11 @@ public partial class SettingsWindow : Window
             int i2 = 0;
             foreach (QuickSwitchItem item in QuickSwitchService.CustomButtonQuickItems())
             {
+                if (string.Equals(item.Key, "cpuadvperf", StringComparison.OrdinalIgnoreCase)
+                    && _owner.CurrentBackend?.SupportsQuick(item.Key) != true)
+                {
+                    continue;
+                }
                 CustomButtonQuickCombo.Items.Add(new ComboBoxItem { Content = item.Label, Tag = item.Key });
                 if (string.Equals(item.Key, savedKey, StringComparison.OrdinalIgnoreCase))
                 {
@@ -872,175 +904,6 @@ public partial class SettingsWindow : Window
         {
         }
         Application.Current.Shutdown();
-    }
-
-    /// <summary>刷新"系统设置恢复基准"那张卡：显示已记录的原值，未记录的写明自动记录时机。</summary>
-    private void RefreshSysSnap()
-    {
-        try
-        {
-            if (SysSnapPlanText == null)
-            {
-                return;
-            }
-            if (SysSnapTitle != null)
-            {
-                SysSnapTitle.Text = WpfStrings.SettingsCustomRestoreBaseline;
-            }
-            if (SysSnapHint != null)
-            {
-                SysSnapHint.Text = WpfStrings.SettingsBaselineHint;
-            }
-            SysSnapPlanText.Text = DescribeSysSnap(MROToolkit.Mode.ModeSystemSnapshot.Field.PowerPlan);
-            SysSnapOverlayText.Text = DescribeSysSnap(MROToolkit.Mode.ModeSystemSnapshot.Field.PowerOverlay);
-            SysSnapBoostText.Text = DescribeSysSnap(MROToolkit.Mode.ModeSystemSnapshot.Field.CpuBoost);
-            SysSnapFreqText.Text = DescribeSysSnap(MROToolkit.Mode.ModeSystemSnapshot.Field.ProcessorMaxFreq);
-            bool enabled = MROToolkit.Mode.ModeSystemSnapshot.Enabled;
-            _sysSnapUiRefreshing = true;
-            try
-            {
-                if (SysSnapEnableCheck != null)
-                {
-                    SysSnapEnableCheck.IsChecked = enabled;
-                }
-            }
-            finally
-            {
-                _sysSnapUiRefreshing = false;
-            }
-            SysSnapStatus.Text = enabled
-                ? WpfStrings.SettingsBaselineEnabledHint
-                : WpfStrings.SettingsBaselineDisabledHint;
-            SysSnapClearButton.Content = WpfStrings.SettingsClearBaseline;
-            SysSnapRecaptureButton.Content = WpfStrings.SettingsCaptureBaseline;
-        }
-        catch (Exception ex)
-        {
-            if (SysSnapStatus != null)
-            {
-                SysSnapStatus.Text = WpfStrings.SettingsBaselineReadFailed + ex.Message;
-            }
-        }
-    }
-
-    private static string DescribeSysSnap(MROToolkit.Mode.ModeSystemSnapshot.Field field)
-    {
-        string? saved = MROToolkit.Mode.ModeSystemSnapshot.Get(field);
-        if (string.IsNullOrWhiteSpace(saved))
-        {
-            // 从未记录和「记录了 0（不限频）」必须在显示上分开，否则用户以为这里什么都没写。
-            return WpfStrings.SettingsBaselineNotCaptured;
-        }
-        string text = saved;
-        bool allUnlimited = false;
-        if (field == MROToolkit.Mode.ModeSystemSnapshot.Field.PowerPlan)
-        {
-            // 电源计划存的是 GUID，显示成中文名更好认；查不到就原样显示。
-            try
-            {
-                foreach (var plan in WpfBackend.WinPowerPlanPlans())
-                {
-                    if (string.Equals(plan.Guid, saved, StringComparison.OrdinalIgnoreCase))
-                    {
-                        text = plan.Name;
-                        break;
-                    }
-                }
-            }
-            catch
-            {
-            }
-        }
-        else if (field == MROToolkit.Mode.ModeSystemSnapshot.Field.PowerOverlay)
-        {
-            text = saved switch
-            {
-                "0" => WpfStrings.SettingsBestEfficiency,
-                "2" => WpfStrings.SettingsBestPerformance,
-                _ => WpfStrings.CustomModeWindow_Content_13
-            };
-        }
-        else if (field == MROToolkit.Mode.ModeSystemSnapshot.Field.CpuBoost)
-        {
-            string[] parts = saved.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length == 1)
-                parts = new[] { parts[0], parts[0] };
-            if (parts.Length == 2
-                && int.TryParse(parts[0], out int ac)
-                && int.TryParse(parts[1], out int dc)
-                && ac >= 0 && ac < 7
-                && dc >= 0 && dc < 7)
-            {
-                text = WpfStrings.SettingsAcPrefix
-                    + WpfBackend.CpuBoostModeName(ac)
-                    + WpfStrings.SettingsDcSeparator
-                    + WpfBackend.CpuBoostModeName(dc);
-            }
-        }
-        else if (field == MROToolkit.Mode.ModeSystemSnapshot.Field.ProcessorMaxFreq)
-        {
-            // 存的是 "插电,离电"（MHz，0 = 不限制）。
-            string[] parts = saved.Split(',', StringSplitOptions.TrimEntries);
-            if (parts.Length == 2)
-            {
-                string Show(string v) => (v == "0") ? WpfStrings.SettingsNoLimit : (v + " MHz");
-                allUnlimited = parts[0] == "0" && parts[1] == "0";
-                text = WpfStrings.SettingsAcPrefix + Show(parts[0])
-                    + WpfStrings.SettingsDcSeparator + Show(parts[1]);
-            }
-        }
-        string suffix = allUnlimited
-            ? WpfStrings.SettingsRecordedBothUnlimited
-            : WpfStrings.SettingsRecorded;
-        return text + suffix;
-    }
-
-    private void SysSnapRecapture_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            int count = MROToolkit.Mode.ModeSystemSnapshot.RecaptureAll();
-            RefreshSysSnap();
-            SysSnapStatus.Text = count > 0
-                ? string.Format(WpfStrings.SettingsBaselineRecapturedFormat, count)
-                : WpfStrings.SettingsBaselineUnavailable;
-        }
-        catch (Exception ex)
-        {
-            SysSnapStatus.Text = WpfStrings.SettingsBaselineCaptureFailed + ex.Message;
-        }
-    }
-
-    private void SysSnapEnable_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_sysSnapUiRefreshing)
-        {
-            return;
-        }
-        try
-        {
-            MROToolkit.Mode.ModeSystemSnapshot.Enabled = SysSnapEnableCheck.IsChecked == true;
-            AppConfig.Flush();
-            RefreshSysSnap();
-        }
-        catch (Exception ex)
-        {
-            SysSnapStatus.Text = WpfStrings.SettingsSaveFailed + ex.Message;
-        }
-    }
-
-    private void SysSnapClear_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            MROToolkit.Mode.ModeSystemSnapshot.ClearBaseline();
-            RefreshSysSnap();
-            SysSnapStatus.Text = WpfStrings.SettingsBaselineCleared;
-        }
-        catch (Exception ex)
-        {
-            SysSnapStatus.Text = WpfStrings.SettingsBaselineClearFailed + ex.Message;
-        }
     }
 
     private void OpenUserConfigFolder_Click(object sender, RoutedEventArgs e)
@@ -1315,10 +1178,45 @@ public partial class SettingsWindow : Window
         Status(WpfStrings.AccentReset);
     }
 
+    private void IconColorMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || IconColorModeCombo.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+        AppTheme.SetIconMode(item.Tag as string ?? "default");
+        UpdateIconColorControls();
+        Status(WpfStrings.SettingsIconColorSaved);
+    }
+
+    private void UpdateIconColorControls()
+    {
+        PickIconColorButton.IsEnabled = AppTheme.UsesCustomIcon;
+        IconColorSwatch.Opacity = AppTheme.UsesCustomIcon ? 1 : 0.4;
+    }
+
+    private void PickIconColor_Click(object sender, RoutedEventArgs e)
+    {
+        Color current = IconColorSwatch.Background is SolidColorBrush brush
+            ? brush.Color : Color.FromRgb(59, 130, 246);
+        using System.Windows.Forms.ColorDialog dialog = new System.Windows.Forms.ColorDialog
+        {
+            FullOpen = true,
+            Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B)
+        };
+        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+        {
+            return;
+        }
+        Color color = Color.FromArgb(255, dialog.Color.R, dialog.Color.G, dialog.Color.B);
+        IconColorSwatch.Background = new SolidColorBrush(color);
+        AppTheme.SetIconColor(color);
+        Status(WpfStrings.SettingsIconColorSaved);
+    }
+
     private void ApplyAccent(Color color, bool save)
     {
-        Application.Current.Resources["AccentColor"] = color;
-        Application.Current.Resources["AccentBrush"] = new SolidColorBrush(color);
+        AppTheme.ApplyAccent(color);
         AccentSwatch.Background = new SolidColorBrush(color);
         if (save)
         {
@@ -1643,6 +1541,49 @@ public partial class SettingsWindow : Window
         WideBackgroundScrimText.Text = value + "%";
         AppConfig.Set("wide_bg_scrim", value);
         _owner.RefreshWideBackgroundScrim();
+    }
+
+    private void ResetAppearanceSlider_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string key })
+        {
+            return;
+        }
+        switch (key)
+        {
+            case "ui_mica_tint":
+                MicaTintSlider.Value = WindowBackdrop.DefaultTint;
+                break;
+            case "ui_dock_opacity":
+                DockOpacitySlider.Value = 40;
+                break;
+            case "ui_card_opacity":
+                CardOpacitySlider.Value = 40;
+                break;
+            case "ui_button_opacity":
+                ButtonOpacitySlider.Value = 60;
+                break;
+            case "ui_bg_opacity":
+                BackgroundOpacitySlider.Value = 100;
+                break;
+            case "ui_bg_blur":
+                BackgroundBlurSlider.Value = OriginalStyleWindow.DefaultBackgroundBlur;
+                break;
+            case "ui_bg_scrim":
+                BackgroundScrimSlider.Value = 35;
+                break;
+            case "wide_bg_opacity":
+                WideBackgroundOpacitySlider.Value = 100;
+                break;
+            case "wide_bg_blur":
+                WideBackgroundBlurSlider.Value = OriginalStyleWindow.DefaultBackgroundBlur;
+                break;
+            case "wide_bg_scrim":
+                WideBackgroundScrimSlider.Value = 35;
+                break;
+        }
+        AppConfig.Flush();
+        Status(WpfStrings.L("已恢复默认外观参数。", "Appearance setting reset to default."));
     }
 
     private void PickBackground_Click(object sender, RoutedEventArgs e)

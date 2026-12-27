@@ -931,7 +931,7 @@ public partial class HidKeyboardWindow : Window
                 PublishAppliedPower(power, powerWasOn);
                 return;
             }
-            if (!await Task.Run(() => _rgb.RestartMode(localMode, persist: true)))
+            if (!await Task.Run(() => _rgb.ApplyMode(localMode, persist: true)))
             {
                 StatusText.Text = "键盘未接受固件灯效";
                 return;
@@ -939,11 +939,7 @@ public partial class HidKeyboardWindow : Window
         }
         else
         {
-            await Task.Run(() =>
-            {
-                _rgb.StartMode(localMode);
-                _rgb.ApplyBrightnessToDevice();
-            });
+            await Task.Run(() => _rgb.ApplyMode(localMode));
         }
         if (LightingCatalog.IsUserEffectMode(localMode)) _rgb.SelectUserEffectMode(localMode);
         _rgb.KbHidMode = localMode;

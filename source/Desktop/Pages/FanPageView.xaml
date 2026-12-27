@@ -79,7 +79,7 @@
                         <ContentControl x:Name="CpuFanCurveHost" />
                     </StackPanel>
                 </Border>
-                <Border x:Name="GpuCurveCard" Style="{StaticResource Card}">
+                <Border x:Name="GpuCurveCard" Style="{StaticResource Card}" Margin="0,0,0,2">
                     <StackPanel>
                         <TextBlock Text="{x:Static loc:WpfStrings.CustomPageView_Text_2}" Style="{StaticResource SectionTitle}" />
                         <TextBlock Text="{x:Static loc:WpfStrings.CustomPageView_Text}" Style="{StaticResource MutedText}" Margin="0,3,0,12" />

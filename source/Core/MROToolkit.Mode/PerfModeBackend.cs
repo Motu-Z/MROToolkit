@@ -343,7 +343,7 @@ internal sealed class PerfModeBackend : IPerfModeBackend
 				cpu ? null : duty,
 				cpu ? stored?.CpuCurveTemps : null,
 				cpu ? null : stored?.GpuCurveTemps,
-				Independent: AppConfig.Is("wujie_fan_independent"),
+				Independent: false,
 				RampEnabled: stored?.FanSwitchSpeedOn == true,
 				RampMs: stored?.FanSwitchSpeedMs ?? 300);
 			FanCurveOutcome outcome = await MROToolkit.Hardware.FanCurveChannel.ApplyAsync(_hw, request, ct)

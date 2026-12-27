@@ -17,6 +17,8 @@ public static class PerfModeApplyPlanner
 		List<PerfApplyStep> list = new List<PerfApplyStep>(16);
 		PerfModeSettings settings = mode.Settings;
 		PerfModeRoute perfModeRoute = routeOverride ?? mode.Route;
+		// 极客调教显卡调节启用时由极客页统一控制显卡超频，档位配置里的旧超频字段不再下发。
+		bool allowProfileGpuOc = !MROToolkit.Gpu.GpuTuningConfig.TuningActive;
 		//  （宝龙达 · 自定义档诚实性）：本后端【写不了固件自定义档】时，不生成那两步
 		//    依据见 PerfModeCapabilities.SupportsFirmwareSlot 的长注释 ——
 		//      档位步 `SwitchFirmwareSlot` 会经 `MechrevoService.SwitchCustomProfile*` 的两道 `!IsGcuConnected` 闸
@@ -67,7 +69,7 @@ public static class PerfModeApplyPlanner
 			// 不再逐字段写 GpuCoreClockOffsetOC/GpuMemoryClockOffsetOC —— 旧字段路径在
 			// GCU 上只发 MQTT，OC 开关/偏移经常不生效。下面仍保留字段路径给非 GCU 后端。
 			bool gcuGpuOverclockStep = !caps.SupportsGpuOverclock;
-			if (settings.GpuOverclockOn.HasValue && gcuGpuOverclockStep)
+			if (settings.GpuOverclockOn.HasValue && gcuGpuOverclockStep && allowProfileGpuOc)
 			{
 				list.Add(Field("OverClockingSwitch", settings.GpuOverclockOn.Value ? 1 : 0));
 			}
@@ -105,11 +107,11 @@ public static class PerfModeApplyPlanner
 			{
 				list.Add(Field("GpuDynamicBoost", settings.GpuDynamicBoost.Value, PerfApplyVerify.GpuPowerLimit));
 			}
-			if (settings.GpuCoreOffset.HasValue && gcuGpuOverclockStep)
+			if (settings.GpuCoreOffset.HasValue && gcuGpuOverclockStep && allowProfileGpuOc)
 			{
 				list.Add(Field("GpuCoreClockOffsetOC", settings.GpuCoreOffset.Value, PerfApplyVerify.GpuClockOffset));
 			}
-			if (settings.GpuMemoryOffset.HasValue && gcuGpuOverclockStep)
+			if (settings.GpuMemoryOffset.HasValue && gcuGpuOverclockStep && allowProfileGpuOc)
 			{
 				list.Add(Field("GpuMemoryClockOffsetOC", settings.GpuMemoryOffset.Value, PerfApplyVerify.GpuClockOffset));
 			}
@@ -153,7 +155,8 @@ public static class PerfModeApplyPlanner
 			{
 				list.Add(Field("FanSwitchSpeed", settings.FanSwitchSpeedMs.Value));
 			}
-			if (caps.SupportsGpuOverclock && (settings.GpuOverclockOn.HasValue || settings.GpuCoreOffset.HasValue || settings.GpuMemoryOffset.HasValue))
+			if (caps.SupportsGpuOverclock && allowProfileGpuOc
+				&& (settings.GpuOverclockOn.HasValue || settings.GpuCoreOffset.HasValue || settings.GpuMemoryOffset.HasValue))
 			{
 				bool flag3 = settings.GpuOverclockOn ?? true;
 				list.Add(new PerfApplyStep(PerfApplyStepKind.ApplyGpuOverclock, null, null, flag3 ? 1 : 0, IsCpuCurve: false, null, PerfApplyVerify.GpuClockOffset, flag3 ? (settings.GpuCoreOffset.GetValueOrDefault(), settings.GpuMemoryOffset.GetValueOrDefault()) : (0, 0)));
@@ -238,7 +241,7 @@ public static class PerfModeApplyPlanner
 			list.Add(new PerfApplyStep(PerfApplyStepKind.ApplyGpuPowerLimit, null, null, settings.GpuPowerLimitW.Value, IsCpuCurve: false, null, PerfApplyVerify.ServiceEcho));
 		}
 		// 规划结果（生成/未生成 + 原因）由 PerfModeService（唯一有 route/slotPlan/日志上下文的地方）
-		if (caps.SupportsDirectGpuOverclock && perfModeRoute == PerfModeRoute.FirmwareSlot && slotPlan != null && slotPlan.NeedsParameterWrite
+		if (caps.SupportsDirectGpuOverclock && allowProfileGpuOc && perfModeRoute == PerfModeRoute.FirmwareSlot && slotPlan != null && slotPlan.NeedsParameterWrite
 			&& (settings.GpuOverclockOn.HasValue || settings.GpuCoreOffset.HasValue || settings.GpuMemoryOffset.HasValue))
 		{
 			bool gpuOcOn = settings.GpuOverclockOn ?? true;
@@ -256,7 +259,7 @@ public static class PerfModeApplyPlanner
 		}
 		// GCU 自定义档：走专用 ApplyGpuOverclock 步骤（MechrevoService.ApplyGcuGpuOverclock）。
 		// 原字段路径只在 BuiltIn 分支生成该步，FirmwareSlot 自定义档因此“保存了但不下发”。
-		if (perfModeRoute == PerfModeRoute.FirmwareSlot && canWriteFirmwareSlot
+		if (perfModeRoute == PerfModeRoute.FirmwareSlot && allowProfileGpuOc && canWriteFirmwareSlot
 			&& slotPlan != null && slotPlan.NeedsParameterWrite
 			&& caps.SupportsGpuOverclock
 			&& (settings.GpuOverclockOn.HasValue || settings.GpuCoreOffset.HasValue || settings.GpuMemoryOffset.HasValue))
@@ -286,46 +289,12 @@ public static class PerfModeApplyPlanner
 		{
 			list.Add(new PerfApplyStep(PerfApplyStepKind.ApplyFanBoost, null, null, settings.FanBoost.Value ? 1 : 0));
 		}
-		// 「高性能电源」开关开着时，非自定义档的 Windows 电源模式由开关按档位决定 ⇒
-		// 本档不再下发（也不生成步骤，所以不会被判失败）。
-		bool overlayHeldBySwitch = !mode.IsCustom && AppConfig.Get("bd_power_overlay", 0) != 0;
-		list.AddRange(BuildSystemSettings(settings, overlayHeldBySwitch,
-			() => Logger.WriteLineIfChanged("overlay-held-" + mode.Id,
-				"[power] 高性能电源开关已开 ⇒ " + mode.Id + " 的 Windows 电源模式不下发（由开关按档位决定）")));
 		return list;
 	}
 
+	/// <summary>系统电源项已移到「极客调教 → 电源计划调节」，模式切换不再下发这些项。</summary>
 	internal static IReadOnlyList<PerfApplyStep> BuildSystemSettings(PerfModeSettings settings) =>
-		BuildSystemSettings(settings, overlayHeldBySwitch: false, logOverlayHeld: null);
-
-	private static IReadOnlyList<PerfApplyStep> BuildSystemSettings(
-		PerfModeSettings settings, bool overlayHeldBySwitch, Action? logOverlayHeld)
-	{
-		List<PerfApplyStep> steps = new(4);
-		bool hasPlan = !string.IsNullOrEmpty(settings.PowerPlanGuid);
-		if (hasPlan)
-			steps.Add(new PerfApplyStep(PerfApplyStepKind.ApplyPowerPlan, null, settings.PowerPlanGuid, 0,
-				IsCpuCurve: false, null, PerfApplyVerify.PowerPlan));
-
-		if (settings.WindowsPowerMode.HasValue && overlayHeldBySwitch)
-			logOverlayHeld?.Invoke();
-		if (settings.WindowsPowerMode.HasValue && (!hasPlan || IsBalancedPlan(settings.PowerPlanGuid)) && !overlayHeldBySwitch)
-			steps.Add(new PerfApplyStep(PerfApplyStepKind.ApplyPowerOverlay, null, null, settings.WindowsPowerMode.Value,
-				IsCpuCurve: false, null, PerfApplyVerify.PowerOverlay));
-		if (settings.CpuBoost.HasValue && !ModeSystemSnapshot.ApuGuardOwnsBoost())
-			steps.Add(new PerfApplyStep(PerfApplyStepKind.ApplyCpuBoost, null, null, settings.CpuBoost.Value,
-				IsCpuCurve: false, new[] { settings.CpuBoost.Value }, PerfApplyVerify.CpuBoost));
-		else if (settings.CpuBoost.HasValue)
-			Logger.WriteLineIfChanged("apuboost-held-cpuboost", "[power] AMD APU 防缩缸已开启 ⇒ 跳过自定义档 CPU 睿频设置");
-		if (settings.ProcessorMaxFreqAc.HasValue || settings.ProcessorMaxFreqDc.HasValue)
-		{
-			int acFreq = settings.ProcessorMaxFreqAc ?? -1;
-			int dcFreq = settings.ProcessorMaxFreqDc ?? -1;
-			steps.Add(new PerfApplyStep(PerfApplyStepKind.ApplyProcessorMaxFreq, null, null, acFreq,
-				IsCpuCurve: false, new[] { dcFreq }, PerfApplyVerify.ProcessorMaxFreq));
-		}
-		return steps;
-	}
+		Array.Empty<PerfApplyStep>();
 
 	internal static PerfApplyStep? LinkedGpuPowerStep(PerfModeSettings settings) =>
 		settings.GpuTgp.HasValue || settings.GpuDynamicBoost.HasValue || settings.GpuDynamicBoostOn.HasValue
@@ -351,15 +320,6 @@ public static class PerfModeApplyPlanner
 		}
 		steps.AddRange(parameters);
 		return steps;
-	}
-
-	internal static bool IsBalancedPlan(string? guid)
-	{
-		if (Guid.TryParse(guid, out var result))
-		{
-			return result == new Guid("381b4222-f694-41f0-9685-ff5bb260df2e");
-		}
-		return false;
 	}
 
 	private static PerfApplyStep Field(string wireKey, int value, PerfApplyVerify verify = PerfApplyVerify.ServiceEcho)

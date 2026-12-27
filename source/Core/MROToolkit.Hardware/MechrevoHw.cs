@@ -1355,7 +1355,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 
 	public int FanSwitchSpeedMinimum { get; private set; } = 100;
 
-	public int FanSwitchSpeedMaximum { get; private set; } = 1500;
+	public int FanSwitchSpeedMaximum { get; private set; } = 127000;
 
 	public bool TccAdjustable
 	{
@@ -3427,8 +3427,8 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 			"powerlight" => PowerLightSeen, 
 			"batterylogo" => BatteryLogoSeen, 
 			"gamewhitelist" => GameWhitelistSeen, 
-			// BIOS 高级菜单开关目前只有同方 GCU 通道，EC 模式没有已验证的写入路径；NUC/UMI 未验证。
-			"cpuadvperf" => IsTongfangFamily && !IsNucUmiFamily
+			// BIOS 高级菜单开关只面向同方标准模具，AMD 平台不提供入口；NUC/UMI 未验证。
+			"cpuadvperf" => !CpuVendor.IsAmd && IsTongfangFamily && !IsNucUmiFamily
 				&& (TongfangControlModeService.IsEcMode
 					? UefiBiosMenu.IsSupported(out _)
 					: IsGcuConnected && CpuAdvancedPerformanceSeen && SupportsOverclockMenu),
@@ -6058,7 +6058,80 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 	/// </summary>
 	internal bool CustomModeIsLocalOnly =>
 		IsEmdoorEwmiMachine || IsIp3Mold || UsesBaolongda || SmuCustomApu || XingyaoLocalReady
-		|| IsTongfang1020EcLocal || UsesWujie16ProWmi;
+		|| IsTongfang1020EcLocal || UsesWujie16ProWmi
+		|| CustomModeRoute.DeclaredLocalOnly;
+
+	/// <summary>没有独立固件自定义槽位的统一机型判据。</summary>
+	internal bool IsLocalCustomMode => CustomModeIsLocalOnly;
+
+	/// <summary>
+	/// 自定义档状态需要由软件保持（防固件回读覆盖）的统一标记：
+	/// 没有独立固件自定义槽位的机型，以及固件可能清掉自定义位的同方 30 系、Code 01、
+	/// Intel MSR 自定义功耗机型。回读保护与激活状态都按这一个标记走，加机型只改这里。
+	/// </summary>
+	internal bool CustomModeStateIsSoftwareHeld =>
+		CustomModeIsLocalOnly
+		|| IsTongfang30SoftwareCustomMachine
+		|| IsCode01SoftwareCustomMachine
+		|| IsIntelMsrCustomPowerMachine;
+
+	private bool IsTongfang30SoftwareCustomMachine =>
+		IsTongfang30FirmwareFor(BackendRouter.CurrentIdentity);
+
+	/// <summary>Code 01（PF 平台）：自定义位会被固件清掉，按软件状态保持。</summary>
+	private bool IsCode01SoftwareCustomMachine
+	{
+		get
+		{
+			if (string.Equals(DeclarationRuntime.Manifest?.Id, "code-01-pf", StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
+			string model = BackendRouter.CurrentIdentity.Model ?? string.Empty;
+			return model.Contains("CODE 01", StringComparison.OrdinalIgnoreCase)
+				|| model.Contains("CODE01", StringComparison.OrdinalIgnoreCase);
+		}
+	}
+
+	private bool IsIntelXingyaoIdentity =>
+		CpuVendor.IsIntel && !IsNucUmiFamily && XingyaoPmc2.IsXingyaoPlatform();
+
+	/// <summary>Intel 自定义功耗走 MSR 的机型（星耀 Intel、无界 LNL、无 GCU 的 Intel 机型）。</summary>
+	private bool IsIntelMsrCustomPowerMachine =>
+		CpuVendor.IsIntel
+		&& !IsNucUmiFamily
+		&& (IsIntelXingyaoIdentity
+			|| BackendRouter.CurrentIdentity.WujieLnlFamily
+			|| !IsGcuServiceInstalled
+			|| UsesWujie16ProWmi);
+
+	/// <summary>无界机型身份：后端未就绪的启动早期同样按无独立自定义槽处理。</summary>
+	internal bool IsWujieMachineIdentity
+	{
+		get
+		{
+			MachineIdentity identity = BackendRouter.CurrentIdentity;
+			string text = ((identity.Model ?? string.Empty) + "|" + (identity.Board ?? string.Empty)).ToUpperInvariant();
+			return text.Contains("WUJIE") || text.Contains("无界");
+		}
+	}
+
+	private int _softwareCustomModeActive;
+
+	/// <summary>当前软件自定义档状态的统一入口。</summary>
+	internal bool IsSoftwareCustomModeActive =>
+		CustomModeStateIsSoftwareHeld
+		&& (Ip3SoftwareCustomActive
+			|| EmdoorSoftwareCustomActive
+			|| Wujie16ProSoftwareCustomActive
+			|| TongfangEcControl.IsSoftwareCustomActive(this)
+			|| Volatile.Read(ref _softwareCustomModeActive) != 0
+			|| PerfModeStore.ActiveModeId?.StartsWith("custom", StringComparison.OrdinalIgnoreCase) == true);
+
+	internal void SetSoftwareCustomModeActive(bool active)
+	{
+		Volatile.Write(ref _softwareCustomModeActive, active ? 1 : 0);
+	}
 
 	/// <summary>同方 GCU 体系：无界、星耀，以及已连接 GCU 的同方机型（不含 NUC/UMI/宝龙达）。</summary>
 	internal bool IsTongfangGcuMachine =>
@@ -11462,8 +11535,7 @@ private bool IsLighbar4Lightbar => !string.IsNullOrWhiteSpace(LightbarStatusType
 		}
 		if (num16 >= 0)
 		{
-			// 风扇转换时间范围限制为 1500 ms/0.5%。
-			FanSwitchSpeedMaximum = Math.Min(num16, 1500);
+			FanSwitchSpeedMaximum = Math.Min(num16, 127000);
 		}
 		bool? flag4 = OptionalBool(o, "GameWhitelistSwitch");
 		if (flag4.HasValue)

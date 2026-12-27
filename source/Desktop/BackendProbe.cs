@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using MROToolkit;
+using MROToolkit.Desktop.Services;
 using MROToolkit.Hardware;
 using MROToolkit.Helpers;
 
@@ -139,8 +140,9 @@ internal sealed class BackendProbe : IDisposable
             bool? ecKeyboard = services?.Lighting.ResolveKeyboardSwitchState();
             // EC direct can sample Logo without a connected GCU or legacy backend.
             bool? ecLogo = allowOfflineEcLogo ? services?.Lighting.ResolveLogoSwitchState(null) : null;
-            return ecKeyboard.HasValue || ecLogo.HasValue
-                ? new LightingSwitchSnapshot(ecKeyboard, ecKeyboard, false, null, ecLogo, null, null)
+            bool? localLightbar = services?.Lighting.ResolveLightbarSwitchState(null);
+            return ecKeyboard.HasValue || ecLogo.HasValue || localLightbar.HasValue
+                ? new LightingSwitchSnapshot(ecKeyboard, ecKeyboard, false, localLightbar, ecLogo, null, null)
                 : null;
         }
         bool? ecPower = services?.Lighting.ResolveKeyboardSwitchState();
@@ -154,8 +156,13 @@ internal sealed class BackendProbe : IDisposable
         {
             logoPower = services.Lighting.ResolveLogoSwitchState(logoPower);
         }
+        bool? lightbarPower = Channel("lightbar");
+        if (services != null)
+        {
+            lightbarPower = services.Lighting.ResolveLightbarSwitchState(lightbarPower);
+        }
         return new LightingSwitchSnapshot(ecPower, hardwarePower, hw.UsesBaolongda,
-            Channel("lightbar"), logoPower, Channel("hingelight"), Channel("synclight"));
+            lightbarPower, logoPower, Channel("hingelight"), Channel("synclight"));
     }
 
     internal string ReadTraySensorTooltip(Services.AppServices? services, Services.PowerStatusSnapshot power)
@@ -211,6 +218,19 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
+            if (string.Equals(key, "cpuadvperf", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_hw == null || CpuVendor.IsAmd)
+                {
+                    return false;
+                }
+                MachineIdentity identity = BackendRouter.CurrentIdentity;
+                return identity.TongfangFamily
+                    && !identity.IsIntelNuc
+                    && !identity.IsUmi
+                    && identity.ProcessorVendor != CpuVendorKind.Amd
+                    && _hw.SupportsQuickSwitch(key);
+            }
             if (_hw?.IsEmdoorEwmiMachine == true && key is ("fnkey" or "winkey" or "touchpad"
                 or "usb" or "acrecovery" or "fanboost" or "copilot" or "cpuadvperf"))
                 return _hw.SupportsEmdoorQuickSwitch(key);
@@ -482,13 +502,28 @@ internal sealed class BackendProbe : IDisposable
         }
     }
 
+    /// <summary>当前后端没有可用的 GCU Display/Control 时，色彩增强走本地 gamma/矩阵。</summary>
+    private bool UsesLocalDisplayEffect
+    {
+        get
+        {
+            MechrevoHw? hw = _hw;
+            return _service == null
+                || hw == null
+                || hw.IsNucUmiFamily
+                || hw.UsesBaolongda
+                || !hw.SupportsGcuControlMode
+                || !hw.IsGcuConnected;
+        }
+    }
+
     internal async Task<bool> ApplyDisplayEffectProfileAsync(string mode)
     {
         try
         {
             var hw = _hw;
             var service = _service;
-            if (hw?.IsNucUmiFamily == true)
+            if (UsesLocalDisplayEffect)
             {
                 return SoftwareColorEnhancement.Apply(mode);
             }
@@ -514,7 +549,7 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-            if (_hw?.IsNucUmiFamily == true) return;
+            if (UsesLocalDisplayEffect) return;
             if (_service != null)
             {
                 await _service.RequestDisplayEffectStatus().ConfigureAwait(false);
@@ -1035,6 +1070,11 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
+            if (on && MROToolkit.Gpu.NvapiVfCurve.IsCurveActive)
+            {
+                Logger.WriteLine("[gpu-oc] VF 曲线调节开启中，跳过核心超频下发");
+                return false;
+            }
             if (_service != null)
             {
                 bool applied = await _service.ApplyGpuOverclock(on, rememberIntent).ConfigureAwait(false);
@@ -1215,6 +1255,11 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
+            if (on && core != 0 && MROToolkit.Gpu.NvapiVfCurve.IsCurveActive)
+            {
+                Logger.WriteLine("[gpu-oc] VF 曲线调节开启中，拒绝核心超频偏移");
+                return false;
+            }
             MechrevoHw? hw = _hw;
             if (hw == null)
             {
@@ -1263,26 +1308,24 @@ internal sealed class BackendProbe : IDisposable
         }
     }
 
-    /// <summary>色彩增强开关 + 档位下发：GCU 侧切换是异步的，先等一拍再下发档位，最后再补一次，避免首次开启被状态包盖掉。</summary>
     /// <summary>色彩增强开关 + 档位下发：GCU 档位表可能在启动后异步到达，失败时请求状态并重试。</summary>
     internal async Task<bool> ApplyDisplayEffectAsync(bool on, string? mode)
     {
-        // NUC/UMI 没有 GCU Display/Control；色彩增强是本地软件 gamma/matrix，不能走 GCU 状态请求。
-        if (_hw?.IsNucUmiFamily == true)
+        if (UsesLocalDisplayEffect)
         {
             string target = string.IsNullOrWhiteSpace(mode)
                 ? (MROToolkit.AppConfig.GetString("display_effect_mode") ?? "")
                 : mode;
-            if (on)
+            if (!on)
             {
-                if (string.IsNullOrWhiteSpace(target)) target = "VibrantMode";
-                bool applied = MROToolkit.Hardware.SoftwareColorEnhancement.Apply(target);
-                Logger.WriteLine("[nuc-color] software color effect mode=" + target + " ok=" + applied);
-                return applied;
+                bool reset = SoftwareColorEnhancement.Reset();
+                Logger.WriteLine("[display-effect] software color reset ok=" + reset);
+                return reset;
             }
-            bool reset = MROToolkit.Hardware.SoftwareColorEnhancement.Reset();
-            Logger.WriteLine("[nuc-color] software color reset ok=" + reset);
-            return reset;
+            if (string.IsNullOrWhiteSpace(target)) target = "VibrantMode";
+            bool applied = SoftwareColorEnhancement.Apply(target);
+            Logger.WriteLine("[display-effect] software color effect mode=" + target + " ok=" + applied);
+            return applied;
         }
         bool ok = await SetDisplayEffectSwitchAsync(on).ConfigureAwait(false);
         if (!ok)
@@ -1322,7 +1365,7 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-            if (_hw?.IsNucUmiFamily == true)
+            if (UsesLocalDisplayEffect)
             {
                 return on
                     ? SoftwareColorEnhancement.Apply(MROToolkit.AppConfig.GetString("display_effect_mode"))
@@ -1392,6 +1435,19 @@ internal sealed class BackendProbe : IDisposable
             {
                 return UmiLightbar.SetPower(on);
             }
+            if (string.Equals(topic, LightingTopics.Logo, StringComparison.Ordinal))
+            {
+                LightChannelSettings saved = WpfBackend.LoadLightChannelSettings(topic, "Single");
+                LogoApplyResult result = await LogoLightControl.ApplyPowerAsync(
+                    _hw,
+                    _service,
+                    on,
+                    saved.Effect,
+                    saved.Light,
+                    saved.Speed,
+                    saved.ColorArgb).ConfigureAwait(false);
+                return result.Ok;
+            }
             if (MROToolkit.Hardware.TongfangEcControl.LocalFanCurve)
             {
                 string localDetail;
@@ -1399,7 +1455,6 @@ internal sealed class BackendProbe : IDisposable
                 {
                     "HidLightbar/Ctrl" => IteLightingLocal.TryApplyLightbar("Single", on, 4, 0, unchecked((int)0xFFFFFFFF), out localDetail),
                     "HidLightbar_Hinge/Ctrl" => IteLightingLocal.TryApplyHinge("Single", on, 4, 0, unchecked((int)0xFFFFFFFF), out localDetail),
-                    "HidLightbar_Logo/Ctrl" => IteLightingLocal.TryApplyLogo("Single", on, 4, 0, unchecked((int)0xFFFFFFFF), out localDetail),
                     _ => false
                 };
                 if (localOk) return true;
@@ -1571,13 +1626,15 @@ internal sealed class BackendProbe : IDisposable
     {
         try
         {
-            (int light, int speed, Color? color) = ReadLightArgs("HidLightbar_Logo/Ctrl", effect, keyboard: false);
-            if (MROToolkit.Hardware.TongfangEcControl.LocalLogoLight)
-            {
-                return IteLightingLocal.TryApplyLogo(effect, true, light, speed,
-                    color?.ToArgb() ?? unchecked((int)0xFFFFFFFF), out _);
-            }
-            return _service != null && await _service.SetLightEffect("HidLightbar_Logo/Ctrl", effect, light, speed, "None", color, true).ConfigureAwait(false);
+            LightChannelSettings saved = WpfBackend.LoadLightChannelSettings(LightingTopics.Logo, effect);
+            LogoApplyResult result = await LogoLightControl.ApplyEffectAsync(
+                _hw,
+                _service,
+                effect,
+                Math.Max(1, saved.Light),
+                saved.Speed,
+                saved.ColorArgb).ConfigureAwait(false);
+            return result.Ok;
         }
         catch
         {

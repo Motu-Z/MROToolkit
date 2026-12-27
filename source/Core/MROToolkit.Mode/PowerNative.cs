@@ -107,6 +107,18 @@ internal class PowerNative
 	[DllImport("powrprof.dll")]
 	public static extern uint PowerSetActiveOverlayScheme(Guid OverlaySchemeGuid);
 
+	[DllImport("powrprof.dll")]
+	private static extern uint PowerGetUserConfiguredACPowerMode(out Guid PowerModeGuid);
+
+	[DllImport("powrprof.dll")]
+	private static extern uint PowerGetUserConfiguredDCPowerMode(out Guid PowerModeGuid);
+
+	[DllImport("powrprof.dll")]
+	private static extern uint PowerSetUserConfiguredACPowerMode(ref Guid PowerModeGuid);
+
+	[DllImport("powrprof.dll")]
+	private static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid PowerModeGuid);
+
 	private static Guid GetActiveScheme()
 	{
 		PowerGetActiveScheme(IntPtr.Zero, out var ActivePolicyGuid);
@@ -514,20 +526,124 @@ internal class PowerNative
 			{
 				return null;
 			}
-			if (EffectiveOverlayGuid == new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"))
-			{
-				return 0;
-			}
-			if (EffectiveOverlayGuid == new Guid("ded574b5-45a0-4f42-8737-46345c09c238"))
-			{
-				return 2;
-			}
-			return 1;
+			return OverlayIndexFromGuid(EffectiveOverlayGuid) ?? 1;
 		}
 		catch (Exception ex)
 		{
 			Logger.WriteLine("Power overlay index read failed: " + ex.Message);
 			return null;
+		}
+	}
+
+	private static Guid OverlayGuidFromIndex(int index) => index switch
+	{
+		0 => new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"),
+		2 => new Guid("ded574b5-45a0-4f42-8737-46345c09c238"),
+		_ => Guid.Empty
+	};
+
+	private static int? OverlayIndexFromGuid(Guid guid)
+	{
+		if (guid == new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"))
+		{
+			return 0;
+		}
+		if (guid == new Guid("ded574b5-45a0-4f42-8737-46345c09c238"))
+		{
+			return 2;
+		}
+		if (guid == Guid.Empty)
+		{
+			return 1;
+		}
+		return null;
+	}
+
+	private static bool IsCurrentPowerSide(bool ac)
+	{
+		(bool OnAc, bool Charging, int Percent)? state = GetChargeState();
+		return state == null ? ac : state.Value.OnAc == ac;
+	}
+
+	/// <summary>读取 Windows 11 分别保存的插电 / 电池电源模式；旧系统只在当前供电侧回退到生效模式。</summary>
+	internal static bool TryGetConfiguredOverlayIndex(bool ac, out int? index)
+	{
+		index = null;
+		try
+		{
+			Guid configured;
+			uint status = ac
+				? PowerGetUserConfiguredACPowerMode(out configured)
+				: PowerGetUserConfiguredDCPowerMode(out configured);
+			if (status != 0)
+			{
+				return false;
+			}
+			index = OverlayIndexFromGuid(configured);
+			return index.HasValue;
+		}
+		catch (EntryPointNotFoundException)
+		{
+			if (!IsCurrentPowerSide(ac))
+			{
+				return false;
+			}
+			index = GetOverlayIndex();
+			return index.HasValue;
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine($"Power configured overlay read failed ({(ac ? "AC" : "DC")}): {ex.Message}");
+			return false;
+		}
+	}
+
+	/// <summary>写入 Windows 11 的插电 / 电池电源模式；旧系统仅能设置当前供电侧。</summary>
+	internal static bool TrySetConfiguredOverlayIndex(bool ac, int index)
+	{
+		if (index is < 0 or > 2)
+		{
+			return false;
+		}
+		Guid overlay = OverlayGuidFromIndex(index);
+		try
+		{
+			uint status = ac
+				? PowerSetUserConfiguredACPowerMode(ref overlay)
+				: PowerSetUserConfiguredDCPowerMode(ref overlay);
+			if (status != 0)
+			{
+				Logger.WriteLine($"PowerSetUserConfigured{(ac ? "AC" : "DC")}PowerMode({overlay}) failed: 0x{status:X8}");
+				return false;
+			}
+			return true;
+		}
+		catch (EntryPointNotFoundException)
+		{
+			if (!IsCurrentPowerSide(ac))
+			{
+				return false;
+			}
+			try
+			{
+				uint status = PowerSetActiveOverlayScheme(overlay);
+				if (status != 0)
+				{
+					Logger.WriteLine($"PowerSetActiveOverlayScheme({overlay}) failed: 0x{status:X8}");
+					return false;
+				}
+				return true;
+			}
+			catch (Exception ex)
+			{
+				Logger.WriteLine("[power] PowerSetActiveOverlayScheme unavailable: " + ex.Message);
+				return false;
+			}
+		}
+		catch (Exception ex)
+		{
+			Logger.WriteLine($"Power configured overlay write failed ({(ac ? "AC" : "DC")}): {ex.Message}");
+			return false;
 		}
 	}
 }

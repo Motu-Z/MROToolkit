@@ -49,24 +49,83 @@
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Row" Background="Transparent" CornerRadius="7" Padding="8,6">
                             <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Box" Width="16" Height="16" CornerRadius="4"
-                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                        Background="Transparent" VerticalAlignment="Center">
-                                    <TextBlock x:Name="Mark" Text="✓" FontSize="10" Visibility="Collapsed"
-                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center" />
+                                <Grid Width="20" Height="20" VerticalAlignment="Center">
+                                    <Rectangle x:Name="Box"
+                                               RadiusX="4" RadiusY="4"
+                                               Fill="{DynamicResource CheckBoxBackgroundBrush}"
+                                               Stroke="{DynamicResource CheckBoxBorderBrush}"
+                                               StrokeThickness="1" />
+                                    <Viewbox x:Name="Mark"
+                                             Width="12" Height="12"
+                                             Stretch="Uniform"
+                                             Opacity="0"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center">
+                                        <Canvas Width="500" Height="500">
+                                            <Path Data="M 188,350 L 75,237 Q 70,232 62.5,232 Q 55,232 50,237.5 Q 45,243 45,250 Q 45,257 50,263 L 175,388 Q 180,393 187.5,393 Q 195,393 200,388 L 450,138 Q 455,132 455,125 Q 455,118 450,112.5 Q 445,107 437.5,107 Q 430,107 425,112 Z"
+                                                  Fill="{DynamicResource CheckBoxMarkBrush}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Grid>
+                                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Row" Property="Background" Value="{DynamicResource ControlHoverBrush}" />
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsChecked" Value="False" />
+                                    <Condition Property="IsEnabled" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource CheckBoxBackgroundHoverBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource CheckBoxBorderHoverBrush}" />
+                            </MultiTrigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Mark" Property="Opacity" Value="1" />
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsEnabled" Value="True" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsPressed" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource CheckBoxCheckedHoverBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource CheckBoxCheckedHoverBrush}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsEnabled" Value="True" />
+                                    <Condition Property="IsPressed" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource CheckBoxCheckedPressedBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource CheckBoxCheckedPressedBrush}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="False" />
+                                    <Condition Property="IsEnabled" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource CheckBoxDisabledBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource CheckBoxBorderDisabledBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource CheckBoxContentForegroundDisabledBrush}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsEnabled" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Fill" Value="{DynamicResource CheckBoxCheckedDisabledBrush}" />
+                                <Setter TargetName="Box" Property="Stroke" Value="{DynamicResource CheckBoxBorderDisabledBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource CheckBoxContentForegroundDisabledBrush}" />
+                            </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>

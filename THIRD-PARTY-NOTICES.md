@@ -45,9 +45,14 @@ MROToolkit 以 **GPL-3.0-only** 分发。本文件列出随包或源码中使用
 | KanzakiK/DOUZHANZHE-Control | https://github.com/KanzakiK/DOUZHANZHE-Control | GPL-3.0 | 工程实践与 NVAPI/EC 事实交叉核对 |
 | faintonce/open-revo | https://github.com/faintonce/open-revo | GPL-3.0 | 声明式驱动、NUC/UMI EC 与 PL4 保护、UEFI NVRAM 显卡模式参考 |
 | Ray-lea/Argus | https://github.com/Ray-lea/Argus | AGPL-3.0 | Windows CPU 频率计数器选取与汇总方式参考 |
+| Microsoft Windows UI Library (WinUI) | https://github.com/microsoft/microsoft-ui-xaml | MIT | NavigationView 选择指示条拉长切换动画与 Fluent 控件交互方式参考 |
+| iNKORE-NET/UI.WPF.Modern | https://github.com/iNKORE-NET/UI.WPF.Modern | iNKORE.UI.WPF.Modern Software License | NavigationView 选择指示动画、快捷键行、输入框与电池图标样式参考 |
+| lepoco/wpfui | https://github.com/lepoco/wpfui | MIT | 透明标题栏、窗口按钮命中测试与 Windows 11 贴靠布局交互参考 |
 | viewv/mechrevo-wujie14-ec | https://github.com/viewv/mechrevo-wujie14-ec | MIT | 英众（IP3）ARN39 平台 EC 协议参考 |
 | BetterRGB（Copyright (c) 2026 Arda Aycan） | https://github.com/EpicYamo/BetterRGB | MIT | ITE8291 灯效参考 |
 | Here-is-Daiyu/Mechrevo-control-center-linux | https://github.com/Here-is-Daiyu/Mechrevo-control-center-linux/ | GPL-3.0-only | ITE8291 键盘灯效与显示（MUX/ICC）控制参考；keyboardd 的 gousb 为 Apache-2.0、内置 ryzenadj 沿用原许可，均未复制其表达 |
+| Motu-Z/Zentwik | https://github.com/Motu-Z/Zentwik | Apache-2.0 | 调校界面与部分硬件协议方式参考 |
+| VegQwo/ec-config | https://github.com/VegQwo/ec-config | MIT | 同方 EC 配置字段与编码参考 |
 
 以上「参考」类组件仅用于协议事实与流程理解，源码中不包含其表达；「派生」类已按对应许可标注来源。
 

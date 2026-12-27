@@ -10,7 +10,7 @@
                         <StackPanel>
                             <TextBlock Text="{x:Static loc:WpfStrings.TitleText_Text_2}" Style="{StaticResource PageTitle}" />
                             <TextBlock Text="{x:Static loc:WpfStrings.LightingPageView_Text_2}" Style="{StaticResource MutedText}" Margin="0,3,0,10" />
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,2">
                                 <StackPanel>
                                     <Border x:Name="LightingTypeBar" Margin="0,0,0,8" Visibility="Collapsed">
                                         <StackPanel>

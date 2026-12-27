@@ -11,10 +11,10 @@
     <AssemblyName>MROToolkit</AssemblyName>
     <Product>MROToolkit</Product>
     <Description>MROToolkit</Description>
-    <Version>0.1.1-alpha11</Version>
+    <Version>0.1.1-alpha13</Version>
     <AssemblyVersion>0.1.1.0</AssemblyVersion>
-    <FileVersion>0.1.1.15</FileVersion>
-    <InformationalVersion>0.1.1alpha11</InformationalVersion>
+    <FileVersion>0.1.1.17</FileVersion>
+    <InformationalVersion>0.1.1alpha13</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>MROToolkit.Desktop</RootNamespace>
     <StartupObject>MROToolkit.Desktop.App</StartupObject>
@@ -39,8 +39,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Core\MROToolkit.Core.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Core\TopLapRgb.Core.csproj" />
-    <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Drivers\Tongfang\TopLapRgb.Drivers.Tongfang.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Drivers\Langtu\TopLapRgb.Drivers.Langtu.csproj" />
+    <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Drivers\Tongfang\TopLapRgb.Drivers.Tongfang.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Platform.Windows\TopLapRgb.Platform.Windows.csproj" />
     <ProjectReference Include="$(TopLapRgbRoot)src\TopLapRgb.Host\TopLapRgb.Host.csproj" />
   </ItemGroup>
@@ -57,7 +57,7 @@
     <Content Include="Assets\Resources\qrcode3.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Resources\qrcode4.png" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\mrotoolkit-mini-overlay.png;Assets\mrotoolkit-wide-overlay.png" />
-    <Resource Include="Assets\app.ico;Assets\app-dark.ico" />
+    <Resource Include="Assets\app.ico;Assets\mark-light.ico;Assets\mark-dark.ico" />
     <Resource Include="Assets\Icons\*.png" />
   </ItemGroup>
 

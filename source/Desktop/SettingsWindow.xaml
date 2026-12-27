@@ -22,6 +22,7 @@
             <Setter Property="Margin" Value="0" />
             <Setter Property="MinHeight" Value="28" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -45,6 +46,7 @@
         <Style x:Key="RoundCombo" TargetType="ComboBox">
             <Setter Property="Height" Value="32" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Background" Value="{DynamicResource ControlBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
@@ -61,7 +63,7 @@
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               IsHitTestVisible="False" />
-                            <ToggleButton Focusable="False" ClickMode="Press"
+                            <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
                                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
@@ -87,36 +89,10 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="HeaderSwitch" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Style x:Key="HeaderSwitch" TargetType="CheckBox" BasedOn="{StaticResource SwitchBox}">
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal">
-                            <Border x:Name="Track" Width="32" Height="18" CornerRadius="9"
-                                    Background="{DynamicResource TrackBrush}" VerticalAlignment="Center">
-                                <Grid>
-                                    <Ellipse x:Name="Knob" Width="16" Height="16" Fill="White"
-                                             VerticalAlignment="Top" HorizontalAlignment="Left" Margin="1,1,0,0" />
-                                </Grid>
-                            </Border>
-                            <ContentPresenter Margin="6,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Knob" Property="Margin" Value="0,1,1,0" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
-
-        <!-- 复用主窗口的 RoundCombo / HeaderSwitch 样式 -->
+<!-- 复用主窗口的 RoundCombo / HeaderSwitch 样式 -->
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
@@ -155,6 +131,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="SliderDefaultButton" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+            <Setter Property="Content" Value="{x:Static loc:WpfStrings.DefaultButton}" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="MinWidth" Value="44" />
         </Style>
         <Style x:Key="ChoiceButton" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -249,7 +232,7 @@
                     <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategoryGeneral}" Tag="&#xE713;" />
                     <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategoryAppearance}" Tag="&#xE790;" />
                     <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategoryKeysTray}" Tag="&#xE765;" />
-                    <ListBoxItem Content="{x:Static loc:WpfStrings.MainWindow_Text_4}" Tag="&#xE8A7;" />
+                    <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategorySensorsOverlay}" Tag="&#xE8A7;" />
                     <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategoryAdvanced}" Tag="&#xE90F;" />
                     <ListBoxItem Content="{x:Static loc:WpfStrings.SettingsCategoryUpdates}" Tag="&#xE895;" />
                 </ListBox>
@@ -259,7 +242,7 @@
             <TextBlock x:Name="SettingsPageTitle" DockPanel.Dock="Top" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,18" />
             <ScrollViewer x:Name="SettingsScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,12,0">
-                    <StackPanel x:Name="GeneralPage" Visibility="Collapsed">
+                    <StackPanel x:Name="GeneralPage" Margin="0,0,0,-6" Visibility="Collapsed">
                         <Border Style="{StaticResource Card}">
                             <Grid Margin="0,2,0,8">
                                 <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_23}" Style="{StaticResource CardTitle}" />
@@ -372,7 +355,7 @@
                         </Border>
                     </StackPanel>
 
-                    <StackPanel x:Name="AppearancePage" Visibility="Collapsed">
+                    <StackPanel x:Name="AppearancePage" Margin="0,0,0,-6" Visibility="Collapsed">
                         <Grid Margin="0,0,0,8">
                             <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_35}" Style="{StaticResource CardTitle}" />
                             <CheckBox x:Name="FollowSystemCheck" Content="{x:Static loc:WpfStrings.FollowSystemCheck_Content}" Style="{DynamicResource HeaderSwitch}"
@@ -397,6 +380,18 @@
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,8,0,0">
+                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsIconColor}" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Border x:Name="IconColorSwatch" Width="24" Height="20" CornerRadius="4" Background="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
+                                        <Button x:Name="PickIconColorButton" Content="{x:Static loc:WpfStrings.SettingsWindow_Content_20}" Style="{StaticResource FlatButton}" Click="PickIconColor_Click" Margin="0,0,8,0" />
+                                        <ComboBox x:Name="IconColorModeCombo" Width="220" Style="{DynamicResource RoundCombo}" SelectionChanged="IconColorMode_Changed">
+                                            <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsIconColorDefault}" Tag="default" />
+                                            <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsIconColorFollowTheme}" Tag="accent" />
+                                            <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsIconColorCustom}" Tag="custom" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
                                     <CheckBox x:Name="MicaBackdropCheck" Content="{x:Static loc:WpfStrings.SettingsWindow_MicaBackdrop}"
                                               VerticalAlignment="Center" Click="MicaBackdrop_Click" />
                                 </Grid>
@@ -407,30 +402,39 @@
                                                 VerticalAlignment="Center" ValueChanged="MicaTint_Changed"
                                                 ToolTip="{x:Static loc:WpfStrings.SettingsMicaStrengthHint}" />
                                         <TextBlock x:Name="MicaTintText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_mica_tint"
+                                                Click="ResetAppearanceSlider_Click"
+                                                IsEnabled="{Binding IsEnabled, ElementName=MicaTintSlider}" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,8,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_28}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="DockOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="70"
+                                        <Slider x:Name="DockOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="40"
                                                 VerticalAlignment="Center" ValueChanged="DockOpacity_Changed" />
-                                        <TextBlock x:Name="DockOpacityText" Text="70%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="DockOpacityText" Text="40%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_dock_opacity"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_27}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="CardOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="100"
+                                        <Slider x:Name="CardOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="40"
                                                 VerticalAlignment="Center" ValueChanged="CardOpacity_Changed" />
-                                        <TextBlock x:Name="CardOpacityText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="CardOpacityText" Text="40%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_card_opacity"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_26}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="ButtonOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="100"
+                                        <Slider x:Name="ButtonOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="60"
                                                 VerticalAlignment="Center" ValueChanged="ButtonOpacity_Changed" />
-                                        <TextBlock x:Name="ButtonOpacityText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="ButtonOpacityText" Text="60%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_button_opacity"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -451,9 +455,11 @@
                                 <Grid Margin="0,6,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_32}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="BackgroundOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="65"
+                                        <Slider x:Name="BackgroundOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="100"
                                                 VerticalAlignment="Center" ValueChanged="BackgroundOpacity_Changed" />
-                                        <TextBlock x:Name="BackgroundOpacityText" Text="65%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="BackgroundOpacityText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_bg_opacity"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
@@ -462,14 +468,18 @@
                                         <Slider x:Name="BackgroundBlurSlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="40" Value="0"
                                                 VerticalAlignment="Center" ValueChanged="BackgroundBlur_Changed" />
                                         <TextBlock x:Name="BackgroundBlurText" Text="0" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_bg_blur"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_31}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="BackgroundScrimSlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="50"
+                                        <Slider x:Name="BackgroundScrimSlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="35"
                                                 VerticalAlignment="Center" ValueChanged="BackgroundScrim_Changed" />
-                                        <TextBlock x:Name="BackgroundScrimText" Text="50%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="BackgroundScrimText" Text="35%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="ui_bg_scrim"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -490,9 +500,11 @@
                                 <Grid Margin="0,6,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_29}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Slider x:Name="WideBackgroundOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="78"
+                                        <Slider x:Name="WideBackgroundOpacitySlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="100"
                                                 VerticalAlignment="Center" ValueChanged="WideBackgroundOpacity_Changed" />
-                                        <TextBlock x:Name="WideBackgroundOpacityText" Text="78%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="WideBackgroundOpacityText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="wide_bg_opacity"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
@@ -501,6 +513,8 @@
                                         <Slider x:Name="WideBackgroundBlurSlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="40" Value="0"
                                                 VerticalAlignment="Center" ValueChanged="WideBackgroundBlur_Changed" />
                                         <TextBlock x:Name="WideBackgroundBlurText" Text="0" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="wide_bg_blur"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
@@ -509,13 +523,15 @@
                                         <Slider x:Name="WideBackgroundScrimSlider" Width="150" Style="{DynamicResource RoundSlider}" Minimum="0" Maximum="100" Value="35"
                                                 VerticalAlignment="Center" ValueChanged="WideBackgroundScrim_Changed" />
                                         <TextBlock x:Name="WideBackgroundScrimText" Text="35%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource SliderDefaultButton}" Tag="wide_bg_scrim"
+                                                Click="ResetAppearanceSlider_Click" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
-                    <StackPanel x:Name="KeysTrayPage" Visibility="Collapsed">
+                    <StackPanel x:Name="KeysTrayPage" Margin="0,0,0,-6" Visibility="Collapsed">
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Content_17}" Style="{StaticResource CardTitle}" />
@@ -560,13 +576,44 @@
                                 <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_25}" Style="{StaticResource CardTitle}" />
                                 <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_24}" Style="{StaticResource Hint}" />
                                 <WrapPanel x:Name="TrayMenuPanel" Margin="0,8,0,0" />
-                                <CheckBox x:Name="TrayCustomExpandCheck" Style="{DynamicResource HeaderSwitch}" Margin="0,2,0,0"
+                                <CheckBox x:Name="TrayCustomExpandCheck" Margin="0,2,0,0"
                                           Click="TrayCustomExpand_Click" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
-                    <StackPanel x:Name="OverlayPage" Visibility="Collapsed">
+                    <StackPanel x:Name="OverlayPage" Margin="0,0,0,-6" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static loc:WpfStrings.SettingsSensorCardTitle}" Style="{StaticResource CardTitle}" />
+                                <Grid Margin="0,6,0,0">
+                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_6}" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="TraySensorTooltipCheck" Content="{x:Static loc:WpfStrings.TraySensorTooltipCheck_Content}" Style="{DynamicResource HeaderSwitch}"
+                                              HorizontalAlignment="Right" VerticalAlignment="Center"
+                                              Click="TraySensorTooltip_Click" />
+                                </Grid>
+                                <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_5}"
+                                           Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                <Grid Margin="0,6,0,0">
+                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_4}" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="OverlayIntervalCombo" Width="150" HorizontalAlignment="Right" Style="{DynamicResource RoundCombo}"
+                                              SelectionChanged="OverlayInterval_Changed">
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_10}" Tag="500" />
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_9}" Tag="1000" />
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_8}" Tag="2000" />
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_7}" Tag="5000" />
+                                    </ComboBox>
+                                </Grid>
+                                <Grid Margin="0,8,0,0">
+                                    <TextBlock Text="{x:Static loc:WpfStrings.HomeSensorStyle}" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="HomeSensorStyleCombo" Width="150" HorizontalAlignment="Right" Style="{DynamicResource RoundCombo}"
+                                              SelectionChanged="HomeSensorStyle_Changed">
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.HomeSensorStyleBars}" Tag="bars" />
+                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.HomeSensorStyleTrends}" Tag="trends" />
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="{x:Static loc:WpfStrings.MainWindow_Text_4}" Style="{StaticResource CardTitle}" />
@@ -586,24 +633,6 @@
                                                 VerticalAlignment="Center" ValueChanged="OverlayOpacity_Changed" />
                                         <TextBlock x:Name="OverlayOpacityText" Text="100%" Width="40" TextAlignment="Right" VerticalAlignment="Center" />
                                     </StackPanel>
-                                </Grid>
-                                <Grid Margin="0,6,0,0">
-                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_6}" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="TraySensorTooltipCheck" Content="{x:Static loc:WpfStrings.TraySensorTooltipCheck_Content}" Style="{DynamicResource HeaderSwitch}"
-                                              HorizontalAlignment="Right" VerticalAlignment="Center"
-                                              Click="TraySensorTooltip_Click" />
-                                </Grid>
-                                <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_5}"
-                                           Style="{StaticResource Hint}" TextWrapping="Wrap" />
-                                <Grid Margin="0,6,0,0">
-                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsWindow_Text_4}" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="OverlayIntervalCombo" Width="150" HorizontalAlignment="Right" Style="{DynamicResource RoundCombo}"
-                                              SelectionChanged="OverlayInterval_Changed">
-                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_10}" Tag="500" />
-                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_9}" Tag="1000" />
-                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_8}" Tag="2000" />
-                                        <ComboBoxItem Content="{x:Static loc:WpfStrings.SettingsWindow_Content_7}" Tag="5000" />
-                                    </ComboBox>
                                 </Grid>
                                 <Grid Margin="0,8,0,0">
                                     <TextBlock Text="{x:Static loc:WpfStrings.OverlayLockHint}" VerticalAlignment="Center" />
@@ -658,43 +687,7 @@
                         </Border>
                     </StackPanel>
 
-                    <StackPanel x:Name="AdvancedPage" Visibility="Collapsed">
-                        <Border x:Name="SystemSnapshotCard" Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock x:Name="SysSnapTitle" Style="{StaticResource CardTitle}" />
-                                <TextBlock x:Name="SysSnapHint" Style="{StaticResource Hint}" TextWrapping="Wrap" />
-                                <CheckBox x:Name="SysSnapEnableCheck" Content="{x:Static loc:WpfStrings.SettingsAutoRestoreBaseline}" Style="{StaticResource SwitchBox}"
-                                          Margin="0,8,0,0" Checked="SysSnapEnable_Changed" Unchecked="SysSnapEnable_Changed" />
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_19}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="SysSnapPlanText" Grid.Column="1" Style="{StaticResource Hint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_20}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="SysSnapOverlayText" Grid.Column="1" Style="{StaticResource Hint}" />
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Static loc:WpfStrings.CustomModeWindow_Text_18}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="SysSnapBoostText" Grid.Column="1" Style="{StaticResource Hint}" />
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Static loc:WpfStrings.SettingsMaxProcessorFrequency}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="SysSnapFreqText" Grid.Column="1" Style="{StaticResource Hint}" />
-                                </Grid>
-                                <WrapPanel Margin="0,10,0,0">
-                                    <Button x:Name="SysSnapRecaptureButton" Content="{x:Static loc:WpfStrings.SettingsCaptureBaseline}" Style="{StaticResource FlatButton}"
-                                            Click="SysSnapRecapture_Click" Margin="0,0,12,0" />
-                                    <Button x:Name="SysSnapClearButton" Content="{x:Static loc:WpfStrings.SettingsClearBaseline}" Style="{StaticResource FlatButton}"
-                                            Click="SysSnapClear_Click" />
-                                </WrapPanel>
-                                <TextBlock x:Name="SysSnapStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
+                    <StackPanel x:Name="AdvancedPage" Margin="0,0,0,-6" Visibility="Collapsed">
                         <Border x:Name="CorrectionCard" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock x:Name="CorrectionTitle" Style="{StaticResource CardTitle}" />
@@ -825,7 +818,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Grid Margin="0,4,0,0">
+                        <Grid Margin="0,4,0,2">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                 <Button Content="{x:Static loc:WpfStrings.SettingsWindow_Content_2}" Style="{StaticResource FlatButton}" Click="OpenLicenses_Click" Margin="0,0,8,0" />
                                 <Button Content="{x:Static loc:WpfStrings.SettingsWindow_Content}" Style="{StaticResource FlatButton}" Click="OpenFolder_Click" />

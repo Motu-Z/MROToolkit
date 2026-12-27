@@ -11,6 +11,7 @@ public partial class MainWindow
     private Pages.HomePageView? _homeView;
     private ScrollViewer HomePage = null!;
     private UniformGrid SensorBlocksGrid = null!;
+    private UniformGrid TrendSensorGrid = null!;
     private ColumnDefinition HomePerfColumn = null!;
     private ColumnDefinition HomeMidColumn = null!;
     private ColumnDefinition HomeGpuColumn = null!;
@@ -71,6 +72,7 @@ public partial class MainWindow
     private Pages.CustomPageView? _customView;
     private Pages.FanPageView? _fanView;
     private SettingsWindow? _settingsWindow;
+    private CpuTuningWindow? _tuningWindow;
 
     private void EnsureHomeView()
     {
@@ -78,6 +80,7 @@ public partial class MainWindow
         _homeView = new Pages.HomePageView();
         HomePage = _homeView.HomePage;
         SensorBlocksGrid = _homeView.SensorBlocksGrid;
+        TrendSensorGrid = _homeView.TrendSensorGrid;
         HomePerfColumn = _homeView.HomePerfColumn;
         HomeMidColumn = _homeView.HomeMidColumn;
         HomeGpuColumn = _homeView.HomeGpuColumn;
@@ -164,6 +167,24 @@ public partial class MainWindow
         }
         _settingsWindow = new SettingsWindow(_owner, embedded: true);
         MountWindowContent(_settingsWindow, SettingsHost);
+    }
+
+    private void EnsureTuningView()
+    {
+        if (_tuningWindow != null)
+        {
+            return;
+        }
+        try
+        {
+            _tuningWindow = new CpuTuningWindow(intelPreview: false, embedded: true);
+            _tuningWindow.PrepareWideInline(this);
+            MountWindowContent(_tuningWindow, TuningHost);
+        }
+        catch (Exception ex)
+        {
+            Logger.WriteLine("[wide] 极客调教: " + ex.Message);
+        }
     }
 
     private void EnsureCustomView(string? initialId = null, int? sharedVisualMode = null)
@@ -354,6 +375,7 @@ public partial class MainWindow
             }
             else
             {
+                view.CpuCurveCard.Margin = new Thickness(0, 0, 0, 2);
                 view.GpuCurveCard.Visibility = Visibility.Collapsed;
             }
         }
@@ -462,6 +484,7 @@ public partial class MainWindow
         "lighting" => _lightingView != null,
         "custom" => _customView != null,
         "fan" => _fanView != null,
+        "tuning" => _tuningWindow != null,
         "switches" => _switchesView != null,
         "settings" => _settingsWindow != null,
         _ => false
@@ -474,7 +497,7 @@ public partial class MainWindow
     {
         long now = Environment.TickCount64;
         long ttl = WidePageCacheSeconds() * 1000L;
-        foreach (string page in new[] { "screen", "lighting", "custom", "fan", "switches", "settings" })
+        foreach (string page in new[] { "screen", "lighting", "custom", "fan", "tuning", "switches", "settings" })
         {
             if (string.Equals(page, _activePage, StringComparison.Ordinal) || !IsPageViewLoaded(page))
             {
@@ -565,6 +588,11 @@ public partial class MainWindow
                 _gpuFanInlineWindow = null;
                 FanHost.Content = null;
                 _fanView = null;
+                break;
+            case "tuning":
+                _tuningWindow?.Close();
+                _tuningWindow = null;
+                TuningHost.Content = null;
                 break;
             case "switches":
                 SwitchesHost.Content = null;

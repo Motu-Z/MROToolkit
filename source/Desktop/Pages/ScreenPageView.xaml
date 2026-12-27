@@ -76,7 +76,7 @@
                                     <StackPanel x:Name="ScreenFeaturesPanel" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border x:Name="ScreenEffectCard" Style="{StaticResource Card}">
+                            <Border x:Name="ScreenEffectCard" Style="{StaticResource Card}" Margin="0,0,0,2">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

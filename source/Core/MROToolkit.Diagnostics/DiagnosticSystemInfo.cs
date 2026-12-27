@@ -16,7 +16,26 @@ internal static class DiagnosticSystemInfo
 {
 	internal static string Build(bool includeGcu)
 	{
+		System.Diagnostics.Stopwatch totalStopwatch = System.Diagnostics.Stopwatch.StartNew();
+		List<string> timings = new();
 		StringBuilder stringBuilder = new StringBuilder();
+		void TimedAppendText(string name, Func<string> build)
+		{
+			System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			string text = build();
+			stopwatch.Stop();
+			timings.Add(name + "=" + stopwatch.ElapsedMilliseconds + "ms");
+			stringBuilder.Append(text);
+		}
+
+		void TimedAppendSection(string name, Action<StringBuilder> build)
+		{
+			System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			build(stringBuilder);
+			stopwatch.Stop();
+			timings.Add(name + "=" + stopwatch.ElapsedMilliseconds + "ms");
+		}
+
 		stringBuilder.AppendLine("MROToolkit 诊断包 · 系统信息");
         // 进程内存判据：工作集/私有字节是"系统看到多少"，GC 堆是"托管占多少"，
         // 两者差距大说明是原生模块（硬件监控驱动等）占的，不是托管泄漏。
@@ -52,28 +71,29 @@ internal static class DiagnosticSystemInfo
 		//  为什么要进包：默认日志级别是「仅错误」，启动时那条 Info 行默认看不到 ——
 		// 诊断包（当前设备已经会导出）才是默认级别下唯一可靠的出口。严格只读（只查 WMI + 既有 EC 读通道），
 		//  不写注册表/EC/ACPI/NVRAM；序列号字段从不读取；WMI 失败写 unavailable，不抛。
-		stringBuilder.Append(MachineCodeProbe.BuildSection(includeGcu));
-		stringBuilder.Append(DiagnosticBackendRouteInfo.BuildForPack(includeGcu));
-		stringBuilder.Append(DiagnosticTongfangEcInterfaces.Build());
-		AppendCpu(stringBuilder);
+		TimedAppendText("机型码", () => MachineCodeProbe.BuildSection(includeGcu));
+		TimedAppendText("后端路由", () => DiagnosticBackendRouteInfo.BuildForPack(includeGcu));
+		TimedAppendText("同方EC接口", () => DiagnosticTongfangEcInterfaces.Build());
+		TimedAppendSection("CPU", AppendCpu);
 		//  （当前设备：30 系 CPU 温度显示卡在 80℃ 不动、调节电后真实温度变了显示没变）：
 		//    紧跟 [CPU] 之后追加「CPU 温度来源明细」一节 —— 只读：
 		//   ① 厂商功能号 22（30 系 = 可读但值 0）；② LHM 全部 CPU 温度传感器（值 + 上次变化时刻）；
 		//   ③ ACPI 热区现读；④ 当前实际取源 + 「LHM 未刷新」判定。不写任何硬件/配置。
-		stringBuilder.Append(DiagnosticCpuTempInfo.Build());
-		stringBuilder.Append(DiagnosticCpuFMaxInfo.Build());
-		stringBuilder.Append(DiagnosticPerfKeyTrace.Build());
+		TimedAppendText("CPU温度", DiagnosticCpuTempInfo.Build);
+		TimedAppendText("CPU FMax", DiagnosticCpuFMaxInfo.Build);
+		TimedAppendText("CPU电源策略", DiagnosticCpuPolicyInfo.Build);
+		TimedAppendText("性能键", DiagnosticPerfKeyTrace.Build);
 		stringBuilder.Append(EcWriteGuard.BuildSection());
 		//  （当前设备：遥测里 CPU/GPU 后面的占用率显示不对）：紧跟「CPU 温度来源明细」之后
 		//   追加「占用率来源明细」一节 —— 只读：CPU 来源 + 值 + 采样间隔 / GPU 来源 + engine + 值 /
 		//   NVML 同快照的显存控制器利用率（ 仅参考）/ 新鲜度。不写任何硬件/配置。
-		stringBuilder.Append(DiagnosticUsageInfo.Build(includeGcu));
-		AppendGpus(stringBuilder);
-		stringBuilder.Append(DiagnosticConfigInfo.Build(includeGcu));
+		TimedAppendText("占用率来源", () => DiagnosticUsageInfo.Build(includeGcu));
+		TimedAppendSection("GPU", AppendGpus);
+		TimedAppendText("配置与注册表", () => DiagnosticConfigInfo.Build(includeGcu));
 		if (includeGcu)
 		{
-			stringBuilder.Append(DiagnosticGcuEvidenceInfo.Build());
-			stringBuilder.Append(DiagnosticGcuInventoryInfo.Build());
+			TimedAppendText("GCU证据", DiagnosticGcuEvidenceInfo.Build);
+			TimedAppendText("GCU清单", DiagnosticGcuInventoryInfo.Build);
 		}
 		//
 		//    临时诊断段 —— 机型白名单取证 ＋ 功能号 8~23 逐个试读 ＋ 结论清单
@@ -93,13 +113,13 @@ internal static class DiagnosticSystemInfo
 			else if (identity.Wujie16ProFamily)
 				AppendLpcFanSpeeds(stringBuilder, hw, "[无界 16 Pro 风扇转速（PawnIO LPC）]");
 			else
-				stringBuilder.Append(DiagnosticBaolongdaInfo.Build());
+				TimedAppendText("硬件诊断段", DiagnosticBaolongdaInfo.Build);
 		}
 		catch (Exception ex)
 		{
 			stringBuilder.AppendLine("硬件诊断段追加失败：" + ex.Message);
 		}
-		stringBuilder.Append(DiagnosticDisplayInfo.Build(includeGcu));
+		TimedAppendText("显示配置", () => DiagnosticDisplayInfo.Build(includeGcu));
 		if (includeGcu)
 			AppendLiquidCooling(stringBuilder);
 		AppendCapabilities(stringBuilder, Program.hw);
@@ -124,7 +144,7 @@ internal static class DiagnosticSystemInfo
 		// 星耀 PMC2 只读探针只在星耀平台执行，其它机型不产生这一节。
 		try
 		{
-			stringBuilder.Append(DiagnosticCrashEvidenceInfo.Build());
+			TimedAppendText("崩溃现场", DiagnosticCrashEvidenceInfo.Build);
 		}
 		catch (Exception exCrash)
 		{
@@ -141,6 +161,10 @@ internal static class DiagnosticSystemInfo
 		{
 			stringBuilder.AppendLine("⚠️ 星耀 PMC2 诊断段追加失败（已吞掉）：" + exXingyao.Message);
 		}
+		totalStopwatch.Stop();
+		string timingText = "[诊断采集耗时] " + string.Join(" · ", timings) + " · 总计=" + totalStopwatch.ElapsedMilliseconds + "ms";
+		stringBuilder.AppendLine(timingText);
+		stringBuilder.AppendLine();
 		return stringBuilder.ToString();
 	}
 
@@ -366,7 +390,42 @@ internal static class DiagnosticSystemInfo
 		{
 			sb.AppendLine(item);
 		}
+		AppendGpuPowerLimits(sb);
 		sb.AppendLine();
+	}
+
+	/// <summary>显卡功耗上限（NVML 只读）：基础 TGP / 最大上限 / 驱动允许下限。</summary>
+	private static void AppendGpuPowerLimits(StringBuilder sb)
+	{
+		try
+		{
+			global::NvmlHelper.TryGetPowerLimitBounds(out int minW, out int maxW, out int currentW);
+			bool hasDefault = global::NvmlHelper.TryGetDefaultPowerLimitWatts(out int defaultW);
+			if (minW <= 0 && maxW <= 0 && !hasDefault)
+			{
+				sb.AppendLine("GPU 功耗上限（NVML 只读）: 读取不到（nvidia-smi 不可用或显卡未唤醒）");
+			}
+			else
+			{
+				sb.AppendLine("GPU 功耗上限（NVML 只读）: min=" + (minW > 0 ? minW + " W" : "—")
+					+ " · default(基础 TGP)=" + (hasDefault ? defaultW + " W" : "—")
+					+ " · max(含动态加速)=" + (maxW > 0 ? maxW + " W" : "—")
+					+ " · current=" + (currentW > 0 ? currentW + " W" : "—"));
+				if (hasDefault && maxW > defaultW)
+				{
+					sb.AppendLine("  动态加速余量 = max − default = " + (maxW - defaultW) + " W");
+				}
+			}
+			if (Program.hw?.IsNucUmiFamily == true)
+			{
+				sb.AppendLine("NUC/UMI EC 显卡功耗字节（只读）: " + NucGpuPower.Probe());
+			}
+			sb.AppendLine(MROToolkit.Gpu.D3dkmtGpu.Describe());
+		}
+		catch (Exception ex)
+		{
+			sb.AppendLine("GPU 功耗上限（NVML 只读）: 读取异常 " + ex.GetType().Name);
+		}
 	}
 
 	private static List<string> QueryGpus()

@@ -116,6 +116,9 @@ internal interface ILightingService
     /// <summary>按 Logo 灯的控制通道回读电源。EC 读不到时保留未知状态。</summary>
     bool? ResolveLogoSwitchState(bool? reportedPower);
 
+    /// <summary>按灯带控制通道回读电源。NUC X15 与 EC 直连走本地 HDRAM 回读，其它通道保留上报值。</summary>
+    bool? ResolveLightbarSwitchState(bool? reportedPower);
+
     /// <summary>
     /// 键盘灯真实回读（只读）：只有 EC 单区/白光有回读通道。
     /// <para>EC 模式的 HID 单键没有回读，返回 false（调用方据此跳过"保活"，不拿镜像当硬件真值）。</para>
@@ -503,23 +506,40 @@ internal sealed class LightingService : ILightingService
         FeatureId.Lightbar, _backend.Probe?.SupportsLightbar == true,
         static (probe, effect) => probe.SetLightbarEffectAsync(effect), effectId, WpfStrings.LightChannelLightbar);
 
-    public Task<ServiceResult> SetLogoEffectAsync(string effectId)
+    public async Task<ServiceResult> SetLogoEffectAsync(string effectId)
     {
         BackendProbe? probe = _backend.Probe;
         if (probe == null)
         {
-            return Task.FromResult(ServiceResult.Fail(WpfStrings.OriginalStyleWindow_xaml_Text_51));
+            return ServiceResult.Fail(WpfStrings.OriginalStyleWindow_xaml_Text_51);
         }
-        FeatureDecision route = FeatureGate.Get(FeatureId.LogoLight, probe.Hw);
-        if (HasDeclaredLocalLightRoute(route, LightingTopics.Logo, probe.Hw))
+        if (!FeatureGate.ResolveSupportOrLegacy(
+            FeatureId.LogoLight, _backend.Hw, probe.Hw?.SupportsLogoLight == true))
         {
-            LightChannelSettings saved = LightingSettingsStore.Load(LightingTopics.Logo, effectId);
-            return ApplyDeclaredLocalLightAsync(route, LightingTopics.Logo, effectId, true,
-                Math.Max(1, saved.Light), saved.Speed, saved.ColorArgb, powerOnly: false);
+            return ServiceResult.Fail(WpfStrings.LightChannelLogo + WpfStrings.ApplyFailedSuffix);
         }
-        return RunProbeGatedAsync(
-            FeatureId.LogoLight, probe.Hw?.SupportsLogoLight == true,
-            static (backend, effect) => backend.SetLogoEffectAsync(effect), effectId, WpfStrings.LightChannelLogo);
+        if (string.IsNullOrWhiteSpace(effectId))
+        {
+            return ServiceResult.Fail(WpfStrings.LightChannelLogo + WpfStrings.IsEmptySuffix);
+        }
+
+        LightChannelSettings saved = LightingSettingsStore.Load(LightingTopics.Logo, effectId);
+        FeatureDecision route = FeatureGate.Get(FeatureId.LogoLight, _backend.Hw);
+        bool local = LogoLightControl.IsLocalRoute(route, _backend.Hw);
+        LogoApplyResult result = await LogoLightControl.ApplyEffectAsync(
+            _backend.Hw,
+            probe.Service,
+            effectId,
+            Math.Max(1, saved.Light),
+            saved.Speed,
+            saved.ColorArgb).ConfigureAwait(false);
+        if (!result.Ok)
+        {
+            return ServiceResult.Fail(WpfStrings.LightChannelLogo + WpfStrings.ApplyFailedSuffix);
+        }
+        return ServiceResult.Success(local
+            ? WpfStrings.LightSavedApplied
+            : WpfStrings.LightChannelLogo + WpfStrings.SentSuffix);
     }
 
     public Task<ServiceResult> SetHingeEffectAsync(string effectId) => RunProbeGatedAsync(
@@ -585,6 +605,21 @@ internal sealed class LightingService : ILightingService
         }
         if (localFeature.HasValue)
         {
+            if (localFeature == FeatureId.LogoLight)
+            {
+                LightChannelSettings saved = LightingSettingsStore.Load(topic, "Single");
+                LogoApplyResult result = await LogoLightControl.ApplyPowerAsync(
+                    _backend.Hw,
+                    probe.Service,
+                    on,
+                    saved.Effect,
+                    saved.Light,
+                    saved.Speed,
+                    saved.ColorArgb).ConfigureAwait(false);
+                return result.Ok
+                    ? ServiceResult.Success(on ? WpfStrings.LightPowerOn : WpfStrings.LightPowerOff)
+                    : ServiceResult.Fail(WpfStrings.LightPowerFailed);
+            }
             FeatureDecision route = FeatureGate.Get(localFeature.Value, probe.Hw);
             if (HasDeclaredLocalLightRoute(route, topic, probe.Hw))
             {
@@ -678,6 +713,20 @@ internal sealed class LightingService : ILightingService
                 return ServiceResult.Fail(WpfStrings.LightPowerFailed + UnsupportedReason(feature.Value, probe.Hw));
             }
             FeatureDecision route = FeatureGate.Get(feature.Value, probe.Hw);
+            if (intent.Topic == LightingTopics.Logo)
+            {
+                LogoApplyResult logoResult = await LogoLightControl.ApplyFullAsync(
+                    _backend.Hw,
+                    probe.Service,
+                    intent.Effect,
+                    intent.On,
+                    intent.Light,
+                    intent.Speed,
+                    intent.ColorArgb).ConfigureAwait(false);
+                return logoResult.Ok
+                    ? ServiceResult.Success(WpfStrings.LightSavedApplied)
+                    : ServiceResult.Fail(WpfStrings.LightSavedUnconfirmed);
+            }
             if (intent.Topic == LightingTopics.Lightbar && probe.Hw?.UsesUmiLightbar == true)
             {
                 return await ApplyDeclaredLocalLightAsync(route, intent.Topic, intent.Effect, intent.On,
@@ -795,6 +844,21 @@ internal sealed class LightingService : ILightingService
         return route.IsSupported && route.Channel == BackendChannel.Ec
             ? EcLogoLight.ReadPower()
             : reportedPower;
+    }
+
+    /// <inheritdoc />
+    public bool? ResolveLightbarSwitchState(bool? reportedPower)
+    {
+        if (reportedPower.HasValue) return reportedPower;
+        MechrevoHw? hw = _backend.Hw;
+        if (hw == null) return null;
+        if (hw.UsesUmiLightbar || IteLightingLocal.EcDirectLightbarSupported)
+        {
+            return UmiLightbar.TryReadStatus(out bool on, out _, out _, out _)
+                ? on
+                : (bool?)null;
+        }
+        return null;
     }
 
     /// <inheritdoc />
@@ -916,9 +980,7 @@ internal sealed class LightingService : ILightingService
     private static bool HasDeclaredLocalLightRoute(FeatureDecision route, string topic, MechrevoHw? hw) =>
         route.IsSupported && topic switch
         {
-            LightingTopics.Logo => route.Channel == BackendChannel.Ec
-                || route.Channel == BackendChannel.LocalHid
-                    && (hw?.IsNucUmiFamily != true || IteLightingLocal.LogoChannelOverride == 1 || IteLightingLocal.HasLogoChannel),
+            LightingTopics.Logo => LogoLightControl.IsLocalRoute(route, hw),
             LightingTopics.Lightbar => route.Channel == BackendChannel.LocalHid,
             LightingTopics.Hinge => route.Channel == BackendChannel.LocalHid,
             _ => false
@@ -1018,38 +1080,8 @@ internal sealed class LightingService : ILightingService
     }
 
     private static bool TryApplyLocalLogo(FeatureDecision route, string effect, bool on, int light, int speed,
-        int colorArgb, out string detail)
-    {
-        string channel = route.Channel switch
-        {
-            BackendChannel.Ec => "EC",
-            BackendChannel.LocalHid => "HID",
-            _ => route.Channel.ToString()
-        };
-        Logger.WriteLineIfChanged("light-logo-route",
-            "[light-local] Logo 通道 = " + channel + "（" + route.State + " · " + route.Reason + "）");
-
-        if (route.IsSupported)
-        {
-            switch (route.Channel)
-            {
-                case BackendChannel.Ec:
-                    if (IteLightingLocal.LogoChannelOverride != 2 && !EcLogoCapability.Supported)
-                    {
-                        detail = "EC Logo 能力校验未通过（" + EcLogoCapability.Detail + "）";
-                        Logger.WriteLineIfChanged("light-logo-blocked", "[ec-logo] " + detail);
-                        return false;
-                    }
-                    return EcLogoLight.TryApply(effect, on, light, speed, colorArgb, out detail,
-                        dryRun: IteLightingLocal.LogoChannelOverride == 3);
-                case BackendChannel.LocalHid:
-                    return IteLightingLocal.TryApplyLogo(effect, on, light, speed, colorArgb, out detail);
-            }
-        }
-
-        detail = "无可用的本地 Logo 通道（" + route.Reason + "）";
-        return false;
-    }
+        int colorArgb, out string detail) =>
+        LogoLightControl.TryApplyLocal(route, effect, on, light, speed, colorArgb, out detail);
 
     /// <inheritdoc />
     public IReadOnlyList<(string Id, string Label)> VisibleFirmwareKeyboardEffects(int keyboardType)

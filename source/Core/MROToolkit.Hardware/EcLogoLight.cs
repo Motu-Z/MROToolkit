@@ -128,6 +128,11 @@ internal static class EcLogoLight
 
 	internal static bool TryApply(string effect, bool on, int brightness, int speed, int colorArgb, out string detail, bool dryRun = false)
 	{
+		if (LegacyLightingGate.DisableLegacyAuxLighting)
+		{
+			detail = "TopLapRGB 接管中，跳过 MRT EC Logo 下发";
+			return true;
+		}
 		if (DeclarationRuntime.FeatureBlocked("logoLight", "ec", "hid", "mqtt"))
 		{
 			detail = "声明表判定本机无 Logo 灯，未写任何寄存器";

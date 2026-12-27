@@ -151,6 +151,11 @@ public static class PerfModeStore
 		return "perf_" + id + "_" + field;
 	}
 
+	private static string BoundPowerPlanKey(string id)
+	{
+		return "perf_bind_plan_" + id;
+	}
+
 	private static int? GetInt(string id, string field)
 	{
 		string name = FieldKey(id, field);
@@ -389,6 +394,32 @@ public static class PerfModeStore
 		AppConfig.Flush();
 	}
 
+	public static string? GetBoundPowerPlan(string id)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(id, "id");
+		string text = AppConfig.GetString(BoundPowerPlanKey(id));
+		return Guid.TryParse(text, out Guid guid) ? guid.ToString("D") : null;
+	}
+
+	public static bool SetBoundPowerPlan(string id, string? guid)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(id, "id");
+		string key = BoundPowerPlanKey(id);
+		if (string.IsNullOrWhiteSpace(guid))
+		{
+			AppConfig.Remove(key);
+			AppConfig.Flush();
+			return true;
+		}
+		if (!Guid.TryParse(guid, out Guid parsed))
+		{
+			return false;
+		}
+		AppConfig.Set(key, parsed.ToString("D"));
+		AppConfig.Flush();
+		return true;
+	}
+
 	public static void ResetSettings(string id)
 	{
 		SaveSettings(id, PerfModeSettings.Default);
@@ -501,6 +532,7 @@ public static class PerfModeStore
 		SaveCustomOrdinals(list);
 		ResetSettings(id);
 		AppConfig.Remove(NameKey(id));
+		SetBoundPowerPlan(id, null);
 		SaveSlots(Release(LoadSlots(5), id));
 		if (string.Equals(ActiveModeId, id, StringComparison.Ordinal))
 		{

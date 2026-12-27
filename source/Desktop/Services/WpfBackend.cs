@@ -379,6 +379,17 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     /// <summary>是否属同方家族（只读事实）。</summary>
     internal static bool IsTongfangFamily => BackendRouter.CurrentIdentity.TongfangFamily;
+    internal static bool EcConfigSupported => TongfangEcConfig.Supported;
+    internal static IReadOnlyList<EcConfigField> EcConfigFields => TongfangEcConfig.Fields;
+    internal static EcConfigResult ReadEcConfig() => TongfangEcConfig.Read();
+    internal static EcConfigResult ReadEcConfigForEntry() => TongfangEcConfig.ReadForEntry();
+    internal static EcConfigResult CreateEcConfigBackup() => TongfangEcConfig.CreateBackup();
+    internal static string EcConfigValue(EcConfigField field, EcConfigSnapshot snapshot) => TongfangEcConfig.ValueOf(field, snapshot);
+    internal static EcConfigResult ApplyEcConfig(EcConfigSnapshot snapshot, IReadOnlyList<EcConfigChange> changes) =>
+        TongfangEcConfig.Apply(snapshot, changes);
+    internal static string ExportEcConfig(EcConfigSnapshot snapshot) => TongfangEcConfig.Export(snapshot);
+    internal static IReadOnlyList<EcConfigChange> ImportEcConfig(string json, EcConfigSnapshot current) =>
+        TongfangEcConfig.Import(json, current);
 
     /// <summary>
     /// 性能模式按键改绑卡片：同方家族（含 NUC/UMI）都有实体性能键；
@@ -460,8 +471,10 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     /// <summary>白光键盘（厂商信箱亮度档）：界面只留电源 + 亮度，不显示颜色/灯效/速度。</summary>
     internal static bool KeyboardWmiWhite => MROToolkit.Hardware.EcKeyboardLight.IsWmiWhite;
 
-    /// <summary>自定义档在固件里没有槽位（无界 / 星耀 APU / 宝龙达）：档位记忆只能由软件承担。</summary>
-    internal static bool MachineCustomModeIsLocalOnly => Hw?.CustomModeIsLocalOnly == true;
+    /// <summary>自定义档在固件里没有独立槽位的统一能力标记。</summary>
+    internal static bool MachineCustomModeIsLocalOnly => Hw?.IsLocalCustomMode == true;
+    internal static bool MachineCustomModeStateIsSoftwareHeld => Hw?.CustomModeStateIsSoftwareHeld == true;
+    internal static bool MachineSoftwareCustomModeActive => Hw?.IsSoftwareCustomModeActive == true;
     internal static bool MachineIsIntelNuc => Hw?.IsIntelNucMachine == true;
     internal static bool MachineIsUmi => Hw?.IsUmiMachine == true;
     internal static bool MachineUsesUmiLightbar => Hw?.UsesUmiLightbar == true;
@@ -730,25 +743,13 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     {
         try
         {
-            if (LogoLightOnEcChannel)
-            {
-                // EC 通路的 Logo 写在 EC 寄存器里，本来就是持久的。
-                return;
-            }
-            if (!MROToolkit.Hardware.TongfangEcControl.LocalLogoLight)
-            {
-                // 当前设备 Logo 走服务通道，本地直写不是同一个持有者，别在这里抢。
-                Logger.WriteError("[logo] 退出写回跳过（Logo 由服务通道持有）");
-                return;
-            }
             LightChannelSettings saved = MROToolkit.Hardware.LightingSettingsStore.Load("HidLightbar_Logo/Ctrl", "Single");
             if (!saved.PowerOn)
             {
                 return;
             }
-            bool ok = MROToolkit.Hardware.IteLightingLocal.TryApplyLogo(
-                saved.Effect, true, saved.Light, saved.Speed, saved.ColorArgb, out string detail, save: 1);
-            Logger.WriteError("[logo] 退出写回固件（effect=" + saved.Effect + " light=" + saved.Light + " save=1）⇒ "
+            bool ok = LogoLightControl.TryHandBackToFirmware(Hw, saved, out string detail);
+            Logger.WriteError("[logo] 退出写回固件（effect=" + saved.Effect + " light=" + saved.Light + "）⇒ "
                 + (ok ? "OK" : "FAIL") + " · " + detail);
         }
         catch (Exception ex)
@@ -820,14 +821,10 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
             {
                 kb.Brightness = percent;
             }
-            if (HidStreamerEffects.IsFirmware(mode)) return kb.RestartMode(mode);
-            if (independentHid && kb.IsEffectRunning(mode)) return true;
-
-            // 完整帧自带帧头。独立 HID 键盘的亮度随帧发送。
-            bool customMode = kb.ReInitCustomMode();
-            Logger.WriteError("[light-restore] 键盘回自定义模式 ⇒ " + (customMode ? "OK" : "未确认") + "（模式=" + mode + "）");
-            if (independentHid) return customMode && kb.RestartMode(mode);
-            kb.RestartMode(mode);
+            bool applied = kb.ApplyMode(mode);
+            Logger.WriteError("[light-restore] 键盘灯模式控制 mode=" + mode + " ⇒ " + (applied ? "OK" : "FAIL"));
+            if (!applied) return false;
+            if (independentHid || HidStreamerEffects.IsFirmware(mode)) return true;
             return kb.ApplyBrightnessToDevice();
         }
         catch (Exception ex)
@@ -1025,6 +1022,9 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
             return false;
         }
     }
+
+    internal static Task RunStartupReplayAsync(Func<Task> action) =>
+        MROToolkit.Hardware.EcTransactionGate.RunStartupReplayAsync(action);
     /// <summary>ACPIDriver 设备是否可用（EC 通道的前提）。</summary>
     internal static bool AcpiDriverAvailable => MROToolkit.Hardware.AcpiDriverInstaller.IsDeviceAvailable();
 
@@ -1394,6 +1394,8 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
         (WujieSmuGate.PlMinWatts, WujieSmuGate.PlMaxWatts, WujieSmuGate.TccMinCelsius, WujieSmuGate.TccMaxCelsius);
 
     internal static bool EcPl4Supported() => EcPl4Unit.IsSupported;
+    internal static void RecordPl4UnitChoice(bool doubleUnit) => EcPl4Unit.RecordChoice(doubleUnit);
+    internal static bool ApplyRememberedPl4Unit(string trigger) => EcPl4Unit.ApplyRemembered(trigger);
 
     internal static bool EcPl4TryRead(out bool doubleUnit) => EcPl4TryRead(out doubleUnit, out _);
 
@@ -1417,14 +1419,16 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
 
     internal static (int? Tgp, int? Db, bool? DbOn) NewProfileGpuPower()
     {
-        if (!IsTongfangFamily || MachineIsNucUmiFamily || DgpuGeneration != MROToolkit.Gpu.DgpuGenerationKind.Gen50)
+        if (!IsTongfangFamily || HwOrProgram?.UsesBaolongda == true || HwOrProgram?.IsIp3Mold == true)
             return (115, 25, true);
-        if (UsesSmartApcGpuPower)
+        if (UsesSmartApcGpuPower && TryGetGpuTgpRange(HwOrProgram, out var range))
         {
-            if (!TryGetGpuTgpRange(HwOrProgram, out var range)) return default;
-            return (range.BaseMaxWatts, range.DbMaxWatts, range.DbMaxWatts > 0);
+            int? smartTgp = DgpuGeneration != MROToolkit.Gpu.DgpuGenerationKind.Gen40
+                && range.BaseMaxWatts > range.FloorWatts ? range.BaseMaxWatts : null;
+            return (smartTgp, range.DbMaxWatts, range.DbMaxWatts > 0);
         }
-        int? tgp = GpuTgpAdjustable ? GpuTgpMaximum : null;
+        int? tgp = DgpuGeneration != MROToolkit.Gpu.DgpuGenerationKind.Gen40 && GpuTgpAdjustable
+            ? GpuTgpMaximum : null;
         int? db = GpuDynamicBoostAdjustable ? GpuDbMaximum : null;
         return (tgp, db, db.HasValue ? db > 0 : null);
     }
@@ -1525,6 +1529,7 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     internal static bool TryReadTurboPl4(out byte raw) => NucPerformanceMode.TryReadTurboPl4(out raw);
 
     internal static List<(string Guid, string Name)> WinPowerPlanPlans() => WinPowerPlan.GetPlans();
+    internal static string WinPowerPlanActive() => WinPowerPlan.GetActivePlan();
     internal static string CpuBoostModeName(int index) =>
         (uint)index < (uint)WinPowerPlan.BoostModes.Length ? WinPowerPlan.BoostModes[index].Name : index.ToString();
 
@@ -2159,5 +2164,36 @@ internal static bool XingyaoSetKeyboardSleepTimeout(bool alwaysOn, out string de
     }
     /// <summary>运行 PawnIO 安装程序。</summary>
     internal static Task<int> PawnIoInstallAsync() => MROToolkit.Hardware.PawnIOInstaller.RunInstallerAsync();
+
+    internal static MROToolkit.Gpu.NvapiVfCurveState ProbeGpuVfCurve() => MROToolkit.Gpu.NvapiVfCurve.Probe();
+    internal static bool ApplyGpuVfCurve(int voltageMv, int frequencyMhz, out string detail) =>
+        MROToolkit.Gpu.NvapiVfCurve.Apply(voltageMv, frequencyMhz, out detail);
+    internal static bool ResetGpuVfCurve(out string detail) =>
+        MROToolkit.Gpu.NvapiVfCurve.Reset(out detail);
+    internal static bool ApplyGpuVfPoints(IReadOnlyList<MROToolkit.Gpu.NvapiVfPoint> points, out string detail) =>
+        MROToolkit.Gpu.NvapiVfCurve.ApplyPoints(points, out detail);
+    internal static bool ApplyGpuVfPoints(IReadOnlyList<MROToolkit.Gpu.NvapiVfPoint> points,
+        out IReadOnlyList<MROToolkit.Gpu.NvapiVfPoint> applied, out string detail) =>
+        MROToolkit.Gpu.NvapiVfCurve.ApplyPoints(points, out applied, out detail);
+    internal static bool GpuVfCurveActive => MROToolkit.Gpu.NvapiVfCurve.IsCurveActive;
+    internal static bool GpuTuningActive => MROToolkit.Gpu.GpuTuningConfig.TuningActive;
+    internal static bool GpuTuningCoreOcActive => MROToolkit.Gpu.GpuTuningConfig.CoreOcActive;
+    internal static int GpuTuningCoreOffsetMhz => MROToolkit.Gpu.GpuTuningConfig.CoreOffsetMhz;
+    internal static int GpuTuningMemoryOffsetMhz => MROToolkit.Gpu.GpuTuningConfig.MemoryOffsetMhz;
+    internal static void SaveGpuTuningOffsets(int coreMhz, int memoryMhz, bool active) =>
+        MROToolkit.Gpu.GpuTuningConfig.SaveOffsets(coreMhz, memoryMhz, active);
+    internal static void SaveGpuTuningCurveMemory(int memoryMhz) =>
+        MROToolkit.Gpu.GpuTuningConfig.SaveCurveMemory(memoryMhz);
+    internal static async Task<bool> ApplyGpuTuningOffsetsAsync(bool on, int coreMhz, int memoryMhz)
+    {
+        if (!EnsurePerfModeService() || MROToolkit.Mode.PerfModeService.Instance is not { } perf)
+        {
+            return false;
+        }
+        return await perf.ApplyGpuTuningOffsetsAsync(on, coreMhz, memoryMhz).ConfigureAwait(false);
+    }
+    internal static bool ApplyGpuVfPoints(IReadOnlyList<MROToolkit.Gpu.NvapiVfPoint> points, bool fullRange,
+        out IReadOnlyList<MROToolkit.Gpu.NvapiVfPoint> applied, out string detail) =>
+        MROToolkit.Gpu.NvapiVfCurve.ApplyPoints(points, fullRange, out applied, out detail);
 
 }

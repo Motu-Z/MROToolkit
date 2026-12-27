@@ -4,15 +4,12 @@ using System.Text;
 namespace MROToolkit.Hardware;
 
 /// <summary>
-/// （无界风扇曲线）：无界（WUJIE14XA）EC 风扇占空比直写后端 —— 走 PawnIO ACPI EC 0x92/0x93 通道，
-/// 与宝龙达写风扇目标同一条路。
+/// （无界风扇曲线）：无界 EC 风扇状态读取和 16 点风扇表地址定义。
 ///
-/// <para>依据：无界 EC 的占空比目标为主扇 <c>0x1804</c>、副扇 <c>0x1809</c>（0..200 = 0..100%）；
-/// 无界转速 <c>0xC834/0xC835</c> 已用同一条 ACPI EC 0x92 通道读取（见 <see cref="MechrevoHw.TryReadWujieEcFanSpeeds" />）。
-/// 温度 <c>0x043E</c>，转速 <c>0x0464/0x0465</c>、<c>0x046C/0x046D</c>（大端 16 位）。</para>
+/// <para>无界温度地址为 <c>0x043E</c>，转速地址为 <c>0x0464/0x0465</c>、<c>0x046C/0x046D</c>（大端 16 位）。
+/// 风扇控制只使用 CPU 16 点表，副扇/GPU 表不参与控制。</para>
 ///
-/// <para> 本类当前提供：只读状态（诊断用）+ 单次写占空比（带 0..200 白名单与回读校验）。
-/// 25Hz 持续写入的曲线控制器不在本类（下一步接入）；任何写失败都会返回 false，由调用方交还 EC。</para>
+/// <para>本类只提供只读状态和表地址定义。风扇控制统一由 WujieFanEcController 写入 16 点表。</para>
 /// </summary>
 internal static class WujieFanEc
 {
@@ -208,9 +205,9 @@ internal static class WujieFanEc
 			bool dutyOk = EcLpcIo.TryReadByte(0x1804, out int duty1) && duty1 >= 0 && duty1 <= 200
 				&& EcLpcIo.TryReadByte(0x1809, out int duty2) && duty2 >= 0 && duty2 <= 200;
 			bool tempOk = EcLpcIo.TryReadByte(0x043E, out int temp) && temp > 0 && temp < 120;
-			sb.AppendLine(dutyOk && tempOk
-				? "结论：LPC 通道可读无界占空比/温度 ⇒ 写入也可尝试改走 PawnIO。"
-				: "结论：LPC 通道读不到（或值不合理）⇒ 写入需要 PawnIO I2EC 模块支持。");
+				sb.AppendLine(dutyOk && tempOk
+					? "结论：LPC 通道可读无界状态/温度；控制仍只使用 16 点风扇表。"
+					: "结论：LPC 通道读不到（或值不合理）；控制仍只使用 16 点风扇表。");
 		}
 		catch (Exception ex)
 		{

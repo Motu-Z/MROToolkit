@@ -119,6 +119,18 @@ public sealed class RyzenSmuService : IDisposable
 		return SetSlow(watts);
 	}
 
+	/// <summary>持续电流上限（TDC VDD，单位 A）。</summary>
+	public SmuStatus SetTdcLimit(int amps)
+	{
+		return SetTdc(amps);
+	}
+
+	/// <summary>峰值电流上限（EDC VDD，单位 A）。</summary>
+	public SmuStatus SetEdcLimit(int amps)
+	{
+		return SetEdc(amps);
+	}
+
 	public SmuStatus SetCoAll(int value)
 	{
         uint arg = EncodeCurve(value, _cpu);
@@ -655,13 +667,16 @@ public sealed class RyzenSmuService : IDisposable
 		int timeOffset = GetPmTimeOffset(tableVersion);
 		int? stapmTime = (timeOffset < 0) ? ((int?)null) : ReadSecondsAt(floats, timeOffset);
 		int? slowTime = (timeOffset < 0) ? ((int?)null) : ReadSecondsAt(floats, timeOffset + 4);
+		int? tdcAmps = ReadCurrentAt(floats, GetVrmCurrentIndex(tableVersion));
+		int? edcAmps = ReadCurrentAt(floats, GetVrmMaxCurrentIndex(tableVersion));
 		SmuPowerSnapshot result = new SmuPowerSnapshot(floats[0], floats[2], floats[4], floats[tctlIndex],
-			stapmTime, slowTime, tableVersion);
+			stapmTime, slowTime, tableVersion, tdcAmps, edcAmps);
 		if (writeLog)
 		{
 			Logger.WriteLine($"[smu-30] PM snapshot: ver=0x{tableVersion:X6} SPL={result.Stapm:F1}W sPPT={result.Slow:F1}W "
 				+ $"fPPT={result.Fast:F1}W tctl={result.TctlTemp:F0}℃ stapm_time={(stapmTime.HasValue ? stapmTime.Value + "s" : "?")} "
-				+ $"slow_time={(slowTime.HasValue ? slowTime.Value + "s" : "?")}");
+				+ $"slow_time={(slowTime.HasValue ? slowTime.Value + "s" : "?")} "
+				+ $"TDC={(tdcAmps.HasValue ? tdcAmps.Value + "A" : "?")} EDC={(edcAmps.HasValue ? edcAmps.Value + "A" : "?")}");
 		}
 		return result;
 	}
@@ -718,6 +733,102 @@ public sealed class RyzenSmuService : IDisposable
 			return null;
 		}
 		return (int)Math.Round(value, MidpointRounding.AwayFromZero);
+	}
+
+	// PM 表里的电流上限单位是 A；异常值（未传输残留 / NaN / 越界）视为没读到。
+	private static int? ReadCurrentAt(float[] floats, int index)
+	{
+		if (index < 0 || index >= floats.Length)
+		{
+			return null;
+		}
+		float value = floats[index];
+		if (float.IsNaN(value) || float.IsInfinity(value) || value < 1f || value > 1000f)
+		{
+			return null;
+		}
+		return (int)Math.Round(value, MidpointRounding.AwayFromZero);
+	}
+
+	// PM 表 TDC / EDC 上限字段的 float 下标。按表版本精确匹配，未核对过的版本返回 -1（不猜偏移）。
+	private static int GetVrmCurrentIndex(uint tableVersion)
+	{
+		switch (tableVersion)
+		{
+		case 0x001E0001u:
+		case 0x001E0002u:
+		case 0x001E0003u:
+		case 0x001E0004u:
+		case 0x001E0005u:
+		case 0x001E000Au:
+		case 0x001E0101u:
+			return 6;
+		case 0x00370000u:
+		case 0x00370001u:
+		case 0x00370002u:
+		case 0x00370003u:
+		case 0x00370004u:
+		case 0x00370005u:
+		case 0x00400001u:
+		case 0x00400002u:
+		case 0x00400003u:
+		case 0x00400004u:
+		case 0x00400005u:
+		case 0x00450004u:
+		case 0x00450005u:
+		case 0x004C0006u:
+		case 0x004C0007u:
+		case 0x004C0008u:
+		case 0x004C0009u:
+		case 0x00540208u:
+			return 8;
+		case 0x005D0008u:
+		case 0x005D0009u:
+		case 0x005D000Bu:
+		case 0x00650005u:
+			return 12;
+		default:
+			return -1;
+		}
+	}
+
+	// 0x00540208 与 0x00650005 没有单独可回读的 EDC 字段，返回 -1 避免把 TDC 当成 EDC。
+	private static int GetVrmMaxCurrentIndex(uint tableVersion)
+	{
+		switch (tableVersion)
+		{
+		case 0x001E0001u:
+		case 0x001E0002u:
+		case 0x001E0003u:
+		case 0x001E0004u:
+		case 0x001E0005u:
+		case 0x001E000Au:
+		case 0x001E0101u:
+			return 10;
+		case 0x00370000u:
+		case 0x00370001u:
+		case 0x00370002u:
+		case 0x00370003u:
+		case 0x00370004u:
+		case 0x00370005u:
+		case 0x00400001u:
+		case 0x00400002u:
+		case 0x00400003u:
+		case 0x00400004u:
+		case 0x00400005u:
+		case 0x00450004u:
+		case 0x00450005u:
+		case 0x004C0006u:
+		case 0x004C0007u:
+		case 0x004C0008u:
+		case 0x004C0009u:
+		case 0x005D0008u:
+		case 0x005D0009u:
+		case 0x005D000Bu:
+			return 12;
+		default:
+			return -1;
+		}
 	}
 
 	//  `stapm_time` 的 PM 表偏移（按表版本精确匹配；与 GetTctlIndex 同一判据：未知版本 ⇒ -1）。
@@ -1043,6 +1154,74 @@ public sealed class RyzenSmuService : IDisposable
 		default:
 			return SmuStatus.Failed;
 		}
+	}
+
+	private SmuStatus SetTdc(int amps)
+	{
+		if (!LegacyFamilyCommandsApproved(_cpu))
+		{
+			return RefuseLegacyFamilyCommand(nameof(SetTdcLimit));
+		}
+		if (amps <= 0)
+		{
+			return SmuStatus.Failed;
+		}
+		uint arg = (uint)(amps * 1000);
+		switch (Family)
+		{
+		case CpuFamily.Raven:
+			return SendMp1(0x20u, arg);
+		case CpuFamily.Renoir:
+		case CpuFamily.Mobile:
+		case CpuFamily.StrixPoint:
+		case CpuFamily.StrixHalo:
+			return SendMp1(0x1Au, arg);
+		case CpuFamily.Raphael:
+			return SendMp1(0x3Cu, arg);
+		default:
+			return SmuStatus.Failed;
+		}
+	}
+
+	private SmuStatus SetEdc(int amps)
+	{
+		if (!LegacyFamilyCommandsApproved(_cpu))
+		{
+			return RefuseLegacyFamilyCommand(nameof(SetEdcLimit));
+		}
+		if (amps <= 0)
+		{
+			return SmuStatus.Failed;
+		}
+		uint arg = (uint)(amps * 1000);
+		switch (Family)
+		{
+		case CpuFamily.Raven:
+			return SendMp1(0x22u, arg);
+		case CpuFamily.Renoir:
+		case CpuFamily.Mobile:
+		case CpuFamily.StrixPoint:
+		case CpuFamily.StrixHalo:
+			return SendMp1(0x1Cu, arg);
+		case CpuFamily.Raphael:
+			return SendMp1(0x3Du, arg);
+		default:
+			return SmuStatus.Failed;
+		}
+	}
+
+	internal static bool SupportsCurrentLimitWrites(CpuCodeName cpu)
+	{
+		if (!LegacyFamilyCommandsApproved(cpu))
+		{
+			return false;
+		}
+		return GetFamily(cpu) switch
+		{
+			CpuFamily.Raven or CpuFamily.Renoir or CpuFamily.Mobile
+				or CpuFamily.Raphael or CpuFamily.StrixPoint or CpuFamily.StrixHalo => true,
+			_ => false,
+		};
 	}
 
 	private bool ReadReg(uint addr, out uint value)

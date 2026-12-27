@@ -118,7 +118,27 @@ internal sealed class QuickSwitchService : IQuickSwitchService
                 && !string.Equals(item.Key, "deepsleep", StringComparison.OrdinalIgnoreCase))
             .Where(static item => !string.Equals(item.Key, "copilot", StringComparison.OrdinalIgnoreCase)
                 || MROToolkit.Hardware.TongfangCopilotKey.IsSupported())
+            .Where(static item => !string.Equals(item.Key, "cpuadvperf", StringComparison.OrdinalIgnoreCase)
+                || IsCpuAdvPerfMachineEligible())
             .ToArray();
+    }
+
+    /// <summary>BIOS 高级菜单快捷开关只面向同方标准模具，AMD 平台不提供入口。</summary>
+    internal static bool IsCpuAdvPerfMachineEligible()
+    {
+        try
+        {
+            MachineIdentity identity = BackendRouter.CurrentIdentity;
+            return identity.TongfangFamily
+                && !identity.IsIntelNuc
+                && !identity.IsUmi
+                && identity.ProcessorVendor != CpuVendorKind.Amd
+                && !CpuVendor.IsAmd;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     internal static string DisplayLabel(string key)
@@ -200,9 +220,26 @@ internal sealed class QuickSwitchService : IQuickSwitchService
         return string.IsNullOrWhiteSpace(fallback) ? (key ?? string.Empty) : fallback!;
     }
 
-    internal static string? Tooltip(string key) => string.Equals(key, "winkey", StringComparison.OrdinalIgnoreCase)
-        ? WpfStrings.L("仅内置键盘禁用", "Only the built-in keyboard is disabled")
-        : null;
+    internal static string? Tooltip(string key)
+    {
+        if (string.Equals(key, "winkey", StringComparison.OrdinalIgnoreCase))
+        {
+            return WpfStrings.L("仅内置键盘禁用", "Only the built-in keyboard is disabled");
+        }
+        if (string.Equals(key, "apuboost", StringComparison.OrdinalIgnoreCase))
+        {
+            return WpfStrings.L(
+                "修改处理器性能提升模式为高效、积极且有保障，在基本上不降低性能的情况下降低APU黑屏重启的概率",
+                "Changes the processor performance boost mode to Efficient, Aggressive At Guaranteed, reducing the risk of APU black-screen restarts with little performance loss.");
+        }
+        if (string.Equals(key, "highperf", StringComparison.OrdinalIgnoreCase))
+        {
+            return WpfStrings.L(
+                "打开后Windows电源模式跟随性能模式，静音-最佳能效、平衡-平衡、狂暴-最佳性能",
+                "When enabled, the Windows power mode follows the performance mode: Quiet - Best efficiency, Balanced - Balanced, Turbo - Best performance.");
+        }
+        return null;
+    }
 
     internal static string GroupTitle(string title) => title switch
     {
@@ -222,6 +259,11 @@ internal sealed class QuickSwitchService : IQuickSwitchService
         if (string.Equals(key, "osd", StringComparison.OrdinalIgnoreCase))
         {
             return true;
+        }
+        if (string.Equals(key, "cpuadvperf", StringComparison.OrdinalIgnoreCase))
+        {
+            return IsCpuAdvPerfMachineEligible()
+                && _backend.Probe?.SupportsQuick(key) == true;
         }
         if (_backend.Probe is { IsIp3Mold: true } ip3Probe)
         {

@@ -54,40 +54,61 @@ public sealed class HotkeySettingsView : UserControl
         _status.SetResourceReference(StyleProperty, "Hint");
         root.Children.Add(_status);
 
+        // 热键行与键位标签采用 Fluent/WinUI 风格，参考 iNKORE.UI.WPF.Modern。
         foreach (HotkeyService.HotkeyAction action in HotkeyService.Actions)
         {
-            Grid row = new() { Margin = new Thickness(0, 0, 0, 8) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+            Grid row = new();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             row.Children.Add(new TextBlock
             {
                 Text = action.Label,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(0, 0, 12, 0)
             });
 
             TextBlock value = new()
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0)
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold
             };
-            Grid.SetColumn(value, 1);
-            row.Children.Add(value);
+            value.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            Border chip = new()
+            {
+                Child = value,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 12, 0)
+            };
+            chip.SetResourceReference(StyleProperty, "HotkeyChip");
+            Grid.SetColumn(chip, 1);
+            row.Children.Add(chip);
             _valueTexts[action.Id] = value;
 
             Button record = new()
             {
                 Content = WpfStrings.HotkeySettingsWindow_Content_2,
-                Tag = action.Id
+                Tag = action.Id,
+                MinWidth = 72,
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(0)
             };
             record.SetResourceReference(StyleProperty, "FlatButton");
             record.Click += (_, _) => BeginCapture(action.Id);
             Grid.SetColumn(record, 2);
             row.Children.Add(record);
-            root.Children.Add(row);
+
+            Border rowBorder = new() { Child = row };
+            rowBorder.SetResourceReference(StyleProperty, "HotkeyRow");
+            root.Children.Add(rowBorder);
         }
 
         StackPanel buttons = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };

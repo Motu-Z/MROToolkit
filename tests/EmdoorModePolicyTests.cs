@@ -32,7 +32,7 @@ public class EmdoorModePolicyTests
     }
 
     [Fact]
-    public void EmdoorSoftwareCustomPlansOnlyWindowsSystemSteps()
+    public void CustomPlansDoNotGenerateSystemPolicySteps()
     {
         var mode = new PerfModeDefinition("custom1", PerfModeKind.Custom, null, new PerfModeSettings
         {
@@ -67,13 +67,11 @@ public class EmdoorModePolicyTests
             or PerfApplyStepKind.WriteFanCurve
             or PerfApplyStepKind.ApplyFanBoost
             or PerfApplyStepKind.ApplyGpuOverclock);
-        Assert.Contains(steps, step => step.Kind == PerfApplyStepKind.ApplyPowerPlan);
-        Assert.Contains(steps, step => step.Kind == PerfApplyStepKind.ApplyPowerOverlay);
-        if (!ModeSystemSnapshot.ApuGuardOwnsBoost())
-        {
-            Assert.Contains(steps, step => step.Kind == PerfApplyStepKind.ApplyCpuBoost);
-        }
-        Assert.Contains(steps, step => step.Kind == PerfApplyStepKind.ApplyProcessorMaxFreq);
+        Assert.DoesNotContain(steps, step => step.Kind is
+            PerfApplyStepKind.ApplyPowerPlan
+            or PerfApplyStepKind.ApplyPowerOverlay
+            or PerfApplyStepKind.ApplyCpuBoost
+            or PerfApplyStepKind.ApplyProcessorMaxFreq);
     }
 
     [Fact]

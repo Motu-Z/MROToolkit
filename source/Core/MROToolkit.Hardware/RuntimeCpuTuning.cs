@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
+using System.Text;
 using System.Threading;
 using MROToolkit.Helpers;
 using MROToolkit.Properties;
@@ -36,6 +37,7 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 	//  fmax: 最近一次探针得到的 FMax 能力 + 只读回读（null = 这次探针没能判定）。
 	// UI 的 FMax 行只读它，不自己发命令。
 	private CpuFMaxProbe? _fmax;
+	private CpuCurrentLimitsProbe? _currentLimits;
 	private int[]? _expectedCo;
 	private static volatile CpuTuningResult? _paused;
 
@@ -244,6 +246,7 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			if (IntelTuningConflict.IsThrottleStopActive(out string conflict))
 			{
 				_fmax = null;
+				_currentLimits = null;
 				return Store("CpuTuneThrottleStopInUse", conflict, optionList);
 			}
 			if (intelVoltagePanel && CheckIntelVoltageAvailability(out string xtuDetail) is string blockedStatus)
@@ -253,6 +256,7 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			//  fmax: 每次探针都从"没有 FMax 结论"重新开始 —— 上次的结论不能跨探针存活
 			// （否则"驱动被卸载后重探"会继续显示上一次的回读值）。
 			_fmax = null;
+			_currentLimits = null;
 			try
 			{
 				if (!X86Base.IsSupported)
@@ -420,10 +424,12 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 					// ======================================================================
 					_fmax = ProbeFMax(_smu);
 					text2 += "; FMax: " + _fmax.Detail;
+					_currentLimits = ProbeCurrentLimits(_smu);
+					text2 += "; Current limits: " + _currentLimits.Detail;
 					// 状态键：有可写项 + 有被拒项 = 部分可用（CpuTuneSmuPartial）；全部可写 =
 					// CpuTuneSmuReady；一个可写项都没有 = CpuTuneUnsupported。键名沿用旧版 CpuTune* 体系。
 					string statusKey;
-					if (optionList.Any((CpuTuningOption o) => o.CanWrite))
+					if (optionList.Any((CpuTuningOption o) => o.CanWrite) || (_currentLimits != null && _currentLimits.Writable))
 					{
 						statusKey = (optionList.Any((CpuTuningOption o) => !o.CanWrite) ? "CpuTuneSmuPartial" : "CpuTuneSmuReady");
 					}
@@ -500,7 +506,7 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 	private CpuTuningProbe Store(string key, string detail, List<CpuTuningOption> options)
 	{
 		//  fmax: 把本次探针的 FMax 结论一并带走（_fmax 在非 AMD / 前置条件不满足时恒为 null）。
-		return _probe = new CpuTuningProbe(CpuInfo.Name, key, detail, options, _fmax);
+		return _probe = new CpuTuningProbe(CpuInfo.Name, key, detail, options, _fmax, _currentLimits);
 	}
 
 	// ==========================================================================================
@@ -551,6 +557,60 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 		return new CpuFMaxProbe(capability, decoded, raw, ok);
 	}
 
+	private CpuCurrentLimitsProbe ProbeCurrentLimits(RyzenSmuService smu)
+	{
+		if (!RyzenSmuService.SupportsCurrentLimitWrites(smu.CpuCodeName))
+		{
+			return new CpuCurrentLimitsProbe(false, false, null, null,
+				CurrentLimitMinimum, CurrentLimitMaximum,
+				$"not supported on {smu.CpuCodeName} (no TDC/EDC write command); no command sent");
+		}
+		try
+		{
+			SmuPowerSnapshot? snapshot = smu.GetPowerSnapshot(writeLog: false);
+			decimal? tdc = snapshot?.TdcAmps;
+			decimal? edc = snapshot?.EdcAmps;
+			if (tdc.HasValue)
+			{
+				CaptureCurrentBaselineIfMissing(tdc: true, (int)tdc.Value, "first successful read");
+			}
+			if (edc.HasValue)
+			{
+				CaptureCurrentBaselineIfMissing(tdc: false, (int)edc.Value, "first successful read");
+			}
+			string detail = $"TDC/EDC supported on {smu.CpuCodeName}; "
+				+ (snapshot == null
+					? "PM table read failed (write still available, read-back unavailable)"
+					: $"PM table 0x{snapshot.TableVersion:X6}, TDC={(tdc.HasValue ? tdc.Value + "A" : "unreadable")}, "
+						+ $"EDC={(edc.HasValue ? edc.Value + "A" : "unreadable")}");
+			Logger.WriteLine("[cpu-current] " + detail);
+			return new CpuCurrentLimitsProbe(true, true, tdc, edc, CurrentLimitMinimum, CurrentLimitMaximum, detail);
+		}
+		catch (Exception ex)
+		{
+			string detail = "PM table read failed: " + ex.Message + " (write still available, read-back unavailable)";
+			Logger.WriteLine("[cpu-current] " + detail);
+			return new CpuCurrentLimitsProbe(true, true, null, null, CurrentLimitMinimum, CurrentLimitMaximum, detail);
+		}
+	}
+
+	private static void CaptureCurrentBaselineIfMissing(bool tdc, int amps, string source)
+	{
+		string key = tdc ? TdcBaselineKey : EdcBaselineKey;
+		if (AppConfig.Exists(key))
+		{
+			return;
+		}
+		if (!IsValidCurrentLimit(amps))
+		{
+			Logger.WriteLine($"[cpu-current] baseline NOT captured ({source}): {amps} A is outside {CurrentLimitMinimum}..{CurrentLimitMaximum}; Reset will report it as unknown");
+			return;
+		}
+		AppConfig.Set(key, amps);
+		AppConfig.Flush();
+		Logger.WriteLine($"[cpu-current] baseline captured ({source}): {(tdc ? "TDC" : "EDC")} {amps} A -> {key}");
+	}
+
 	// 将固件状态码转换为可读文本，避免失败时只返回原始数值。
 	private static string DescribeFMaxStatus(SmuStatus status)
 	{
@@ -572,6 +632,10 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 
 	internal const decimal FMaxMaximum = 10000m;
 
+	internal const decimal CurrentLimitMinimum = 1m;
+
+	internal const decimal CurrentLimitMaximum = 500m;
+
 	// ==========================================================================================
 	// FMax 持久化与 CO 共用 AppConfig，并按机型作用域存储。
 	//
@@ -590,16 +654,49 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 
 	internal const string FMaxSavedKey = "cpu_fmax_saved";
 
+	internal const string TdcBaselineKey = "cpu_tdc_baseline";
+
+	internal const string EdcBaselineKey = "cpu_edc_baseline";
+
+	internal const string TdcSavedKey = "cpu_tdc_saved";
+
+	internal const string EdcSavedKey = "cpu_edc_saved";
+
 	// 本进程里 FMax 是否真的被 SMU 接受过（「重置」据此判断"有没有东西需要恢复"）。
 	private bool _fmaxApplied;
 
 	// 记录到的 FMax 原值（null = 还没有成功读到过 -> 「重置」不猜值，UI 照实说"未知"）。
 	internal static int? FMaxBaselineValue => AppConfig.Exists(FMaxBaselineKey) ? AppConfig.Get(FMaxBaselineKey) : null;
 
+	internal static int? TdcBaselineValue => AppConfig.Exists(TdcBaselineKey) ? AppConfig.Get(TdcBaselineKey) : null;
+
+	internal static int? EdcBaselineValue => AppConfig.Exists(EdcBaselineKey) ? AppConfig.Get(EdcBaselineKey) : null;
+
 	// 已保存的 FMax 值（null = 未保存过）。
 	internal static int? LoadSavedFMax()
 	{
 		return AppConfig.Exists(FMaxSavedKey) ? AppConfig.Get(FMaxSavedKey) : null;
+	}
+
+	internal static int? LoadSavedTdc()
+	{
+		return AppConfig.Exists(TdcSavedKey) ? AppConfig.Get(TdcSavedKey) : null;
+	}
+
+	internal static int? LoadSavedEdc()
+	{
+		int? edc = AppConfig.Exists(EdcSavedKey) ? AppConfig.Get(EdcSavedKey) : null;
+		return NormalizeEdcAgainstTdc(LoadSavedTdc(), edc);
+	}
+
+	private static int? NormalizeEdcAgainstTdc(int? tdcAmps, int? edcAmps)
+	{
+		if (!tdcAmps.HasValue || !edcAmps.HasValue || edcAmps.Value >= tdcAmps.Value)
+		{
+			return edcAmps;
+		}
+		Logger.WriteLine($"[cpu-current] EDC {edcAmps.Value} A is below TDC {tdcAmps.Value} A; EDC normalized to {tdcAmps.Value} A");
+		return tdcAmps;
 	}
 
 	// 「保存」按钮的 FMax 那一半：只写配置文件，不碰 SMU（与 SaveSettings 同一套做法）。
@@ -615,6 +712,48 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 		AppConfig.Flush();
 		Logger.WriteLine($"[cpu-fmax] saved: {mhz} MHz -> {FMaxSavedKey} (machine-scoped)");
 		return true;
+	}
+
+	internal static bool SaveCurrentLimits(int? tdcAmps, int? edcAmps)
+	{
+		edcAmps = NormalizeEdcAgainstTdc(tdcAmps ?? (edcAmps.HasValue ? LoadSavedTdc() : null), edcAmps);
+		bool ok = true;
+		if (tdcAmps.HasValue)
+		{
+			if (!IsValidCurrentLimit(tdcAmps.Value))
+			{
+				ok = false;
+			}
+			else
+			{
+				AppConfig.Set(TdcSavedKey, tdcAmps.Value);
+			}
+		}
+		if (edcAmps.HasValue)
+		{
+			if (!IsValidCurrentLimit(edcAmps.Value))
+			{
+				ok = false;
+			}
+			else
+			{
+				AppConfig.Set(EdcSavedKey, edcAmps.Value);
+			}
+		}
+		if (ok)
+		{
+			AppConfig.Flush();
+		}
+		if (tdcAmps.HasValue || edcAmps.HasValue)
+		{
+			Logger.WriteLine($"[cpu-current] saved: TDC={tdcAmps?.ToString() ?? "-"} A, EDC={edcAmps?.ToString() ?? "-"} A -> {TdcSavedKey}/{EdcSavedKey}");
+		}
+		return ok;
+	}
+
+	private static bool IsValidCurrentLimit(int amps)
+	{
+		return amps >= CurrentLimitMinimum && amps <= CurrentLimitMaximum;
 	}
 
 	// FMax 原值只在"还没有记录"时写一次。mhz = 与写入/回读同一个掩码判据（低 20 位）的数值。
@@ -786,6 +925,91 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			// 写入被接受即 Success=true；Verified 只在"回读到了且与写入值一致"时为真。
 			_fmaxApplied = true;
 			return new CpuTuningResult(Success: true, Verified: true, detail);
+		}
+	}
+
+	internal CpuTuningResult ApplyTdcLimit(int amps)
+	{
+		return ApplyCurrentLimit(tdc: true, amps);
+	}
+
+	internal CpuTuningResult ApplyEdcLimit(int amps)
+	{
+		return ApplyCurrentLimit(tdc: false, amps);
+	}
+
+	private CpuTuningResult ApplyCurrentLimit(bool tdc, int amps)
+	{
+		lock (SyncRoot)
+		{
+			if (_paused is { } paused) return paused;
+			if (IntelTuningConflict.IsThrottleStopActive(out string conflict)) return new(false, false, conflict);
+			if (IsIntel())
+			{
+				return new CpuTuningResult(false, false, "Current limits are available only on supported AMD CPUs.");
+			}
+			string name = tdc ? "TDC" : "EDC";
+			if (_smu == null || !_smu.IsInitialized)
+			{
+				return new CpuTuningResult(false, false, $"{name}: the SMU service is not initialized; no command sent.");
+			}
+			if (!RyzenSmuService.SupportsCurrentLimitWrites(_smu.CpuCodeName))
+			{
+				return new CpuTuningResult(false, false, $"{name}: no TDC/EDC write command for {_smu.CpuCodeName}; no command sent.");
+			}
+			if (!IsValidCurrentLimit(amps))
+			{
+				return new CpuTuningResult(false, false, $"{name}: {amps} A is outside {CurrentLimitMinimum}..{CurrentLimitMaximum} A; no command sent.");
+			}
+			int? before = tdc
+				? (_currentLimits?.TdcAmps is decimal tdcBefore ? (int)tdcBefore : (int?)null)
+				: (_currentLimits?.EdcAmps is decimal edcBefore ? (int)edcBefore : (int?)null);
+			if (before.HasValue && (int)before.Value == amps)
+			{
+				return new CpuTuningResult(true, true, $"{name}: already at {amps} A; no command sent.");
+			}
+			if (IntelTuningConflict.IsThrottleStopActive(out string writeConflict)) return new(false, false, writeConflict);
+			SmuStatus status = tdc ? _smu.SetTdcLimit(amps) : _smu.SetEdcLimit(amps);
+			Logger.WriteLine($"[cpu-current] write {name} {amps} A -> {_smu.CpuCodeName}: {DescribeFMaxStatus(status)}");
+			if (status != SmuStatus.OK)
+			{
+				return new CpuTuningResult(false, false,
+					$"{name} write rejected: {DescribeFMaxStatus(status)}; requested {amps} A, no change confirmed.");
+			}
+			SmuPowerSnapshot? snapshot = null;
+			try
+			{
+				Thread.Sleep(150);
+				snapshot = _smu.GetPowerSnapshot(writeLog: false);
+			}
+			catch (Exception ex)
+			{
+				Logger.WriteLine($"[cpu-current] {name} readback failed: {ex.Message}");
+			}
+			if (snapshot != null && _currentLimits != null)
+			{
+				_currentLimits = _currentLimits with { TdcAmps = snapshot.TdcAmps, EdcAmps = snapshot.EdcAmps };
+			}
+			int? actual = tdc ? snapshot?.TdcAmps : snapshot?.EdcAmps;
+			if (!actual.HasValue)
+			{
+				string detail = $"{name}: {amps} A command accepted, read-back unavailable (PM table did not return {name}); not verified";
+				Logger.WriteLine("[cpu-current] " + detail);
+				return new CpuTuningResult(true, false, detail);
+			}
+			if (actual.Value == amps)
+			{
+				string detail = $"{name}: {amps} A written and read back (PM table) -> match";
+				Logger.WriteLine("[cpu-current] " + detail);
+				return new CpuTuningResult(true, true, detail);
+			}
+			bool unchanged = before.HasValue && before.Value == actual.Value;
+			string mismatch = $"{name}: requested {amps} A, read back {actual.Value} A"
+				+ (unchanged ? " (value did not change)" : " (firmware may clamp)");
+			Logger.WriteLine("[cpu-current] " + mismatch);
+			return unchanged
+				? new CpuTuningResult(false, false, mismatch)
+				: new CpuTuningResult(true, false, mismatch);
 		}
 	}
 
@@ -1569,11 +1793,44 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			{
 				notes.Add("FMax untouched: this codename has no FMax write path (read-only or unsupported)");
 			}
+			CpuCurrentLimitsProbe? currentLimitsProbe = _currentLimits;
+			if (currentLimitsProbe != null && currentLimitsProbe.Writable)
+			{
+				RestoreCurrentLimitBaseline(tdc: true, currentLimitsProbe, notes, ref success, ref verified);
+				RestoreCurrentLimitBaseline(tdc: false, currentLimitsProbe, notes, ref success, ref verified);
+			}
+			else
+			{
+				notes.Add("TDC/EDC current limits untouched: no writable current-limit path");
+			}
 			stopwatch.Stop();
 			string detail = "reset: " + string.Join("; ", notes) + $", {stopwatch.ElapsedMilliseconds} ms";
 			Logger.WriteLine("[cpu-co] " + detail);
 			return new CpuTuningResult(success, verified, detail);
 		}
+	}
+
+	private void RestoreCurrentLimitBaseline(bool tdc, CpuCurrentLimitsProbe probe, List<string> notes, ref bool success, ref bool verified)
+	{
+		string name = tdc ? "TDC" : "EDC";
+		int? baseline = tdc ? TdcBaselineValue : EdcBaselineValue;
+		int? current = tdc ? (int?)probe.TdcAmps : (int?)probe.EdcAmps;
+		if (!baseline.HasValue)
+		{
+			verified = false;
+			notes.Add($"{name} left unchanged: no baseline recorded; no value guessed and no command sent");
+			return;
+		}
+		if (current.HasValue && current.Value == baseline.Value)
+		{
+			notes.Add($"{name} already at recorded baseline {baseline.Value} A; no command sent");
+			return;
+		}
+		CpuTuningResult result = ApplyCurrentLimit(tdc, baseline.Value);
+		success = success && result.Success;
+		verified = verified && result.Verified;
+		notes.Add($"{name} restored to recorded baseline {baseline.Value} A -> "
+			+ $"success={result.Success} verified={result.Verified}: {result.Detail}");
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1627,6 +1884,7 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			_io = new PawnIOWrapper();
 			_intel = null;
 			_fmax = null;
+			_currentLimits = null;
 			Logger.WriteLine("[cpu-co] 驱动连接已重置（唤醒重放前重建 PawnIO 句柄与 SMU 会话）");
 		}
 	}
@@ -1669,8 +1927,10 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 				int coreCount = PerCoreCapacity;
 				IReadOnlyList<int?> saved = LoadSavedPerCore(coreCount);
 				int? savedFMax = LoadSavedFMax();
+				int? savedTdc = LoadSavedTdc();
+				int? savedEdc = LoadSavedEdc();
 				bool anySavedCore = saved.Any(margin => margin.HasValue);
-				if (!anySavedCore && !savedFMax.HasValue)
+				if (!anySavedCore && !savedFMax.HasValue && !savedTdc.HasValue && !savedEdc.HasValue)
 				{
 					Logger.WriteLine("[cpu-co] 唤醒重放：没有保存的 CO 或 FMax");
 					return new CpuTuningResult(false, false, "resume re-apply: no saved CO or FMax.");
@@ -1714,6 +1974,30 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 					success &= fmaxResult.Success;
 					verified &= fmaxResult.Verified;
 					detail = (detail.Length == 0 ? "" : detail + " || ") + fmaxSummary + (fmaxAttempted ? "" : " (未下发)");
+				}
+				if (savedTdc.HasValue)
+				{
+					CpuTuningResult tdcResult = tuning.AutoApplyCurrentLimit(tdc: true, savedTdc.Value, simulate: false,
+						stopwatch, out string tdcSummary, out bool tdcAttempted, "唤醒重放");
+					if (tdcAttempted)
+					{
+						anyWrite = true;
+						success &= tdcResult.Success;
+						verified &= tdcResult.Verified;
+					}
+					detail = (detail.Length == 0 ? "" : detail + " || ") + tdcSummary + (tdcAttempted ? "" : " (未下发)");
+				}
+				if (savedEdc.HasValue)
+				{
+					CpuTuningResult edcResult = tuning.AutoApplyCurrentLimit(tdc: false, savedEdc.Value, simulate: false,
+						stopwatch, out string edcSummary, out bool edcAttempted, "唤醒重放");
+					if (edcAttempted)
+					{
+						anyWrite = true;
+						success &= edcResult.Success;
+						verified &= edcResult.Verified;
+					}
+					detail = (detail.Length == 0 ? "" : detail + " || ") + edcSummary + (edcAttempted ? "" : " (未下发)");
 				}
 				stopwatch.Stop();
 				attempted = anyWrite;
@@ -1805,10 +2089,13 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 			//  没有保存过 FMax 的机器 -> 下面的路径与原实现逐字一致（LastAutoApplyDetail / 日志 /
 			//    返回值都由 CO 那一份决定），所以既有验收（--cpu-co-auto-apply）看到的文本不变。
 			int? savedFMax = LoadSavedFMax();
+			int? savedTdc = LoadSavedTdc();
+			int? savedEdc = LoadSavedEdc();
 			try
 			{
 				IReadOnlyList<int?> saved = LoadSavedPerCore(coreCount);
-				if (!savedFMax.HasValue && saved.All(margin => !margin.HasValue))
+				if (!savedFMax.HasValue && !savedTdc.HasValue && !savedEdc.HasValue
+					&& saved.All(margin => !margin.HasValue))
 				{
 					LastAutoApplyDetail = "auto-apply skipped: no saved CO or FMax.";
 					Logger.WriteLine("[cpu-co] " + LastAutoApplyDetail);
@@ -1818,26 +2105,60 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 				RuntimeCpuTuning tuning = Instance;
 				tuning.Probe();
 				CpuTuningResult coResult = tuning.AutoApplyPerCoreCo(simulate, saved, stopwatch, out string coSummary, out bool coAttempted);
-				if (!savedFMax.HasValue)
+				if (!savedFMax.HasValue && !savedTdc.HasValue && !savedEdc.HasValue)
 				{
 					LastAutoApplyDetail = coSummary;
 					Logger.WriteLine($"[cpu-co] startup auto-apply finished: success={coResult.Success} verified={coResult.Verified} elapsed={stopwatch.ElapsedMilliseconds} ms detail={coResult.Detail}");
 					return coResult;
 				}
-				// FMax 那一步（只有"保存过 FMax"的机器才走）。
-				CpuTuningResult fmaxResult = tuning.AutoApplyFMax(savedFMax.Value, simulate, stopwatch, out string fmaxSummary, out bool fmaxAttempted);
+				bool attempted = coAttempted;
+				bool success = !coAttempted || coResult.Success;
+				bool verified = !coAttempted || coResult.Verified;
+				StringBuilder summary = new StringBuilder(coSummary);
+				StringBuilder detail = new StringBuilder(coResult.Detail);
+				void Merge(CpuTuningResult result, bool wasAttempted, string itemSummary)
+				{
+					if (wasAttempted)
+					{
+						attempted = true;
+						success = success && result.Success;
+						verified = verified && result.Verified;
+					}
+					if (summary.Length > 0)
+					{
+						summary.Append("; ");
+					}
+					summary.Append(itemSummary);
+					if (detail.Length > 0)
+					{
+						detail.Append(" || ");
+					}
+					detail.Append(result.Detail);
+				}
+				if (savedFMax.HasValue)
+				{
+					CpuTuningResult fmaxResult = tuning.AutoApplyFMax(savedFMax.Value, simulate, stopwatch, out string fmaxSummary, out bool fmaxAttempted);
+					Merge(fmaxResult, fmaxAttempted, fmaxSummary);
+				}
+				if (savedTdc.HasValue)
+				{
+					CpuTuningResult tdcResult = tuning.AutoApplyCurrentLimit(tdc: true, savedTdc.Value, simulate,
+						stopwatch, out string tdcSummary, out bool tdcAttempted);
+					Merge(tdcResult, tdcAttempted, tdcSummary);
+				}
+				if (savedEdc.HasValue)
+				{
+					CpuTuningResult edcResult = tuning.AutoApplyCurrentLimit(tdc: false, savedEdc.Value, simulate,
+						stopwatch, out string edcSummary, out bool edcAttempted);
+					Merge(edcResult, edcAttempted, edcSummary);
+				}
 				stopwatch.Stop();
-				bool attempted = coAttempted || fmaxAttempted;
-				bool success = attempted
-					&& (!coAttempted || coResult.Success)
-					&& (!fmaxAttempted || fmaxResult.Success);
-				bool verified = attempted
-					&& (!coAttempted || coResult.Verified)
-					&& (!fmaxAttempted || fmaxResult.Verified);
-				LastAutoApplyDetail = coSummary + "; " + fmaxSummary;
-				string detail = coResult.Detail + " || " + fmaxResult.Detail;
-				Logger.WriteLine($"[cpu-co] startup auto-apply finished: success={success} verified={verified} elapsed={stopwatch.ElapsedMilliseconds} ms detail={detail}");
-				return new CpuTuningResult(success, verified, detail);
+				success = attempted && success;
+				verified = attempted && verified;
+				LastAutoApplyDetail = summary.ToString();
+				string detailText = detail.ToString();
+				Logger.WriteLine($"[cpu-co] startup auto-apply finished: success={success} verified={verified} elapsed={stopwatch.ElapsedMilliseconds} ms detail={detailText}");
+				return new CpuTuningResult(success, verified, detailText);
 			}
 			catch (Exception ex)
 			{
@@ -1933,6 +2254,38 @@ internal sealed partial class RuntimeCpuTuning : IDisposable
 		CpuTuningResult result = ApplyFMax(savedFMax);
 		summary = $"applied FMax {savedFMax} MHz: success={result.Success} verified={result.Verified}";
 		Logger.WriteLine($"[cpu-fmax] {phase}: FMax -> success={result.Success} verified={result.Verified} detail={result.Detail}");
+		return result;
+	}
+
+	private CpuTuningResult AutoApplyCurrentLimit(bool tdc, int savedAmps, bool simulate, Stopwatch stopwatch, out string summary, out bool attempted, string phase = "startup auto-apply")
+	{
+		attempted = false;
+		string name = tdc ? "TDC" : "EDC";
+		CpuCurrentLimitsProbe? probe = _currentLimits;
+		if (probe == null || !probe.Writable)
+		{
+			summary = $"{name} skipped: no writable current-limit path";
+			Logger.WriteLine($"[cpu-current] {phase} skipped: {summary}; no command sent");
+			return new CpuTuningResult(Success: false, Verified: false, $"{name} auto-apply skipped: no writable current-limit path.");
+		}
+		int? current = tdc ? (int?)probe.TdcAmps : (int?)probe.EdcAmps;
+		if (current.HasValue && current.Value == savedAmps)
+		{
+			summary = $"{name} already at the saved value {savedAmps} A; no command sent";
+			Logger.WriteLine($"[cpu-current] {phase}: {name} {savedAmps} A already matches the read-back; no command sent");
+			return new CpuTuningResult(Success: false, Verified: false, summary);
+		}
+		if (simulate)
+		{
+			summary = $"simulate: {name} capability OK; would write {name} {savedAmps} A; nothing written";
+			Logger.WriteLine($"[cpu-current] auto-apply SIMULATE: {summary} ({stopwatch.ElapsedMilliseconds} ms)");
+			return new CpuTuningResult(Success: false, Verified: false, summary);
+		}
+		Logger.WriteLine($"[cpu-current] {phase} writing {name} {savedAmps} A (saved value)");
+		attempted = true;
+		CpuTuningResult result = ApplyCurrentLimit(tdc, savedAmps);
+		summary = $"applied {name} {savedAmps} A: success={result.Success} verified={result.Verified}";
+		Logger.WriteLine($"[cpu-current] {phase}: {name} -> success={result.Success} verified={result.Verified} detail={result.Detail}");
 		return result;
 	}
 

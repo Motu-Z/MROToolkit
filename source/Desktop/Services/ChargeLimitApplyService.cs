@@ -59,6 +59,7 @@ internal static class ChargeLimitApplyService
                 return new ChargeSliderOutcome(false, WpfStrings.OriginalStyleWindow_xaml_Text_28, readback);
             }
             BatteryControl.SetSelectedModePercent(percent);
+            BatteryControl.CommitChargeLimit(percent);
             Logger.WriteLine("[nuc-battery] 滑块 EC 0x07B9 = " + percent + "%");
             return new ChargeSliderOutcome(true, WpfStrings.OriginalStyleWindow_xaml_Text_29 + percent + "%", null);
         }

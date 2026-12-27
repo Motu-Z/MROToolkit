@@ -24,14 +24,6 @@ namespace MROToolkit
     }
 }
 
-namespace MROToolkit.Mode
-{
-    internal static class ModeSystemSnapshot
-    {
-        internal static bool ApuGuardOwnsBoost() => false;
-    }
-}
-
 internal static class Logger
 {
     internal static void WriteLineIfChanged(string key, string message) { }

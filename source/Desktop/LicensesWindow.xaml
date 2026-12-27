@@ -52,8 +52,19 @@
                 <TextBlock Text="https://github.com/faintonce/open-revo" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Static loc:WpfStrings.ArgusHardwareReference}" TextWrapping="Wrap" />
                 <TextBlock Text="https://github.com/Ray-lea/Argus" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static loc:WpfStrings.WinUiReference}" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/microsoft/microsoft-ui-xaml" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static loc:WpfStrings.UiModernReference}" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/iNKORE-NET/UI.WPF.Modern" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static loc:WpfStrings.WpfUiReference}" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/lepoco/wpfui" TextWrapping="Wrap" />
                 <TextBlock Text="Here-is-Daiyu/Mechrevo-control-center-linux — GPL-3.0-only" />
                 <TextBlock Text="https://github.com/Here-is-Daiyu/Mechrevo-control-center-linux/" TextWrapping="Wrap" />
+                <TextBlock Text="Motu-Z/Zentwik — Apache-2.0" />
+                <TextBlock Text="调校界面与部分硬件协议方式参考" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/Motu-Z/Zentwik" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static loc:WpfStrings.EcConfigReference}" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/VegQwo/ec-config" TextWrapping="Wrap" />
                 <TextBlock Text="GaoXanSheng/JiaolongControl — MIT" />
                 <TextBlock Text="KanzakiK/DOUZHANZHE-Control — GPL-3.0" />
 

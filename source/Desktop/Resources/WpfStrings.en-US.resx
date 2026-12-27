@@ -100,13 +100,13 @@
     <value>Load snapshot</value>
   </data>
   <data name="CpuTuningWindow_Content_4" xml:space="preserve">
-    <value>Save snapshot</value>
+    <value>Save and apply</value>
   </data>
   <data name="AutoApplyCheck_Content" xml:space="preserve">
     <value>Apply automatically at boot</value>
   </data>
   <data name="TitleText_Text" xml:space="preserve">
-    <value>CPU tuning</value>
+    <value>Geek tuning</value>
   </data>
   <data name="CustomModeWindow_Content" xml:space="preserve">
     <value>Fan curve</value>
@@ -676,7 +676,7 @@
     <value>0.5 seconds</value>
   </data>
   <data name="SettingsWindow_Text_4" xml:space="preserve">
-    <value>Refresh interval</value>
+    <value>Sensor reading frequency</value>
   </data>
   <data name="SettingsWindow_Text_5" xml:space="preserve">
     <value>When disabled, the overlay also closes and sensor reading pauses while the main window is in the background</value>
@@ -3085,6 +3085,20 @@ Continue?</value>
   <data name="SettingsCategoryGeneral" xml:space="preserve"><value>General</value></data>
   <data name="SettingsCategoryAppearance" xml:space="preserve"><value>Personalization</value></data>
   <data name="SettingsCategoryKeysTray" xml:space="preserve"><value>Keys and tray</value></data>
+<data name="SettingsCategorySensorsOverlay" xml:space="preserve"><value>Sensors and overlay</value></data>
+<data name="SettingsSensorCardTitle" xml:space="preserve"><value>Sensors</value></data>
+  <data name="HomeSensorStyle" xml:space="preserve"><value>Home sensor style</value></data>
+  <data name="HomeSensorStyleBars" xml:space="preserve"><value>Gauge cards</value></data>
+  <data name="HomeSensorStyleTrends" xml:space="preserve"><value>Line charts</value></data>
+  <data name="HomeSensorCpu" xml:space="preserve"><value>CPU</value></data>
+  <data name="HomeSensorGpu" xml:space="preserve"><value>GPU</value></data>
+  <data name="HomeSensorMemory" xml:space="preserve"><value>Memory</value></data>
+  <data name="HomeSensorMemoryUsed" xml:space="preserve"><value>{0:0.0} GB used</value></data>
+  <data name="HomeSensorNetwork" xml:space="preserve"><value>Network</value></data>
+  <data name="HomeSensorDisk" xml:space="preserve"><value>Disk</value></data>
+  <data name="HomeSensorDiskRead" xml:space="preserve"><value>R</value></data>
+  <data name="HomeSensorDiskWrite" xml:space="preserve"><value>W</value></data>
+  <data name="HomeSensorFans" xml:space="preserve"><value>Fans</value></data>
   <data name="SettingsCategoryAdvanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="SettingsCategoryUpdates" xml:space="preserve"><value>Updates and about</value></data>
   <data name="SettingsSoftwareUpdate" xml:space="preserve"><value>Software updates</value></data>
@@ -3362,9 +3376,125 @@ Continue?</value>
   <data name="SettingsOpenUserConfigFolder" xml:space="preserve"><value>Open user configuration folder</value></data>
   <data name="SettingsOpenUserConfigFolderFailed" xml:space="preserve"><value>Failed to open user configuration folder: </value></data>
   <data name="ArgusHardwareReference" xml:space="preserve">
-    <value>Ray-lea/Argus — Windows CPU frequency counter reference (AGPL-3.0)</value>
+    <value>Ray-lea/Argus — Windows CPU frequency counter and sensor chart smoothing reference (AGPL-3.0)</value>
   </data>
   <data name="LightingDirection" xml:space="preserve"><value>Direction</value></data>
   <data name="LightingLeftRight" xml:space="preserve"><value>Left to right</value></data>
   <data name="LightingRightLeft" xml:space="preserve"><value>Right to left</value></data>
+  <data name="SettingsIconColor" xml:space="preserve"><value>Icon color</value></data>
+  <data name="SettingsIconColorDefault" xml:space="preserve"><value>Default (follow app appearance)</value></data>
+  <data name="SettingsIconColorFollowTheme" xml:space="preserve"><value>Follow accent color</value></data>
+  <data name="SettingsIconColorCustom" xml:space="preserve"><value>Custom color</value></data>
+  <data name="SettingsIconColorSaved" xml:space="preserve"><value>Icon color setting saved</value></data>
+  <data name="GpuVfEditorHint" xml:space="preserve"><value>Drag points to adjust frequency. Shift + left drag or right drag selects multiple points. Up/Down adjusts by 1 MHz. Ctrl+Z undoes up to five steps. The first anchor is read-only. Apply writes and verifies the curve.</value></data>
+  <data name="GpuVfSelection" xml:space="preserve"><value>Selected {0} points</value></data>
+  <data name="GpuVfUnsaved" xml:space="preserve"><value> · Not applied</value></data>
+  <data name="CpuVoltageCurveOffset" xml:space="preserve"><value>Voltage curve offset</value></data>
+  <data name="GpuVfSlotLabel" xml:space="preserve"><value>GPU tuning saves</value></data>
+  <data name="GpuVfBindingLabel" xml:space="preserve"><value>Bind performance mode / profile</value></data>
+  <data name="GpuVfFullRange" xml:space="preserve"><value>Unlock full adjustment range</value></data>
+  <data name="GpuVfFullRangeHint" xml:space="preserve"><value>Default editing covers 700–1250 mV with a 500–3500 MHz frequency axis and preserves points outside this range. Enable to edit all available voltage points with dynamic frequency scaling. Disabling discards unapplied edits outside the default range.</value></data>
+  <data name="GpuVfAutoApply" xml:space="preserve"><value>Automatically apply at startup</value></data>
+  <data name="GpuVfAutoApplyHint" xml:space="preserve"><value>Reapply the last successfully applied offset or curve after a clean MRT exit. If the previous MRT session ended unexpectedly, skip the change and show a warning.</value></data>
+  <data name="GpuVfAutoApplyNeedsCurve" xml:space="preserve"><value>Apply an offset or curve successfully before enabling startup apply.</value></data>
+  <data name="GpuVfAutoApplyEnabled" xml:space="preserve"><value>The last successfully applied setting will be applied at startup.</value></data>
+  <data name="GpuVfAutoApplyDisabled" xml:space="preserve"><value>Startup auto-apply is disabled.</value></data>
+  <data name="EcConfigTab" xml:space="preserve"><value>EC configuration</value></data>
+  <data name="EcConfigHint" xml:space="preserve"><value>Changing EC configuration may cause fan problems, a black screen, changes to power policy or failure to start. Review every change.</value></data>
+  <data name="EcConfigRestartHint" xml:space="preserve"><value> Some settings require a restart to take effect.</value></data>
+  <data name="EcConfigRead" xml:space="preserve"><value>Read configuration</value></data>
+  <data name="EcConfigExport" xml:space="preserve"><value>Export backup</value></data>
+  <data name="EcConfigImport" xml:space="preserve"><value>Import backup</value></data>
+  <data name="EcConfigApply" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="EcConfigReadFirst" xml:space="preserve"><value>Read the current EC configuration first.</value></data>
+  <data name="EcConfigDiscardPrompt" xml:space="preserve"><value>Reading again will discard unapplied edits. Continue?</value></data>
+  <data name="EcConfigReading" xml:space="preserve"><value>Reading EC configuration…</value></data>
+  <data name="EcConfigApplying" xml:space="preserve"><value>Backing up and applying changes…</value></data>
+  <data name="EcConfigApplyPrompt" xml:space="preserve"><value>Write the following changes to EC configuration? Incorrect values may cause device malfunction or prevent startup.</value></data>
+  <data name="EcConfigUnsupported" xml:space="preserve"><value>This device does not support this Tongfang EC configuration channel.</value></data>
+  <data name="EcConfigReadOnly" xml:space="preserve"><value>EC writes are disabled in the current read-only state.</value></data>
+  <data name="EcConfigReadFailed" xml:space="preserve"><value>EC configuration could not be read. Check the ACPIDriver channel.</value></data>
+  <data name="EcConfigReadOk" xml:space="preserve"><value>Current EC configuration read successfully.</value></data>
+  <data name="EcConfigEmptyLayout" xml:space="preserve"><value>The configuration area contains only 00 or FF. Configuration data could not be confirmed.</value></data>
+  <data name="EcConfigWrongMachine" xml:space="preserve"><value>Machine, project or ROM ID differs from the snapshot. Read the configuration again.</value></data>
+  <data name="EcConfigInvalidValue" xml:space="preserve"><value>One or more values are invalid. Bytes accept 0–255, signed 16-bit values accept −32767–32767, and sound effect data requires 32 hexadecimal characters.</value></data>
+  <data name="EcConfigNoChanges" xml:space="preserve"><value>There are no changes to write.</value></data>
+  <data name="EcConfigConflict" xml:space="preserve"><value>Configuration changed after reading. Read it again. Restoration of attempted writes was requested.</value></data>
+  <data name="EcConfigBackupFailed" xml:space="preserve"><value>The backup could not be saved. No EC writes were performed.</value></data>
+  <data name="EcConfigWriteFailed" xml:space="preserve"><value>An EC write could not be confirmed. Restoration of attempted writes was requested. Read the configuration again.</value></data>
+  <data name="EcConfigVerifyFailed" xml:space="preserve"><value>Final readback did not match. Restoration of attempted writes was requested. Read the configuration again.</value></data>
+  <data name="EcConfigRestoreIncomplete" xml:space="preserve"><value>Restoration of some writes could not be confirmed. Keep the backup and read the configuration again.</value></data>
+  <data name="EcConfigApplied" xml:space="preserve"><value>EC changes were written and verified. Some settings require a full shutdown and power-on.</value></data>
+  <data name="EcConfigBackupPath" xml:space="preserve"><value>Backup file</value></data>
+  <data name="EcConfigCreateBackup" xml:space="preserve"><value>Create backup</value></data>
+  <data name="EcConfigBackingUp" xml:space="preserve"><value>Reading and backing up the current EC configuration…</value></data>
+  <data name="EcConfigBackupCreated" xml:space="preserve"><value>The current EC configuration was saved as a new backup.</value></data>
+  <data name="EcConfigExported" xml:space="preserve"><value>The read snapshot was exported.</value></data>
+  <data name="EcConfigImported" xml:space="preserve"><value>The backup was loaded into the editor. Review the preview and apply the changes.</value></data>
+  <data name="EcConfigImportFailed" xml:space="preserve"><value>The backup is invalid or does not match this machine, project and ROM ID.</value></data>
+  <data name="EcConfigGroupIdentity" xml:space="preserve"><value>Machine identity</value></data>
+  <data name="EcConfigGroupLighting" xml:space="preserve"><value>Lighting configuration</value></data>
+  <data name="EcConfigGroupPower" xml:space="preserve"><value>Performance and power</value></data>
+  <data name="EcConfigGroupDisplay" xml:space="preserve"><value>Display</value></data>
+  <data name="EcConfigGroupGpu" xml:space="preserve"><value>GPU</value></data>
+  <data name="EcConfigGroupCooling" xml:space="preserve"><value>Cooling</value></data>
+  <data name="EcConfigGroupAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="EcConfigGroupRegion" xml:space="preserve"><value>Region</value></data>
+  <data name="EcConfigGroupOther" xml:space="preserve"><value>Other</value></data>
+  <data name="EcConfigFieldRomId" xml:space="preserve"><value>EC ROM ID (read-only)</value></data>
+  <data name="EcConfigFieldModelId" xml:space="preserve"><value>Model identifier</value></data>
+  <data name="EcConfigFieldBoardType" xml:space="preserve"><value>Board type</value></data>
+  <data name="EcConfigFieldRgbKeyboard" xml:space="preserve"><value>RGB keyboard support</value></data>
+  <data name="EcConfigFieldWhiteKeyboard" xml:space="preserve"><value>Single-color keyboard support</value></data>
+  <data name="EcConfigFieldFourZoneKeyboard" xml:space="preserve"><value>Four-zone RGB keyboard support</value></data>
+  <data name="EcConfigFieldKeyboardRed" xml:space="preserve"><value>Keyboard red component</value></data>
+  <data name="EcConfigFieldKeyboardGreen" xml:space="preserve"><value>Keyboard green component</value></data>
+  <data name="EcConfigFieldKeyboardBlue" xml:space="preserve"><value>Keyboard blue component</value></data>
+  <data name="EcConfigFieldLightbar" xml:space="preserve"><value>Lightbar support</value></data>
+  <data name="EcConfigFieldLightbarMode" xml:space="preserve"><value>Lightbar mode</value></data>
+  <data name="EcConfigFieldAdapter" xml:space="preserve"><value>Power adapter configuration</value></data>
+  <data name="EcConfigFieldTurbo" xml:space="preserve"><value>Turbo mode support</value></data>
+  <data name="EcConfigFieldOverclock" xml:space="preserve"><value>Overclock capability configuration</value></data>
+  <data name="EcConfigFieldDds" xml:space="preserve"><value>DDS support</value></data>
+  <data name="EcConfigFieldCalibration" xml:space="preserve"><value>Color calibration support</value></data>
+  <data name="EcConfigFieldNvidiaDriver" xml:space="preserve"><value>NVIDIA driver type</value></data>
+  <data name="EcConfigFieldCoreOffset" xml:space="preserve"><value>GPU core offset raw value</value></data>
+  <data name="EcConfigFieldMemoryOffset" xml:space="preserve"><value>GPU memory offset raw value</value></data>
+  <data name="EcConfigFieldDynamicBoost" xml:space="preserve"><value>Dynamic Boost raw value</value></data>
+  <data name="EcConfigFieldLiquidCooling" xml:space="preserve"><value>Liquid cooling support</value></data>
+  <data name="EcConfigFieldAudio" xml:space="preserve"><value>Audio configuration</value></data>
+  <data name="EcConfigFieldSpeakers" xml:space="preserve"><value>Speaker model</value></data>
+  <data name="EcConfigFieldSoundEffect" xml:space="preserve"><value>Sound effect data (16 bytes, hexadecimal)</value></data>
+  <data name="EcConfigFieldChinaMode" xml:space="preserve"><value>China region mode</value></data>
+  <data name="EcConfigFieldD4Ec" xml:space="preserve"><value>D4EC</value></data>
+  <data name="EcConfigFieldQKey" xml:space="preserve"><value>Q key ID</value></data>
+  <data name="EcConfigHintModelId" xml:space="preserve"><value>May affect model selection and power policy in firmware.</value></data>
+  <data name="EcConfigHintBoardType" xml:space="preserve"><value>May change performance key behavior. Other effects are unconfirmed.</value></data>
+  <data name="EcConfigHintOverclock" xml:space="preserve"><value>The exact effect is unconfirmed.</value></data>
+  <data name="EcConfigHintDds" xml:space="preserve"><value>Changing this setting may cause a black screen.</value></data>
+  <data name="EcConfigHintCoreOffset" xml:space="preserve"><value>Raw configuration byte. Units and exact effect are unconfirmed.</value></data>
+  <data name="EcConfigHintMemoryOffset" xml:space="preserve"><value>16-bit little-endian sign-magnitude encoding. Units and exact effect are unconfirmed.</value></data>
+  <data name="EcConfigHintDynamicBoost" xml:space="preserve"><value>Raw configuration byte. The exact effect is unconfirmed.</value></data>
+  <data name="EcConfigHintAudio" xml:space="preserve"><value>Changing this setting may affect the audio driver.</value></data>
+  <data name="EcConfigHintSoundEffect" xml:space="preserve"><value>16 raw bytes. The exact effect is unconfirmed.</value></data>
+  <data name="EcConfigHintD4Ec" xml:space="preserve"><value>The exact effect is unconfirmed.</value></data>
+  <data name="EcConfigHintQKey" xml:space="preserve"><value>The exact effect is unconfirmed.</value></data>
+  <data name="EcConfigOptionOff" xml:space="preserve"><value>Off</value></data>
+  <data name="EcConfigOptionOn" xml:space="preserve"><value>On</value></data>
+  <data name="EcConfigOptionWelcome" xml:space="preserve"><value>Welcome</value></data>
+  <data name="EcConfigOptionWhite" xml:space="preserve"><value>White</value></data>
+  <data name="EcConfigOptionRed" xml:space="preserve"><value>Red</value></data>
+  <data name="EcConfigOptionCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="EcConfigOptionUnset" xml:space="preserve"><value>Unset</value></data>
+  <data name="EcConfigOptionUnsupported" xml:space="preserve"><value>Unsupported</value></data>
+  <data name="EcConfigReference" xml:space="preserve"><value>VegQwo/ec-config — Tongfang EC configuration fields and encoding reference (MIT)</value></data>
+  <data name="DoublePl4" xml:space="preserve"><value>Double PL4</value></data>
+  <data name="DoublePl4Hint" xml:space="preserve"><value>On uses 2 W/LSB. Off uses 1 W/LSB. Manual changes are remembered. Opening this page only reads the current state.</value></data>
+  <data name="DoublePl4Status" xml:space="preserve"><value>Current PL4 unit {0} W/LSB · 0x0727 = 0x{1}</value></data>
+  <data name="EcConfigFieldDoublePl4" xml:space="preserve"><value>Double PL4</value></data>
+  <data name="EcConfigHintDoublePl4" xml:space="preserve"><value>0x0727 bit7. On uses 2 W/LSB. Off uses 1 W/LSB. Takes effect after applying changes.</value></data>
+  <data name="EcConfigInitialBackupCreated" xml:space="preserve"><value>EC configuration read and initial backup saved.</value></data>
+  <data name="EcConfigInitialBackupExists" xml:space="preserve"><value>EC configuration read. This machine's initial backup has been preserved.</value></data>
+  <data name="EcConfigInitialBackupInvalid" xml:space="preserve"><value>The initial backup is invalid or does not match this device. Check the backup file and read again.</value></data>
+  <data name="EcConfigInitialBackupPath" xml:space="preserve"><value>Initial backup</value></data>
 </root>

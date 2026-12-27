@@ -225,6 +225,8 @@ public partial class KeyboardRgb : IDisposable
 	private bool _handedBackToFirmware;
 	// -1 是明确停帧，null 表示写入期间没有新的帧流请求。受 _startLock 保护。
 	private int? _deferredFirmwareMode;
+	private bool _deferredFirmwareReload;
+	private bool _deferredFirmwarePersist;
 
 	private readonly object _configLock = new object();
 
@@ -242,9 +244,15 @@ public partial class KeyboardRgb : IDisposable
 
 	private volatile bool _disposed;
 
-	private long _reconnectStartedTicks;
+	private bool _reconnectFailureLogged;
 
-	private const int ReconnectTimeoutMs = 3000;
+	private byte[]? _lastFrame;
+
+	private readonly byte[] _blankChunk = new byte[65];
+
+	private long _lastControllerProbeTicks;
+
+	private const double StaticKeepAliveSeconds = 1.0;
 
 	public volatile int Brightness = 100;
 
@@ -362,18 +370,11 @@ public partial class KeyboardRgb : IDisposable
 			if (_firmwareWriting)
 			{
 				_deferredFirmwareMode = FirmwareProtocol.CustomFrameMode;
+				_deferredFirmwareReload = false;
+				_deferredFirmwarePersist = persist;
 				return true;
 			}
-			StopEffectInternal(sendOffFrame: false);
-			lock (_lock)
-			{
-				if (PlayFirmware(FirmwareProtocol.CustomFrameMode, persist))
-				{
-					_activeMode = FirmwareProtocol.CustomFrameMode;
-					return true;
-				}
-				return false;
-			}
+			return ApplyMode(FirmwareProtocol.CustomFrameMode, persist);
 		}
 	}
 
@@ -749,6 +750,8 @@ public partial class KeyboardRgb : IDisposable
 
 	private static readonly byte[] Step3 = new byte[9] { 0, 18, 0, 0, 8, 0, 0, 0, 0 };
 
+	private static readonly byte[] StepOff = new byte[9] { 0, 8, 1, 0, 0, 0, 0, 0, 0 };
+
 	private readonly byte[] _scaledFrame = new byte[512];
 
 	/// <summary>自定义层引擎的帧捕获钩子：非空时帧写进该缓冲而不是 HID。</summary>
@@ -762,7 +765,7 @@ public partial class KeyboardRgb : IDisposable
 
 	private readonly FramePacer _pacer = new FramePacer(new SystemFrameClock());
 
-	/// <summary>停帧流的唤醒信号：静态分支的长等待靠它立刻退出，换效果就不用干等。</summary>
+	/// <summary>帧线程唤醒信号：静态分支的长等待靠它立刻退出或重绘，换效果和调参都不用干等。</summary>
 	private readonly System.Threading.ManualResetEventSlim _stopSignal = new(false);
 
 	private static readonly byte[] Step1 = new byte[9] { 0, 18, 0, 3, 0, 0, 0, 0, 0 };
@@ -972,7 +975,7 @@ public partial class KeyboardRgb : IDisposable
 		return false;
 	}
 
-	private HidDeviceWin? ResolveDevice()
+	private HidDeviceWin? ResolveDevice(bool logCandidates = true)
 	{
 		if (ResolveDeviceProbe != null)
 		{
@@ -983,7 +986,10 @@ public partial class KeyboardRgb : IDisposable
 		foreach (HidDeviceWin item in HidDeviceWin.Enumerate(1165))
 		{
 			int num2 = ScoreCandidate(item.ProductID, item.UsagePage, item.InterfaceNumber, item.OutputReportLength, item.FeatureReportLength);
-			Logger.WriteLine($"RGB HID candidate: {item.DeviceInfo} out={item.OutputReportLength} feature={item.FeatureReportLength} score={num2}");
+			if (logCandidates)
+			{
+				Logger.WriteLine($"RGB HID candidate: {item.DeviceInfo} out={item.OutputReportLength} feature={item.FeatureReportLength} score={num2}");
+			}
 			if (num2 > num)
 			{
 				num = num2;
@@ -1042,17 +1048,17 @@ public partial class KeyboardRgb : IDisposable
 	{
 		if (_disposed || _ending) return false;
 		if (_firmwareWriting) return false;
+		if (_reconnecting) return false;
 		lock (_lock)
 		{
-			if (_disposed || _ending || _firmwareWriting) return false;
+			if (_disposed || _ending || _firmwareWriting || _reconnecting) return false;
 			try
 			{
 				return ConnectCoreLocked() == ConnectOutcome.Success;
 			}
 			catch (Exception ex)
 			{
-				_stream?.Dispose();
-				_stream = null;
+				CloseStreamLocked(sendOff: false);
 				LastError = "连接异常: " + ex.Message;
 				Logger.WriteLine("RGB connect FAIL: " + LastError);
 				return false;
@@ -1067,8 +1073,7 @@ public partial class KeyboardRgb : IDisposable
 			LastError = "键盘灯已由 TopLapRGB 宿主接管";
 			return ConnectOutcome.NoDevice;
 		}
-		_stream?.Dispose();
-		_stream = null;
+		CloseStreamLocked(sendOff: false);
 		HidDeviceWin hidDeviceWin = ResolveDevice();
 		if (hidDeviceWin == null)
 		{
@@ -1086,8 +1091,7 @@ public partial class KeyboardRgb : IDisposable
 		IdentifyLightingFirmware(hidDeviceWin);
 		if (!EnterCustomMode())
 		{
-			_stream.Dispose();
-			_stream = null;
+			CloseStreamLocked(sendOff: false);
 			LastError = "初始化 RGB 模式失败（feature report 被拒）";
 			Logger.WriteLine("RGB connect FAIL: " + LastError);
 			return ConnectOutcome.Failed;
@@ -1102,16 +1106,17 @@ public partial class KeyboardRgb : IDisposable
 	private bool EnterCustomMode()
 	{
 		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
+		if (_stream == null) return false;
 		_firmwarePlayback = false;
-		if (!_stream.SetFeature(Step1))
+		if (!SetFeatureWithRetry(_stream, Step1))
 		{
 			return false;
 		}
-		if (!_stream.Write(new byte[65]))
+		if (!WriteWithRetry(_stream, _blankChunk))
 		{
 			return false;
 		}
-		if (!_stream.SetFeature(Step2))
+		if (!SetFeatureWithRetry(_stream, Step2))
 		{
 			return false;
 		}
@@ -1121,9 +1126,52 @@ public partial class KeyboardRgb : IDisposable
 	public async Task<bool> EnsureHidReadyAsync()
 	{
 		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
-		if (ControllerAvailability != FeatureAvailability.Unknown)
+		if (ControllerAvailability == FeatureAvailability.Supported)
 		{
-			return ControllerAvailability == FeatureAvailability.Supported;
+			if (_stream != null) return true;
+			lock (_reconnectLock)
+			{
+				if (_disposed || _ending || _firmwareWriting || _reconnecting)
+				{
+					return false;
+				}
+				_reconnecting = true;
+			}
+			bool reconnected = false;
+			try
+			{
+				reconnected = await Task.Run(Reconnect)
+					.WaitAsync(TimeSpan.FromMilliseconds(3000L))
+					.ConfigureAwait(continueOnCapturedContext: false);
+			}
+			catch (Exception ex)
+			{
+				Logger.WriteLine("RGB reconnect 超时或异常: " + ex.Message);
+			}
+			finally
+			{
+				lock (_reconnectLock)
+				{
+					_reconnecting = false;
+				}
+			}
+			if (reconnected)
+			{
+				_failCount = 0;
+				_reconnectFailureLogged = false;
+				return true;
+			}
+			RequestReconnect();
+			return reconnected;
+		}
+		if (ControllerAvailability == FeatureAvailability.Unsupported)
+		{
+			if (_lastControllerProbeTicks != 0
+				&& Stopwatch.GetElapsedTime(_lastControllerProbeTicks).TotalSeconds < 5.0)
+			{
+				return false;
+			}
+			ControllerAvailability = FeatureAvailability.Unknown;
 		}
 		FeatureAvailability featureAvailability;
 		try
@@ -1139,8 +1187,7 @@ public partial class KeyboardRgb : IDisposable
 		{
 			lock (_lock)
 			{
-				_stream?.Dispose();
-				_stream = null;
+				CloseStreamLocked(sendOff: false);
 			}
 		}
 		if (featureAvailability != FeatureAvailability.Unknown)
@@ -1159,6 +1206,7 @@ public partial class KeyboardRgb : IDisposable
 				return ControllerAvailability;
 			}
 			Interlocked.Increment(ref _controllerProbeCount);
+			_lastControllerProbeTicks = Stopwatch.GetTimestamp();
 			try
 			{
 				ConnectOutcome connectOutcome;
@@ -1194,18 +1242,30 @@ public partial class KeyboardRgb : IDisposable
 		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
 		if (ReconnectProbe != null)
 		{
-			return ReconnectProbe();
+			bool probeOk = ReconnectProbe();
+			if (probeOk)
+			{
+				_failCount = 0;
+				_reconnectFailureLogged = false;
+			}
+			return probeOk;
 		}
 		lock (_lock)
 		{
 			if (_disposed || _ending || _firmwareWriting) return false;
-			_stream?.Dispose();
-			_stream = null;
+			CloseStreamLocked(sendOff: false);
 		}
 		Thread.Sleep(100);
-		HidDeviceWin hidDeviceWin = ResolveDevice();
-		if (hidDeviceWin == null || !hidDeviceWin.Open())
+		HidDeviceWin hidDeviceWin = ResolveDevice(logCandidates: false);
+		if (hidDeviceWin == null)
 		{
+			LastError = "未找到兼容的键盘 HID 设备";
+			return false;
+		}
+		if (!hidDeviceWin.Open())
+		{
+			LastError = "打开 HID 失败（设备被占用或权限不足）";
+			hidDeviceWin.Dispose();
 			return false;
 		}
 		Thread.Sleep(20);
@@ -1216,15 +1276,47 @@ public partial class KeyboardRgb : IDisposable
 				hidDeviceWin.Dispose();
 				return false;
 			}
-			_stream?.Dispose();
+			CloseStreamLocked(sendOff: false);
 			_stream = hidDeviceWin;
+			DeviceInfo = hidDeviceWin.DeviceInfo;
 			IdentifyLightingFirmware(hidDeviceWin);
-			return EnterCustomMode();
+			if (!EnterCustomMode())
+			{
+				LastError = "初始化 RGB 模式失败（feature report 被拒）";
+				CloseStreamLocked(sendOff: false);
+				return false;
+			}
+			LastError = "";
+			InvalidatePerKeyHidProbe();
+			byte[]? replay = _stop ? new byte[BufSize] : _lastFrame;
+			if (replay != null && !WriteFrameCoreLocked(replay))
+			{
+				Logger.WriteError("[hid-fx] RGB reconnect 首帧重放失败，继续帧流重试");
+			}
+			return true;
 		}
+	}
+
+	private bool ReconnectDesired()
+	{
+		if (_disposed || _ending || _firmwareWriting || LegacyLightingGate.DisableLegacyKeyboardRendering)
+		{
+			return false;
+		}
+		int pending = Volatile.Read(ref _pendingMode);
+		if (_stop && pending < 0)
+		{
+			return false;
+		}
+		return _activeMode >= 0 || pending >= 0;
 	}
 
 	private void RequestReconnect()
 	{
+		if (!ReconnectDesired())
+		{
+			return;
+		}
 		lock (_reconnectLock)
 		{
 			if (_disposed || _ending || _firmwareWriting)
@@ -1233,35 +1325,56 @@ public partial class KeyboardRgb : IDisposable
 			}
 			if (_reconnecting)
 			{
-				if (Stopwatch.GetElapsedTime(_reconnectStartedTicks).TotalMilliseconds < 3000.0)
-				{
-					return;
-				}
-				Logger.WriteLine($"RGB reconnect 超时（>{3000}ms），重置单飞标志后重试");
+				return;
 			}
 			_reconnecting = true;
-			_reconnectStartedTicks = Stopwatch.GetTimestamp();
 		}
-		Task.Run(() =>
+		Task.Run(ReconnectLoop);
+	}
+
+	private void ReconnectLoop()
+	{
+		int delayMs = 500;
+		try
 		{
-			bool flag = false;
-			try
+			while (ReconnectDesired())
 			{
-				flag = Reconnect();
+				Thread.Sleep(delayMs);
+				if (!ReconnectDesired())
+				{
+					break;
+				}
+				bool ok = false;
+				try
+				{
+					ok = Reconnect();
+				}
+				catch (Exception ex)
+				{
+					LastError = ex.Message;
+				}
+				if (ok)
+				{
+					_failCount = 0;
+					_reconnectFailureLogged = false;
+					Logger.WriteError("[hid-fx] RGB reconnect OK: " + DeviceInfo + " · mode=" + _activeMode);
+					return;
+				}
+				if (!_reconnectFailureLogged)
+				{
+					_reconnectFailureLogged = true;
+					Logger.WriteError("[hid-fx] RGB reconnect fail，等待设备恢复：" + LastError);
+				}
+				delayMs = Math.Min(delayMs * 2, 15000);
 			}
-			catch (Exception ex)
-			{
-				Logger.WriteLine("RGB reconnect fail: " + ex.Message);
-			}
-			finally
+		}
+		finally
+		{
+			lock (_reconnectLock)
 			{
 				_reconnecting = false;
 			}
-			if (!flag && !_ending && !_firmwareWriting)
-			{
-				RegisterFail();
-			}
-		});
+		}
 	}
 
 	public bool SendFrame(byte[] buf) => SendFrame(buf, null);
@@ -1275,21 +1388,32 @@ public partial class KeyboardRgb : IDisposable
 			FrameCapture(buf, captureGen);
 			return true;
 		}
-		bool flag;
+		bool flag = false;
+		bool needReconnect = false;
 		if (_firmwareWriting || _disposed || _ending) return false;
 		lock (_lock)
 		{
-			if (_firmwareWriting || _disposed || _ending || _reconnecting || _stream == null
-				|| (effectGeneration is int generation && (_stop || generation != _generation)))
+			if (_firmwareWriting || _disposed || _ending)
 			{
 				return false;
 			}
-			flag = WriteFrameLocked(buf, brightness ?? Brightness);
-			if (flag)
+			if (effectGeneration is int generation && (_stop || generation != _generation))
 			{
-				_failCount = 0;
-				_successFrames++;
-				Heartbeat();
+				return false;
+			}
+			if (_reconnecting || _stream == null)
+			{
+				needReconnect = true;
+			}
+			else
+			{
+				flag = WriteFrameLocked(buf, brightness ?? Brightness);
+				if (flag)
+				{
+					_failCount = 0;
+					_successFrames++;
+					Heartbeat();
+				}
 			}
 		}
 		if (flag)
@@ -1297,6 +1421,11 @@ public partial class KeyboardRgb : IDisposable
 			return true;
 		}
 		if (effectGeneration is int stoppedGeneration && (_stop || stoppedGeneration != _generation)) return false;
+		if (needReconnect)
+		{
+			RequestReconnect();
+			return false;
+		}
 		RegisterFail();
 		RequestReconnect();
 		return false;
@@ -1304,10 +1433,6 @@ public partial class KeyboardRgb : IDisposable
 
 	private bool WriteFrameLocked(byte[] buf, int brightness)
 	{
-		if (_stream == null)
-		{
-			return false;
-		}
 		byte[] array = buf;
 		if (brightness < 100)
 		{
@@ -1317,7 +1442,22 @@ public partial class KeyboardRgb : IDisposable
 				array[i] = (byte)(buf[i] * brightness / 100);
 			}
 		}
-		if (!_stream.SetFeature(Step3))
+		if (!WriteFrameCoreLocked(array))
+		{
+			return false;
+		}
+		_lastFrame = (byte[])array.Clone();
+		return true;
+	}
+
+	private bool WriteFrameCoreLocked(byte[] frame)
+	{
+		HidDeviceWin? stream = _stream;
+		if (stream == null)
+		{
+			return false;
+		}
+		if (!SetFeatureWithRetry(stream, Step3))
 		{
 			LogSendFail("step3");
 			return false;
@@ -1325,8 +1465,8 @@ public partial class KeyboardRgb : IDisposable
 		for (int j = 0; j < 8; j++)
 		{
 			byte[] array2 = _frameChunks[j];
-			Array.Copy(array, j * 64, array2, 1, 64);
-			if (!_stream.Write(array2))
+			Array.Copy(frame, j * 64, array2, 1, 64);
+			if (!WriteWithRetry(stream, array2))
 			{
 				LogSendFail($"chunk{j}");
 				return false;
@@ -1335,14 +1475,67 @@ public partial class KeyboardRgb : IDisposable
 		return true;
 	}
 
+	private static bool SetFeatureWithRetry(HidDeviceWin stream, byte[] report)
+	{
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			if (stream.SetFeature(report))
+			{
+				return true;
+			}
+			if (attempt < 2)
+			{
+				Thread.Sleep(10);
+			}
+		}
+		return false;
+	}
+
+	private static bool WriteWithRetry(HidDeviceWin stream, byte[] report)
+	{
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			if (stream.Write(report))
+			{
+				return true;
+			}
+			if (attempt < 2)
+			{
+				Thread.Sleep(10);
+			}
+		}
+		return false;
+	}
+
+	/// <summary>释放当前流；需要时先发送熄灯控制包，避免设备停在实时模式最后一帧。</summary>
+	private void CloseStreamLocked(bool sendOff)
+	{
+		HidDeviceWin? stream = _stream;
+		_stream = null;
+		DeviceInfo = "未连接";
+		if (stream == null)
+		{
+			return;
+		}
+		if (sendOff && !_handedBackToFirmware)
+		{
+			try
+			{
+				SetFeatureWithRetry(stream, StepOff);
+			}
+			catch
+			{
+			}
+		}
+		stream.Dispose();
+	}
+
 	private void RegisterFail()
 	{
-		if (Interlocked.Increment(ref _failCount) >= 10)
+		if (Interlocked.Increment(ref _failCount) == 10)
 		{
-			_failCount = 0;
-			_stop = true;
-			LastError = "键盘 RGB 设备异常（连续发送失败），灯效已停止";
-			Logger.WriteLine("RGB device lost: " + LastError);
+			LastError = "键盘 RGB 设备异常（连续发送失败），正在等待设备恢复";
+			Logger.WriteError("[hid-fx] RGB device lost: " + LastError);
 			Task.Run(() =>
 			{
 				DeviceLost?.Invoke();
@@ -1530,125 +1723,135 @@ public partial class KeyboardRgb : IDisposable
 		}
 	}
 
-	public void StartMode(int mode, bool persist = false)
+	/// <summary>
+	/// 键盘灯帧流的唯一控制入口。相同模式只更新参数，不重建线程；切换模式由当前帧线程热切换。
+	/// <paramref name="reload" /> 仅用于自定义效果定义已改、需要在同一线程内重建渲染层的情况。
+	/// </summary>
+	public bool ApplyMode(int mode, bool persist = false, bool reload = false)
 	{
 		lock (_startLock)
 		{
-			if (_disposed || _ending) return;
-			// TopLapRGB 宿主接管期间不启动旧键盘灯效帧流。
-			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return;
-			if (_firmwareWriting && mode >= 0)
+			if (_disposed || _ending) return false;
+			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
+			if (_firmwareWriting)
 			{
+				if (mode < 0) return false;
 				_deferredFirmwareMode = mode;
-				return;
+				_deferredFirmwareReload = reload;
+				_deferredFirmwarePersist = persist;
+				return true;
 			}
-			// 模式号无效时既不建线程也不改状态：建起来只会空转一圈退出，还会把 _activeMode 写成 -1，
-			// 之后的重放/热切换全按无效模式处理。
 			if (mode < 0)
 			{
 				if (!IsLayerEngine) LogBootHid($"skip(mode={mode} · 模式号无效 · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false})");
-				return;
+				return false;
 			}
 			if (IsCustomMode(mode) && UserEffectForMode(mode) == null)
 			{
 				Logger.WriteError($"[custom-fx] 自定义效果 mode={mode} 不可用，回落静态");
 				mode = ModeStatic;
 			}
-			// 帧线程还在跑：只登记目标效果，由它自己在当前帧结束后切换。
-			// 不再「停止 → 刷单色常亮 → 重建线程」：那一步会把灯刷成单色，看起来像换效果没反应。
+
 			if (HidStreamerEffects.IsFirmware(mode))
 			{
-				StopEffectInternal(sendOffFrame: false);
+				if (_effectThread != null && !StopEffectInternal(turnOff: false))
+				{
+					LastError = "上一帧流尚未退出，已拒绝重复启动";
+					return false;
+				}
 				lock (_lock)
 				{
-					if (PlayFirmware(mode, persist)) _activeMode = mode;
+					bool ok = PlayFirmware(mode, persist);
+					if (ok) _activeMode = mode;
 					else Logger.WriteError("[hid-fx] 固件灯效下发失败 mode=" + mode);
+					return ok;
 				}
-				return;
 			}
-			if (_firmwarePlayback && !ReInitCustomMode()) return;
-			if (!_stop && _effectThread != null && _effectThread.IsAlive)
+
+			bool threadAlive = _effectThread is { IsAlive: true } && !_stop;
+			if (threadAlive && !_firmwarePlayback)
 			{
-				if (mode == _activeMode)
+				if (mode == _activeMode && !reload)
 				{
-					Interlocked.Exchange(ref _pendingMode, -1);
-					return;
+					if (Volatile.Read(ref _pendingMode) >= 0)
+					{
+						// 帧线程可能已经退出效果循环、正要把待切换模式取走：此时改写回当前模式让它重载，
+						// 直接清空会让帧线程取到 -1 后按无待处理退出。
+						Interlocked.Exchange(ref _pendingMode, mode);
+					}
+					_stopSignal.Set();
+					return true;
 				}
 				Interlocked.Exchange(ref _pendingMode, mode);
+				_stopSignal.Set();
 				if (!IsLayerEngine)
 				{
-					LogBootHid($"hot-switch(mode={mode} · activeMode={_activeMode} · threadAlive={_effectThread.IsAlive})");
-					Logger.WriteError("[hid-fx] 热切换请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
+					string action = mode == _activeMode ? "热重载" : "热切换";
+					LogBootHid($"{action}(mode={mode} · activeMode={_activeMode} · threadAlive=True)");
+					Logger.WriteError("[hid-fx] " + action + "请求 mode=" + mode + "（线程不重启 · 当前=" + _activeMode + "）");
 				}
-				return;
-			}
-			if (ShouldRestartEffect(mode, _activeMode, _stop, _effectThread?.IsAlive ?? false))
-			{
-				if (!IsLayerEngine)
-				{
-					LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive={_effectThread?.IsAlive ?? false})");
-					Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
-				}
-				// 重新起帧不发熄灯帧：发了固件就把显示关掉，新效果推上去也不亮。
-				StopEffectInternal(sendOffFrame: false);
-				int gen = Interlocked.Increment(ref _generation);
-				_activeMode = mode;
-				Interlocked.Exchange(ref _pendingMode, -1);
-				_stop = false;
-				_stopSignal.Reset();
-				_effectThread = new Thread(() =>
-				{
-					RunEffectLoop(mode, gen);
-				})
-				{
-					IsBackground = true,
-					Name = "MROToolkit RGB",
-					Priority = ThreadPriority.Normal
-				};
-				_effectThread.Start();
-			}
-		}
-	}
-
-	/// <summary>
-	/// 重新起帧流：画面刚被固件效果顶掉（回自定义模式）时用。
-	/// <para>只调 StartMode 的话，同模式会被当成「已在跑」直接返回，静态效果要等 5 秒保活才补帧，
-	/// 中间那几秒键盘停在固件效果上。</para>
-	/// </summary>
-	public bool RestartMode(int mode, bool persist = false)
-	{
-		lock (_startLock)
-		{
-			if (_disposed || _ending) return false;
-			// TopLapRGB 宿主接管期间不进入旧帧流，也不执行前置停帧。
-			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
-			if (_firmwareWriting)
-			{
-				if (mode < 0) return false;
-				_deferredFirmwareMode = mode;
 				return true;
 			}
-			StopEffectInternal(sendOffFrame: false);
-			StartMode(mode, persist);
-			return _activeMode == mode;
+
+			if (_effectThread != null && !StopEffectInternal(turnOff: false))
+			{
+				LastError = "上一帧流尚未退出，已拒绝重复启动";
+				return false;
+			}
+			if (_firmwarePlayback && !ReinitCustomModeLocked())
+			{
+				LastError = "初始化 RGB 模式失败（feature report 被拒）";
+				return false;
+			}
+			return StartFrameThreadLocked(mode);
 		}
 	}
 
-	internal static bool ShouldRestartEffect(int requestedMode, int activeMode, bool stopping, bool threadAlive)
+	private bool StartFrameThreadLocked(int mode)
 	{
-		if (!((requestedMode != activeMode) | stopping))
+		if (_effectThread is { IsAlive: true })
 		{
-			return !threadAlive;
+			LastError = "键盘灯帧流已在运行，已拒绝重复启动";
+			if (!IsLayerEngine)
+			{
+				Logger.WriteError("[hid-fx] 拒绝重复启动帧线程（旧线程仍在运行 · activeMode=" + _activeMode + " · 请求=" + mode + "）");
+			}
+			return false;
 		}
+		if (!IsLayerEngine)
+		{
+			LogBootHid($"start(mode={mode} · activeMode={_activeMode} · stopping={_stop} · threadAlive=False)");
+			Logger.WriteError("[hid-fx] start(mode=" + mode + " · previous=" + _activeMode + ")");
+		}
+		_effectThread = null;
+		_lastFrame = null;
+		int gen = Interlocked.Increment(ref _generation);
+		_activeMode = mode;
+		Interlocked.Exchange(ref _pendingMode, -1);
+		_stop = false;
+		_stopSignal.Reset();
+		Thread thread = new(() =>
+		{
+			RunEffectLoop(mode, gen);
+		})
+		{
+			IsBackground = true,
+			Name = "MROToolkit RGB",
+			Priority = ThreadPriority.Normal
+		};
+		_effectThread = thread;
+		thread.Start();
 		return true;
 	}
 
-	public void StartModeForced(int mode) => RestartMode(mode);
+	/// <summary>兼容旧调用：所有请求仍统一进入 <see cref="ApplyMode" />。</summary>
+	public void StartMode(int mode, bool persist = false) => ApplyMode(mode, persist);
 
 	public bool ApplyBrightnessToDevice()
 	{
 		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
 		if (_firmwareWriting || _disposed || _ending) return false;
+		bool sent;
 		lock (_lock)
 		{
 			if (_stream == null)
@@ -1656,8 +1859,13 @@ public partial class KeyboardRgb : IDisposable
 				return false;
 			}
 			if (_firmwarePlayback && HidStreamerEffects.IsFirmware(_activeMode)) return PlayFirmware(_activeMode);
-			return _stream.SetFeature(Step3);
+			sent = _stream.SetFeature(Step3);
 		}
+		if (sent)
+		{
+			_stopSignal.Set();
+		}
+		return sent;
 	}
 
     /// <summary>
@@ -1674,14 +1882,14 @@ public partial class KeyboardRgb : IDisposable
             bool connected = Connect();
             if (connected && resumeMode && mode >= 0)
             {
-                StartModeForced(mode);
+                ApplyMode(mode);
             }
             Logger.WriteError("[hid-fx] 唤醒重连：connect=" + connected + " · replayMode=" + (resumeMode ? mode : -1));
             return connected;
         }
     }
 
-	public bool ReInitCustomMode()
+	private bool ReinitCustomModeLocked()
 	{
 		if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
 		if (_firmwareWriting || _disposed || _ending) return false;
@@ -1715,7 +1923,7 @@ public partial class KeyboardRgb : IDisposable
 			{
 				return false;
 			}
-			StartMode(9);
+			ApplyMode(ModeStatic);
 			// 等静态帧真的写出去：帧循环第一圈就会发，这里只做一次短等待，不拖慢退出。
 			Thread.Sleep(150);
 			Logger.WriteError("[hid-fx] 退出前切回单色常亮（原效果=" + num + "）");
@@ -1743,12 +1951,14 @@ public partial class KeyboardRgb : IDisposable
 				int pendingMode = Volatile.Read(ref _pendingMode);
 				previousMode = pendingMode >= 0 ? pendingMode : _activeMode;
 				_deferredFirmwareMode = null;
+				_deferredFirmwareReload = false;
+				_deferredFirmwarePersist = false;
 				_firmwareWriting = true;
 			}
 			try
 			{
 				// 帧线程也用 _lock。必须先停帧，再锁传输。
-				StopEffectInternal(sendOffFrame: false);
+				StopEffectInternal(turnOff: false);
 				bool sent;
 				lock (_lock)
 				{
@@ -1769,13 +1979,17 @@ public partial class KeyboardRgb : IDisposable
 				lock (_startLock)
 				{
 					int? requested = _deferredFirmwareMode;
+					bool requestedReload = _deferredFirmwareReload;
+					bool requestedPersist = _deferredFirmwarePersist;
 					_deferredFirmwareMode = null;
+					_deferredFirmwareReload = false;
+					_deferredFirmwarePersist = false;
 					_firmwareWriting = false;
 					if (!_disposed && !_ending && _stream != null)
 					{
-						if (resumePreviousMode && requested == -1) StopEffectInternal(sendOffFrame: true);
+						if (resumePreviousMode && requested == -1) StopEffectInternal(turnOff: true);
 						else if (resumePreviousMode && !_reconnecting && ReferenceEquals(_stream, commandStream) && KbPowerOn
-							&& (requested ?? previousMode) >= 0) StartMode(requested ?? previousMode);
+							&& (requested ?? previousMode) >= 0) ApplyMode(requested ?? previousMode, requestedPersist, requestedReload);
 					}
 				}
 			}
@@ -1822,7 +2036,7 @@ public partial class KeyboardRgb : IDisposable
 			}
 			// 亮度按固件的 0..100 量纲填写，由帧构造统一换算到 0..50。
 			int light = Math.Clamp(Brightness, 1, 100);
-			StopEffectInternal(sendOffFrame: false);
+			StopEffectInternal(turnOff: false);
 			if (_stream == null)
 			{
 				return false;
@@ -1872,13 +2086,19 @@ public partial class KeyboardRgb : IDisposable
 			if (_firmwareWriting)
 			{
 				_deferredFirmwareMode = -1;
+				_deferredFirmwareReload = false;
+				_deferredFirmwarePersist = false;
 				return;
 			}
-			StopEffectInternal(sendOffFrame: true);
+			StopEffectInternal(turnOff: true);
 		}
 	}
 
-	/// <summary>TopLapRGB 接管键盘灯：停掉 MRT 帧流并保持设备静默，不发送任何帧。</summary>
+	/// <summary>
+	/// TopLapRGB 接管键盘灯：停掉 MRT 帧流，发送熄灯控制包释放实时模式并关闭 HID 句柄。
+	/// <para>接管期间固件灯效由 TopLapRGB 改写，记录为「固件状态已不是 MRT 的」：
+	/// 切回后再次推帧前会先重新进入自定义模式。</para>
+	/// </summary>
 	public void SuspendForTopLapRgb()
 	{
 		lock (_startLock)
@@ -1888,54 +2108,100 @@ public partial class KeyboardRgb : IDisposable
 			if (pendingMode >= 0) _suspendedMode = pendingMode;
 			else if (_activeMode >= 0) _suspendedMode = _activeMode;
 			if (_effectThread != null || _activeMode >= 0 || pendingMode >= 0)
-				StopEffectInternal(sendOffFrame: false);
+				StopEffectInternal(turnOff: false);
+			lock (_lock)
+			{
+				CloseStreamLocked(sendOff: true);
+			}
+			_firmwarePlayback = true;
 		}
 	}
 
-	/// <summary>切回 MRT 原生后恢复接管前的 MRT 灯效帧流。</summary>
-	public void ResumeAfterTopLapRgb()
+	/// <summary>
+	/// 切回 MRT 原生后恢复接管前的 MRT 灯效帧流。
+	/// <para>TopLapRGB 交还固件时会把键盘切到固件灯效或自定义画面，恢复前先按
+	/// <see cref="_firmwarePlayback" /> 重新进入自定义模式，避免帧流推上去不生效。</para>
+	/// </summary>
+	/// <returns>是否恢复了接管前的 MRT 灯效。</returns>
+	public bool ResumeAfterTopLapRgb()
 	{
 		lock (_startLock)
 		{
 			int mode = _suspendedMode;
 			_suspendedMode = -1;
-			if (_disposed || _ending || mode < 0 || !KbPowerOn) return;
-			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return;
-			StartMode(mode);
-			Logger.WriteError("[hid-fx] 切回 MRT 原生：恢复 HID 灯效 mode=" + mode);
+			if (_disposed || _ending || mode < 0 || !KbPowerOn) return false;
+			if (LegacyLightingGate.DisableLegacyKeyboardRendering) return false;
+			if (_stream == null)
+			{
+				try
+				{
+					Connect();
+				}
+				catch (Exception ex)
+				{
+					Logger.WriteLine("[hid-fx] 切回 MRT 原生时连接键盘失败：" + ex.Message);
+				}
+			}
+			bool resumed = ApplyMode(mode);
+			Logger.WriteError("[hid-fx] 切回 MRT 原生：清理 TopLapRGB 交还状态并恢复 HID 灯效 mode=" + mode
+				+ " ⇒ " + (resumed ? "OK" : "未生效"));
+			return resumed;
 		}
 	}
 
 	/// <summary>
-	/// 停帧流本身。<paramref name="sendOffFrame" />=false 用于「换个效果重新起帧」：
-	/// 那一帧全 0 会把固件显示关掉，之后新帧流推上去也不亮，只有电源切换才回来。
+	/// 停帧流本身。<paramref name="turnOff" />=false 只退出帧线程，用于换效果或写入固件帧；
+	/// true 在停帧后再发送熄灯控制包，退出实时模式并关闭背光。
 	/// </summary>
-	private void StopEffectInternal(bool sendOffFrame)
+	private bool StopEffectInternal(bool turnOff)
 	{
 		if (!IsLayerEngine)
 		{
-			LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · offFrame={sendOffFrame})");
-			Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · offFrame=" + sendOffFrame + ")");
+			LogBootHid($"stop(stream={(this._stream != null ? "connected" : "null")} · activeMode={_activeMode} · threadAlive={_effectThread?.IsAlive ?? false} · turnOff={turnOff})");
+			Logger.WriteError("[hid-fx] stop(activeMode=" + _activeMode + " · threadAlive=" + (_effectThread?.IsAlive ?? false) + " · turnOff=" + turnOff + ")");
 		}
 		_stop = true;
-		if (sendOffFrame) InvalidateLocalFrame();
+		if (turnOff) InvalidateLocalFrame();
 		Interlocked.Increment(ref _generation);
 		_stopSignal.Set();
 		Interlocked.Exchange(ref _pendingMode, -1);
 		// 有了唤醒信号，线程会在一个节拍内退出；万一卡在 HID 写里，再按旧的 500ms 兜底，
 		// 不能留下旧线程和新线程同时下发（共用同一份帧缓冲，会出半帧/花屏）。
-		if (_effectThread != null && !_effectThread.Join(100))
+		Thread? thread = _effectThread;
+		if (thread != null && thread.IsAlive && !thread.Join(100) && !thread.Join(400))
 		{
-			_effectThread.Join(400);
+			LastError = "键盘灯帧线程仍在退出，已拒绝重复启动";
+			if (!IsLayerEngine)
+			{
+				Logger.WriteError("[hid-fx] frame-loop-exit timeout；保留原线程，等待其自行结束");
+			}
+			return false;
 		}
 		_stopSignal.Reset();
 		_effectThread = null;
 		_activeMode = -1;
-		if (sendOffFrame && _stream != null)
+		if (turnOff)
 		{
-			if (_firmwarePlayback && !ReInitCustomMode()) return;
-			SendFrame(new byte[512]);
+			bool offOk = false;
+			lock (_lock)
+			{
+				if (_stream != null)
+				{
+					offOk = SetFeatureWithRetry(_stream, StepOff);
+					if (!offOk)
+					{
+						LogSendFail("off");
+					}
+					_lastFrame = null;
+				}
+			}
+			if (!IsLayerEngine)
+			{
+				Logger.WriteError("[hid-fx] 停帧并熄灯 ⇒ " + (offOk ? "OK" : "FAIL"));
+			}
+			_firmwarePlayback = true;
 		}
+		return true;
 	}
 
 	/// <summary>帧线程主体：效果切换在本线程内完成，不重建线程，避免切换瞬间的收尾空帧。</summary>
@@ -1950,14 +2216,18 @@ public partial class KeyboardRgb : IDisposable
 			{
 				break;
 			}
+			_stopSignal.Reset();
 			if (IsCustomMode(next) && UserEffectForMode(next) == null)
 			{
 				Logger.WriteError($"[custom-fx] 自定义效果 mode={next} 不可用，回落静态");
 				next = ModeStatic;
 			}
+			bool sameMode = next == mode;
 			_activeMode = next;
 			mode = next;
-			Logger.WriteError("[hid-fx] 热切换生效 mode=" + mode);
+			Logger.WriteError(sameMode
+				? "[hid-fx] 同模式热重载生效 mode=" + mode
+				: "[hid-fx] 热切换生效 mode=" + mode);
 		}
 	}
 
@@ -2170,35 +2440,40 @@ public partial class KeyboardRgb : IDisposable
 			bool brightnessChanged = brightness != lastBrightness;
 			if (staticFrame)
 			{
-				// 静态灯效：画面不变就不重发，最多每 5 秒补一帧防设备休眠/重连丢帧；不空转、不占精确定时器。
+				// 静态灯效：画面不变就不重发，每秒补一帧保持 HID 控制器活跃并尽早发现掉线。
 				bool changed = !hasPrev || !cur.AsSpan().SequenceEqual(prev);
-				bool keepAlive = Stopwatch.GetElapsedTime(lastSendTicks).TotalSeconds >= 5.0;
+				bool keepAlive = Stopwatch.GetElapsedTime(lastSendTicks).TotalSeconds >= StaticKeepAliveSeconds;
 				if (changed || brightnessChanged || keepAlive)
 				{
-					SendFrame(cur, generation, brightness);
-					if (changed)
+					bool sent = SendFrame(cur, generation, brightness);
+					if (sent)
 					{
-						Swap(ref prev, ref cur);
-						hasPrev = true;
+						if (changed)
+						{
+							Swap(ref prev, ref cur);
+							hasPrev = true;
+						}
+						lastBrightness = brightness;
+						lastSendTicks = Stopwatch.GetTimestamp();
+						frames++;
 					}
-					lastBrightness = brightness;
-					lastSendTicks = Stopwatch.GetTimestamp();
-					frames++;
 				}
-				// 静态效果的重发间隔；被停帧流唤醒时立刻退出，不做满 250ms。
+				// 静态效果的重发间隔；被唤醒后立刻回到循环顶部重新判断：停帧流会退出，参数变化直接重绘。
 				if (_stopSignal.Wait(250))
 				{
-					break;
+					_stopSignal.Reset();
 				}
 				continue;
 			}
 			// 动画灯效：与上一帧完全一致就不重复下发，省 USB 与 CPU，画面无差别。
 			if (brightnessChanged || !hasPrev || !cur.AsSpan().SequenceEqual(prev))
 			{
-				SendFrame(cur, generation, brightness);
-				lastBrightness = brightness;
-				Swap(ref prev, ref cur);
-				hasPrev = true;
+				if (SendFrame(cur, generation, brightness))
+				{
+					lastBrightness = brightness;
+					Swap(ref prev, ref cur);
+					hasPrev = true;
+				}
 			}
 			frames++;
 			long now = Stopwatch.GetTimestamp();
@@ -3151,7 +3426,7 @@ public partial class KeyboardRgb : IDisposable
 		lock (_startLock)
 		{
 			if (_disposed) return;
-			StopEffectInternal(sendOffFrame: false);
+			StopEffectInternal(turnOff: false);
 			_disposed = true;
 		}
 		lock (_configLock)
@@ -3163,8 +3438,7 @@ public partial class KeyboardRgb : IDisposable
 		SaveConfig();
 		lock (_lock)
 		{
-			_stream?.Dispose();
-			_stream = null;
+			CloseStreamLocked(sendOff: !_handedBackToFirmware);
 		}
 	}
 }

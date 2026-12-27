@@ -1,7 +1,6 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 
 using MROToolkit.Desktop.Resources;
@@ -46,15 +45,9 @@ public partial class ColorPickerWindow : Window
 
     internal static System.Drawing.Color? ChooseCustomColor(Window? owner, System.Drawing.Color initial)
     {
-        using System.Windows.Forms.ColorDialog dialog = new()
-        {
-            FullOpen = true,
-            Color = initial
-        };
-        System.Windows.Forms.DialogResult result = owner is { IsVisible: true }
-            ? dialog.ShowDialog(new WindowOwner(owner))
-            : dialog.ShowDialog();
-        return result == System.Windows.Forms.DialogResult.OK ? dialog.Color : null;
+        CustomColorDialogWindow dialog = new(initial);
+        if (owner is { IsVisible: true }) dialog.Owner = owner;
+        return dialog.ShowDialog() == true ? dialog.Result : null;
     }
 
     private void Custom_Click(object sender, RoutedEventArgs e)
@@ -72,8 +65,4 @@ public partial class ColorPickerWindow : Window
         DialogResult = false;
     }
 
-    private sealed class WindowOwner(Window window) : System.Windows.Forms.IWin32Window
-    {
-        public nint Handle => new WindowInteropHelper(window).Handle;
-    }
 }

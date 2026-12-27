@@ -1554,6 +1554,15 @@ public static class HardwareControl
 						gpuTempFilled = true;
 					}
 				}
+				if (!gpuTempFilled && !_preferIntegratedGpu && nvidia.Awake)
+				{
+					int fromD3dkmt = TryReadD3dkmtGpuTemperature();
+					if (fromD3dkmt > 0)
+					{
+						gpuTemp = fromD3dkmt;
+						gpuTempFilled = true;
+					}
+				}
 				if (!gpuTempFilled && nvidia.Awake && facadeIsOurs && hw.GpuTemp > 0
 					&& Environment.TickCount64 - _gpuTempExternalGoodTick <= GpuTempKeepAliveLimitMs)
 				{
@@ -2202,6 +2211,55 @@ public static class HardwareControl
 		Interlocked.Exchange(ref _gpuUsageUpdatedTick, Environment.TickCount64);
 	}
 
+	/// <summary>
+	/// NVML 没给出显存频率时的 D3DKMT 只读兜底（与系统任务管理器同源）。
+	/// </summary>
+	private static int TryReadD3dkmtMemoryClock()
+	{
+		if (!TryReadD3dkmtNvidia(out MROToolkit.Gpu.D3dkmtGpu.Reading reading))
+		{
+			return 0;
+		}
+		int mhz = MROToolkit.Gpu.D3dkmtGpu.MemoryClockMhz(reading);
+		if (mhz > 0)
+		{
+			Logger.WriteLineIfChanged("gpu-memclock-d3dkmt",
+				"[gpu-telemetry] 显存频率来源=D3DKMT ⇒ " + mhz + "MHz（NVML 未给出）");
+		}
+		return mhz;
+	}
+
+	/// <summary>
+	/// LHM 与 NVML 都没给出 GPU 温度时的 D3DKMT 只读兜底。
+	/// </summary>
+	private static int TryReadD3dkmtGpuTemperature()
+	{
+		if (!TryReadD3dkmtNvidia(out MROToolkit.Gpu.D3dkmtGpu.Reading reading))
+		{
+			return 0;
+		}
+		int celsius = MROToolkit.Gpu.D3dkmtGpu.TemperatureCelsius(reading);
+		if (celsius > 0)
+		{
+			Logger.WriteLineIfChanged("gpu-temp-d3dkmt",
+				"[gpu-telemetry] GPU 温度来源=D3DKMT ⇒ " + celsius + "℃（LHM/NVML 未给出）");
+		}
+		return celsius;
+	}
+
+	private static bool TryReadD3dkmtNvidia(out MROToolkit.Gpu.D3dkmtGpu.Reading reading)
+	{
+		reading = default;
+		try
+		{
+			return MROToolkit.Gpu.D3dkmtGpu.TryReadNvidia(out reading);
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
 	/// <summary>：安全取 <see cref="Program.hw"/>（ 启动早期可能为 null / 初始化中可能抛 ）。</summary>
 	private static MechrevoHw TryGetHw()
 	{
@@ -2528,7 +2586,7 @@ public static class HardwareControl
 			: ip3Apu || _preferIntegratedGpu
 				? lhmMonitor.AmdGpuMemoryClockMhz is float lhmClock && lhmClock is > 0f and <= 5000f
 					? (int)Math.Round(lhmClock) : ip3Telemetry.GpuMemoryClockMhz
-				: 0;
+				: nvidia.Awake ? TryReadD3dkmtMemoryClock() : 0;
 		// NUC/UMI 与星耀机型的本地风扇读取：由采样泵统一负责，界面只取快照，不直接读硬件。
 		MechrevoHw fanHw = Program.hw;
 		if (fanHw != null && fanHw.IsIntelNucMachine)
