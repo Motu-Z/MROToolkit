@@ -12,7 +12,7 @@ using System.Security.Permissions;
 [assembly: AssemblyCompany("MROToolkit")]
 [assembly: AssemblyConfiguration("Release")]
 [assembly: AssemblyFileVersion("0.1.1.17")]
-[assembly: AssemblyInformationalVersion("0.1.1alpha13")]
+[assembly: AssemblyInformationalVersion("0.1.1alpha13-d")]
 [assembly: AssemblyProduct("MROToolkit")]
 [assembly: AssemblyTitle("MROToolkit.Core")]
 [assembly: TargetPlatform("Windows10.0.19041.0")]
