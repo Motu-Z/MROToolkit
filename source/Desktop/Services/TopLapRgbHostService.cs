@@ -68,6 +68,8 @@ internal static class TopLapRgbHostService
     [
         new TongfangDriverEntry(msg => Logger.WriteLine("[toplaprgb] " + msg)),
         new EcLogoDriverEntry(),
+        new EcLightbarDriverEntry(),
+        new EcSingleZoneKeyboardDriverEntry(),
         new IteAuxDriverEntry(msg => Logger.WriteLine("[toplaprgb] " + msg)),
         new LampArrayDriverEntry(),
         new LangtuDriverEntry(),
@@ -183,6 +185,7 @@ internal static class TopLapRgbHostService
         {
             MROToolkit.Hardware.LegacyLightingGate.DisableLegacyKeyboardRendering = false;
             MROToolkit.Hardware.LegacyLightingGate.DisableLegacyAuxLighting = false;
+            TongfangIdentityAliases.Register();
             string statePath = Path.Combine(SettingsBackup.RoamingDirectory, StateFileName);
             var initialDocument = HotkeyConfigJson.ReadStateDocument(statePath);
             string? persistedLayoutId = initialDocument.Devices.Values
@@ -334,7 +337,7 @@ internal static class TopLapRgbHostService
                 bool ownershipChanged = false;
                 foreach (IDeviceDriverEntry entry in drivers)
                 {
-                    if (entry is EcLogoDriverEntry) continue;
+                    if (entry is EcLogoDriverEntry or EcLightbarDriverEntry or EcSingleZoneKeyboardDriverEntry) continue;
                     if (!string.IsNullOrEmpty(path) && !entry.InterfacePathFilter(path)) continue;
                     var candidates = new List<ILightingDevice>();
                     entry.TryOpen(ResolveDriverLayout(entry, layout), candidates, out _);
@@ -478,6 +481,7 @@ internal static class TopLapRgbHostService
                             return null;
                         },
                         StatePersistAsync = PersistStateAsync,
+                        LogDirectory = Path.GetDirectoryName(Logger.logFile),
                         Log = message => Logger.WriteLine(message),
                     });
                     server.Runtime.SoftwareOutputChanged += OnSoftwareOutputChanged;
