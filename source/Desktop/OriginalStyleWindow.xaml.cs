@@ -11938,8 +11938,10 @@ hasKeyboard = false;
         bool readOnly = status != null;
         if (!readOnly && Ip3KeyboardBacklightStatus.Visibility != Visibility.Visible) return;
         Ip3KeyboardBacklightStatus.Visibility = readOnly ? Visibility.Visible : Visibility.Collapsed;
-        KeyboardLightSwitch.Visibility = KeyboardEffectCombo.Visibility = KeyboardLightEditButton.Visibility =
+        bool topLapRgb = MROToolkit.Desktop.Services.TopLapRgbHostService.IsKeyboardLightingTopLapRgbSelected;
+        KeyboardLightSwitch.Visibility = KeyboardEffectCombo.Visibility =
             readOnly ? Visibility.Collapsed : Visibility.Visible;
+        KeyboardLightEditButton.Visibility = readOnly || topLapRgb ? Visibility.Collapsed : Visibility.Visible;
         if (status != null) Ip3KeyboardBacklightStatus.Text = status;
     }
 
@@ -11970,19 +11972,18 @@ hasKeyboard = false;
             ? WpfStrings.KeyboardLightingSwitching
             : topLapRgb ? WpfStrings.KeyboardLightingSwitchToNative : WpfStrings.KeyboardLightingSwitchToTopLapRgb;
         KeyboardLightingSourceSwitchButton.IsEnabled = !busy;
-        KeyboardLightingConsoleButton.Visibility = topLapRgb && KeyboardLightRow.Visibility != Visibility.Visible
-            ? Visibility.Visible : Visibility.Collapsed;
+        KeyboardLightingConsoleButton.Visibility = topLapRgb ? Visibility.Visible : Visibility.Collapsed;
         KeyboardLightingConsoleButton.IsEnabled = !busy;
-        KeyboardLightEditButton.Content = topLapRgb ? WpfStrings.KeyboardLightingOpenConsole : WpfStrings.LightSyncEditButton_Content;
-        KeyboardLightEditButton.ToolTip = tip;
-        KeyboardLightEditButton.IsEnabled = !busy;
-        KeyboardLightEditButton.Opacity = busy ? 0.45 : 1.0;
-        KeyboardLightSwitch.IsEnabled = KeyboardEffectCombo.IsEnabled = KeyboardCategoryCombo.IsEnabled = !locked;
-        KeyboardLightSwitch.Opacity = KeyboardEffectCombo.Opacity = KeyboardCategoryCombo.Opacity = opacity;
-        KeyboardLightSwitch.ToolTip = KeyboardEffectCombo.ToolTip = KeyboardCategoryCombo.ToolTip = tip;
-        ToolTipService.SetShowOnDisabled(KeyboardLightSwitch, topLapRgb);
-        ToolTipService.SetShowOnDisabled(KeyboardEffectCombo, topLapRgb);
-        ToolTipService.SetShowOnDisabled(KeyboardCategoryCombo, topLapRgb);
+        KeyboardLightEditButton.Visibility = topLapRgb || Ip3KeyboardBacklightStatus.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
+        KeyboardLightEditButton.Content = WpfStrings.LightSyncEditButton_Content;
+        foreach (UIElement row in new UIElement[] { KeyboardLightRow, LightStripRow, LogoLightRow, LightHingeRow, LightSyncRow })
+        {
+            row.IsEnabled = !locked;
+            row.Opacity = opacity;
+            ToolTipService.SetToolTip(row, tip);
+            ToolTipService.SetShowOnDisabled(row, topLapRgb);
+        }
     }
 
     private async void KeyboardLightingSourceSwitch_Click(object sender, RoutedEventArgs e)
