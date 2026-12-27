@@ -63,6 +63,9 @@
                 <TextBlock Text="Motu-Z/Zentwik — Apache-2.0" />
                 <TextBlock Text="调校界面与部分硬件协议方式参考" TextWrapping="Wrap" />
                 <TextBlock Text="https://github.com/Motu-Z/Zentwik" TextWrapping="Wrap" />
+                <TextBlock Text="Motu-Z/TopLapRGB (TLR) — Apache-2.0" />
+                <TextBlock Text="随包分发的键盘与附属灯效控制模块" TextWrapping="Wrap" />
+                <TextBlock Text="https://github.com/Motu-Z/TopLapRGB" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Static loc:WpfStrings.EcConfigReference}" TextWrapping="Wrap" />
                 <TextBlock Text="https://github.com/VegQwo/ec-config" TextWrapping="Wrap" />
                 <TextBlock Text="GaoXanSheng/JiaolongControl — MIT" />

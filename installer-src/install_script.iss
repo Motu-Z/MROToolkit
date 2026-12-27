@@ -4,21 +4,21 @@
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.1alpha13
+AppVerName=MROToolkit 0.1.1alpha13-d
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.1alpha13
+AppVersion=0.1.1alpha13-d
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
 LicenseFile=..\source\LICENSES\GPL-3.0.txt
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
 #ifdef NOGCU
-OutputBaseFilename=MRT-0.1.1alpha13-setup
+OutputBaseFilename=MRT-0.1.1alpha13-d-setup
 #else
 #ifdef NOGCU_PAYLOAD
-OutputBaseFilename=MRT-0.1.1alpha13-nopayload-setup
+OutputBaseFilename=MRT-0.1.1alpha13-d-nopayload-setup
 #else
-OutputBaseFilename=MRT-0.1.1alpha13-full-setup
+OutputBaseFilename=MRT-0.1.1alpha13-d-full-setup
 #endif
 #endif
 OutputDir=..\dist\update
@@ -26,8 +26,8 @@ UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
 VersionInfoVersion=0.1.1.17
 VersionInfoProductVersion=0.1.1.17
-VersionInfoProductTextVersion=0.1.1alpha13
-UninstallDisplayName=MROToolkit 0.1.1alpha13
+VersionInfoProductTextVersion=0.1.1alpha13-d
+UninstallDisplayName=MROToolkit 0.1.1alpha13-d
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -119,6 +119,7 @@ Source: "..\source\LICENSES\README.md"; DestDir: "{app}\LICENSES"; Flags: ignore
 ; 合规（MIT 归属）：内部笔记引用过 JiaolongControl 的代码片段 ⇒ 随包分发 MIT 全文（Copyright (C) 2025 GaoXanSheng）。
 Source: "..\source\LICENSES\MIT-JiaolongControl.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\source\LICENSES\MIT-ec-config.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\APACHE-2.0.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 ; (repack9)：随包的两份文档都指向它（根 LICENSE 的横幅与
 ; LICENSES\README.md 的 "..\THIRD-PARTY-NOTICES.md"）——不纳入则目标机上这两处引用悬空；
 ; 它也是包内内嵌模块 IntelMSR.bin 的权威清单（§1.2 B4）。ATTRIBUTION-PATCH-PLAN.md 属内部文档，不纳入。

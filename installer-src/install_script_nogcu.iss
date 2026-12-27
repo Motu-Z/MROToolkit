@@ -4,22 +4,22 @@
 
 [Setup]
 AppName=MROToolkit
-AppVerName=MROToolkit 0.1.1alpha13
+AppVerName=MROToolkit 0.1.1alpha13-d
 AppId={{8F4E2C71-9B3A-4D6E-A1C2-7E5B9D0F3A64}
-AppVersion=0.1.1alpha13
+AppVersion=0.1.1alpha13-d
 AppPublisher=MROToolkit contributors
 AppCopyright=Copyright (C) 2026 L-Mechrevo contributors. GPL-3.0-only.
 LicenseFile=..\source\LICENSES\GPL-3.0.txt
 DefaultDirName={autopf}\MROToolkit
 DefaultGroupName=MROToolkit
-OutputBaseFilename=MRT-0.1.1alpha13-setup
+OutputBaseFilename=MRT-0.1.1alpha13-d-setup
 OutputDir=..\dist\update
 UninstallDisplayIcon={app}\MROToolkit.exe
 SetupIconFile=files\favicon.ico
 VersionInfoVersion=0.1.1.17
 VersionInfoProductVersion=0.1.1.17
-VersionInfoProductTextVersion=0.1.1alpha13
-UninstallDisplayName=MROToolkit 0.1.1alpha13
+VersionInfoProductTextVersion=0.1.1alpha13-d
+UninstallDisplayName=MROToolkit 0.1.1alpha13-d
 Compression=lzma2
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -99,6 +99,7 @@ Source: "..\source\LICENSES\LGPL-2.1.txt"; DestDir: "{app}\LICENSES"; Flags: ign
 Source: "..\source\LICENSES\README.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\source\LICENSES\MIT-JiaolongControl.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\source\LICENSES\MIT-ec-config.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "..\source\LICENSES\APACHE-2.0.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "files\COPYING.PawnIO.txt"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "files\更新日志.txt"; DestDir: "{app}"; Flags: ignoreversion 

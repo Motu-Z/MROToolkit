@@ -91,3 +91,9 @@ https://github.com/Here-is-Daiyu/Mechrevo-control-center-linux/ (GPL-3.0-only)
 IP3 ARN39 EC protocol reference: https://github.com/viewv/mechrevo-wujie14-ec
 The Bluetooth LE liquid-cooler protocol reference is watercooler-manager
 (https://github.com/tomups/watercooler-manager, GPL-3.0).
+Tuning UI and hardware protocol reference: https://github.com/Motu-Z/Zentwik (Apache-2.0)
+
+TopLapRGB (TLR) — https://github.com/Motu-Z/TopLapRGB
+Licensed under the Apache License, Version 2.0. The bundled TopLapRgb.*.dll
+assemblies, layouts and devices.json are conveyed under Apache-2.0;
+the licence text is included in LICENSES\APACHE-2.0.txt.
