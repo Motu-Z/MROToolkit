@@ -87,3 +87,8 @@ Windows CPU 频率计数器读取参考：https://github.com/Ray-lea/Argus (AGPL
 键盘灯效与显示控制参考：https://github.com/Here-is-Daiyu/Mechrevo-control-center-linux/ (GPL-3.0-only)
 英众（IP3）ARN39 平台 EC 协议参考：https://github.com/viewv/mechrevo-wujie14-ec
 蓝牙水冷协议参考：https://github.com/tomups/watercooler-manager (GPL-3.0)
+调校界面与部分硬件协议参考：https://github.com/Motu-Z/Zentwik (Apache-2.0)
+
+TopLapRGB（TLR）— https://github.com/Motu-Z/TopLapRGB
+许可：Apache License 2.0。随包分发的 TopLapRgb.*.dll 程序集、layouts 与
+devices.json 均按 Apache-2.0 提供，许可全文见 LICENSES\APACHE-2.0.txt。
